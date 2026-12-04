@@ -29,6 +29,6 @@
     "@release-drafter/rest-adapter": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.8.0"
   }
 }
