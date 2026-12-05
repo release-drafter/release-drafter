@@ -108,6 +108,12 @@ const drafterInputs = defineActionInputs<DrafterActionInput>()({
     required: false,
     default: '',
   },
+  files: {
+    description:
+      'Newline-separated glob patterns of files to upload as release assets.\nAn existing asset with the same name is replaced.\n',
+    required: false,
+    default: '',
+  },
 })
 
 const drafterOutputs = {
