@@ -67,7 +67,7 @@
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "5.1.0",
     "knip": "6.46.1",
-    "nock": "^15.0.6",
+    "nock": "^15.0.7",
     "testcontainers": "12.2.2",
     "typescript": "^7.0.2",
     "vite-plus": "1.7.0",
