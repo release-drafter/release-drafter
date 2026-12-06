@@ -34,7 +34,7 @@
   },
   "license": "ISC",
   "devDependencies": {
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.8.0"
   },
   "private": true
 }
