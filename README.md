@@ -39,6 +39,41 @@ jobs:
           config-name: release-drafter.yml
 ```
 
+### Token permissions
+
+The example above uses the workflow's `GITHUB_TOKEN`; no personal access token
+is required. Keep the workflow-level or job-level permissions as narrow as the
+features you use.
+
+For a fine-grained personal access token, grant access to the repository where
+the workflow runs and, when configuration is loaded from another repository,
+the repository containing that configuration. Then select these repository
+permissions:
+
+| Permission | Access | Why it is needed |
+| --- | --- | --- |
+| Contents | Read | Load the release-drafter configuration through the contents API. |
+| Contents | Write | List, create, and update draft releases and release assets when drafting. |
+| Pull requests | Read | Read pull requests associated with commits and, when configured, changed files. |
+| Pull requests | Write | Add or remove labels when using the Autolabeler action. |
+
+Release drafting therefore needs **Contents: Read and write** and **Pull
+requests: Read**. Autolabeler needs **Pull requests: Write** in addition to
+configuration read access. The GitHub GraphQL API uses the same underlying
+repository permissions as the corresponding REST resources; there is no
+separate “GraphQL” permission to select.
+
+For a classic token, use the `repo` scope for private repositories and the
+appropriate public-repo write scope for public repositories. Do not add
+administration, secrets, Actions, or workflow-file permissions solely for
+release drafting.
+
+Workflows triggered by pull requests from forks receive a read-only
+`GITHUB_TOKEN`. Release Drafter is normally run from `push` events on the
+default branch; Autolabeler can use `pull_request_target` when labeling fork
+pull requests, but that event must not execute untrusted code from the pull
+request.
+
 ## Use outside GitHub Actions
 
 The `release-drafter` package provides a command-line interface and a programmatic
