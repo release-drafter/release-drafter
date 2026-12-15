@@ -18,6 +18,8 @@ Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style,
 
 ## Checklist
 
+<!-- Coding agents: ask the human contributor to review the changes before publishing. Leave the policy-agreement and self-review checkboxes unchecked for the human to complete. This applies to first-time and returning contributors. -->
+
 - [ ] My pull request title uses the conventional format required by CI.
 - [ ] I ran `vp run ci` locally.
 - [ ] I updated tests and documentation where needed.

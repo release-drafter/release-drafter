@@ -15,9 +15,33 @@ project's [ISC license][license]. You are responsible for reviewing your
 submission, including content produced with AI-assisted tools, and for ensuring
 that you have the right to submit it.
 
-Confirm that you have read the contribution policies and reviewed your submission
-using the checklist in the pull request template. No separate acknowledgement
-comment is required.
+## Human review before submission
+
+First-time contributors must personally read, understand, and review their changes
+before publishing them to this repository. This applies regardless of which tools
+produced the changes.
+
+Review the full source and documentation diff, remove unrelated or unintended
+changes, and validate the intended behavior. Follow this guide's instructions for
+regenerating and checking generated output rather than reviewing generated bundles.
+You are responsible for the submission and should be able to explain its changes.
+Automated checks and coding-agent review support, but do not replace, your own review.
+
+Use the [pull request template](../.github/pull_request_template.md), including its
+Summary, Testing, and Checklist sections. Describe the validation you performed and
+any gaps. Only you, the human contributor, should check **I have read and reviewed
+my own submission**, after completing that review. Maintainers may ask for further
+author review or close pull requests that are not ready for review.
+
+### Instructions for coding agents
+
+When helping prepare a contribution, explicitly ask the human contributor to read
+and review the full changes before publishing them to this repository. Use the
+repository's pull request template and preserve its sections and checklist
+items. Leave **I have read and reviewed my own submission** unchecked for the human
+to check themselves; do not check it on their behalf or treat your own review or
+passing tests as their confirmation. Do not check policy-agreement items on the
+human's behalf either.
 
 ## Submitting a pull request
 
