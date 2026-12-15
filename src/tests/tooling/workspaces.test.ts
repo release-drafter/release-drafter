@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   cpSync,
   mkdirSync,
@@ -28,6 +28,7 @@ import { actionManifests } from '#src/scripts/action-metadata-config.ts'
 import { collectWorkflowFailures } from '#src/scripts/guard-packages.ts'
 import { syncWorkspaceVersions } from '#src/scripts/sync-workspace-versions.ts'
 import { publicPackageConfig } from '../../../packages/release-drafter/vite.config.ts'
+import repositoryConfig from '../../../vite.config.ts'
 import { createWorkspaceConfig } from '../../../vite.workspace.config.ts'
 
 describe('workspace foundation', () => {
@@ -270,6 +271,112 @@ writeFileSync('THIRD_PARTY_NOTICES', 'fixture notices')
       })
     }
   })
+
+  // Reproduce partial bot upgrades through the existing check:packages task.
+  // Vite+ metadata is the compatibility contract, not the independently latest
+  // component versions. Each case changes only one declaration.
+  it.each([
+    { field: 'devDependencies', name: 'vite-plus', value: '1.3.0' },
+    {
+      field: 'overrides',
+      name: 'vite',
+      value: 'npm:@voidzero-dev/vite-plus-core@8.3.0',
+    },
+    { field: 'overrides', name: 'vitest', value: '5.0.2' },
+    { field: 'devDependencies', name: 'vitest', value: '5.0.2' },
+    { field: 'devDependencies', name: '@vitest/coverage-v8', value: '5.0.2' },
+    { field: 'workspace', name: 'vite-plus', value: '1.1.0' },
+  ])(
+    'blocks an independent $field.$name upgrade through check:packages',
+    ({ field, name, value }) => {
+      const root = mkdtempSync(join(tmpdir(), 'toolchain-pins-'))
+      const manifest = {
+        version: '1.0.0',
+        private: true,
+        devDependencies: {
+          'vite-plus': '1.2.0',
+          vitest: '5.0.1',
+          '@vitest/coverage-v8': '5.0.1',
+        } as Record<string, string>,
+        overrides: {
+          vite: 'npm:@voidzero-dev/vite-plus-core@8.2.1000',
+          vitest: '5.0.1',
+        } as Record<string, string>,
+      }
+      const workspace = {
+        name: 'example',
+        version: '1.0.0',
+        private: true,
+        devDependencies: { 'vite-plus': '1.2.0' },
+      }
+      const write = (path: string, contents: object) =>
+        writeFileSync(join(root, path), JSON.stringify(contents))
+      const runGuard = () =>
+        spawnSync(resolve('node_modules/.bin/vp'), ['run', 'check:packages'], {
+          cwd: root,
+          encoding: 'utf8',
+        })
+      try {
+        const task = repositoryConfig.run?.tasks?.['check:packages']
+        if (
+          !task ||
+          typeof task !== 'object' ||
+          !('command' in task) ||
+          typeof task.command !== 'string'
+        ) {
+          throw new Error(
+            'check:packages must define the package guard command',
+          )
+        }
+        for (const path of [
+          '.github/workflows',
+          'packages/example',
+          'node_modules/vite-plus',
+        ]) {
+          mkdirSync(join(root, path), { recursive: true })
+        }
+        write('package.json', manifest)
+        write('packages/example/package.json', workspace)
+        write('node_modules/vite-plus/package.json', {
+          version: '1.2.0',
+          dependencies: manifest.overrides,
+        })
+        writeFileSync(
+          join(root, 'vite.config.ts'),
+          `export default ${JSON.stringify({
+            run: {
+              tasks: {
+                'check:packages': {
+                  ...task,
+                  command: task.command.replace(
+                    'src/scripts/guard-packages.ts',
+                    JSON.stringify(resolve('src/scripts/guard-packages.ts')),
+                  ),
+                },
+              },
+            },
+          })}`,
+        )
+        // The aligned fixture must pass, so an unrelated setup failure cannot
+        // make the rejection assertion a false positive.
+        expect(runGuard().status).toBe(0)
+        if (field === 'workspace') {
+          workspace.devDependencies['vite-plus'] = value
+          write('packages/example/package.json', workspace)
+        } else {
+          manifest[field as 'devDependencies' | 'overrides'][name] = value
+          write('package.json', manifest)
+        }
+        const result = runGuard()
+        expect(result.status).toBe(1)
+        expect(result.stdout + result.stderr).toContain(
+          `${name}${field === 'overrides' ? ' override' : ''} must match Vite+ 1.2.0`,
+        )
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    },
+  )
 
   it('rejects npm publication from .yaml workflows', () => {
     const fixtureRoot = mkdtempSync(
