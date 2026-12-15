@@ -15,13 +15,9 @@ project's [ISC license][license]. You are responsible for reviewing your
 submission, including content produced with AI-assisted tools, and for ensuring
 that you have the right to submit it.
 
-When you open your first pull request, a bot will ask you to acknowledge these
-contribution policies. After reading this guide, the Code of Conduct, and the
-license, reply to the bot with exactly:
-
-> I have read and agree to the Release Drafter contribution policies.
-
-The pull request cannot be merged until this acknowledgement is recorded.
+Confirm that you have read the contribution policies and reviewed your submission
+using the checklist in the pull request template. No separate acknowledgement
+comment is required.
 
 ## Submitting a pull request
 

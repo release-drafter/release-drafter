@@ -24,5 +24,3 @@ Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style,
 - [ ] I read the [contribution guide](https://github.com/release-drafter/release-drafter/blob/main/docs/CONTRIBUTING.md) and agree to follow the [Code of Conduct](https://github.com/release-drafter/release-drafter/blob/main/docs/CODE_OF_CONDUCT.md).
 - [ ] I have read and reviewed my own submission.
 - [ ] \[optional\] Use of AI assisted tools
-
-<!-- First-time contributors will receive a separate, required policy acknowledgement request. -->

@@ -28,13 +28,9 @@ jobs:
           close-issue-label: 'closed-by-stale'
           # Remove stale label when issue receives comments/updates
           remove-issue-stale-when-updated: true
-          # Process only pull requests awaiting contributor acknowledgement
-          only-pr-labels: 'awaiting-acknowledgement'
-          days-before-pr-stale: 14
-          days-before-pr-close: 7
-          stale-pr-label: 'stale-awaiting-acknowledgement'
-          close-pr-label: 'closed-by-stale'
-          remove-pr-stale-when-updated: true
+          # Only manage issues; do not mark or close pull requests as stale
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
           # Customized messages
           stale-issue-message: |
             This issue has been inactive for 30 days with the `info-needed` label.
@@ -43,9 +39,3 @@ jobs:
           close-issue-message: |
             This issue has been closed because it has been inactive for 30 days with the `info-needed` label and no information was provided.
             If you have additional context or want to reopen this issue, please comment and we'll be happy to help!
-          stale-pr-message: |
-            This pull request has been inactive for 14 days and is still awaiting the required contributor policy acknowledgement.
-            Please follow the acknowledgement instructions above. This pull request will be closed in 7 days if no response is provided.
-          close-pr-message: |
-            This pull request has been closed because the required contributor policy acknowledgement was not provided.
-            You may reopen it and post the acknowledgement described above to continue.
