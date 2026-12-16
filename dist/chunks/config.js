@@ -34849,12 +34849,13 @@ var unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true } = {}) 
 		windowsPathsNoEscape,
 		magicalBraces
 	});
-	if (magicalBraces) return windowsPathsNoEscape ? s.replace(/\[([^/\\])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\])\]/g, "$1$2").replace(/\\([^/])/g, "$1");
-	return windowsPathsNoEscape ? s.replace(/\[([^/\\{}])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\{}])\]/g, "$1$2").replace(/\\([^/{}])/g, "$1");
+	if (magicalBraces) return windowsPathsNoEscape ? s.replace(/\[([^/\\])\]/g, "$1") : s.replace(/\\.|\[([^/\\])\]/g, (match, value) => value ?? match).replace(/\\([^/])/g, "$1");
+	return windowsPathsNoEscape ? s.replace(/\[([^/\\{}])\]/g, "$1") : s.replace(/\\.|\[([^/\\{}])\]/g, (match, value) => value ?? match).replace(/\\([^/{}])/g, "$1");
 };
 // node_modules/minimatch/dist/esm/index.js
 var DEFAULT_BRACE_EXPAND_MAX = 1e5;
 var DEFAULT_GLOB_STAR_RECURSION_MAX = 200;
+var limit = (v) => Number.isFinite(v) ? v : void 0;
 var AWE_KEY = "allowWindowsEscape";
 var minimatch = (p, pattern, options) => {
 	assertValidPattern(pattern);
@@ -34894,6 +34895,7 @@ var booleanWeights = new Map(Object.keys({
 	preserveMultipleSlashes: 0,
 	windowsNoMagicRoot: 0
 }).map((k, i) => [k, 24 * 3 ** i]));
+var jsonKey = (o) => JSON.stringify(copyOptions(o), (_, v) => typeof v === "string" ? "s" + v : typeof v === "number" && !Number.isFinite(v) ? "n" + v : v);
 var optionsKey = (o) => {
 	let n = 0;
 	let wpe = false;
@@ -34912,7 +34914,7 @@ var optionsKey = (o) => {
 				if (p === "darwin") n += 3;
 				else if (p === "win32") n += 6;
 				else if (p === "linux") n += 9;
-				else return JSON.stringify(o);
+				else return jsonKey(o);
 				break;
 			}
 			case "optimizationLevel":
@@ -34920,13 +34922,13 @@ var optionsKey = (o) => {
 				n += v >= 2 ? 1 : v >= 1 ? 0 : 2;
 				break;
 			case "braceExpandMax":
-				if (v !== void 0 && v !== DEFAULT_BRACE_EXPAND_MAX) return JSON.stringify(o);
+				if ((limit(v) ?? DEFAULT_BRACE_EXPAND_MAX) !== DEFAULT_BRACE_EXPAND_MAX) return jsonKey(o);
 				break;
 			case "maxGlobstarRecursion":
-				if (v !== void 0 && v !== DEFAULT_GLOB_STAR_RECURSION_MAX) return JSON.stringify(o);
+				if ((limit(v) ?? DEFAULT_GLOB_STAR_RECURSION_MAX) !== DEFAULT_GLOB_STAR_RECURSION_MAX) return jsonKey(o);
 				break;
 			case "normalize":
-				if (v !== void 0) return JSON.stringify(o);
+				if (v !== void 0) return jsonKey(o);
 				break;
 			default: n += (booleanWeights.get(k) ?? 0) * tri(v);
 		}
@@ -35004,7 +35006,7 @@ var braceExpand = (pattern, options = {}) => {
 	if (options.nobrace || !/\{(?:(?!\{).)*\}/.test(pattern)) return [pattern];
 	let p = pattern.replace(/\\\\/g, "\\\\\\\\");
 	if (options.windowsPathsNoEscape || options[AWE_KEY] === false) p = p.replace(/\[([{}])\]/g, "[\\$1]");
-	return expand(p, { max: options.braceExpandMax });
+	return expand(p, { max: limit(options.braceExpandMax) });
 };
 minimatch.braceExpand = braceExpand;
 var RANGE_MIN = 100;
@@ -35172,7 +35174,7 @@ var Minimatch = class {
 		assertValidPattern(pattern);
 		options = options || {};
 		this.options = options;
-		this.maxGlobstarRecursion = options.maxGlobstarRecursion ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
+		this.maxGlobstarRecursion = limit(options.maxGlobstarRecursion) ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
 		this.pattern = pattern;
 		this.platform = options.platform || defaultPlatform;
 		this.isWindows = this.platform === "win32";
@@ -35530,7 +35532,7 @@ var Minimatch = class {
 		return parts.length === 0 ? [""] : parts;
 	}
 	firstPhasePreProcess(globParts) {
-		const { braceExpandMax = DEFAULT_BRACE_EXPAND_MAX } = this.options;
+		const braceExpandMax = limit(this.options.braceExpandMax) ?? DEFAULT_BRACE_EXPAND_MAX;
 		let splitCells = 0;
 		const maxSplitCells = 1e6;
 		let didSomething = false;
@@ -35700,7 +35702,7 @@ var Minimatch = class {
 			}
 			return partial || sawSome;
 		}
-		return !!this.#matchGlobStarBodySections(file, segments, file.length - fileTailMatch, fileIndex, 0, partial, 0, !!fileTailMatch, /* @__PURE__ */ new Set());
+		return !!this.#matchGlobStarBodySections(file, segments, file.length - fileTailMatch, fileIndex, 0, partial, 0, !!fileTailMatch, new Array(segments.length).fill(-1));
 	}
 	#getGlobstarParts(pattern, partial, patternIndex) {
 		let byStart = this.#globstarParts.get(pattern);
@@ -35754,9 +35756,8 @@ var Minimatch = class {
 		const [body, need] = bs;
 		const after = partial ? fileLength : fileLength - need;
 		while (fileIndex <= after) {
-			const key = bodyIndex * (file.length + 1) + fileIndex;
-			if (tried.has(key)) return false;
-			tried.add(key);
+			if (fileIndex <= tried[bodyIndex]) return false;
+			tried[bodyIndex] = fileIndex;
 			if (this.#matchOne(file, body, partial, fileIndex, 0, fileIndex + body.length) && globStarDepth < this.maxGlobstarRecursion) {
 				const sub = this.#matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail, tried);
 				if (sub !== false) return sub;
