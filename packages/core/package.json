@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "compare-versions": "^6.1.1",
-    "conventional-commits-parser": "^7.1.4",
+    "conventional-commits-parser": "^7.1.5",
     "escape-string-regexp": "^5.0.0",
     "minimatch": "^11.0.9",
     "verkit": "0.5.0",
