@@ -1,5 +1,5 @@
-import { D as expand, E as Matcher, M as setFailed, O as context, S as string, _ as boolean, c as writeActionOutputs, g as array, i as sharedInputSchema, j as info, k as core_exports, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, t as composeConfigGet, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
 import process$1 from "node:process";
+import { D as expand, E as Matcher, M as setFailed, O as context, S as string, _ as boolean, c as writeActionOutputs, g as array, i as sharedInputSchema, j as info, k as core_exports, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, t as composeConfigGet, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
 // packages/autolabeler/src/config/config.schema.ts
 var labelSchema = string().min(1).describe("Backward-compatible single label. Prefer labels for new rules.");
 var labelsSchema = array(string().min(1)).min(1).describe("Labels to add when this rule matches, in configuration order.");

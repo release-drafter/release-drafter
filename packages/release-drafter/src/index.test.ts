@@ -199,7 +199,10 @@ describe('createForgeAdapter', () => {
       token: 'token',
       limits: { retries: 0, maxAssociatedMergeRequests: 4 },
     } satisfies GitLabForgeAdapterOptions
-    void [github, gitea, forgejo, gitlab]
+    expectTypeOf(github).toExtend<CreateForgeAdapterOptions>()
+    expectTypeOf(gitea).toExtend<CreateForgeAdapterOptions>()
+    expectTypeOf(forgejo).toExtend<CreateForgeAdapterOptions>()
+    expectTypeOf(gitlab).toExtend<CreateForgeAdapterOptions>()
 
     // @ts-expect-error GitHub has no structural REST or GitLab limits.
     createForgeAdapter({ forge: 'github', token: 'token', limits: {} })
