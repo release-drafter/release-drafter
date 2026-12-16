@@ -293,7 +293,7 @@ var CommitParser = class {
 			commit.footer = appendLine(commit.footer, this.currentLine());
 			this.nextLine();
 			while (this.isLineAvailable()) {
-				if (this.parseMeta()) return true;
+				if (this.parseMeta() || !this.isLineAvailable()) return true;
 				if (this.parseNotes()) return true;
 				isFooterToken = regexes.footerToken.test(this.currentLine());
 				commit.references.push(...this.parseReferences(this.currentLine(), isFooterToken));
@@ -377,7 +377,10 @@ var CommitParser = class {
 		let isBody = true;
 		while (this.isLineAvailable()) {
 			this.parseMeta();
-			if (this.parseNotes()) isBody = false;
+			if (this.parseNotes()) {
+				isBody = false;
+				continue;
+			}
 			if (!this.parseBodyAndFooter(isBody)) isBody = false;
 		}
 		this.parseBreakingHeader();
