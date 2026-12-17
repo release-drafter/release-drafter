@@ -1,4 +1,4 @@
-{
+y{
   "name": "Release Drafter",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:24",
   "postCreateCommand": "npm ci && npm exec -- vp hooks enable",
