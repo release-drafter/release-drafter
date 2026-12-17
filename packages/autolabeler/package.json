@@ -1,6 +1,6 @@
 {
   "name": "@release-drafter/autolabeler",
-  "version": "7.11.0",
+  "version": "8.0.0",
   "description": "Runtime-neutral configuration and matching for Release Drafter's autolabeler.",
   "type": "module",
   "sideEffects": false,
@@ -25,13 +25,13 @@
   },
   "dependencies": {
     "escape-string-regexp": "^5.0.0",
-    "minimatch": "^11.0.9",
+    "minimatch": "^11.0.12",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "license": "ISC",
   "private": true,
   "devDependencies": {
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.10.0"
   }
 }

@@ -1,6 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    // Group candidates; the package guard verifies Vite+'s release-owned pins.
+    "group:vitePlus",
+  ],
   "customManagers": [
     {
       // Pinned forge images used by the conformance fixtures.
@@ -86,16 +91,8 @@
       "labels": ["type: maintenance"],
     },
     {
-      "matchPackageNames": ["vitest", "@vitest/*"],
-      "groupName": "vitest",
-    },
-    {
       "matchPackageNames": ["@graphql-codegen/*"],
       "groupName": "graphql-codegen",
-    },
-    {
-      "matchPackageNames": ["vite", "vite-*"],
-      "groupName": "vite",
     },
     {
       "matchPackageNames": ["@actions/*"],
