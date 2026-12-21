@@ -1,6 +1,6 @@
 {
   "name": "@release-drafter/rest-adapter",
-  "version": "7.11.0",
+  "version": "8.0.0",
   "description": "Bounded GitHub-compatible REST protocol mechanics for Release Drafter forge adapters.",
   "type": "module",
   "engines": {
@@ -28,6 +28,6 @@
     "@release-drafter/core": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.10.0"
   }
 }

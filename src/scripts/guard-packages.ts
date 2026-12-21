@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 
@@ -8,6 +9,8 @@ type PackageJson = {
   version?: string
   private?: boolean
   publishConfig?: unknown
+  devDependencies?: Record<string, string>
+  overrides?: Record<string, string>
 }
 
 type Workflow = {
@@ -77,6 +80,37 @@ export function collectPackageFailures(rootDir = '.') {
   const failures: string[] = []
   if (!root.version) failures.push('root package must declare a version')
   if (root.private !== true) failures.push('root package must be private')
+  // npm overrides can silently replace Vite+'s exact component dependencies.
+  // Compare declarations with the installed release's dependency metadata.
+  const require = createRequire(resolve(rootDir, 'package.json'))
+  const vitePlus = JSON.parse(
+    readFileSync(require.resolve('vite-plus/package.json'), 'utf8'),
+  ) as { version: string; dependencies: { vite: string; vitest: string } }
+  const checkPin = (
+    label: string,
+    actual: string | undefined,
+    expected: string,
+  ) => {
+    if (!expected || actual !== expected) {
+      failures.push(
+        `${label} must match Vite+ ${vitePlus.version}: expected ${expected}, found ${actual ?? '<missing>'}. Code owners: see .github/MAINTENANCE.md#updating-vite.`,
+      )
+    }
+  }
+  checkPin(
+    'root vite-plus',
+    root.devDependencies?.['vite-plus'],
+    vitePlus.version,
+  )
+  checkPin('vite override', root.overrides?.vite, vitePlus.dependencies.vite)
+  checkPin(
+    'vitest override',
+    root.overrides?.vitest,
+    vitePlus.dependencies.vitest,
+  )
+  for (const name of ['vitest', '@vitest/coverage-v8']) {
+    checkPin(name, root.devDependencies?.[name], vitePlus.dependencies.vitest)
+  }
   const packageDirs = readdirSync(join(rootDir, 'packages'), {
     withFileTypes: true,
   })
@@ -87,6 +121,11 @@ export function collectPackageFailures(rootDir = '.') {
     const manifest = JSON.parse(
       readFileSync(join(rootDir, 'packages', dir, 'package.json'), 'utf8'),
     ) as PackageJson
+    checkPin(
+      `${manifest.name} vite-plus`,
+      manifest.devDependencies?.['vite-plus'],
+      vitePlus.version,
+    )
     if (manifest.version !== root.version)
       failures.push(
         `${manifest.name} version ${manifest.version ?? '<missing>'} must match root version ${root.version}`,
@@ -124,7 +163,7 @@ function main() {
     console.error(failures.join('\n'))
     process.exit(1)
   }
-  console.log('Package publication guard passed')
+  console.log('Package guard passed')
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main()

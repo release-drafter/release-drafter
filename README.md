@@ -1063,6 +1063,10 @@ yourself.
 ## Contributing
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for contribution instructions.
+First-time and returning contributors must complete
+[human self-review](docs/CONTRIBUTING.md#human-review-before-submission) before
+publishing their changes. Use the pull request checklist to confirm policy
+agreement and self-review; no separate bot acknowledgement comment is required.
 
 After installing dependencies, run `vp hooks enable` once per clone to enable
 pre-commit checks. With the local CLI, use `npm exec -- vp hooks enable`.

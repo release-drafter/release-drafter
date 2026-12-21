@@ -1,13 +1,13 @@
-import { C as stringbool, M as setFailed, N as warning, O as context, S as string, c as writeActionOutputs, d as getRepository, f as noopLogger, i as sharedInputSchema, j as info, l as actionLogger, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
+import { A as info, C as stringbool, D as context, M as warning, S as string, c as writeActionOutputs, d as getRepository, f as noopLogger, i as sharedInputSchema, j as setFailed, l as actionLogger, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
 import { C as changeForCategory, D as splitCommitMessage, E as commitAuthors, S as changeDate, T as commitAuthorKey, _ as filterChangesByPreCategories, a as COERCE, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigSchema, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as getChangelogCategories, w as changeTitle, x as needsPullRequestChangedFiles, y as getVersionResolverCategories } from "../../chunks/get-release-drafter-config.js";
-import path from "node:path";
 import { glob, readFile, stat } from "node:fs/promises";
+import path from "node:path";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
 var COERCE_EXACT = safeRegex(COERCE);
 var COERCE_FULL_EXACT = safeRegex(COERCE_FULL);
 var PRERELEASE_EXACT = safeRegex(`^${PRERELEASE}$`);
 var PRERELEASE_LOOSE_EXACT = safeRegex(`^${PRERELEASE_LOOSE}$`);
-function normalize$1(version, options = {}) {
+function normalize(version, options = {}) {
 	const parsed = tryParse$1(version, options);
 	return parsed ? formatComparableVersion(parsed) : null;
 }
@@ -1018,9 +1018,9 @@ var VersionDescriptor = class VersionDescriptor {
 			loose: true,
 			identifier: this.preReleaseIdentifier
 		});
-		if (!incrementedVersion) throw new Error(`Failed to increment version ${normalize$1(this.version)} with increment ${incrementType}`);
+		if (!incrementedVersion) throw new Error(`Failed to increment version ${normalize(this.version)} with increment ${incrementType}`);
 		const incrementedSemver = this.toSemver(incrementedVersion);
-		if (!incrementedSemver) throw new Error(`Failed to parse version ${incrementedVersion} after incrementing ${normalize$1(this.version)} with increment ${incrementType}`);
+		if (!incrementedSemver) throw new Error(`Failed to parse version ${incrementedVersion} after incrementing ${normalize(this.version)} with increment ${incrementType}`);
 		return new VersionDescriptor(incrementedSemver, {
 			logger: this.logger,
 			tagPrefix: this.tagPrefix,
@@ -1053,14 +1053,14 @@ var getVersionInfo = (params) => {
 		tagPrefix: config["tag-prefix"],
 		preReleaseIdentifier: config["prerelease-identifier"]
 	});
-	logger.info(`Parsed version from last release: ${normalize$1(versionFromLastRelease.version ?? "") || "none"}.`);
+	logger.info(`Parsed version from last release: ${normalize(versionFromLastRelease.version ?? "") || "none"}.`);
 	logger.info(`Coerce and parse versions from input...`);
 	const versionFromInput = new VersionDescriptor(input.version || input.tag || input.name, {
 		logger,
 		tagPrefix: config["tag-prefix"],
 		preReleaseIdentifier: config["prerelease-identifier"]
 	});
-	logger.info(`Parsed version from input: ${normalize$1(versionFromInput.version ?? "") || "none"}.`);
+	logger.info(`Parsed version from input: ${normalize(versionFromInput.version ?? "") || "none"}.`);
 	let referenceVersion;
 	if (versionFromInput.version) {
 		_localIncrement = "no_increment";
@@ -1072,7 +1072,7 @@ var getVersionInfo = (params) => {
 		if (incrementsToPrerelease) {
 			if (lastReleaseIsPrerelease) {
 				if (_localIncrement !== "prerelease") {
-					logger.info(`versionKeyIncrement is set to "${_localIncrement}", but the last release is already a prerelease (${normalize$1(referenceVersion.version ?? "") || "none"}). The version will be incremented as a prerelease instead.`);
+					logger.info(`versionKeyIncrement is set to "${_localIncrement}", but the last release is already a prerelease (${normalize(referenceVersion.version ?? "") || "none"}). The version will be incremented as a prerelease instead.`);
 					_localIncrement = "prerelease";
 				}
 			}

@@ -7,6 +7,7 @@ import {
 import { readCoverageThreshold } from './src/scripts/coverage-threshold.ts'
 
 const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
+const buildReport = process.env.RELEASE_DRAFTER_BUILD_REPORT === '1'
 const repositoryInputs = [
   '**/*',
   '!dist/**',
@@ -22,6 +23,11 @@ export default defineConfig({
   run: {
     tasks: {
       'build:actions': { command: 'vp build' },
+      'build:actions:report': {
+        command: 'RELEASE_DRAFTER_BUILD_REPORT=1 vp build',
+        // Reports describe this build, not a replay of a previous result.
+        cache: false,
+      },
       'build:workspaces': {
         command: "vp run --filter './packages/*' --fail-if-no-match build",
         cache: false,
@@ -196,7 +202,9 @@ export default defineConfig({
   },
   build: {
     target: 'node24',
+    ...(buildReport ? { outDir: 'node_modules/.vite/action-report' } : {}),
     rolldownOptions: {
+      ...(buildReport ? { devtools: { mode: 'report' as const } } : {}),
       // platform: 'node' makes rolldown generate a createRequire-based __require
       // for CJS modules (e.g. undici via @actions/github) instead of the default
       // stub that throws in ESM environments without a global `require`.

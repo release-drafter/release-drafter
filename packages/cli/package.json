@@ -1,6 +1,6 @@
 {
   "name": "@release-drafter/cli",
-  "version": "7.11.0",
+  "version": "8.0.0",
   "description": "Private command-line runtime for Release Drafter.",
   "type": "module",
   "engines": {
@@ -31,7 +31,7 @@
     "@release-drafter/rest-adapter": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.10.0"
   },
   "license": "ISC",
   "private": true

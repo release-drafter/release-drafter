@@ -1,6 +1,6 @@
 {
   "name": "@release-drafter/github-adapter",
-  "version": "7.11.0",
+  "version": "8.0.0",
   "description": "Authentication-bound GitHub adapter for Release Drafter core.",
   "type": "module",
   "engines": {
@@ -34,6 +34,6 @@
     "@release-drafter/core": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.10.0"
   }
 }
