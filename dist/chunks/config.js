@@ -36442,13 +36442,12 @@ function newError(Definition) {
 }
 /* @__NO_SIDE_EFFECTS__ */
 function $constructor(name, initializer, proto, params) {
-	const zodProto = {};
 	function Internals(def) {
 		this.def = def;
 		this.constr = _;
 		this.traits = /* @__PURE__ */ new Set();
 	}
-	Internals.prototype = zodProto;
+	Internals.prototype = {};
 	const protoMembers = proto;
 	const initialized = protoMembers && /* @__PURE__ */ new WeakSet();
 	function init(inst, def) {
