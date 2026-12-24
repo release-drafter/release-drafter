@@ -35093,7 +35093,8 @@ var extSafe = (pattern) => {
 			if (++i === pattern.length) return false;
 		} else if (c === "[") {
 			const close = classEnd(pattern, i);
-			if (close !== -1) i = close;
+			if (close === -1) return false;
+			i = close;
 		} else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
 			depth++;
 			i++;
