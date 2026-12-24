@@ -142,7 +142,7 @@ jobs:
           persist-credentials: false
 
       - name: Lint workflow files
-        uses: reviewdog/action-actionlint@63472f129a96809089d4399247e62e489ab2d3ec # v1.85.1
+        uses: reviewdog/action-actionlint@baca625080939c679f32b67cc19d618524b0adc2 # v1.85.2
         with:
           reporter: github-annotations
           filter_mode: nofilter
