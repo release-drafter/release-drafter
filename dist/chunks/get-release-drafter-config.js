@@ -1,4 +1,4 @@
-import { A as info, C as stringbool, E as Minimatch, S as string, T as prettifyError, _ as boolean, b as number, g as array, h as _enum, m as ZodDefault, n as describeConfigTarget, p as escapeStringRegexp, r as ConfigError, t as composeConfigGet, v as literal, w as union, x as object, y as never } from "./config.js";
+import { A as info, C as stringbool, E as $, S as string, T as prettifyError, _ as boolean, b as number, g as array, h as _enum, m as ZodDefault, n as describeConfigTarget, p as escapeStringRegexp, r as ConfigError, t as composeConfigGet, v as literal, w as union, x as object, y as never } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function escape(string) {
@@ -446,7 +446,7 @@ var compileRule = (pattern) => {
 	return {
 		directoryOnly,
 		negated,
-		matcher: new Minimatch(source, {
+		matcher: new $(source, {
 			dot: true,
 			matchBase: !anchored && !source.includes("/"),
 			nobrace: true,
