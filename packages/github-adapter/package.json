@@ -25,7 +25,7 @@
   "license": "ISC",
   "private": true,
   "dependencies": {
-    "@graphql-typed-document-node/core": "^3.2.0",
+    "@graphql-typed-document-node/core": "^3.3.0",
     "@octokit/core": "^7.0.8",
     "@octokit/plugin-paginate-graphql": "^6.0.0",
     "@octokit/plugin-paginate-rest": "^16.0.0",
@@ -34,6 +34,6 @@
     "@release-drafter/core": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.10.0"
+    "vite-plus": "1.11.0"
   }
 }

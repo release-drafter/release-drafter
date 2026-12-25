@@ -27,14 +27,14 @@
     "compare-versions": "^6.1.1",
     "conventional-commits-parser": "^7.1.5",
     "escape-string-regexp": "^5.0.0",
-    "minimatch": "^11.0.12",
+    "minimatch": "^11.0.17",
     "verkit": "0.5.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "license": "ISC",
   "devDependencies": {
-    "vite-plus": "1.10.0"
+    "vite-plus": "1.11.0"
   },
   "private": true
 }

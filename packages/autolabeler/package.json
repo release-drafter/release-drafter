@@ -25,13 +25,13 @@
   },
   "dependencies": {
     "escape-string-regexp": "^5.0.0",
-    "minimatch": "^11.0.12",
+    "minimatch": "^11.0.17",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "license": "ISC",
   "private": true,
   "devDependencies": {
-    "vite-plus": "1.10.0"
+    "vite-plus": "1.11.0"
   }
 }

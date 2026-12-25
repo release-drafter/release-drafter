@@ -1,5 +1,5 @@
 import process from "node:process";
-import { A as info, D as context, E as Minimatch, O as core_exports, S as string, _ as boolean, c as writeActionOutputs, g as array, i as sharedInputSchema, j as setFailed, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, t as composeConfigGet, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
+import { A as info, D as context, E as $, O as core_exports, S as string, _ as boolean, c as writeActionOutputs, g as array, i as sharedInputSchema, j as setFailed, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, t as composeConfigGet, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
 // packages/autolabeler/src/config/config.schema.ts
 var labelSchema = string().min(1).describe("Backward-compatible single label. Prefer labels for new rules.");
 var labelsSchema = array(string().min(1)).min(1).describe("Labels to add when this rule matches, in configuration order.");
@@ -100,7 +100,7 @@ var compileRule = (pattern) => {
 	return {
 		directoryOnly,
 		negated,
-		matcher: new Minimatch(source, {
+		matcher: new $(source, {
 			dot: true,
 			matchBase: !anchored && !source.includes("/"),
 			nobrace: true,
