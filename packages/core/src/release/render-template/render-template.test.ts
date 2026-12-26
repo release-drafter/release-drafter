@@ -21,13 +21,13 @@ describe('render template', () => {
     expect(output).toMatchInlineSnapshot(`"1.0.0"`)
   })
 
-  it('treats an underscore after an unknown variable name as literal text', () => {
+  it('treats an underscore after a variable name as literal text', () => {
     const output = renderTemplate({
-      template: '$MAJOR_$MINOR_$PATCH_ $UNKNOWN_ $FIRST_FROM_',
-      object: { $MAJOR: 1, $MINOR: 3, $PATCH: 0, $FIRST_FROM_: 'x' },
+      template: '$MAJOR_$MINOR_$PATCH_ $UNKNOWN_',
+      object: { $MAJOR: 1, $MINOR: 3, $PATCH: 0 },
     })
 
-    expect(output).toBe('1_3_0_ $UNKNOWN_ x')
+    expect(output).toBe('1_3_0_ $UNKNOWN_')
   })
 
   it('replaces $CHANGES but leaves $NEXT_PATCH_VERSION', () => {

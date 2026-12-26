@@ -569,7 +569,7 @@ var applyReplacers = (input, replacers = [], target = "global") => {
 */
 var renderTemplate = (params) => {
 	const { template, object, replacers } = params;
-	const input = template.replace(/(\$[A-Z_]+)/g, (_, k) => {
+	const input = template.replace(/(\$[A-Z_]*[A-Z])/g, (_, k) => {
 		let result;
 		const isValidKey = (key) => key in object && object[key] !== void 0 && object[key] !== null;
 		if (!isValidKey(k)) result = k;
