@@ -1,18 +1,15 @@
-import { open, realpath, stat } from 'node:fs/promises'
+import {
+  createForgeAdapter as createCliForgeAdapter,
+  DEFAULT_SERVER_URLS,
+} from '@release-drafter/cli'
 import * as releaseDrafterCore from '@release-drafter/core'
-import { ForgejoAdapter } from '@release-drafter/forgejo-adapter'
-import { GiteaAdapter } from '@release-drafter/gitea-adapter'
-import { GitHubAdapter } from '@release-drafter/github-adapter'
-import { GitLabAdapter } from '@release-drafter/gitlab-adapter'
 import type {
   BundledForgeAdapter,
   CreateForgeAdapterOptions,
   DraftReleaseConfig,
   DraftReleaseOptions,
   DraftReleaseResult,
-  ForgeName,
   LoadConfigOptions,
-  Logger,
 } from './types.js'
 
 export type * from './types.js'
@@ -20,41 +17,20 @@ export type * from './types.js'
 /** Constructs a bundled forge adapter from a stable structural option shape. */
 export const createForgeAdapter = (
   options: CreateForgeAdapterOptions,
-): BundledForgeAdapter => {
-  const defaults: Record<ForgeName, string> = {
-    github: 'https://github.com',
-    gitea: 'https://gitea.com',
-    forgejo: 'https://codeberg.org',
-    gitlab: 'https://gitlab.com',
-  }
-  const adapterOptions = {
-    ...options,
-    serverUrl: options.serverUrl ?? defaults[options.forge],
-  }
-  switch (options.forge) {
-    case 'github':
-      return new GitHubAdapter(adapterOptions)
-    case 'gitea':
-      return new GiteaAdapter(adapterOptions)
-    case 'forgejo':
-      return new ForgejoAdapter(adapterOptions)
-    case 'gitlab':
-      return new GitLabAdapter(adapterOptions)
-  }
-}
-
-const defaultLogger: Logger = {
-  debug() {},
-  info() {},
-  warning() {},
-  error() {},
-}
+): BundledForgeAdapter =>
+  createCliForgeAdapter({
+    forge: options.forge,
+    options: {
+      ...options,
+      serverUrl: options.serverUrl ?? DEFAULT_SERVER_URLS[options.forge],
+    },
+  })
 
 /** Loads, validates, and normalizes standard configuration using the selected forge. */
 export const loadConfig = async (
   options: LoadConfigOptions,
 ): Promise<DraftReleaseConfig> => {
-  const logger = options.logger ?? defaultLogger
+  const logger = options.logger ?? releaseDrafterCore.noopLogger
   const ref =
     options.ref ?? (await options.adapter.getDefaultBranch(options.repository))
   const config = await releaseDrafterCore.loadConfig({
@@ -64,11 +40,7 @@ export const loadConfig = async (
     cwd: options.cwd ?? process.cwd(),
     reader: options.adapter,
     logger,
-    readLocalFile: releaseDrafterCore.createLocalConfigFileReader({
-      open,
-      realpath,
-      stat,
-    }),
+    readLocalFile: releaseDrafterCore.createNodeLocalConfigFileReader(),
   })
   return releaseDrafterCore.mergeInputAndConfig({
     config,
@@ -89,7 +61,7 @@ export const draftRelease = async (
     adapter: options.adapter,
     config: options.config,
     input: options.input,
-    logger: options.logger ?? defaultLogger,
+    logger: options.logger ?? releaseDrafterCore.noopLogger,
     repository: options.repository,
   })) as DraftReleaseResult
 

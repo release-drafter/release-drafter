@@ -79,14 +79,14 @@ describe('release-mode normalization', () => {
       warning: latestTrueWarning,
     },
   ])('never marks a prerelease latest: $name', ({ config, input, warning }) => {
-    const original = configSchema.parse({
+    const original = configSchema.assert({
       template: '$CHANGES',
       commitish: 'main',
       ...config,
     })
     const result = mergeInputAndConfig({
       config: original,
-      input: commonConfigSchema.parse(input),
+      input: commonConfigSchema.assert(input),
       logger,
     })
     expect(result).toMatchObject({ prerelease: true, latest: false })
@@ -100,12 +100,12 @@ describe('release-mode normalization', () => {
 
   it('keeps an explicit stable-release input authoritative over a config identifier', () => {
     const result = mergeInputAndConfig({
-      config: configSchema.parse({
+      config: configSchema.assert({
         commitish: 'main',
         latest: true,
         'prerelease-identifier': 'beta',
       }),
-      input: commonConfigSchema.parse({ prerelease: false }),
+      input: commonConfigSchema.assert({ prerelease: false }),
       logger,
     })
     expect(result).toMatchObject({ prerelease: false, latest: true })
@@ -114,12 +114,12 @@ describe('release-mode normalization', () => {
 
   it('keeps an explicit latest false without a conflict warning', () => {
     const result = mergeInputAndConfig({
-      config: configSchema.parse({
+      config: configSchema.assert({
         commitish: 'main',
         prerelease: true,
         latest: false,
       }),
-      input: commonConfigSchema.parse({}),
+      input: commonConfigSchema.assert({}),
       logger,
     })
     expect(result).toMatchObject({ prerelease: true, latest: false })
@@ -130,8 +130,8 @@ describe('release-mode normalization', () => {
 describe('latest configuration', () => {
   it('defaults latest to true when no value is configured', () => {
     const result = mergeInputAndConfig({
-      config: configSchema.parse({ commitish: 'main' }),
-      input: commonConfigSchema.parse({}),
+      config: configSchema.assert({ commitish: 'main' }),
+      input: commonConfigSchema.assert({}),
       logger,
     })
     expect(result.latest).toBe(true)
@@ -139,8 +139,8 @@ describe('latest configuration', () => {
 
   it('preserves latest legacy from config', () => {
     const result = mergeInputAndConfig({
-      config: configSchema.parse({ commitish: 'main', latest: 'legacy' }),
-      input: commonConfigSchema.parse({}),
+      config: configSchema.assert({ commitish: 'main', latest: 'legacy' }),
+      input: commonConfigSchema.assert({}),
       logger,
     })
     expect(result.latest).toBe('legacy')
@@ -148,8 +148,8 @@ describe('latest configuration', () => {
 
   it('allows input latest legacy to override config latest', () => {
     const result = mergeInputAndConfig({
-      config: configSchema.parse({ commitish: 'main', latest: false }),
-      input: commonConfigSchema.parse({ latest: 'legacy' }),
+      config: configSchema.assert({ commitish: 'main', latest: false }),
+      input: commonConfigSchema.assert({ latest: 'legacy' }),
       logger,
     })
     expect(result.latest).toBe('legacy')
@@ -157,8 +157,8 @@ describe('latest configuration', () => {
 
   it('allows input latest to override config latest legacy', () => {
     const result = mergeInputAndConfig({
-      config: configSchema.parse({ commitish: 'main', latest: 'legacy' }),
-      input: commonConfigSchema.parse({ latest: false }),
+      config: configSchema.assert({ commitish: 'main', latest: 'legacy' }),
+      input: commonConfigSchema.assert({ latest: false }),
       logger,
     })
     expect(result.latest).toBe(false)
@@ -189,8 +189,8 @@ describe('parsed configuration validation', () => {
   ])('rejects invalid parsed configuration: $error', ({ config, error }) => {
     expect(() =>
       mergeInputAndConfig({
-        config: configSchema.parse(config),
-        input: commonConfigSchema.parse({}),
+        config: configSchema.assert(config),
+        input: commonConfigSchema.assert({}),
         logger,
       }),
     ).toThrow(error)
@@ -199,8 +199,8 @@ describe('parsed configuration validation', () => {
   it('uses the default branch when no commitish was configured', () => {
     expect(
       mergeInputAndConfig({
-        config: configSchema.parse({}),
-        input: commonConfigSchema.parse({}),
+        config: configSchema.assert({}),
+        input: commonConfigSchema.assert({}),
         defaultCommitish: 'trunk',
         logger,
       }).commitish,

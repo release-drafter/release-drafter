@@ -3,6 +3,7 @@
   "version": "8.0.0",
   "description": "Authentication-bound GitHub adapter for Release Drafter core.",
   "type": "module",
+  "sideEffects": false,
   "engines": {
     "node": ">=24.16.0"
   },
@@ -25,15 +26,12 @@
   "license": "ISC",
   "private": true,
   "dependencies": {
-    "@graphql-typed-document-node/core": "^3.3.0",
     "@octokit/core": "^7.0.8",
-    "@octokit/plugin-paginate-graphql": "^6.0.0",
     "@octokit/plugin-paginate-rest": "^16.0.0",
-    "@octokit/plugin-rest-endpoint-methods": "^18.0.0",
-    "@octokit/plugin-retry": "^8.1.1",
     "@release-drafter/core": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.11.0"
+    "@graphql-typed-document-node/core": "^3.3.0",
+    "vite-plus": "1.11.1"
   }
 }

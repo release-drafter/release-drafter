@@ -8,9 +8,6 @@
           "type": "string"
         },
         {
-          "type": "null"
-        },
-        {
           "type": "object",
           "properties": {
             "from": {
@@ -21,12 +18,9 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "propertyNames": {
-                    "type": "string"
-                  },
                   "additionalProperties": {
                     "type": "string",
-                    "enum": ["override", "append", "prepend"]
+                    "enum": ["append", "override", "prepend"]
                   }
                 },
                 {
@@ -37,193 +31,294 @@
           },
           "required": ["from"],
           "additionalProperties": false
+        },
+        {
+          "type": "null"
         }
       ]
     },
-    "include-commits": {
-      "default": false,
-      "type": "boolean"
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "collapse-after": {
+            "type": "integer",
+            "minimum": -1,
+            "default": -1
+          },
+          "exclusive": {
+            "type": "boolean",
+            "default": false
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "semver-increment": {
+            "type": "string",
+            "enum": ["major", "minor", "patch"],
+            "default": "patch"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "changelog",
+              "pre-exclude",
+              "pre-include",
+              "version-resolver"
+            ],
+            "default": "changelog"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "conventional": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "breaking": {
+                            "type": "boolean"
+                          },
+                          "scope": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "scopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "type": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "types": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          }
+                        }
+                      },
+                      {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "default": []
+                  },
+                  "labels-mode": {
+                    "type": "string",
+                    "enum": ["all", "any", "exactly", "only"],
+                    "default": "any"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "default": []
+                  },
+                  "paths-mode": {
+                    "type": "string",
+                    "enum": ["all", "any", "exactly", "only"],
+                    "default": "any"
+                  }
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "conventional": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "breaking": {
+                              "type": "boolean"
+                            },
+                            "scope": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "scopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "default": []
+                            },
+                            "type": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "types": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "default": []
+                            }
+                          }
+                        },
+                        {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "default": []
+                    },
+                    "labels-mode": {
+                      "type": "string",
+                      "enum": ["all", "any", "exactly", "only"],
+                      "default": "any"
+                    },
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "default": []
+                    },
+                    "paths-mode": {
+                      "type": "string",
+                      "enum": ["all", "any", "exactly", "only"],
+                      "default": "any"
+                    }
+                  }
+                }
+              }
+            ],
+            "default": []
+          }
+        }
+      },
+      "default": []
     },
-    "change-template": {
-      "default": "* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS",
+    "category-template": {
+      "type": "string",
+      "default": "## $TITLE"
+    },
+    "change-author-template": {
+      "type": "string",
+      "default": "$AUTHOR_MENTION"
+    },
+    "change-authors-exclude-bots": {
+      "type": "boolean",
+      "default": false
+    },
+    "change-authors-final-separator": {
       "type": "string"
     },
-    "pr-template": {
+    "change-authors-separator": {
+      "type": "string",
+      "default": ", "
+    },
+    "change-body-escapes": {
+      "type": "string"
+    },
+    "change-template": {
+      "type": "string",
+      "default": "* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"
+    },
+    "change-title-escapes": {
       "type": "string"
     },
     "commit-template": {
       "type": "string"
     },
-    "change-author-template": {
-      "default": "$AUTHOR_MENTION",
+    "commitish": {
       "type": "string"
-    },
-    "change-authors-exclude-bots": {
-      "default": false,
-      "type": "boolean"
-    },
-    "change-authors-separator": {
-      "default": ", ",
-      "type": "string"
-    },
-    "change-authors-final-separator": {
-      "type": "string"
-    },
-    "change-title-escapes": {
-      "type": "string"
-    },
-    "change-body-escapes": {
-      "type": "string"
-    },
-    "no-changes-template": {
-      "default": "* No changes",
-      "type": "string"
-    },
-    "version-template": {
-      "default": "$MAJOR.$MINOR.$PATCH$PRERELEASE",
-      "type": "string"
-    },
-    "name-template": {
-      "type": "string"
-    },
-    "tag-prefix": {
-      "type": "string"
-    },
-    "tag-template": {
-      "type": "string"
-    },
-    "exclude-labels": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "include-labels": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "include-paths": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "exclude-paths": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     },
     "exclude-contributors": {
-      "default": [],
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "default": []
     },
-    "new-contributor-template": {
-      "default": "* $AUTHOR_MENTION made their first contribution in $CHANGE_REFERENCE",
-      "type": "string"
-    },
-    "no-new-contributor-template": {
-      "default": "* No new contributors",
-      "type": "string"
-    },
-    "no-contributors-template": {
-      "default": "No contributors",
-      "type": "string"
-    },
-    "sort-by": {
-      "default": "date",
-      "type": "string",
-      "enum": ["date", "title"]
-    },
-    "sort-direction": {
-      "default": "descending",
-      "type": "string",
-      "enum": ["ascending", "descending"]
-    },
-    "filter-by-commitish": {
-      "default": false,
-      "type": "boolean"
-    },
-    "pull-request-limit": {
-      "default": 5,
-      "type": "integer",
-      "exclusiveMinimum": 0,
-      "maximum": 9007199254740991
-    },
-    "history-limit": {
-      "default": 15,
-      "type": "integer",
-      "exclusiveMinimum": 0,
-      "maximum": 9007199254740991
-    },
-    "replacers": {
-      "default": [],
+    "exclude-labels": {
       "type": "array",
       "items": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "search": {
-                "type": "string",
-                "minLength": 1
-              },
-              "replace": {
-                "type": "string",
-                "minLength": 0
-              },
-              "section": {
-                "not": {}
-              },
-              "target": {
-                "type": "string",
-                "enum": ["global", "change-body", "change-title"]
-              },
-              "not-found": {
-                "type": "string",
-                "enum": ["empty", "full"]
-              }
-            },
-            "required": ["search", "replace"]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "section": {
-                "type": "string",
-                "pattern": "^#{1,6}[ \\t]+(?=[^\\r\\n]*[^# \\t\\r\\n])\\S[^\\r\\n]*$"
-              },
-              "target": {
-                "type": "string",
-                "const": "change-body"
-              },
-              "search": {
-                "not": {}
-              },
-              "replace": {
-                "not": {}
-              },
-              "not-found": {
-                "type": "string",
-                "enum": ["empty", "full"]
-              }
-            },
-            "required": ["section", "target"]
-          }
-        ]
-      }
+        "type": "string"
+      },
+      "default": []
+    },
+    "exclude-paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "filter-by-commitish": {
+      "type": "boolean",
+      "default": false
+    },
+    "filter-by-range": {
+      "type": "string"
+    },
+    "footer": {
+      "type": "string"
     },
     "group-changes": {
-      "default": [],
       "type": "array",
       "items": {
         "type": "object",
@@ -238,225 +333,215 @@
           }
         },
         "required": ["pattern", "title-template"]
-      }
+      },
+      "default": []
     },
-    "categories": {
-      "default": [],
+    "header": {
+      "type": "string"
+    },
+    "history-limit": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "default": 15
+    },
+    "include-commits": {
+      "type": "boolean",
+      "default": false
+    },
+    "include-labels": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "type": {
-            "default": "changelog",
-            "type": "string",
-            "enum": [
-              "changelog",
-              "pre-include",
-              "pre-exclude",
-              "version-resolver"
-            ]
-          },
-          "exclusive": {
-            "default": false,
-            "type": "boolean"
-          },
-          "collapse-after": {
-            "default": -1,
-            "type": "integer",
-            "minimum": -1,
-            "maximum": 9007199254740991
-          },
-          "semver-increment": {
-            "default": "patch",
-            "type": "string",
-            "enum": ["major", "minor", "patch"]
-          },
-          "labels": {
-            "default": [],
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1
-          },
-          "when": {
-            "default": [],
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "conventional": {
-                    "anyOf": [
-                      {
-                        "type": "boolean",
-                        "const": true
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "types": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          },
-                          "scope": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "scopes": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          },
-                          "breaking": {
-                            "type": "boolean"
-                          }
-                        }
-                      }
-                    ]
-                  },
-                  "label": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "labels": {
-                    "default": [],
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "labels-mode": {
-                    "default": "any",
-                    "type": "string",
-                    "enum": ["any", "all", "only", "exactly"]
-                  },
-                  "path": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "paths": {
-                    "default": [],
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "paths-mode": {
-                    "default": "any",
-                    "type": "string",
-                    "enum": ["any", "all", "only", "exactly"]
-                  }
-                }
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "conventional": {
-                      "anyOf": [
-                        {
-                          "type": "boolean",
-                          "const": true
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "types": {
-                              "default": [],
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "minLength": 1
-                              }
-                            },
-                            "scope": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "scopes": {
-                              "default": [],
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "minLength": 1
-                              }
-                            },
-                            "breaking": {
-                              "type": "boolean"
-                            }
-                          }
-                        }
-                      ]
-                    },
-                    "label": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "labels": {
-                      "default": [],
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "labels-mode": {
-                      "default": "any",
-                      "type": "string",
-                      "enum": ["any", "all", "only", "exactly"]
-                    },
-                    "path": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "paths": {
-                      "default": [],
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "paths-mode": {
-                      "default": "any",
-                      "type": "string",
-                      "enum": ["any", "all", "only", "exactly"]
-                    }
-                  }
-                }
-              }
-            ]
-          }
+        "type": "string"
+      },
+      "default": []
+    },
+    "include-paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "include-pre-releases": {
+      "type": "boolean"
+    },
+    "latest": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "legacy"
+        },
+        {
+          "type": "boolean"
         }
-      }
+      ]
+    },
+    "name-template": {
+      "type": "string"
+    },
+    "new-contributor-template": {
+      "type": "string",
+      "default": "* $AUTHOR_MENTION made their first contribution in $CHANGE_REFERENCE"
+    },
+    "no-changes-template": {
+      "type": "string",
+      "default": "* No changes"
+    },
+    "no-contributors-template": {
+      "type": "string",
+      "default": "No contributors"
+    },
+    "no-new-contributor-template": {
+      "type": "string",
+      "default": "* No new contributors"
+    },
+    "pr-template": {
+      "type": "string"
+    },
+    "prerelease": {
+      "type": "boolean"
+    },
+    "prerelease-identifier": {
+      "type": "string"
+    },
+    "pull-request-limit": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "default": 5
+    },
+    "replacers": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "replace": {
+                "type": "string"
+              },
+              "search": {
+                "type": "string",
+                "minLength": 1
+              },
+              "not-found": {
+                "type": "string",
+                "enum": ["empty", "full"]
+              },
+              "section": {
+                "not": {}
+              },
+              "target": {
+                "type": "string",
+                "enum": ["change-body", "change-title", "global"]
+              }
+            },
+            "required": ["replace", "search"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "section": {
+                "type": "string",
+                "pattern": "^#{1,6}[ \\t]+(?=[^\\r\\n]*[^# \\t\\r\\n])\\S[^\\r\\n]*$"
+              },
+              "target": {
+                "type": "string",
+                "const": "change-body"
+              },
+              "not-found": {
+                "type": "string",
+                "enum": ["empty", "full"]
+              },
+              "replace": {
+                "not": {}
+              },
+              "search": {
+                "not": {}
+              }
+            },
+            "required": ["section", "target"]
+          }
+        ]
+      },
+      "default": []
+    },
+    "sort-by": {
+      "type": "string",
+      "enum": ["date", "title"],
+      "default": "date"
+    },
+    "sort-direction": {
+      "type": "string",
+      "enum": ["ascending", "descending"],
+      "default": "descending"
+    },
+    "tag-prefix": {
+      "type": "string"
+    },
+    "tag-template": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string",
+      "default": ""
     },
     "version-resolver": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string",
+          "enum": ["major", "minor", "patch"],
+          "default": "patch"
+        },
+        "major": {
+          "type": "object",
+          "properties": {
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": ["labels"],
+          "default": {
+            "labels": []
+          }
+        },
+        "minor": {
+          "type": "object",
+          "properties": {
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": ["labels"],
+          "default": {
+            "labels": []
+          }
+        },
+        "patch": {
+          "type": "object",
+          "properties": {
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": ["labels"],
+          "default": {
+            "labels": []
+          }
+        }
+      },
       "default": {
         "major": {
           "labels": []
@@ -468,103 +553,12 @@
           "labels": []
         },
         "default": "patch"
-      },
-      "type": "object",
-      "properties": {
-        "major": {
-          "default": {
-            "labels": []
-          },
-          "type": "object",
-          "properties": {
-            "labels": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          },
-          "required": ["labels"]
-        },
-        "minor": {
-          "default": {
-            "labels": []
-          },
-          "type": "object",
-          "properties": {
-            "labels": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          },
-          "required": ["labels"]
-        },
-        "patch": {
-          "default": {
-            "labels": []
-          },
-          "type": "object",
-          "properties": {
-            "labels": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          },
-          "required": ["labels"]
-        },
-        "default": {
-          "default": "patch",
-          "type": "string",
-          "enum": ["major", "minor", "patch"]
-        }
       }
     },
-    "category-template": {
-      "default": "## $TITLE",
-      "type": "string"
-    },
-    "template": {
-      "default": "",
-      "type": "string"
-    },
-    "latest": {
-      "anyOf": [
-        {
-          "type": ["string", "boolean"]
-        },
-        {
-          "type": "string",
-          "const": "legacy"
-        }
-      ]
-    },
-    "prerelease": {
-      "type": ["string", "boolean"]
-    },
-    "prerelease-identifier": {
-      "type": "string"
-    },
-    "include-pre-releases": {
-      "type": ["string", "boolean"]
-    },
-    "commitish": {
-      "type": "string"
-    },
-    "header": {
-      "type": "string"
-    },
-    "footer": {
-      "type": "string"
-    },
-    "filter-by-range": {
-      "type": "string"
+    "version-template": {
+      "type": "string",
+      "default": "$MAJOR.$MINOR.$PATCH$PRERELEASE"
     }
-  }
+  },
+  "title": "JSON schema for Release Drafter yaml files"
 }

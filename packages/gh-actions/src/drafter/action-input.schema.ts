@@ -1,17 +1,24 @@
-import { commonConfigSchema } from '@release-drafter/core'
-import type * as z from 'zod'
-import { object, string, stringbool } from 'zod'
-import { sharedInputSchema } from '../common/shared-input.schema.ts'
+import { commonConfigDefinition } from '@release-drafter/core'
+import { type } from 'arktype'
+import {
+  actionBooleanSchema,
+  actionLatestSchema,
+  sharedActionInputDefinition,
+} from '../common/shared-input.schema.ts'
 
-const exclusiveInputSchema = object({
-  'config-name': string().optional().default('release-drafter.yml'),
+export const actionInputSchema = type({
+  ...sharedActionInputDefinition,
+  ...commonConfigDefinition,
   /** Ref, tag, branch, or commit SHA used only as the change comparison base. */
-  from: string().optional(),
-  name: string().optional(),
-  tag: string().optional(),
-  version: string().optional(),
-  publish: stringbool().optional().default(false),
-}).and(sharedInputSchema)
+  'from?': 'string',
+  'name?': 'string',
+  'tag?': 'string',
+  'version?': 'string',
+  publish: actionBooleanSchema.default(false),
+  'dry-run?': actionBooleanSchema,
+  'latest?': actionLatestSchema,
+  'prerelease?': actionBooleanSchema,
+  'include-pre-releases?': actionBooleanSchema,
+})
 
-export const actionInputSchema = exclusiveInputSchema.and(commonConfigSchema)
-export type ActionInput = z.infer<typeof actionInputSchema>
+export type ActionInput = typeof actionInputSchema.infer

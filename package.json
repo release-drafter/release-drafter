@@ -42,35 +42,35 @@
     "check:package-readiness": "node src/scripts/check-package-readiness.ts",
     "ci": "vp run generate:action-metadata && vp check && vp run test:run && vp run generate:schemas && vp run build:actions && vp test run --config vitest.artifacts.config.ts && vp run check:workspaces",
     "check:clean": "node src/scripts/check-clean.ts",
-    "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json",
+    "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json packages/cli/src/index.ts",
     "prepare": "vp config",
     "fix": "vp check --fix"
   },
   "license": "ISC",
   "dependencies": {
     "@actions/core": "^3.0.1",
-    "@actions/github": "^9.1.1",
     "@release-drafter/autolabeler": "*",
     "@release-drafter/core": "*",
     "@release-drafter/gh-actions": "*",
     "@release-drafter/github-adapter": "*",
+    "arktype": "^3.0.11",
     "graphql": "^17.1.0",
-    "release-drafter": "*",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "release-drafter": "*"
   },
   "devDependencies": {
+    "@ark/aot": "^3.0.11",
     "@graphql-codegen/cli": "^8.0.0",
     "@graphql-codegen/typed-document-node": "^8.0.0",
     "@graphql-codegen/typescript": "^7.0.2",
     "@graphql-codegen/typescript-operations": "^7.0.5",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "5.1.2",
-    "knip": "6.56.2",
+    "js-yaml": "^5.6.1",
+    "knip": "6.57.0",
     "nock": "^15.0.7",
     "testcontainers": "12.2.3",
     "typescript": "^7.1.2",
-    "vite-plus": "1.11.0",
+    "vite-plus": "1.11.1",
     "vitest": "5.1.2"
   },
   "workspaces": [
@@ -78,7 +78,7 @@
   ],
   "overrides": {
     "undici": "^8.14.1",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
     "vitest": "5.1.2"
   },
   "packageManager": "npm@12.2.3"

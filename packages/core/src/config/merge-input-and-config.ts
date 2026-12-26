@@ -3,7 +3,11 @@ import type { Logger } from '../ports.ts'
 import { stringToRegex } from '../string-to-regex.ts'
 import type { ParsedConfig } from '../types.ts'
 import type { CommonConfig } from './common-config.schema.ts'
-import type { Config } from './config.schema.ts'
+import {
+  applyConfigDefaults,
+  type Config,
+  type RawConfig,
+} from './config.schema.ts'
 import { parseCategories } from './parse-categories.ts'
 import { parseGroupChanges } from './parse-group-changes.ts'
 
@@ -31,7 +35,7 @@ type SharedStringKey = SharedKeysByValue<string>
 type SharedBooleanKey = SharedKeysByValue<boolean>
 
 export const mergeInputAndConfig = (params: {
-  config: Config
+  config: RawConfig
   input: CommonConfig
   defaultCommitish?: string
   logger: Logger
@@ -44,7 +48,7 @@ export const mergeInputAndConfig = (params: {
     'exclude-paths': excludePaths,
     'version-resolver': versionResolver,
     ...config
-  } = structuredClone(originalConfig)
+  } = structuredClone(applyConfigDefaults(originalConfig))
   const deprecatedCategoryConfig: DeprecatedCategoryConfig = {
     'exclude-labels': excludeLabels,
     'include-labels': includeLabels,

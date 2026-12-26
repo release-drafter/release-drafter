@@ -1,5 +1,14 @@
 import type { AnnotationProperties } from '@actions/core'
-import type { ConfigTarget } from './parse-config-target.ts'
+
+export type ConfigTarget = {
+  scheme: 'file' | 'github'
+  repo: { owner: string; repo: string }
+  ref?: string
+  filepath: string
+}
+
+export const describeConfigTarget = (target: ConfigTarget) =>
+  `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ''})` : ''}`
 
 /** Carries source locations without attaching external config to local files. */
 export class ConfigError extends Error {

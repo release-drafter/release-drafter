@@ -1,1 +1,1 @@
-export { extendsDeclarationSchema } from './common/config/extends.schema.ts'
+export { extendsDeclarationSchema } from '@release-drafter/core'

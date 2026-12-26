@@ -17,12 +17,12 @@ const logger = {
 
 const parsedConfig = (config: Record<string, unknown>) =>
   mergeInputAndConfig({
-    config: configSchema.parse({
+    config: configSchema.assert({
       template: '$CHANGES',
       commitish: 'refs/heads/main',
       ...config,
     }),
-    input: commonConfigSchema.parse({}),
+    input: commonConfigSchema.assert({}),
     logger,
   })
 

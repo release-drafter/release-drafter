@@ -1,9 +1,12 @@
 import * as core from '@actions/core'
-import { type Config, configSchema } from '@release-drafter/core'
-import { prettifyError } from 'zod'
-import { ConfigError } from './config-error.ts'
+import {
+  applyConfigDefaults,
+  type Config,
+  configSchema,
+} from '@release-drafter/core'
+import { TraversalError, type } from 'arktype'
+import { ConfigError, describeConfigTarget } from './config-error.ts'
 import { composeConfigGet } from './index.ts'
-import { describeConfigTarget } from './parse-config-target.ts'
 
 /** Load and validate the standard Release Drafter configuration. */
 export const getReleaseDrafterConfig = async (
@@ -27,14 +30,14 @@ export const getReleaseDrafterConfig = async (
         : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
     core.info(`Config fetched ${location}.`)
   })
-  const result = configSchema.safeParse(config)
-  if (!result.success) {
+  const result = configSchema(config)
+  if (result instanceof type.errors) {
     throw new ConfigError(
-      `Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(', ')}:\n${prettifyError(result.error)}`,
+      `Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(', ')}:\n${result.summary}`,
       contexts,
       undefined,
-      { cause: result.error },
+      { cause: new TraversalError(result) },
     )
   }
-  return result.data
+  return applyConfigDefaults(result)
 }

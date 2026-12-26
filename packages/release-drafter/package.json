@@ -3,6 +3,9 @@
   "version": "8.0.0",
   "description": "Programmatic API and command-line interface for Release Drafter.",
   "type": "module",
+  "sideEffects": [
+    "./dist/cli.js"
+  ],
   "homepage": "https://github.com/release-drafter/release-drafter",
   "repository": {
     "type": "git",
@@ -43,21 +46,13 @@
     "test:run": "vp test run"
   },
   "dependencies": {
-    "@gitbeaker/rest": "44.1.10",
     "@octokit/core": "^7.0.8",
-    "@octokit/plugin-paginate-graphql": "^6.0.0",
-    "@octokit/plugin-paginate-rest": "^16.0.0",
-    "@octokit/plugin-rest-endpoint-methods": "^18.0.0",
-    "@octokit/plugin-retry": "^8.1.1"
+    "@octokit/plugin-paginate-rest": "^16.0.0"
   },
   "devDependencies": {
     "@release-drafter/cli": "*",
     "@release-drafter/core": "*",
-    "@release-drafter/forgejo-adapter": "*",
-    "@release-drafter/gitea-adapter": "*",
-    "@release-drafter/github-adapter": "*",
-    "@release-drafter/gitlab-adapter": "*",
-    "vite-plus": "1.11.0"
+    "vite-plus": "1.11.1"
   },
   "license": "ISC",
   "publishConfig": {

@@ -1,5 +1,4 @@
-import regexEscape from 'escape-string-regexp'
-import { splitCommitMessage } from '../change.ts'
+import { changeReference, splitCommitMessage } from '../change.ts'
 import type { Change, Commit, CommitAuthor, ParsedConfig } from '../types.ts'
 import { generateAuthorsSentence } from './generate-contributors-sentence.ts'
 import type { ChangeGroup } from './group-changes.ts'
@@ -28,7 +27,7 @@ const escapeChangeText = (params: {
   if (params.text == null || !params.escapes) return params.text
   return params.text.replace(
     new RegExp(
-      `[${regexEscape(params.escapes)}]|\`.*?\``,
+      `[${RegExp.escape(params.escapes)}]|\`.*?\``,
       params.multiline ? 'gs' : 'g',
     ),
     (match: string, offset: number, text: string) => {
@@ -156,10 +155,7 @@ export const changeToString = (params: {
       const authorUrl = commit.author?.url ?? ''
       const title = renderText(message.title || commit.oid, 'change-title')
       const body = renderText(message.body, 'change-body')
-      const shortSha = commit.oid.slice(0, 7)
-      const reference = commit.url
-        ? `[\`${shortSha}\`](${commit.url})`
-        : `\`${shortSha}\``
+      const reference = changeReference(change)
       return renderTemplate({
         template:
           params.config['commit-template'] ?? params.config['change-template'],
@@ -175,7 +171,7 @@ export const changeToString = (params: {
           $CHANGE_AUTHORS: authors,
           $CHANGE_DATE: commit.committedAt ?? '',
           $COMMIT_SHA: commit.oid,
-          $COMMIT_SHA_SHORT: shortSha,
+          $COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
           $COMMIT_TITLE: title,
           $COMMIT_BODY: body,
           $COMMIT_MESSAGE: commit.message ?? '',

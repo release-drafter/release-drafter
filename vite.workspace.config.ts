@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
+import { precompile } from '@ark/aot/unplugin'
 import {
   defaultClientConditions,
   defaultServerConditions,
@@ -65,6 +66,7 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
               '!dist/**',
               '!THIRD_PARTY_NOTICES',
               { pattern: '!node_modules/.vite-temp/**', base: 'workspace' },
+              { pattern: '!node_modules/.cache/**', base: 'workspace' },
             ],
             output: ['dist/**'],
           },
@@ -74,6 +76,8 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
     pack: {
       cwd: workspaceRoot,
       entry: entries,
+      plugins:
+        packageName === 'release-drafter' ? [precompile.rolldown()] : undefined,
       define:
         packageName === 'release-drafter'
           ? { __RELEASE_DRAFTER_VERSION__: JSON.stringify(workspaceVersion) }
@@ -125,6 +129,7 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
         },
       },
     },
+    plugins: process.env.VITEST ? [precompile.vite()] : [],
     resolve: {
       conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
     },

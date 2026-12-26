@@ -1029,6 +1029,23 @@ GitHub adapter. If the GitHub Enterprise Server instance supports the required
 REST and GraphQL APIs, the same workflow can target it without
 `github.com`-specific configuration.
 
+## HTTP proxies
+
+Release Drafter uses Node.js 24's built-in `fetch` for GitHub API requests. If
+your workflow or self-hosted runner routes outbound traffic through an HTTP/HTTPS
+proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, or their lowercase equivalents),
+set `NODE_USE_ENV_PROXY=1` in the workflow `env:` block or in the self-hosted
+runner's `.env` file so Node.js applies those proxy settings:
+
+```yaml
+- uses: release-drafter/release-drafter@v8
+  env:
+    NODE_USE_ENV_PROXY: '1'
+```
+
+If proxy environment variables are present without `NODE_USE_ENV_PROXY=1` (or
+`--use-env-proxy`), Release Drafter emits a warning with setup instructions.
+
 ## Adopters
 
 A non-exhaustive list of the projects and organizations using Release Drafter

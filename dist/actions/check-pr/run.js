@@ -1,42 +1,50 @@
-import { A as info, D as context, S as string, a as tokenInputSchema, b as number, c as writeActionOutputs, g as array, h as _enum, j as setFailed, k as error, l as actionLogger, o as defineActionInputNames, r as ConfigError, s as readActionInputs, w as union, x as object } from "../../chunks/config.js";
-import { b as matchesCategoryCondition, g as evaluateCategories, n as mergeInputAndConfig, t as getReleaseDrafterConfig } from "../../chunks/get-release-drafter-config.js";
+import { $ as siteOf, B as checkDigest, Dt as error, G as describeShape, J as failsIn, N as intersection5et56k08qt8isAllows, Ot as info, St as formatErrorMessage, U as checkInput, V as checkFacts, Y as failsKeyWith, Z as failsWith, _ as writeActionOutputs, b as sharedActionInputDefinition, ft as missingTextOf, g as parseActionInputs, h as defineActionInputNames, i as actionLogger, kt as setFailed, lt as failsVal, m as context, n as ConfigError, nt as Issues, rt as ThrownIssues, st as copyOf, ut as keepOwn, x as intersectionva77sf1b4nkweAllows } from "../../chunks/config.js";
+import { _ as evaluateCategories, h as intersectionjwoce80uu70f1Allows, n as mergeInputAndConfig, t as getReleaseDrafterConfig, x as matchesCategoryCondition } from "../../chunks/get-release-drafter-config.js";
+import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py7g121k28i9p.js";
 // packages/core/src/pull-request-validation.ts
-/** Remove path predicates and conditions that contain only path predicates. */
 var projectPullRequestValidationCategories = (categories) => categories.flatMap((category) => {
 	if (category.when.length === 0) return [category];
-	const when = category.when.flatMap((condition) => {
-		if (condition.conventional === void 0 && condition.labels.length === 0) return [];
-		return [{
-			...condition,
-			paths: []
-		}];
-	});
+	let when = category.when.flatMap((condition) => condition.conventional === void 0 && condition.labels.length === 0 ? [] : [{
+		...condition,
+		paths: []
+	}]);
 	return when.length > 0 ? [{
 		...category,
 		when
 	}] : [];
-});
-/** Evaluate whether a pull request's title or labels select a non-fallback category. */
-var evaluatePullRequest = (pullRequest, categories) => {
-	const evaluation = evaluateCategories(pullRequest, projectPullRequestValidationCategories(categories));
+}), evaluatePullRequest = (pullRequest, categories) => {
+	let evaluation = evaluateCategories(pullRequest, projectPullRequestValidationCategories(categories));
 	if (!evaluation.included) return {
-		valid: true,
-		skipped: true,
+		valid: !0,
+		skipped: !0,
 		labels: evaluation.matchedLabels
 	};
-	const selectedCount = evaluation.changelogCategories.length + evaluation.versionResolverCategories.length;
+	let selectedCount = evaluation.changelogCategories.length + evaluation.versionResolverCategories.length;
 	return {
 		labels: evaluation.matchedLabels,
 		valid: selectedCount > 0 && !evaluation.fallbackOnly,
-		skipped: false,
+		skipped: !1,
 		selectedCategoryCount: selectedCount
 	};
-};
-// packages/gh-actions/src/check-pr/action-metadata.ts
-var actionInputNames = defineActionInputNames()(["config-name", "token"]);
-var actionOutputNames = ["labels"];
-// packages/gh-actions/src/check-pr/event.ts
-var supportedPullRequestActions = [
+}, intersection1u5g4q214g90k9R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, created0 = ((allows, transform) => create1u4lwxh08sz9pd(allows, transform))((data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection1u5g4q214g90k9R2.m)) : !failsWith(ctx, data, "domain", "an object"), (data) => {
+	let out = data;
+	return "config-name" in data || (out = copyOf(data), out["config-name"] = "release-drafter.yml"), out !== data && keepOwn(out, data, "config-name", "token"), out;
+}), actionInputSchema = ((p0) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition), actionInputNames = defineActionInputNames()(["config-name", "token"]), actionOutputNames = ["labels"], intersection9437lk1ao10rsAllows = (data, ctx) => typeof data.name == "string" || !failsKeyWith(ctx, data, "name", "domain", "a string"), union5r8vuo03b3os8Allows = (data, ctx) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersection9437lk1ao10rsAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or an object"), union1wnx9rr09njy6zAllows = (data, ctx) => {
+	switch (data) {
+		case "edited":
+		case "labeled":
+		case "opened":
+		case "ready_for_review":
+		case "reopened":
+		case "synchronize":
+		case "unlabeled": return !0;
+	}
+	return !failsWith(ctx, data, "discriminant", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"");
+}, intersectionaop45s176mvzrAllows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "ref", "a string") : !failsWith(ctx, data, "domain", "an object"), intersection104vf1d1hokt1qAllows = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (failsIn(ctx, union5r8vuo03b3os8Allows, data, i)) return !1;
+	return !0;
+}, intersection1ntld7y183ovtsAllows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title", "a string") && !failsIn(ctx, intersection104vf1d1hokt1qAllows, data, "labels", "an array") && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "base", "an object") : !failsWith(ctx, data, "domain", "an object"), created1 = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, union1wnx9rr09njy6zAllows, data, "action", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"") && !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersection1ntld7y183ovtsAllows, data, "pull_request", "an object") : !failsWith(ctx, data, "domain", "an object")), factory0 = (p0) => (checkDigest(p0, "1vc9w9omhzz"), created1), supportedPullRequestActions = [
 	"opened",
 	"edited",
 	"synchronize",
@@ -44,109 +52,70 @@ var supportedPullRequestActions = [
 	"labeled",
 	"unlabeled",
 	"ready_for_review"
-];
-var labelSchema = union([string(), object({ name: string() })]);
-var pullRequestEventSchema = object({
-	action: _enum(supportedPullRequestActions),
-	number: number().int().positive(),
-	pull_request: object({
-		title: string().min(1),
-		labels: array(labelSchema),
-		base: object({ ref: string().min(1) })
-	})
-});
-/** Validate and normalize the current pull request webhook payload. */
-var parsePullRequestEvent = (eventName, payload) => {
-	if (eventName !== "pull_request" && eventName !== "pull_request_target") throw new Error(`Unsupported event '${eventName || "[undefined]"}'. Expected 'pull_request' or 'pull_request_target'.`);
-	const result = pullRequestEventSchema.safeParse(payload);
-	if (!result.success) {
-		const action = typeof payload === "object" && payload !== null && "action" in payload ? String(payload.action) : "[undefined]";
-		if (action !== "[undefined]" && !supportedPullRequestActions.includes(action)) throw new Error(`Unsupported pull request action '${action}'. Supported actions: ${supportedPullRequestActions.join(", ")}.`);
-		throw new Error(`Malformed pull request event: ${result.error.message}`);
+], pullRequestEventSchema = factory0(supportedPullRequestActions), parsePullRequestEvent = (eventName, payload) => {
+	if (eventName !== "pull_request" && eventName !== "pull_request_target") throw Error(`Unsupported event '${eventName || "[undefined]"}'. Expected 'pull_request' or 'pull_request_target'.`);
+	let result = pullRequestEventSchema(payload);
+	if (result instanceof Issues) {
+		let actionIssue = result.issues.find((issue) => issue.path.length === 1 && issue.path[0] === "action" && issue.code !== "required");
+		throw Error(actionIssue ? `Unsupported pull request action '${String(actionIssue.data)}'. Supported actions: ${supportedPullRequestActions.join(", ")}.` : `Malformed pull request event: ${result.summary}`, { cause: new ThrownIssues(result) });
 	}
 	return {
-		number: result.data.number,
-		title: result.data.pull_request.title,
-		labels: result.data.pull_request.labels.map((label) => typeof label === "string" ? label : label.name),
-		baseRef: result.data.pull_request.base.ref
+		number: result.number,
+		title: result.pull_request.title,
+		labels: result.pull_request.labels.map((label) => typeof label == "string" ? label : label.name),
+		baseRef: result.pull_request.base.ref
 	};
-};
-// packages/gh-actions/src/check-pr/action-input.schema.ts
-var actionInputSchema = object({ "config-name": string().optional().default("release-drafter.yml") }).and(tokenInputSchema);
-// packages/gh-actions/src/check-pr/get-action-inputs.ts
-var getActionInput = () => actionInputSchema.parse(readActionInputs(actionInputNames));
-// packages/gh-actions/src/check-pr/get-config.ts
-var getConfig = async (configName, token, ref = context.ref) => getReleaseDrafterConfig(configName, {
+}, getConfig = async (configName, token, ref = context.ref) => getReleaseDrafterConfig(configName, {
 	ref,
 	repo: context.repo
-}, token);
-// packages/gh-actions/src/check-pr/runner.ts
-var defaultDependencies = () => ({
+}, token), defaultDependencies = () => ({
 	eventName: context.eventName,
 	payload: context.payload,
-	getInput: getActionInput,
+	getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
 	getConfig
 });
-/** Check the current pull request without performing any write operation. */
 async function checkPullRequest(dependencies = defaultDependencies()) {
-	if (dependencies.eventName !== "pull_request" && dependencies.eventName !== "pull_request_target") throw new Error(`Unsupported event \`${dependencies.eventName}\`. Expected \`pull_request\` or \`pull_request_target\`.`);
-	const pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload);
-	const input = dependencies.getInput();
-	const snapshots = [{
+	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), snapshots = [{
 		name: "Base configuration",
 		ref: pullRequest.baseRef
 	}, {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}];
-	const failures = [];
-	const evaluations = [];
-	for (const snapshot of snapshots) {
+	}], failures = [], evaluations = [];
+	for (let snapshot of snapshots) {
 		info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`);
 		try {
-			const config = mergeInputAndConfig({
+			let config = mergeInputAndConfig({
 				config: await dependencies.getConfig(input["config-name"], input.token, snapshot.ref),
 				input: {},
 				defaultCommitish: pullRequest.baseRef,
 				logger: actionLogger
-			});
-			const evaluation = evaluatePullRequest(pullRequest, config.categories);
-			evaluations.push(evaluation);
-			if (!evaluation.valid) {
-				logMatchingRules(pullRequest, config.categories);
-				throw new Error(`No configured changelog or version-resolver category matches the title or labels of pull request #${pullRequest.number}. Path-only conditions and fallback categories cannot pass Check PR.`);
-			}
+			}), evaluation = evaluatePullRequest(pullRequest, config.categories);
+			if (evaluations.push(evaluation), !evaluation.valid) throw logMatchingRules(pullRequest, config.categories), Error(`No configured changelog or version-resolver category matches the title or labels of pull request #${pullRequest.number}. Path-only conditions and fallback categories cannot pass Check PR.`);
 			info(evaluation.skipped ? `${snapshot.name}: skipping excluded pull request #${pullRequest.number}.` : `${snapshot.name}: pull request #${pullRequest.number} matches the configuration.`);
 		} catch (error$1) {
-			const message = `${snapshot.name} (${snapshot.ref}): ${error$1 instanceof Error ? error$1.message : String(error$1)}`;
-			failures.push(message);
-			error(message, {
+			let message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error$1)}`;
+			failures.push(message), error(message, {
 				...error$1 instanceof ConfigError ? error$1.annotation(context.repo, snapshots[1].ref) : {},
 				title: `${snapshot.name}: Check PR failed`
 			});
 		}
 	}
-	if (evaluations.length === snapshots.length) writeActionOutputs(actionOutputNames, { labels: JSON.stringify(evaluations[0].labels) });
-	if (failures.length > 0) throw new Error(failures.join("\n"));
+	if (evaluations.length === snapshots.length && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(evaluations[0].labels) }), failures.length > 0) throw Error(failures.join("\n"));
 }
 var logMatchingRules = (pullRequest, categories) => {
-	info(`PR title: ${JSON.stringify(pullRequest.title)}`);
-	info(`PR labels: ${JSON.stringify(pullRequest.labels)}`);
-	categories.forEach((category, index) => {
-		const name = "title" in category ? category.title : void 0;
-		info(`Category ${index + 1}${name ? ` (${JSON.stringify(name)})` : ""}, type ${category.type}: ${JSON.stringify(category.when)}`);
-		if (category.when.length === 0) info("Fallback category: cannot satisfy Check PR on its own.");
-		category.when.forEach((condition, conditionIndex) => {
+	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {
+		let name = "title" in category ? category.title : void 0;
+		info(`Category ${index + 1}${name ? ` (${JSON.stringify(name)})` : ""}, type ${category.type}: ${JSON.stringify(category.when)}`), category.when.length === 0 && info("Fallback category: cannot satisfy Check PR on its own."), category.when.forEach((condition, conditionIndex) => {
 			if (!condition.conventional && condition.labels.length === 0) {
 				info(`Condition ${conditionIndex + 1}: ignored (path-only).`);
 				return;
 			}
-			const titleMatches = matchesCategoryCondition({
+			let titleMatches = matchesCategoryCondition({
 				...condition,
 				paths: [],
 				labels: []
-			}, pullRequest);
-			const labelsMatch = matchesCategoryCondition({
+			}, pullRequest), labelsMatch = matchesCategoryCondition({
 				...condition,
 				paths: [],
 				conventional: void 0
@@ -155,15 +124,12 @@ var logMatchingRules = (pullRequest, categories) => {
 		});
 	});
 };
-async function run() {
+// packages/gh-actions/src/check-pr/run.ts
+await async function() {
 	try {
 		await checkPullRequest();
 	} catch (error) {
-		setFailed(error instanceof Error ? error.message : String(error));
+		setFailed(formatErrorMessage(error));
 	}
-}
-// packages/gh-actions/src/check-pr/run.ts
-/*! release-drafter-action-entry:check-pr */
-/* node:coverage ignore file -- @preserve */
-await run();
+}();
 export {};

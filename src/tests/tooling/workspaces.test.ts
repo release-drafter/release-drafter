@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { parse as parseYaml } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 import {
   actionInputNames as autolabelerInputNames,
   actionOutputNames as autolabelerOutputNames,
@@ -68,11 +68,13 @@ describe('workspace foundation', () => {
       'check-pr/index': resolve('packages/gh-actions/src/check-pr/index.ts'),
       config: resolve('packages/gh-actions/src/config.ts'),
     })
-    expect(core.pack.inputOptions.external('zod')).toBe(true)
-    expect(publicPackageConfig.pack.inputOptions.external('zod')).toBe(false)
-    expect(core.pack.inputOptions.external('@gitbeaker/rest')).toBe(false)
+    expect(core.pack.inputOptions.external('arktype')).toBe(true)
+    expect(publicPackageConfig.pack.inputOptions.external('arktype')).toBe(
+      false,
+    )
+    expect(core.pack.inputOptions.external('@octokit/core')).toBe(false)
     expect(
-      publicPackageConfig.pack.inputOptions.external('@gitbeaker/rest'),
+      publicPackageConfig.pack.inputOptions.external('@octokit/core'),
     ).toBe(true)
     expect(core.pack.define).toBeUndefined()
     expect(actions.pack.define).toBeUndefined()
@@ -182,15 +184,20 @@ writeFileSync('THIRD_PARTY_NOTICES', 'fixture notices')
   })
 
   it('preserves action compatibility metadata', () => {
-    const rootAction = parseYaml(readFileSync('action.yml', 'utf8'))
-    const drafterAction = parseYaml(readFileSync('drafter/action.yml', 'utf8'))
-    const autolabelerAction = parseYaml(
-      readFileSync('autolabeler/action.yml', 'utf8'),
-    )
-    const checkPrAction = parseYaml(readFileSync('check-pr/action.yml', 'utf8'))
-    const normalizeMain = (metadata: Record<string, unknown>) => ({
+    type ActionMetadata = Record<string, unknown> & {
+      runs: Record<string, unknown>
+      inputs: Record<string, unknown>
+      outputs?: Record<string, unknown>
+    }
+    const readAction = (path: string) =>
+      parseYaml(readFileSync(path, 'utf8')) as ActionMetadata
+    const rootAction = readAction('action.yml')
+    const drafterAction = readAction('drafter/action.yml')
+    const autolabelerAction = readAction('autolabeler/action.yml')
+    const checkPrAction = readAction('check-pr/action.yml')
+    const normalizeMain = (metadata: ActionMetadata) => ({
       ...metadata,
-      runs: { ...(metadata.runs as object), main: '<normalized>' },
+      runs: { ...metadata.runs, main: '<normalized>' },
     })
 
     expect(normalizeMain(rootAction)).toEqual(normalizeMain(drafterAction))
@@ -222,7 +229,7 @@ writeFileSync('THIRD_PARTY_NOTICES', 'fixture notices')
     expect(Object.keys(rootAction.inputs).sort()).toEqual(
       [...drafterInputNames].sort(),
     )
-    expect(Object.keys(rootAction.outputs).sort()).toEqual(
+    expect(Object.keys(rootAction.outputs ?? {}).sort()).toEqual(
       [...drafterOutputNames].sort(),
     )
     expect(Object.keys(autolabelerAction.inputs).sort()).toEqual(
@@ -484,7 +491,7 @@ jobs:
         join(fixtureRoot, 'package.json'),
         JSON.stringify({ name: '@release-drafter/root', version: '8.1.0' }),
       )
-      for (const directory of ['core', 'release-drafter']) {
+      for (const directory of ['cli', 'core', 'release-drafter']) {
         const workspace = join(fixtureRoot, 'packages', directory)
         mkdirSync(workspace, { recursive: true })
         writeFileSync(
@@ -492,9 +499,14 @@ jobs:
           JSON.stringify({ name: directory, version: '0.0.1' }),
         )
       }
+      mkdirSync(join(fixtureRoot, 'packages/cli/src'), { recursive: true })
+      writeFileSync(
+        join(fixtureRoot, 'packages/cli/src/index.ts'),
+        "export const CLI_VERSION = '0.0.1'\n",
+      )
 
       expect(syncWorkspaceVersions(fixtureRoot)).toBe('8.1.0')
-      for (const directory of ['core', 'release-drafter']) {
+      for (const directory of ['cli', 'core', 'release-drafter']) {
         expect(
           JSON.parse(
             readFileSync(
@@ -504,6 +516,9 @@ jobs:
           ),
         ).toMatchObject({ version: '8.1.0' })
       }
+      expect(
+        readFileSync(join(fixtureRoot, 'packages/cli/src/index.ts'), 'utf8'),
+      ).toBe("export const CLI_VERSION = '8.1.0'\n")
     } finally {
       rmSync(fixtureRoot, { force: true, recursive: true })
     }

@@ -6,12 +6,9 @@
  * @see https://vitest.dev/config/setupfiles.html
  */
 
-import type { GitHubFetch } from '@release-drafter/github-adapter'
 import nock from 'nock'
 import { beforeEach, vi } from 'vite-plus/test'
-import type * as z from 'zod'
-import type { sharedInputSchema } from '#gh-actions/common/shared-input.schema.ts'
-import { mocks } from '#tests/mocks/index.ts'
+import { mocks } from '#tests/mocks/hoisted.ts'
 
 /**
  * The call to vi.mock is hoisted, so it doesn't matter where you call it.
@@ -19,13 +16,8 @@ import { mocks } from '#tests/mocks/index.ts'
  */
 vi.mock(
   import('#gh-actions/common/config/index.ts'),
-  (await import('#tests/mocks/index.ts')).mockedConfigModule,
+  (await import('#tests/mocks/config.ts')).mockedConfigModule,
 )
-// Nock intercepts Node's fetch, so replace the Actions proxy transport in tests.
-vi.mock(import('#gh-actions/common/github-fetch.ts'), () => ({
-  createProxyAwareFetch: (): GitHubFetch => (input, init) =>
-    globalThis.fetch(input, init),
-}))
 
 // Keep failed HTTP fixtures immediate without changing production retry defaults.
 vi.mock(import('@release-drafter/github-adapter'), async (importOriginal) => {
@@ -39,6 +31,13 @@ vi.mock(import('@release-drafter/github-adapter'), async (importOriginal) => {
         ...options,
         requestRetries: options.requestRetries ?? 0,
       }),
+    createGitHubOctokit: (
+      options: Parameters<typeof adapter.createGitHubOctokit>[0],
+    ) =>
+      adapter.createGitHubOctokit({
+        ...options,
+        requestRetries: options.requestRetries ?? 0,
+      }),
   }
 })
 
@@ -47,18 +46,24 @@ vi.mock(import('@actions/core'), async (iom) => {
   return {
     ...om,
     ...mocks.core,
-    getInput: (name: string) => {
-      switch (name as keyof z.infer<typeof sharedInputSchema>) {
-        case 'token':
-          return 'test'
-        default:
-          return om.getInput(name) // will read from INPUT_* variables
-      }
-    },
+    getInput: (name: string) => (name === 'token' ? 'test' : om.getInput(name)), // will read from INPUT_* variables
   }
 })
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { resetEnvProxyWarning } =
+    await import('#gh-actions/common/github-fetch.ts')
+  resetEnvProxyWarning()
+  for (const name of [
+    'HTTP_PROXY',
+    'http_proxy',
+    'HTTPS_PROXY',
+    'https_proxy',
+    'NODE_USE_ENV_PROXY',
+    'NODE_OPTIONS',
+  ]) {
+    vi.stubEnv(name, '')
+  }
   nock('https://api.github.com')
     .post('/app/installations/179208/access_tokens')
     .reply(200, { token: 'test' })

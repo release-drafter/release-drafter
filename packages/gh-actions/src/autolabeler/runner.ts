@@ -1,12 +1,20 @@
-import process from 'node:process'
 import * as core from '@actions/core'
-import { context } from '@actions/github'
 import type { components } from '@octokit/openapi-webhooks-types'
 import { matchLabels } from '@release-drafter/autolabeler'
-import { writeActionOutputs } from '../common/action-contract.ts'
-import { getGitHubAdapter } from '../common/github.ts'
-import { actionOutputNames } from './action-metadata.ts'
-import { getActionInput } from './get-action-inputs.ts'
+import { formatErrorMessage } from '@release-drafter/core'
+import { findGitHubPullRequestChangedFiles } from '@release-drafter/github-adapter'
+import {
+  parseActionInputs,
+  writeActionOutputs,
+} from '../common/action-contract.ts'
+import { context } from '../common/context.ts'
+import {
+  getGitHubGraphql,
+  getGitHubOctokit,
+  getRepository,
+} from '../common/github.ts'
+import { actionInputSchema } from './action-input.schema.ts'
+import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import { getConfig } from './get-config.ts'
 
 type PullRequestPayload = Pick<
@@ -17,7 +25,7 @@ type PullRequestPayload = Pick<
 /** Run the Autolabeler action using package-owned config and matching logic. */
 export async function run(): Promise<void> {
   try {
-    const input = getActionInput()
+    const input = parseActionInputs(actionInputNames, actionInputSchema)
     const config = await getConfig(input['config-name'], input.token)
     core.info(
       `Running for event "${context.eventName || '[undefined]'}.${context.payload.action || '[undefined]'}"`,
@@ -31,16 +39,15 @@ export async function run(): Promise<void> {
       )
     }
 
-    const adapter = getGitHubAdapter(input.token)
+    const octokit = getGitHubOctokit(input.token)
     const payload = context.payload as PullRequestPayload
-    const files = await adapter.findPullRequestChangedFiles({
-      repository: {
-        owner: context.repo.owner,
-        name: context.repo.repo,
-        serverUrl: process.env.GITHUB_SERVER_URL ?? 'https://github.com',
+    const files = await findGitHubPullRequestChangedFiles(
+      getGitHubGraphql(input.token),
+      {
+        repository: getRepository(),
+        number: payload.number,
       },
-      number: payload.number,
-    })
+    )
     const result = matchLabels({
       config,
       pullRequest: {
@@ -56,8 +63,8 @@ export async function run(): Promise<void> {
 
     const labelsToRemove: string[] = []
     if (config['sync-labels']) {
-      const currentLabels = await adapter.octokit.paginate(
-        adapter.octokit.rest.issues.listLabelsOnIssue,
+      const currentLabels = await octokit.paginate(
+        'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
         { ...context.repo, issue_number: payload.number, per_page: 100 },
       )
       const managedLabels = new Set(
@@ -83,11 +90,14 @@ export async function run(): Promise<void> {
           `[dry-run] Would add labels [${result.labels.join(', ')}] to PR #${payload.number}`,
         )
       } else {
-        await adapter.octokit.rest.issues.addLabels({
-          ...context.repo,
-          issue_number: payload.number,
-          labels: result.labels,
-        })
+        await octokit.request(
+          'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
+          {
+            ...context.repo,
+            issue_number: payload.number,
+            labels: result.labels,
+          },
+        )
       }
     }
     for (const name of labelsToRemove) {
@@ -96,11 +106,14 @@ export async function run(): Promise<void> {
           `[dry-run] Would remove label '${name}' from PR #${payload.number}`,
         )
       } else {
-        await adapter.octokit.rest.issues.removeLabel({
-          ...context.repo,
-          issue_number: payload.number,
-          name,
-        })
+        await octokit.request(
+          'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
+          {
+            ...context.repo,
+            issue_number: payload.number,
+            name,
+          },
+        )
         core.info(`Removed label '${name}' from PR #${payload.number}`)
       }
     }
@@ -109,6 +122,6 @@ export async function run(): Promise<void> {
       labels: result.labels.length > 0 ? result.labels.join(',') : undefined,
     })
   } catch (error) {
-    if (error instanceof Error) core.setFailed(error.message)
+    core.setFailed(formatErrorMessage(error))
   }
 }
