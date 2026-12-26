@@ -1,5 +1,5 @@
 import { TraversalError, type } from 'arktype'
-import { parse as parseYaml, YAMLParseError } from 'yaml'
+import { load as parseYaml, YAMLException } from 'js-yaml'
 import { ConfigError } from './config-error.ts'
 import { configFileSchema } from './extends.schema.ts'
 import { getConfigFileFromFs } from './get-config-file-from-fs.ts'
@@ -11,6 +11,13 @@ import {
 } from './parse-config-target.ts'
 
 const SUPPORTED_FILE_EXTENSIONS = ['json', 'yml', 'yaml']
+
+const getYamlErrorPosition = (
+  error: unknown,
+): { line: number; col: number } | undefined => {
+  if (!(error instanceof YAMLException) || !error.mark) return undefined
+  return { line: error.mark.line + 1, col: error.mark.column + 1 }
+}
 
 export const getConfigFile = async (
   configTarget: ConfigTarget,
@@ -61,12 +68,14 @@ export const getConfigFile = async (
   let rawConfig: unknown
   try {
     rawConfig =
-      fileExtension === 'json' ? JSON.parse(configRaw) : parseYaml(configRaw)
+      fileExtension === 'json'
+        ? JSON.parse(configRaw)
+        : parseYaml(configRaw, { maxAliases: 25 })
   } catch (error) {
     throw new ConfigError(
       `Invalid config in ${describeConfigTarget(_configTarget)}:\n${error instanceof Error ? error.message : String(error)}`,
       [_configTarget],
-      error instanceof YAMLParseError ? error.linePos?.[0] : undefined,
+      getYamlErrorPosition(error),
       { cause: error },
     )
   }

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { parse } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 
 type PackageJson = {
   name?: string
@@ -39,7 +39,7 @@ export function collectWorkflowFailures(rootDir = '.') {
     )
     if (workflow !== 'npm-publish.yml' && npmPublicationPattern.test(contents))
       failures.push(`${workflow} must not enable npm publication`)
-    const parsedWorkflow = parse(contents) as Workflow
+    const parsedWorkflow = parseYaml(contents) as Workflow
     for (const [jobName, job] of Object.entries(parsedWorkflow.jobs ?? {})) {
       for (const [stepIndex, step] of (job.steps ?? []).entries()) {
         const uses = step.uses

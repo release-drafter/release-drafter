@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { TraversalError, type } from 'arktype'
-import { parse as parseYaml } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 import type { Repository } from '../types.ts'
 import { type Config, configSchema } from './config.schema.ts'
 import {
@@ -394,7 +394,9 @@ const parseConfigFile = (
   let rawConfig: unknown
   try {
     rawConfig =
-      extension === 'json' ? JSON.parse(contents) : parseYaml(contents)
+      extension === 'json'
+        ? JSON.parse(contents)
+        : parseYaml(contents, { maxAliases: 25 })
   } catch {
     throw new Error(
       `Could not parse config syntax in ${describeTarget(target)}.`,

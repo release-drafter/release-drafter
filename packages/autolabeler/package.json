@@ -34,7 +34,7 @@
   "dependencies": {
     "@release-drafter/core": "*",
     "arktype": "^3.0.11",
-    "yaml": "^2.9.1"
+    "js-yaml": "^5.6.1"
   },
   "license": "ISC",
   "private": true,

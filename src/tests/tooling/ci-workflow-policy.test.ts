@@ -1,9 +1,32 @@
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vite-plus/test'
-import { parse } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 
-const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'))
+type WorkflowStep = {
+  id?: string
+  name?: string
+  if?: string
+  uses?: string
+  run?: string
+  with?: Record<string, unknown>
+  env?: Record<string, unknown>
+}
+type WorkflowJob = {
+  if?: string
+  strategy?: Record<string, unknown>
+  steps: WorkflowStep[]
+}
+type WorkflowFile = {
+  on: Record<string, unknown>
+  concurrency: { group: string }
+  jobs: Record<string, WorkflowJob>
+}
+
+const parseWorkflow = (path: string) =>
+  parseYaml(readFileSync(path, 'utf8')) as WorkflowFile
+
+const workflow = parseWorkflow('.github/workflows/ci.yml')
 
 describe('combined CI workflow policy', () => {
   it('uses pinned Vite+ setup while preserving installed-dependency caches', () => {
@@ -11,23 +34,21 @@ describe('combined CI workflow policy', () => {
       workflow.jobs.tests,
       workflow.jobs['forge-conformance'],
     ]) {
-      const setup = job.steps.find((step: { uses?: string }) =>
+      const setup = job.steps.find((step) =>
         step.uses?.startsWith('voidzero-dev/setup-vp@'),
       )
-      expect(setup.uses).toMatch(/^voidzero-dev\/setup-vp@[a-f0-9]{40}$/u)
-      expect(setup.with).toEqual({
+      expect(setup?.uses).toMatch(/^voidzero-dev\/setup-vp@[a-f0-9]{40}$/u)
+      expect(setup?.with).toEqual({
         'version-file': 'package.json',
         'node-version-file': '.node-version',
         'run-install': false,
         cache: false,
       })
       const install = job.steps.find(
-        (step: { run?: string }) => step.run === 'vp install --frozen-lockfile',
+        (step) => step.run === 'vp install --frozen-lockfile',
       )
-      expect(install.if).toBe("steps.node-modules.outputs.cache-hit != 'true'")
-      expect(
-        job.steps.find((step: { id?: string }) => step.id === 'node-modules'),
-      ).toBeDefined()
+      expect(install?.if).toBe("steps.node-modules.outputs.cache-hit != 'true'")
+      expect(job.steps.find((step) => step.id === 'node-modules')).toBeDefined()
     }
   })
 
@@ -35,17 +56,9 @@ describe('combined CI workflow policy', () => {
     const jobs = [
       workflow.jobs['package-readiness'],
       ...['release', 'npm-publish', 'codegen', 'licensed'].flatMap((name) =>
-        Object.values(
-          parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8')).jobs,
-        ),
+        Object.values(parseWorkflow(`.github/workflows/${name}.yml`).jobs),
       ),
-    ] as Array<{
-      steps: Array<{
-        uses?: string
-        run?: string
-        with?: Record<string, unknown>
-      }>
-    }>
+    ]
     const setups = jobs.flatMap((job) =>
       job.steps.filter((step) =>
         step.uses?.startsWith('voidzero-dev/setup-vp@'),
@@ -58,7 +71,7 @@ describe('combined CI workflow policy', () => {
         'node-version-file': '.node-version',
         cache: true,
       })
-      expect(parse(String(setup.with?.['run-install']))).toEqual({
+      expect(parseYaml(String(setup.with?.['run-install']))).toEqual({
         args: ['--frozen-lockfile'],
       })
     }
@@ -80,16 +93,16 @@ describe('combined CI workflow policy', () => {
     expect(index('Save Vite Task cache')).toBeGreaterThan(
       index('Check for clean working directory'),
     )
-    expect(restore.with.path).toBe('node_modules/.vite/task-cache')
-    expect(restore.with.key).toBe(
+    expect(restore.with?.path).toBe('node_modules/.vite/task-cache')
+    expect(restore.with?.key).toBe(
       `vite-task-\${{ runner.os }}-\${{ runner.arch }}-\${{ github.run_id }}-\${{ github.run_attempt }}`,
     )
-    expect(restore.with['restore-keys']).toBe(
+    expect(restore.with?.['restore-keys']).toBe(
       `vite-task-\${{ runner.os }}-\${{ runner.arch }}-`,
     )
     expect(save.if).toBe('success()')
-    expect(save.with.path).toBe(restore.with.path)
-    expect(save.with.key).toBe(
+    expect(save.with?.path).toBe(restore.with?.path)
+    expect(save.with?.key).toBe(
       `\${{ steps.vite-task-cache.outputs.cache-primary-key }}`,
     )
     expect(JSON.stringify(workflow.jobs['forge-conformance'])).not.toContain(
@@ -101,12 +114,10 @@ describe('combined CI workflow policy', () => {
   })
 
   it('reruns release and publication validation without task-cache reuse', () => {
-    const release = parse(readFileSync('.github/workflows/release.yml', 'utf8'))
-    const npm = parse(readFileSync('.github/workflows/npm-publish.yml', 'utf8'))
+    const release = parseWorkflow('.github/workflows/release.yml')
+    const npm = parseWorkflow('.github/workflows/npm-publish.yml')
     for (const job of [release.jobs.prepare, npm.jobs.publish]) {
-      const commands = job.steps
-        .map((step: { run?: string }) => step.run)
-        .filter(Boolean)
+      const commands = job.steps.map((step) => step.run).filter(Boolean)
       expect(commands).toContain('vp run --no-cache ci')
       expect(commands).toContain('vp run --no-cache test:package-readiness')
       expect(JSON.stringify(job)).not.toContain('task-cache')
@@ -138,7 +149,7 @@ describe('combined CI workflow policy', () => {
         ).toBe(checks)
       }
       expect(
-        runInNewContext(workflow.jobs['forge-conformance-scope'].if, {
+        runInNewContext(workflow.jobs['forge-conformance-scope'].if ?? '', {
           github,
         }),
       ).toBe(forge)
@@ -148,10 +159,10 @@ describe('combined CI workflow policy', () => {
   it('uses PR source branches without label triggers', () => {
     expect(workflow.on).toHaveProperty('pull_request', null)
     const scope = workflow.jobs['forge-conformance-scope'].steps.find(
-      (step: { id?: string }) => step.id === 'scope',
+      (step) => step.id === 'scope',
     )
-    expect(scope.env.HEAD_REF).toBe(`\${{ github.head_ref }}`)
-    expect(JSON.stringify(scope.env)).not.toContain('LABEL')
+    expect(scope?.env?.HEAD_REF).toBe(`\${{ github.head_ref }}`)
+    expect(JSON.stringify(scope?.env)).not.toContain('LABEL')
   })
 
   it('keeps manual runs separate and forge failures visible', () => {
@@ -170,6 +181,8 @@ describe('combined CI workflow policy', () => {
         ),
       )
     expect(group('workflow_dispatch', '')).not.toBe(group('push', ''))
-    expect(workflow.jobs['forge-conformance'].strategy['fail-fast']).toBe(false)
+    expect(workflow.jobs['forge-conformance'].strategy?.['fail-fast']).toBe(
+      false,
+    )
   })
 })

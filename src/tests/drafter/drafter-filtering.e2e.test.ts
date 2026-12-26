@@ -873,11 +873,12 @@ describe('drafter e2e', () => {
       await runDrafter()
 
       expect(mocks.core.setFailed.mock.lastCall?.[0]).toMatchInlineSnapshot(`
-        "Unexpected block-seq-ind on same line with key at line 1, column 18:
+        "bad indentation of a mapping entry (1:18)
 
-        change-template: - #$NUMBER '$TITLE' @$AUTHOR
-                         ^
-        "
+         1 | change-template: - #$NUMBER '$TITLE' @$AUTHOR
+        ----------------------^
+         2 | template: |
+         3 |   # What's Changed"
       `)
     })
   })
