@@ -975,6 +975,31 @@ corresponding values in `release-drafter.yml`.
 | `commitish`             | The release target. Use a branch, commit SHA, fully qualified tag, or pull request ref. Release Drafter resolves tag and pull request refs to commit SHAs. A pull request merge ref forces dry-run mode because its merge commit is temporary. |
 | `header`                | Text to add before the template body.                                                                                                                                                                                                          |
 | `footer`                | Text to add after the template body.                                                                                                                                                                                                           |
+| `files`                 | Newline-separated glob patterns of files to upload as release assets. See [Upload release assets](#upload-release-assets).                                                                                                                     |
+
+## Upload release assets
+
+Set `files` to upload build outputs to the drafted release. Each line is a glob
+pattern relative to the working directory. Each matched file uploads under its
+base name, and an existing asset with the same name is replaced, so every run
+refreshes the assets of the same draft. GitHub can rename an uploaded file whose
+name contains unsupported characters, such as spaces. Such an asset is not
+matched for replacement, and a later upload of the same file fails, so use
+asset-safe file names. Directories are skipped, a pattern that
+matches no file logs a warning, and two matched files with the same base name
+fail the step before the release is written. With `publish: true`, the action
+uploads the assets to the draft and then publishes it. With `dry-run: true`, it
+only logs the files.
+
+```yaml
+steps:
+  # Earlier steps build or download the files into artifacts/.
+  - uses: release-drafter/release-drafter@v8
+    with:
+      files: |
+        artifacts/**/*.zip
+        artifacts/checksums.txt
+```
 
 ## Action outputs
 

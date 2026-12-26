@@ -11,6 +11,8 @@ const exclusiveInputSchema = object({
   tag: string().optional(),
   version: string().optional(),
   publish: stringbool().optional().default(false),
+  /** Newline-separated glob patterns of files to upload as release assets. */
+  files: string().optional(),
 }).and(sharedInputSchema)
 
 export const actionInputSchema = exclusiveInputSchema.and(commonConfigSchema)

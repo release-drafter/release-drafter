@@ -1,5 +1,7 @@
-import { A as info, C as stringbool, D as context, S as string, c as writeActionOutputs, d as getRepository, f as noopLogger, i as sharedInputSchema, j as setFailed, l as actionLogger, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
+import { A as info, C as stringbool, D as context, M as warning, S as string, c as writeActionOutputs, d as getRepository, f as noopLogger, i as sharedInputSchema, j as setFailed, l as actionLogger, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
 import { C as changeForCategory, D as splitCommitMessage, E as commitAuthors, S as changeDate, T as commitAuthorKey, _ as filterChangesByPreCategories, a as COERCE, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigSchema, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as getChangelogCategories, w as changeTitle, x as needsPullRequestChangedFiles, y as getVersionResolverCategories } from "../../chunks/get-release-drafter-config.js";
+import { glob, readFile, stat } from "node:fs/promises";
+import path from "node:path";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
 var COERCE_EXACT = safeRegex(COERCE);
 var COERCE_FULL_EXACT = safeRegex(COERCE_FULL);
@@ -1613,7 +1615,9 @@ var exclusiveInputSchema = object({
 	name: string().optional(),
 	tag: string().optional(),
 	version: string().optional(),
-	publish: stringbool().optional().default(false)
+	publish: stringbool().optional().default(false),
+	/** Newline-separated glob patterns of files to upload as release assets. */
+	files: string().optional()
 }).and(sharedInputSchema);
 var actionInputSchema = exclusiveInputSchema.and(commonConfigSchema);
 // packages/gh-actions/src/drafter/action-metadata.ts
@@ -1633,7 +1637,8 @@ var actionInputNames = defineActionInputNames()([
 	"header",
 	"footer",
 	"dry-run",
-	"filter-by-range"
+	"filter-by-range",
+	"files"
 ]);
 var actionOutputNames = [
 	"id",
@@ -1653,6 +1658,71 @@ var getActionInput = () => actionInputSchema.parse(readActionInputs(actionInputN
 // packages/gh-actions/src/drafter/get-config.ts
 var getConfig = async (configName, token) => {
 	return getReleaseDrafterConfig(configName, context, token);
+};
+// packages/gh-actions/src/drafter/release-assets.ts
+/** Split the multiline `files` input into glob patterns. */
+var parseFilePatterns = (files) => (files ?? "").split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean);
+/**
+* Resolve glob patterns to files, keyed by the asset name they upload as.
+* Directories are skipped. Two different files with the same base name fail,
+* because a release cannot hold two assets with the same name.
+*/
+var resolveReleaseAssets = async (patterns) => {
+	const assets = /* @__PURE__ */ new Map();
+	for (const pattern of patterns) {
+		const matches = [];
+		for await (const match of glob(pattern)) if ((await stat(match)).isFile()) matches.push(match);
+		if (matches.length === 0) {
+			warning(`No files matched "${pattern}".`);
+			continue;
+		}
+		for (const file of matches.sort()) {
+			const name = path.basename(file);
+			const existing = assets.get(name);
+			if (existing && path.resolve(existing) !== path.resolve(file)) throw new Error(`Release assets must have unique names: "${existing}" and "${file}" both upload as "${name}".`);
+			assets.set(name, file);
+		}
+	}
+	return assets;
+};
+/**
+* Upload files to a release. An existing asset with the same name is replaced,
+* so later runs can refresh the assets of the same draft release.
+*/
+var uploadReleaseAssets = async (params) => {
+	const { assets, octokit, release, repository } = params;
+	if (!release.uploadUrl) throw new Error(`Release ${release.id} has no upload URL.`);
+	const owner = repository.owner;
+	const repo = repository.name;
+	const existingAssets = await octokit.paginate(octokit.rest.repos.listReleaseAssets, {
+		owner,
+		repo,
+		release_id: Number(release.id),
+		per_page: 100
+	});
+	for (const [name, file] of assets) {
+		const data = await readFile(file);
+		const existing = existingAssets.find((asset) => asset.name === name);
+		if (existing) {
+			info(`Replacing release asset ${name}...`);
+			await octokit.rest.repos.deleteReleaseAsset({
+				owner,
+				repo,
+				asset_id: existing.id
+			});
+		}
+		info(`Uploading ${file} as release asset ${name}...`);
+		await octokit.request({
+			method: "POST",
+			url: release.uploadUrl,
+			name,
+			data,
+			headers: {
+				"content-type": "application/octet-stream",
+				"content-length": data.byteLength
+			}
+		});
+	}
 };
 // packages/gh-actions/src/drafter/set-action-output.ts
 /** Set every declared Drafter action output from the release result. */
@@ -1695,13 +1765,41 @@ async function run() {
 			defaultCommitish: context.ref || context.payload.ref,
 			logger: actionLogger
 		});
+		const adapter = getGitHubAdapter(input.token);
+		const repository = getRepository();
+		const releaseInput = toReleaseInput(input);
+		const assets = await resolveReleaseAssets(parseFilePatterns(input.files));
+		const publishAfterUpload = assets.size > 0 && releaseInput.publish && !releaseInput.dryRun;
 		const result = await draftRelease({
-			adapter: getGitHubAdapter(input.token),
+			adapter,
 			config,
-			input: toReleaseInput(input),
+			input: publishAfterUpload ? {
+				...releaseInput,
+				publish: false
+			} : releaseInput,
 			logger: actionLogger,
-			repository: getRepository()
+			repository
 		});
+		if (assets.size > 0 && !result.release) info(`[dry-run] Would upload release assets: ${[...assets.values()].join(", ")}`);
+		if (assets.size > 0 && result.release) {
+			await uploadReleaseAssets({
+				assets,
+				octokit: adapter.octokit,
+				release: result.release,
+				repository
+			});
+			if (publishAfterUpload) {
+				info("Publishing release...");
+				result.release = await adapter.updateRelease({
+					repository,
+					release: result.release,
+					payload: {
+						...result.releasePayload,
+						draft: false
+					}
+				});
+			}
+		}
 		setActionOutput(result);
 	} catch (error) {
 		if (error instanceof Error) setFailed(error.message);
