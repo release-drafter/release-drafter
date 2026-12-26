@@ -3,6 +3,7 @@ import {
   formatErrorMessage,
   type Logger,
   noopLogger,
+  paginateBounded,
   parseRetryAfterMs,
   readBoundedBody,
   type Repository,
@@ -90,14 +91,9 @@ const requestMetadata = (headers: Headers) => {
     .join(', ')
 }
 
-const hasNextPage = (response: Expanded<unknown[]>) => {
-  const total = Number(response.headers['x-total'])
-  if (Number.isSafeInteger(total) && total > response.data.length) return true
-  return (
-    Boolean(response.headers['x-next-page']?.trim()) ||
-    /rel="next"/.test(response.headers.link ?? '')
-  )
-}
+const hasNextPage = (response: Expanded<unknown[]>) =>
+  Boolean(response.headers['x-next-page']?.trim()) ||
+  /rel="next"/.test(response.headers.link ?? '')
 
 const GITLAB_MAX_PAGE_SIZE = 100
 
@@ -315,51 +311,27 @@ export class GitLabClient {
     )
   }
 
-  async paginated<T>(
+  paginated<T>(
     fetchPage: (page: number) => Promise<Expanded<T[]>>,
     maximum = this.limits.maxItemsPerList,
     pageSize = this.limits.pageSize,
     overflowMessage?: string,
   ) {
-    const items: T[] = []
-    let advertisedTotal: number | undefined
-    for (let page = 1; page <= this.limits.maxPages; page += 1) {
-      const response = await fetchPage(page)
-      const total = Number(response.headers['x-total'])
-      if (Number.isSafeInteger(total) && total >= 0) {
-        if (advertisedTotal !== undefined && advertisedTotal !== total)
-          throw new Error(
-            `GitLab pagination total changed from ${advertisedTotal} to ${total}`,
-          )
-        advertisedTotal = total
-        if (total > maximum)
-          throw new Error(
-            overflowMessage ??
-              `GitLab pagination advertised ${total} items, above the ${maximum} item limit`,
-          )
-      }
-      if (items.length + response.data.length > maximum)
-        throw new Error(
-          overflowMessage ??
-            `GitLab pagination exceeded the ${maximum} item limit`,
-        )
-      items.push(...response.data)
-      if (advertisedTotal !== undefined) {
-        if (items.length > advertisedTotal)
-          throw new Error(
-            `GitLab pagination received more items than the advertised total of ${advertisedTotal}`,
-          )
-        if (items.length === advertisedTotal) return items
-        if (response.data.length === 0)
-          throw new Error(
-            `GitLab pagination was incomplete: expected ${advertisedTotal} items but received ${items.length}`,
-          )
-      } else if (!hasNextPage(response) && response.data.length < pageSize)
-        return items
-    }
-    throw new Error(
-      `GitLab pagination reached the ${this.limits.maxPages} page limit before proving completion`,
-    )
+    return paginateBounded({
+      label: 'GitLab',
+      maxPages: this.limits.maxPages,
+      maxItems: maximum,
+      pageSize,
+      overflowMessage,
+      fetchPage: async (page) => {
+        const response = await fetchPage(page)
+        return {
+          items: response.data,
+          totalHeader: response.headers['x-total'],
+          hasNextPage: hasNextPage(response),
+        }
+      },
+    })
   }
 
   diffs(project: string, iid: number, budget: RequestBudget) {

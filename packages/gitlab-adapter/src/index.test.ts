@@ -123,7 +123,7 @@ describe('GitLab response fallbacks', () => {
       json([{ tag_name: 'v1' }, { tag_name: 'v2' }], {}, { 'x-total': '1' }),
     )
     await expect(adapter(fetch).listReleases({ repository })).rejects.toThrow(
-      'more items than the advertised total of 1',
+      'received 2 items, above the advertised total of 1',
     )
   })
 

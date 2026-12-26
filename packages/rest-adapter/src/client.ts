@@ -3,6 +3,7 @@ import {
   type Logger,
   mapConcurrent,
   noopLogger,
+  paginateBounded,
   readBoundedBody,
   type Repository,
   redactToken,
@@ -178,59 +179,31 @@ export class RestClient {
         'REST pagination page size must be a positive safe integer',
       )
     }
-    const items: T[] = []
     const pagination = this.profile.response.pagination
-    let advertisedTotal: number | undefined
-    for (let page = 1; page <= this.limits.maxPages; page += 1) {
-      const response = await this.requestJson<T[]>({
-        repository: params.repository,
-        path: params.path,
-        budget: params.budget,
-        query: {
-          ...params.query,
-          [pagination.pageParameter]: page,
-          [pagination.limitParameter]: pageSize,
-        },
-      })
-      if (!response || !Array.isArray(response.data)) {
-        throw new Error('REST paginated response was not an array')
-      }
-      if (items.length + response.data.length > maximum) {
-        throw new Error(`REST pagination exceeded the ${maximum} item limit`)
-      }
-      items.push(...response.data)
-      const totalHeader = response.headers.get(pagination.totalCountHeader)
-      const normalizedTotal = totalHeader?.trim()
-      const total =
-        normalizedTotal && /^\d+$/.test(normalizedTotal)
-          ? Number(normalizedTotal)
-          : undefined
-      if (Number.isSafeInteger(total) && (total as number) >= 0) {
-        if (advertisedTotal !== undefined && advertisedTotal !== total) {
-          throw new Error(
-            `REST pagination total changed from ${advertisedTotal} to ${total}`,
-          )
+    return paginateBounded({
+      label: 'REST',
+      maxPages: this.limits.maxPages,
+      maxItems: maximum,
+      pageSize,
+      fetchPage: async (page) => {
+        const response = await this.requestJson<T[]>({
+          repository: params.repository,
+          path: params.path,
+          budget: params.budget,
+          query: {
+            ...params.query,
+            [pagination.pageParameter]: page,
+            [pagination.limitParameter]: pageSize,
+          },
+        })
+        if (!response || !Array.isArray(response.data)) {
+          throw new Error('REST paginated response was not an array')
         }
-        advertisedTotal = total
-        if ((total as number) > maximum) {
-          throw new Error(
-            `REST pagination advertised ${total} items, above the ${maximum} item limit`,
-          )
+        return {
+          items: response.data,
+          totalHeader: response.headers.get(pagination.totalCountHeader),
         }
-      }
-      if (advertisedTotal !== undefined) {
-        if (items.length > advertisedTotal) {
-          throw new Error(
-            `REST pagination received ${items.length} items, above the advertised total of ${advertisedTotal}`,
-          )
-        }
-        if (items.length >= advertisedTotal) return items
-      } else if (response.data.length < pageSize) {
-        return items
-      }
-    }
-    throw new Error(
-      `REST pagination reached the ${this.limits.maxPages} page limit before proving completion`,
-    )
+      },
+    })
   }
 }

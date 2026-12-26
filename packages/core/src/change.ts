@@ -10,6 +10,14 @@ export const changeTitle = (change: Change) =>
     ? change.pullRequest.title
     : splitCommitMessage(change.commit.message).title || change.commit.oid
 
+export const changeReference = (change: Change) => {
+  if (change.type === 'pull-request') return `#${change.pullRequest.number}`
+  const shortSha = change.commit.oid.slice(0, 7)
+  return change.commit.url
+    ? `[\`${shortSha}\`](${change.commit.url})`
+    : `\`${shortSha}\``
+}
+
 export const changeDate = (change: Change) =>
   change.type === 'pull-request'
     ? change.pullRequest.mergedAt

@@ -17,6 +17,7 @@ import {
   type PullRequestReader,
   type ReleaseInput,
   type Repository,
+  trimTrailingSlashes,
 } from '@release-drafter/core'
 import { ForgejoAdapter } from '@release-drafter/forgejo-adapter'
 import { GiteaAdapter } from '@release-drafter/gitea-adapter'
@@ -247,7 +248,7 @@ const matchesEndpoint = (
   return (
     url.protocol === expectedProtocol &&
     url.host.toLowerCase() === expectedHost &&
-    url.pathname.replace(/\/+$/, '') === expectedPath
+    trimTrailingSlashes(url.pathname) === expectedPath
   )
 }
 
@@ -280,7 +281,7 @@ const selectForge = (params: {
   const serverIsGitHub =
     serverHost === 'github.com' &&
     server.port === '' &&
-    server.pathname.replace(/\/+$/, '') === ''
+    trimTrailingSlashes(server.pathname) === ''
   const apiIsGitHub =
     params.apiUrl === undefined ||
     matchesEndpoint(
@@ -335,7 +336,7 @@ const getGitHubHostedApiOrigin = (
   if (
     server.protocol !== 'https:' ||
     server.port !== '' ||
-    server.pathname.replace(/\/+$/, '') !== ''
+    trimTrailingSlashes(server.pathname) !== ''
   )
     return undefined
 
