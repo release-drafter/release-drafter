@@ -62,7 +62,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@octokit/openapi-webhooks-types": "^12.2.0",
+    "@octokit/openapi-webhooks-types": "^12.2.1",
     "vite-plus": "1.11.0"
   },
   "license": "ISC",
