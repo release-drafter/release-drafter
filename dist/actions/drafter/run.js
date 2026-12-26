@@ -384,7 +384,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 	return input;
 }, renderTemplate = (params) => {
 	let { template, object, replacers } = params;
-	return applyReplacers(template.replace(/(\$[A-Z_]+)/g, (_, k) => {
+	return applyReplacers(template.replace(/(\$[A-Z_]*[A-Z])/g, (_, k) => {
 		let result;
 		if (!((key) => key in object && object[key] !== void 0 && object[key] !== null)(k)) result = k;
 		else if (typeof object[k] == "object") {
