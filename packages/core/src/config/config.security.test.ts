@@ -110,6 +110,12 @@ describe('config loader security', () => {
       key: '__proto__',
     },
     {
+      name: 'YAML __proto__ key',
+      target: 'release-drafter.yml',
+      contents: 'template: safe\n__proto__:\n  polluted: true\n',
+      key: '__proto__',
+    },
+    {
       name: 'nested YAML constructor key',
       target: 'release-drafter.yml',
       contents: 'template: safe\nnested:\n  constructor:\n    polluted: true\n',
@@ -137,6 +143,70 @@ describe('config loader security', () => {
     ).rejects.toThrow(`Unsafe config key '${key}'`)
     expect(Object.prototype).not.toHaveProperty('polluted')
     expect(getRepositoryConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects unsafe YAML tags and excessive alias counts', async () => {
+    const excessiveAliases = `base: &a value\ntemplate: safe\nextra:\n${Array.from(
+      { length: 26 },
+      () => '  - *a',
+    ).join('\n')}\n`
+
+    for (const payload of [
+      'template: !!js/function "function() { return 1 }"\n',
+      excessiveAliases,
+      '',
+      'template: a\n---\ntemplate: b\n',
+    ]) {
+      await expect(
+        loadConfig(
+          options({
+            reader: {
+              getRepositoryConfig: vi.fn<() => Promise<string>>(
+                async () => payload,
+              ),
+            },
+          }),
+        ),
+      ).rejects.toThrow('Could not parse config syntax')
+    }
+  })
+
+  it('allows legitimate YAML anchor reuse within the expansion limit', async () => {
+    const config = await loadConfig(
+      options({
+        reader: {
+          getRepositoryConfig: vi.fn<() => Promise<string>>(async () =>
+            [
+              '_shared: &shared',
+              '  - bug',
+              'template: safe',
+              'categories:',
+              '  - title: Bugs',
+              '    labels: *shared',
+            ].join('\n'),
+          ),
+        },
+      }),
+    )
+
+    expect(config.categories[0]?.labels).toEqual(['bug'])
+  })
+
+  it('uses YAML 1.2 Core schema without implicit YAML 1.1 date or boolean coercion', async () => {
+    const config = await loadConfig(
+      options({
+        reader: {
+          getRepositoryConfig: vi.fn<() => Promise<string>>(
+            async () =>
+              'template: 2026-01-01\nname-template: yes\ntag-template: on\n',
+          ),
+        },
+      }),
+    )
+
+    expect(config.template).toBe('2026-01-01')
+    expect(config['name-template']).toBe('yes')
+    expect(config['tag-template']).toBe('on')
   })
 
   it('probes blob URL splits until a slash-containing ref resolves', async () => {

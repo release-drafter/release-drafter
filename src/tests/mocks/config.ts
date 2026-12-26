@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { parse } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 import type { composeConfigGet } from '#gh-actions/common/config/index.ts'
 import { mocks } from './hoisted.ts'
 
@@ -97,7 +97,7 @@ export const mockedConfigModule = async (
         `${mockedConfig}.yml`,
       )
       return {
-        config: parse(readFileSync(p, 'utf-8')),
+        config: parseYaml(readFileSync(p, 'utf-8')) as Record<string, unknown>,
         contexts: mocks.getContextsConfigWasFetchedFrom(),
       }
     } else {

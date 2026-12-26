@@ -67,8 +67,21 @@ autolabeler:
     },
   )
 
-  it('rejects missing rules and empty matcher values', async () => {
+  it('rejects missing rules, unsafe YAML tags, excessive aliases, and empty matcher values', async () => {
     await expect(parseConfigFile('{}')).rejects.toThrow(TraversalError)
+    await expect(
+      parseConfigFile(
+        'autolabeler:\n  - label: !!js/function "function() { return 1 }"\n',
+      ),
+    ).rejects.toThrow(/unknown scalar tag/i)
+    await expect(
+      parseConfigFile(
+        `base: &a docs/**\nautolabeler:\n  - label: docs\n    files:\n${Array.from(
+          { length: 26 },
+          () => '      - *a',
+        ).join('\n')}\n`,
+      ),
+    ).rejects.toThrow(/maxAliases/i)
     await expect(
       parseConfigFile(`
 autolabeler:
@@ -77,6 +90,22 @@ autolabeler:
       - ''
 `),
     ).rejects.toThrow(TraversalError)
+  })
+
+  it('allows legitimate YAML anchor reuse within the expansion limit', async () => {
+    await expect(
+      parseConfigFile(
+        [
+          '_docs: &docs',
+          '  - docs/**',
+          'autolabeler:',
+          '  - label: documentation',
+          '    files: *docs',
+        ].join('\n'),
+      ),
+    ).resolves.toMatchObject({
+      autolabeler: [{ label: 'documentation', files: ['docs/**'] }],
+    })
   })
 
   it('parses multiple labels and an explicit stop option', async () => {

@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { parse as parseYaml } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 import {
   actionInputNames as autolabelerInputNames,
   actionOutputNames as autolabelerOutputNames,
@@ -184,15 +184,20 @@ writeFileSync('THIRD_PARTY_NOTICES', 'fixture notices')
   })
 
   it('preserves action compatibility metadata', () => {
-    const rootAction = parseYaml(readFileSync('action.yml', 'utf8'))
-    const drafterAction = parseYaml(readFileSync('drafter/action.yml', 'utf8'))
-    const autolabelerAction = parseYaml(
-      readFileSync('autolabeler/action.yml', 'utf8'),
-    )
-    const checkPrAction = parseYaml(readFileSync('check-pr/action.yml', 'utf8'))
-    const normalizeMain = (metadata: Record<string, unknown>) => ({
+    type ActionMetadata = Record<string, unknown> & {
+      runs: Record<string, unknown>
+      inputs: Record<string, unknown>
+      outputs?: Record<string, unknown>
+    }
+    const readAction = (path: string) =>
+      parseYaml(readFileSync(path, 'utf8')) as ActionMetadata
+    const rootAction = readAction('action.yml')
+    const drafterAction = readAction('drafter/action.yml')
+    const autolabelerAction = readAction('autolabeler/action.yml')
+    const checkPrAction = readAction('check-pr/action.yml')
+    const normalizeMain = (metadata: ActionMetadata) => ({
       ...metadata,
-      runs: { ...(metadata.runs as object), main: '<normalized>' },
+      runs: { ...metadata.runs, main: '<normalized>' },
     })
 
     expect(normalizeMain(rootAction)).toEqual(normalizeMain(drafterAction))
@@ -224,7 +229,7 @@ writeFileSync('THIRD_PARTY_NOTICES', 'fixture notices')
     expect(Object.keys(rootAction.inputs).sort()).toEqual(
       [...drafterInputNames].sort(),
     )
-    expect(Object.keys(rootAction.outputs).sort()).toEqual(
+    expect(Object.keys(rootAction.outputs ?? {}).sort()).toEqual(
       [...drafterOutputNames].sort(),
     )
     expect(Object.keys(autolabelerAction.inputs).sort()).toEqual(
