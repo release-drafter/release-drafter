@@ -17,6 +17,7 @@ const packageDirectory = join(repositoryRoot, 'packages/release-drafter')
 const separator = '='.repeat(79)
 
 export const bundledDependencies = [
+  'arktype',
   'balanced-match',
   'brace-expansion',
   'compare-versions',
@@ -25,7 +26,6 @@ export const bundledDependencies = [
   'minimatch',
   'verkit',
   'yaml',
-  'zod',
 ] as const
 
 const packageLock = JSON.parse(

@@ -1,4 +1,4 @@
-import { ZodError } from 'zod'
+import { TraversalError } from 'arktype'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { configSchema } from './config.schema.ts'
 import { parseConfig } from './parse-config.ts'
@@ -62,13 +62,13 @@ autolabeler:
     'rejects invalid sync-labels: %j',
     (syncLabels) => {
       expect(() =>
-        configSchema.parse({ autolabeler: [], 'sync-labels': syncLabels }),
-      ).toThrow(ZodError)
+        configSchema.assert({ autolabeler: [], 'sync-labels': syncLabels }),
+      ).toThrow(TraversalError)
     },
   )
 
   it('rejects missing rules and empty matcher values', async () => {
-    await expect(parseConfigFile('{}')).rejects.toThrow(ZodError)
+    await expect(parseConfigFile('{}')).rejects.toThrow(TraversalError)
     await expect(
       parseConfigFile(`
 autolabeler:
@@ -76,7 +76,7 @@ autolabeler:
     title:
       - ''
 `),
-    ).rejects.toThrow(ZodError)
+    ).rejects.toThrow(TraversalError)
   })
 
   it('parses multiple labels and an explicit stop option', async () => {
@@ -99,8 +99,8 @@ autolabeler:
       label,
     })),
   )('rejects invalid label configuration $label', ({ label }) => {
-    expect(() => configSchema.parse({ autolabeler: [{ label }] })).toThrow(
-      ZodError,
+    expect(() => configSchema.assert({ autolabeler: [{ label }] })).toThrow(
+      TraversalError,
     )
   })
 
@@ -109,29 +109,29 @@ autolabeler:
   )(
     'rejects invalid labels configuration $labels even with a valid scalar label',
     ({ labels }) => {
-      expect(() => configSchema.parse({ autolabeler: [{ labels }] })).toThrow(
-        ZodError,
+      expect(() => configSchema.assert({ autolabeler: [{ labels }] })).toThrow(
+        TraversalError,
       )
       expect(() =>
-        configSchema.parse({ autolabeler: [{ labels, label: 'valid' }] }),
-      ).toThrow(ZodError)
+        configSchema.assert({ autolabeler: [{ labels, label: 'valid' }] }),
+      ).toThrow(TraversalError)
     },
   )
 
   it('requires labels or the backward-compatible label option', () => {
     expect(() =>
-      configSchema.parse({ autolabeler: [{ files: ['docs/**'] }] }),
-    ).toThrow(ZodError)
+      configSchema.assert({ autolabeler: [{ files: ['docs/**'] }] }),
+    ).toThrow(TraversalError)
   })
 
   it('rejects an invalid scalar label even with a valid labels list', () => {
     expect(() =>
-      configSchema.parse({ autolabeler: [{ labels: ['valid'], label: '' }] }),
-    ).toThrow(ZodError)
+      configSchema.assert({ autolabeler: [{ labels: ['valid'], label: '' }] }),
+    ).toThrow(TraversalError)
   })
 
   it('normalizes the scalar label and combines both forms without mutating config', () => {
-    const config = configSchema.parse({
+    const config = configSchema.assert({
       autolabeler: [
         { label: 'legacy' },
         { labels: ['canonical'] },
@@ -156,10 +156,10 @@ autolabeler:
     'rejects invalid fallback $fallback',
     ({ fallback }) => {
       expect(() =>
-        configSchema.parse({
+        configSchema.assert({
           autolabeler: [{ labels: ['needs-triage'], fallback }],
         }),
-      ).toThrow(ZodError)
+      ).toThrow(TraversalError)
     },
   )
 
@@ -190,7 +190,7 @@ autolabeler:
   ])(
     'rejects $name in both config parsing entrypoints',
     async ({ rules, error }) => {
-      const config = configSchema.parse({ autolabeler: rules })
+      const config = configSchema.assert({ autolabeler: rules })
       expect(() =>
         parseConfig({
           config,
@@ -205,14 +205,14 @@ autolabeler:
 
   it('rejects a nonboolean stop option', () => {
     expect(() =>
-      configSchema.parse({
+      configSchema.assert({
         autolabeler: [{ label: 'bug', 'stop-on-match': 'true' }],
       }),
-    ).toThrow(ZodError)
+    ).toThrow(TraversalError)
   })
 
   it('compiles regex matchers without mutating parsed config', () => {
-    const config = configSchema.parse({
+    const config = configSchema.assert({
       autolabeler: [
         {
           labels: ['feature', 'core'],
@@ -241,7 +241,7 @@ autolabeler:
 
   it('drops only rules containing an invalid regex and reports legacy warning text', () => {
     const warning = vi.fn<(message: string | Error) => void>()
-    const config = configSchema.parse({
+    const config = configSchema.assert({
       autolabeler: [
         { label: 'broken', branch: ['/[/'], title: ['feat'], body: ['body'] },
         { label: 'valid', title: ['/fix/i'] },

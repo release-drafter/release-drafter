@@ -24,5 +24,5 @@ export const getConfig = async (
       `Config fetched ${source.scheme === 'file' ? 'locally' : `on remote "${source.repo.owner}/${source.repo.repo}${source.ref ? `@${source.ref}` : ''}"${source.ref ? '' : ' on the default branch'}`}.`,
     )
   }
-  return parseConfig({ config: configSchema.parse(config), logger: core })
+  return parseConfig({ config: configSchema.assert(config), logger: core })
 }

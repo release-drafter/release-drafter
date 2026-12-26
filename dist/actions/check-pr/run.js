@@ -1,5 +1,12 @@
-import { A as info, D as context, S as string, a as tokenInputSchema, b as number, c as writeActionOutputs, g as array, h as _enum, j as setFailed, k as error, l as actionLogger, o as defineActionInputNames, r as ConfigError, s as readActionInputs, w as union, x as object } from "../../chunks/config.js";
-import { b as matchesCategoryCondition, g as evaluateCategories, n as mergeInputAndConfig, t as getReleaseDrafterConfig } from "../../chunks/get-release-drafter-config.js";
+import { B as checkDigest, Dt as info, Et as error, G as describeShape, J as failsIn, Ot as setFailed, U as checkInput, V as checkFacts, Y as failsKeyWith, Z as failsWith, a as sharedActionInputDefinition, at as ThrownIssues, b as intersection5et56k08qt8isAllows, bt as throwOnDefault, c as readActionInputs, et as siteOf, ft as failsVal, ht as missingTextOf, i as resolveActionToken, it as Issues, l as writeActionOutputs, o as intersectionva77sf1b4nkweAllows, pt as keepOwn, r as ConfigError, rt as unreadErrors, s as defineActionInputNames, u as actionLogger, ut as copyOf, wt as context } from "../../chunks/config.js";
+import { _ as evaluateCategories, h as intersectionjwoce80uu70f1Allows, n as mergeInputAndConfig, t as getReleaseDrafterConfig, x as matchesCategoryCondition } from "../../chunks/get-release-drafter-config.js";
+// \0~arktype/create1u4lwxh08sz9pd-1py7g121k28i9p
+var create1u4lwxh08sz9pd = (allows, transform) => {
+	const validator = (data, pipedFromCtx, onFail) => allows(data) ? transform ? transform(data) : data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
+	validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault);
+	validator.allows = allows;
+	return validator;
+};
 // packages/core/src/pull-request-validation.ts
 /** Remove path predicates and conditions that contain only path predicates. */
 var projectPullRequestValidationCategories = (categories) => categories.flatMap((category) => {
@@ -35,6 +42,56 @@ var evaluatePullRequest = (pullRequest, categories) => {
 // packages/gh-actions/src/check-pr/action-metadata.ts
 var actionInputNames = defineActionInputNames()(["config-name", "token"]);
 var actionOutputNames = ["labels"];
+// \0~arktype/intersection9437lk1ao10rs
+var intersection9437lk1ao10rsAllows = (data, ctx) => {
+	return typeof data.name === "string" || !failsKeyWith(ctx, data, "name", "domain", "a string");
+};
+// \0~arktype/union5r8vuo03b3os8
+var union5r8vuo03b3os8Allows = (data, ctx) => {
+	return typeof data === "string" ? true : (typeof data === "object" ? data !== null : typeof data === "function") ? intersection9437lk1ao10rsAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or an object");
+};
+// \0~arktype/union1wnx9rr09njy6z
+var union1wnx9rr09njy6zAllows = (data, ctx) => {
+	switch (data) {
+		case "edited":
+		case "labeled":
+		case "opened":
+		case "ready_for_review":
+		case "reopened":
+		case "synchronize":
+		case "unlabeled": return true;
+	}
+	return !failsWith(ctx, data, "discriminant", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"");
+};
+// \0~arktype/intersectionaop45s176mvzr
+var intersectionaop45s176mvzrAllows = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	return !failsIn(ctx, intersection5et56k08qt8isAllows, data, "ref", "a string");
+};
+// \0~arktype/intersection104vf1d1hokt1q
+var intersection104vf1d1hokt1qAllows = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (failsIn(ctx, union5r8vuo03b3os8Allows, data, i)) return false;
+	return true;
+};
+// \0~arktype/intersection1ntld7y183ovts
+var intersection1ntld7y183ovtsAllows = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	return !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title", "a string") && !failsIn(ctx, intersection104vf1d1hokt1qAllows, data, "labels", "an array") && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "base", "an object");
+};
+// \0~arktype/intersection1zjtfl0ly9d9r
+var intersection1zjtfl0ly9d9rAllows = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	return !failsIn(ctx, union1wnx9rr09njy6zAllows, data, "action", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"") && !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersection1ntld7y183ovtsAllows, data, "pull_request", "an object");
+};
+// \0~arktype/f1owpb02pq95k-jqin0o1254j9g
+var created1 = /* @__PURE__ */ (() => {
+	return create1u4lwxh08sz9pd(intersection1zjtfl0ly9d9rAllows);
+})();
+var factory0$1 = (p0) => {
+	checkDigest(p0, "1vc9w9omhzz");
+	return created1;
+};
 // packages/gh-actions/src/check-pr/event.ts
 var supportedPullRequestActions = [
 	"opened",
@@ -45,36 +102,55 @@ var supportedPullRequestActions = [
 	"unlabeled",
 	"ready_for_review"
 ];
-var labelSchema = union([string(), object({ name: string() })]);
-var pullRequestEventSchema = object({
-	action: _enum(supportedPullRequestActions),
-	number: number().int().positive(),
-	pull_request: object({
-		title: string().min(1),
-		labels: array(labelSchema),
-		base: object({ ref: string().min(1) })
-	})
-});
+var pullRequestEventSchema = /* @__PURE__ */ factory0$1(supportedPullRequestActions);
 /** Validate and normalize the current pull request webhook payload. */
 var parsePullRequestEvent = (eventName, payload) => {
 	if (eventName !== "pull_request" && eventName !== "pull_request_target") throw new Error(`Unsupported event '${eventName || "[undefined]"}'. Expected 'pull_request' or 'pull_request_target'.`);
-	const result = pullRequestEventSchema.safeParse(payload);
-	if (!result.success) {
-		const action = typeof payload === "object" && payload !== null && "action" in payload ? String(payload.action) : "[undefined]";
-		if (action !== "[undefined]" && !supportedPullRequestActions.includes(action)) throw new Error(`Unsupported pull request action '${action}'. Supported actions: ${supportedPullRequestActions.join(", ")}.`);
-		throw new Error(`Malformed pull request event: ${result.error.message}`);
+	const result = pullRequestEventSchema(payload);
+	if (result instanceof Issues) {
+		const actionIssue = result.issues.find((issue) => issue.path.length === 1 && issue.path[0] === "action" && issue.code !== "required");
+		if (actionIssue) throw new Error(`Unsupported pull request action '${String(actionIssue.data)}'. Supported actions: ${supportedPullRequestActions.join(", ")}.`, { cause: new ThrownIssues(result) });
+		throw new Error(`Malformed pull request event: ${result.summary}`, { cause: new ThrownIssues(result) });
 	}
 	return {
-		number: result.data.number,
-		title: result.data.pull_request.title,
-		labels: result.data.pull_request.labels.map((label) => typeof label === "string" ? label : label.name),
-		baseRef: result.data.pull_request.base.ref
+		number: result.number,
+		title: result.pull_request.title,
+		labels: result.pull_request.labels.map((label) => typeof label === "string" ? label : label.name),
+		baseRef: result.pull_request.base.ref
 	};
 };
+// \0~arktype/intersection1u5g4q214g90k9
+var intersection1u5g4q214g90k9R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") };
+var intersection1u5g4q214g90k9Allows = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	return (!("config-name" in data) || !(!(typeof data["config-name"] === "string") && (!ctx?._e || failsVal(ctx, data, "config-name", "domain", "a string")))) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection1u5g4q214g90k9R2.m));
+};
+var structurezbsd9416lxw4zTransform = (data) => {
+	"use strict";
+	let out = data;
+	if (!("config-name" in data)) {
+		out = copyOf(data);
+		out["config-name"] = "release-drafter.yml";
+	}
+	if (out !== data) keepOwn(out, data, "config-name", "token");
+	return out;
+};
+var intersection1u5g4q214g90k9Transform = structurezbsd9416lxw4zTransform;
+// \0~arktype/createl3dydf1m9ejyc-1s5s8rl035n8zo
+var createl3dydf1m9ejyc = (allows, transform) => create1u4lwxh08sz9pd(allows, transform);
+// \0~arktype/17e9vx0ch3ho6-sdsiy11oqdene
+var created0 = /* @__PURE__ */ (() => {
+	return createl3dydf1m9ejyc(intersection1u5g4q214g90k9Allows, intersection1u5g4q214g90k9Transform);
+})();
+var factory0 = (p0) => {
+	checkFacts(describeShape(p0), "an object with keys config-name, token");
+	checkInput(p0["config-name"], "string = 'release-drafter.yml'");
+	return created0;
+};
 // packages/gh-actions/src/check-pr/action-input.schema.ts
-var actionInputSchema = object({ "config-name": string().optional().default("release-drafter.yml") }).and(tokenInputSchema);
+var actionInputSchema = /* @__PURE__ */ factory0(sharedActionInputDefinition);
 // packages/gh-actions/src/check-pr/get-action-inputs.ts
-var getActionInput = () => actionInputSchema.parse(readActionInputs(actionInputNames));
+var getActionInput = () => actionInputSchema.assert(resolveActionToken(readActionInputs(actionInputNames)));
 // packages/gh-actions/src/check-pr/get-config.ts
 var getConfig = async (configName, token, ref = context.ref) => getReleaseDrafterConfig(configName, {
 	ref,

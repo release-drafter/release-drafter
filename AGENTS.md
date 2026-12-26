@@ -12,9 +12,10 @@ workspace development, package publication, and release rules.
   checks. The root `dist/` is tracked and must be regenerated before pushing.
   `packages/*/dist/` is ignored and must not be committed.
 - Use `@actions/core` for GitHub Action runtime logging.
-- Do not use Zod `refine` or `superRefine` on schemas converted to JSON schema.
-  Keep those schemas JSON-schema-compatible and perform semantic validation
-  during runtime parsing or configuration validation instead.
+- Avoid ArkType `.narrow()` or `.pipe()` on schemas converted to JSON schema
+  unless a JSON Schema representation is explicitly handled. Keep those schemas
+  JSON-schema-compatible and perform semantic validation during runtime parsing
+  or configuration validation instead.
 - Update tests for behavior changes and `README.md` for functionality or usage
   changes.
 - Leave repository release-version bumps to the Release workflow unless

@@ -1,5 +1,5 @@
+import { TraversalError, type } from 'arktype'
 import { parse as parseYaml, YAMLParseError } from 'yaml'
-import { prettifyError, ZodError } from 'zod'
 import { ConfigError } from './config-error.ts'
 import { configFileSchema } from './extends.schema.ts'
 import { getConfigFileFromFs } from './get-config-file-from-fs.ts'
@@ -71,20 +71,15 @@ export const getConfigFile = async (
     )
   }
 
-  let config: ReturnType<typeof configFileSchema.parse>
-  try {
-    config = configFileSchema.parse(rawConfig)
-  } catch (error) {
-    if (error instanceof ZodError) {
-      throw new ConfigError(
-        `Invalid config in ${describeConfigTarget(_configTarget)}:\n${prettifyError(error)}`,
-        [_configTarget],
-        undefined,
-        { cause: error },
-      )
-    }
-    throw error
+  const parsed = configFileSchema(rawConfig)
+  if (parsed instanceof type.errors) {
+    throw new ConfigError(
+      `Invalid config in ${describeConfigTarget(_configTarget)}:\n${parsed.summary}`,
+      [_configTarget],
+      undefined,
+      { cause: new TraversalError(parsed) },
+    )
   }
 
-  return { config, fetchedFrom: _configTarget }
+  return { config: parsed, fetchedFrom: _configTarget }
 }

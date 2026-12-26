@@ -28,7 +28,7 @@ const dependencies = (
   }),
   getConfig: vi
     .fn<RunnerDependencies['getConfig']>()
-    .mockResolvedValue(configSchema.parse({ categories: categoryConfig })),
+    .mockResolvedValue(configSchema.assert({ categories: categoryConfig })),
   ...overrides,
 })
 
@@ -174,7 +174,7 @@ describe('check PR runner', () => {
     const value = dependencies('fix: title', [])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.parse({
+        configSchema.assert({
           categories: [
             {
               title: 'Changes',
@@ -201,7 +201,7 @@ describe('check PR runner', () => {
     const value = dependencies('feat: title', [])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.parse({
+        configSchema.assert({
           categories: [
             {
               title: 'Changes',
@@ -225,7 +225,7 @@ describe('check PR runner', () => {
     const value = dependencies('title', [])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.parse({
+        configSchema.assert({
           categories:
             ref === 'main'
               ? [{ type: 'pre-exclude', when: { label: 'skip' } }]
@@ -245,7 +245,7 @@ describe('check PR runner', () => {
     value.payload = payload('feat: title', ['base', 'proposed'])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.parse({
+        configSchema.assert({
           categories: [
             {
               title: 'Changes',

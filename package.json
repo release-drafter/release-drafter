@@ -54,12 +54,13 @@
     "@release-drafter/core": "*",
     "@release-drafter/gh-actions": "*",
     "@release-drafter/github-adapter": "*",
+    "arktype": "^3.0.11",
     "graphql": "^17.1.0",
     "release-drafter": "*",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@ark/aot": "^3.0.11",
     "@graphql-codegen/cli": "^8.0.0",
     "@graphql-codegen/typed-document-node": "^8.0.0",
     "@graphql-codegen/typescript": "^7.0.2",

@@ -1,4 +1,4 @@
-import { array, number, object, string, union, enum as zenum } from 'zod'
+import { TraversalError, type } from 'arktype'
 
 export const supportedPullRequestActions = [
   'opened',
@@ -10,15 +10,17 @@ export const supportedPullRequestActions = [
   'ready_for_review',
 ] as const
 
-const labelSchema = union([string(), object({ name: string() })])
-const pullRequestEventSchema = object({
-  action: zenum(supportedPullRequestActions),
-  number: number().int().positive(),
-  pull_request: object({
-    title: string().min(1),
-    labels: array(labelSchema),
-    base: object({ ref: string().min(1) }),
-  }),
+const labelSchema = type({ name: 'string' }).or('string')
+const pullRequestEventSchema = type({
+  action: type.enumerated(...supportedPullRequestActions),
+  number: 'number.integer > 0',
+  pull_request: {
+    title: 'string > 0',
+    labels: labelSchema.array(),
+    base: {
+      ref: 'string > 0',
+    },
+  },
 })
 
 export type CheckPullRequest = {
@@ -39,31 +41,31 @@ export const parsePullRequestEvent = (
     )
   }
 
-  const result = pullRequestEventSchema.safeParse(payload)
-  if (!result.success) {
-    const action =
-      typeof payload === 'object' && payload !== null && 'action' in payload
-        ? String(payload.action)
-        : '[undefined]'
-    if (
-      action !== '[undefined]' &&
-      !supportedPullRequestActions.includes(
-        action as (typeof supportedPullRequestActions)[number],
-      )
-    ) {
+  const result = pullRequestEventSchema(payload)
+  if (result instanceof type.errors) {
+    const actionIssue = result.issues.find(
+      (issue) =>
+        issue.path.length === 1 &&
+        issue.path[0] === 'action' &&
+        issue.code !== 'required',
+    )
+    if (actionIssue) {
       throw new Error(
-        `Unsupported pull request action '${action}'. Supported actions: ${supportedPullRequestActions.join(', ')}.`,
+        `Unsupported pull request action '${String(actionIssue.data)}'. Supported actions: ${supportedPullRequestActions.join(', ')}.`,
+        { cause: new TraversalError(result) },
       )
     }
-    throw new Error(`Malformed pull request event: ${result.error.message}`)
+    throw new Error(`Malformed pull request event: ${result.summary}`, {
+      cause: new TraversalError(result),
+    })
   }
 
   return {
-    number: result.data.number,
-    title: result.data.pull_request.title,
-    labels: result.data.pull_request.labels.map((label) =>
+    number: result.number,
+    title: result.pull_request.title,
+    labels: result.pull_request.labels.map((label) =>
       typeof label === 'string' ? label : label.name,
     ),
-    baseRef: result.data.pull_request.base.ref,
+    baseRef: result.pull_request.base.ref,
   }
 }

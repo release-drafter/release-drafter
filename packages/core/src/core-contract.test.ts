@@ -97,7 +97,7 @@ const release = (overrides: Partial<Release> = {}): Release => ({
 })
 const orchestrationConfig = () =>
   mergeInputAndConfig({
-    config: configSchema.parse({ commitish: 'main', template: '$CHANGES' }),
+    config: configSchema.assert({ commitish: 'main', template: '$CHANGES' }),
     input: {},
     logger,
   })
@@ -148,7 +148,7 @@ describe('evaluateCategories', () => {
     'reports present matched labels for labels-mode $mode',
     ({ mode, actual, expected }) => {
       const parsed = mergeInputAndConfig({
-        config: configSchema.parse({
+        config: configSchema.assert({
           categories: [
             {
               title: 'Features',
@@ -171,7 +171,7 @@ describe('evaluateCategories', () => {
 
   it('reports only successful conditions in selected categories, including version rules', () => {
     const parsed = mergeInputAndConfig({
-      config: configSchema.parse({
+      config: configSchema.assert({
         categories: [
           {
             title: 'Features',
@@ -215,7 +215,7 @@ describe('evaluateCategories', () => {
 
   it('returns no labels for title-only, path-only or fallback matches', () => {
     const parsed = mergeInputAndConfig({
-      config: configSchema.parse({
+      config: configSchema.assert({
         categories: [
           {
             title: 'Features',
