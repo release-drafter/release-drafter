@@ -5,125 +5,68 @@
     "autolabeler": {
       "type": "array",
       "items": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "fallback": {
+            "type": "boolean",
+            "default": false
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "label": {
+            "type": "string",
+            "description": "Backward-compatible single label. Prefer labels for new rules.",
+            "minLength": 1
+          },
+          "labels": {
+            "type": "array",
+            "description": "Labels to add when this rule matches, in configuration order.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "stop-on-match": {
+            "type": "boolean",
+            "default": false
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          }
+        },
         "anyOf": [
           {
-            "type": "object",
-            "properties": {
-              "label": {
-                "type": "string",
-                "description": "Backward-compatible single label. Prefer labels for new rules.",
-                "minLength": 1
-              },
-              "body": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              },
-              "branch": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              },
-              "fallback": {
-                "type": "boolean",
-                "default": false
-              },
-              "files": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              },
-              "labels": {
-                "type": "array",
-                "description": "Labels to add when this rule matches, in configuration order.",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "stop-on-match": {
-                "type": "boolean",
-                "default": false
-              },
-              "title": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              }
-            },
             "required": ["label"]
           },
           {
-            "type": "object",
-            "properties": {
-              "labels": {
-                "type": "array",
-                "description": "Labels to add when this rule matches, in configuration order.",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "body": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              },
-              "branch": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              },
-              "fallback": {
-                "type": "boolean",
-                "default": false
-              },
-              "files": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              },
-              "label": {
-                "type": "string",
-                "description": "Backward-compatible single label. Prefer labels for new rules.",
-                "minLength": 1
-              },
-              "stop-on-match": {
-                "type": "boolean",
-                "default": false
-              },
-              "title": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "default": []
-              }
-            },
             "required": ["labels"]
           }
         ]

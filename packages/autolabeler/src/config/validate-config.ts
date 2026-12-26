@@ -1,7 +1,12 @@
 import type { Config } from './config.schema.ts'
 
-/** Validates fallback rules after structural configuration parsing. */
+/** Validates semantic rule invariants after structural configuration parsing. */
 export const validateConfig = (config: Config): void => {
+  for (const rule of config.autolabeler) {
+    if (!rule.label && !rule.labels?.length) {
+      throw new Error("An Autolabeler rule must specify 'labels' or 'label'.")
+    }
+  }
   const fallbacks = config.autolabeler.filter((rule) => rule.fallback)
   if (fallbacks.length > 1) {
     throw new Error('Only one Autolabeler fallback rule is supported.')

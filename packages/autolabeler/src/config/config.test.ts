@@ -147,10 +147,19 @@ autolabeler:
     },
   )
 
-  it('requires labels or the backward-compatible label option', () => {
+  it('requires labels or the backward-compatible label option', async () => {
+    const config = configSchema.assert({
+      autolabeler: [{ files: ['docs/**'] }],
+    })
     expect(() =>
-      configSchema.assert({ autolabeler: [{ files: ['docs/**'] }] }),
-    ).toThrow(TraversalError)
+      parseConfig({
+        config,
+        logger: { warning: vi.fn<(message: string) => void>() },
+      }),
+    ).toThrow("An Autolabeler rule must specify 'labels' or 'label'.")
+    await expect(
+      parseConfigFile('autolabeler:\n  - files:\n      - docs/**\n'),
+    ).rejects.toThrow("An Autolabeler rule must specify 'labels' or 'label'.")
   })
 
   it('rejects an invalid scalar label even with a valid labels list', () => {
