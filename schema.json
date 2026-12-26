@@ -363,28 +363,16 @@
       "default": []
     },
     "include-pre-releases": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "string",
-          "enum": ["true", "false"]
-        }
-      ]
+      "type": "boolean"
     },
     "latest": {
       "anyOf": [
-        {
-          "type": "boolean"
-        },
         {
           "type": "string",
           "const": "legacy"
         },
         {
-          "type": "string",
-          "enum": ["true", "false"]
+          "type": "boolean"
         }
       ]
     },
@@ -411,15 +399,7 @@
       "type": "string"
     },
     "prerelease": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "string",
-          "enum": ["true", "false"]
-        }
-      ]
+      "type": "boolean"
     },
     "prerelease-identifier": {
       "type": "string"

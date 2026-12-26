@@ -1,6 +1,5 @@
 export type { ParsedConfig } from '../types.ts'
 export {
-  booleanOrStringBoolSchema,
   type CommonConfig,
   commonConfigDefinition,
   commonConfigSchema,

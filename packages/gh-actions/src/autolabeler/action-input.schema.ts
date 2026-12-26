@@ -1,10 +1,12 @@
-import { booleanOrStringBoolSchema } from '@release-drafter/core'
 import { type } from 'arktype'
-import { sharedActionInputDefinition } from '../common/shared-input.schema.ts'
+import {
+  actionBooleanSchema,
+  sharedActionInputDefinition,
+} from '../common/shared-input.schema.ts'
 
 export const actionInputSchema = type({
   ...sharedActionInputDefinition,
-  'dry-run?': booleanOrStringBoolSchema,
+  'dry-run?': actionBooleanSchema,
 })
 
 export type ActionInput = typeof actionInputSchema.infer
