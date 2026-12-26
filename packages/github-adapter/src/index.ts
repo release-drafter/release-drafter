@@ -151,7 +151,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     // the Action output contract.
     let releaseCount = 0
     const releases = await this.octokit.paginate(
-      this.octokit.rest.repos.listReleases,
+      'GET /repos/{owner}/{repo}/releases',
       { owner: repository.owner, repo: repository.name, per_page: 100 },
       (response, done) => {
         const remaining = RELEASE_COUNT_LIMIT - releaseCount
@@ -165,7 +165,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   async getDefaultBranch(repository: Repository): Promise<string> {
-    const response = await this.octokit.rest.repos.get({
+    const response = await this.octokit.request('GET /repos/{owner}/{repo}', {
       owner: repository.owner,
       repo: repository.name,
     })
@@ -181,7 +181,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     // SHAs, tags, or non-linear histories. REST returns the comparison commit
     // OIDs, and GraphQL loads the data for those OIDs.
     for await (const response of this.octokit.paginate.iterator(
-      this.octokit.rest.repos.compareCommitsWithBasehead,
+      'GET /repos/{owner}/{repo}/compare/{basehead}',
       {
         owner: repository.owner,
         repo: repository.name,
@@ -787,11 +787,14 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     repository: Repository
     number: number
   }): Promise<PullRequestValidationData> {
-    const response = await this.octokit.rest.pulls.get({
-      owner: repository.owner,
-      repo: repository.name,
-      pull_number: number,
-    })
+    const response = await this.octokit.request(
+      'GET /repos/{owner}/{repo}/pulls/{pull_number}',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        pull_number: number,
+      },
+    )
     const title = response.data.title?.trim()
     const baseRefName = response.data.base?.ref?.trim()
     if (!title)
@@ -903,13 +906,16 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       this.contributorConcurrency,
       async (login) => {
         try {
-          const response = await this.octokit.rest.repos.listCommits({
-            owner: params.repository.owner,
-            repo: params.repository.name,
-            sha: params.comparison.baseRef,
-            author: login,
-            per_page: 1,
-          })
+          const response = await this.octokit.request(
+            'GET /repos/{owner}/{repo}/commits',
+            {
+              owner: params.repository.owner,
+              repo: params.repository.name,
+              sha: params.comparison.baseRef,
+              author: login,
+              per_page: 1,
+            },
+          )
           return response.data.length === 0 ? { login } : undefined
         } catch (error) {
           this.logger.warning(
@@ -1008,18 +1014,20 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     payload,
   }: CreateReleaseRequest): Promise<Release> {
     // GitHub's GraphQL Mutation type has no release create/update mutations.
-    const request = {
-      owner: repository.owner,
-      repo: repository.name,
-      body: payload.body,
-      draft: payload.draft,
-      prerelease: payload.prerelease,
-      make_latest: this.toMakeLatest(payload),
-      name: payload.name,
-      tag_name: payload.tag,
-      target_commitish: payload.targetCommitish,
-    } as Parameters<GitHubOctokit['rest']['repos']['createRelease']>[0]
-    const response = await this.octokit.rest.repos.createRelease(request)
+    const response = await this.octokit.request(
+      'POST /repos/{owner}/{repo}/releases',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        body: payload.body,
+        draft: payload.draft,
+        prerelease: payload.prerelease,
+        make_latest: this.toMakeLatest(payload),
+        name: payload.name,
+        tag_name: payload.tag,
+        target_commitish: payload.targetCommitish,
+      },
+    )
     return normalizeRelease(response.data)
   }
 
@@ -1028,24 +1036,27 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     release,
     payload,
   }: UpdateReleaseRequest): Promise<Release> {
-    const response = await this.octokit.rest.repos.updateRelease({
-      owner: repository.owner,
-      repo: repository.name,
-      release_id: Number(release.id),
-      body: payload.body,
-      draft: payload.draft,
-      prerelease: payload.prerelease,
-      make_latest: this.toMakeLatest(payload),
-      ...(payload.name || release.name
-        ? { name: payload.name || release.name || undefined }
-        : {}),
-      ...(payload.tag || release.tagName
-        ? { tag_name: payload.tag || release.tagName }
-        : {}),
-      ...(payload.targetCommitish
-        ? { target_commitish: payload.targetCommitish }
-        : {}),
-    })
+    const response = await this.octokit.request(
+      'PATCH /repos/{owner}/{repo}/releases/{release_id}',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        release_id: Number(release.id),
+        body: payload.body,
+        draft: payload.draft,
+        prerelease: payload.prerelease,
+        make_latest: this.toMakeLatest(payload),
+        ...(payload.name || release.name
+          ? { name: payload.name || release.name || undefined }
+          : {}),
+        ...(payload.tag || release.tagName
+          ? { tag_name: payload.tag || release.tagName }
+          : {}),
+        ...(payload.targetCommitish
+          ? { target_commitish: payload.targetCommitish }
+          : {}),
+      },
+    )
     return normalizeRelease(response.data)
   }
 
@@ -1065,17 +1076,17 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     // also supports the GHES base64 fallback below.
     const target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ''}`
     const canonicalRef = ref?.replace(/^refs\/heads\//, '')
-    let response: Awaited<
-      ReturnType<GitHubOctokit['rest']['repos']['getContent']>
-    >
-    try {
-      response = await this.octokit.rest.repos.getContent({
+    const fetchConfig = () =>
+      this.octokit.request('GET /repos/{owner}/{repo}/contents/{path}', {
         owner: repository.owner,
         repo: repository.name,
         path,
         ...(canonicalRef ? { ref: canonicalRef } : {}),
         mediaType: { format: 'raw' },
       })
+    let response: Awaited<ReturnType<typeof fetchConfig>>
+    try {
+      response = await fetchConfig()
     } catch (error) {
       if (
         typeof error === 'object' &&

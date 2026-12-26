@@ -1,11 +1,9 @@
 import { Octokit as OctokitCore } from '@octokit/core'
 import { paginateGraphQL } from '@octokit/plugin-paginate-graphql'
 import { paginateRest } from '@octokit/plugin-paginate-rest'
-import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods'
 import { retry } from '@octokit/plugin-retry'
 
 export const GitHubOctokitClient = OctokitCore.plugin(
-  restEndpointMethods,
   paginateRest,
   paginateGraphQL,
   retry,

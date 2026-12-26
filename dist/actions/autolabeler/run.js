@@ -544,7 +544,7 @@ async function run() {
 		for (const match of result.matches) info(`Found label for ${match.matcher}: '${match.label}'`);
 		const labelsToRemove = [];
 		if (config["sync-labels"]) {
-			const currentLabels = await adapter.octokit.paginate(adapter.octokit.rest.issues.listLabelsOnIssue, {
+			const currentLabels = await adapter.octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 				...context.repo,
 				issue_number: payload.number,
 				per_page: 100
@@ -555,7 +555,7 @@ async function run() {
 		}
 		if (result.labels.length > 0) {
 			if (input["dry-run"]) info(`[dry-run] Would add labels [${result.labels.join(", ")}] to PR #${payload.number}`);
-			else await adapter.octokit.rest.issues.addLabels({
+			else await adapter.octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 				...context.repo,
 				issue_number: payload.number,
 				labels: result.labels
@@ -563,7 +563,7 @@ async function run() {
 		}
 		for (const name of labelsToRemove) if (input["dry-run"]) info(`[dry-run] Would remove label '${name}' from PR #${payload.number}`);
 		else {
-			await adapter.octokit.rest.issues.removeLabel({
+			await adapter.octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
 				...context.repo,
 				issue_number: payload.number,
 				name

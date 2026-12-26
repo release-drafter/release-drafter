@@ -22,22 +22,7 @@ const repository: Repository = {
 
 const mockOctokit = (overrides: Record<string, unknown> = {}) =>
   ({
-    rest: {
-      repos: {
-        listReleases: vi.fn<GitHubOctokit['rest']['repos']['listReleases']>(),
-        listCommits: vi.fn<GitHubOctokit['rest']['repos']['listCommits']>(),
-        compareCommitsWithBasehead:
-          vi.fn<GitHubOctokit['rest']['repos']['compareCommitsWithBasehead']>(),
-        createRelease: vi.fn<GitHubOctokit['rest']['repos']['createRelease']>(),
-        updateRelease: vi.fn<GitHubOctokit['rest']['repos']['updateRelease']>(),
-        getContent: vi.fn<GitHubOctokit['rest']['repos']['getContent']>(),
-        get: vi.fn<GitHubOctokit['rest']['repos']['get']>(),
-      },
-      pulls: {
-        get: vi.fn<GitHubOctokit['rest']['pulls']['get']>(),
-        listFiles: vi.fn<GitHubOctokit['rest']['pulls']['listFiles']>(),
-      },
-    },
+    request: vi.fn<GitHubOctokit['request']>(),
     paginate: Object.assign(vi.fn(), {
       iterator: vi.fn<GitHubOctokit['paginate']['iterator']>(),
     }),
@@ -154,7 +139,7 @@ describe('GitHubAdapter', () => {
     'accepts raw config media types: %s',
     async (contentType) => {
       const octokit = mockOctokit()
-      vi.mocked(octokit.rest.repos.getContent).mockResolvedValueOnce({
+      vi.mocked(octokit.request).mockResolvedValueOnce({
         data: 'template: "$CHANGES"',
         headers: { 'content-type': contentType },
       } as never)
@@ -169,7 +154,7 @@ describe('GitHubAdapter', () => {
 
   it('decodes a UTF-8 file response without treating it as base64', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.getContent).mockResolvedValueOnce({
+    vi.mocked(octokit.request).mockResolvedValueOnce({
       data: { type: 'file', encoding: 'utf-8', content: 'template: "Résumé"' },
     } as never)
     await expect(
@@ -181,11 +166,11 @@ describe('GitHubAdapter', () => {
     'passes latest false for stable release %s requests',
     async (operation) => {
       const octokit = mockOctokit()
-      const send =
+      const route =
         operation === 'create'
-          ? octokit.rest.repos.createRelease
-          : octokit.rest.repos.updateRelease
-      vi.mocked(send).mockResolvedValueOnce({
+          ? 'POST /repos/{owner}/{repo}/releases'
+          : 'PATCH /repos/{owner}/{repo}/releases/{release_id}'
+      vi.mocked(octokit.request).mockResolvedValueOnce({
         data: { id: 1, tag_name: 'v1' },
       } as never)
       const payload = {
@@ -205,10 +190,13 @@ describe('GitHubAdapter', () => {
           release: { id: 1, tagName: 'v1' },
           payload,
         })
-      expect(send).toHaveBeenCalledWith(
+      expect(octokit.request).toHaveBeenCalledWith(
+        route,
         expect.objectContaining({ make_latest: 'false' }),
       )
-      const sent = vi.mocked(send).mock.calls[0]?.[0]
+      const sent = vi.mocked(octokit.request).mock.calls[0]?.[1] as
+        | Record<string, unknown>
+        | undefined
       expect(Object.hasOwn(sent ?? {}, 'name')).toBe(operation === 'create')
       expect(sent?.name).toBe(operation === 'create' ? payload.name : undefined)
       expect(sent).toHaveProperty(
@@ -222,11 +210,11 @@ describe('GitHubAdapter', () => {
     'passes latest legacy for stable release %s requests',
     async (operation) => {
       const octokit = mockOctokit()
-      const send =
+      const route =
         operation === 'create'
-          ? octokit.rest.repos.createRelease
-          : octokit.rest.repos.updateRelease
-      vi.mocked(send).mockResolvedValueOnce({
+          ? 'POST /repos/{owner}/{repo}/releases'
+          : 'PATCH /repos/{owner}/{repo}/releases/{release_id}'
+      vi.mocked(octokit.request).mockResolvedValueOnce({
         data: { id: 1, tag_name: 'v1' },
       } as never)
       const payload = {
@@ -246,7 +234,8 @@ describe('GitHubAdapter', () => {
           release: { id: 1, tagName: 'v1' },
           payload,
         })
-      expect(send).toHaveBeenCalledWith(
+      expect(octokit.request).toHaveBeenCalledWith(
+        route,
         expect.objectContaining({ make_latest: 'legacy' }),
       )
     },
@@ -254,7 +243,7 @@ describe('GitHubAdapter', () => {
 
   it('reads normalized pull request validation data', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.pulls.get).mockResolvedValue({
+    vi.mocked(octokit.request).mockResolvedValue({
       data: {
         title: 'feat: validate pull requests',
         base: { ref: 'main' },
@@ -270,11 +259,14 @@ describe('GitHubAdapter', () => {
       baseRefName: 'main',
       labels: ['feature', 'approved'],
     })
-    expect(octokit.rest.pulls.get).toHaveBeenCalledWith({
-      owner: repository.owner,
-      repo: repository.name,
-      pull_number: 42,
-    })
+    expect(octokit.request).toHaveBeenCalledWith(
+      'GET /repos/{owner}/{repo}/pulls/{pull_number}',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        pull_number: 42,
+      },
+    )
   })
 
   it('requires authentication and derives GitHub.com and GHES endpoints', () => {
@@ -539,7 +531,7 @@ describe('GitHubAdapter', () => {
         repository: { pullRequests: { nodes: [] } },
       })
       .mockResolvedValueOnce({ author0: { issueCount: 0 } })
-    vi.mocked(octokit.rest.repos.listCommits).mockResolvedValue({
+    vi.mocked(octokit.request).mockResolvedValue({
       data: [],
     } as never)
 
@@ -561,13 +553,16 @@ describe('GitHubAdapter', () => {
 
     expect(result.commits[0]?.associationStatus).toBe('unassociated')
     expect(result.newCommitContributors).toEqual([{ login: 'new-user' }])
-    expect(octokit.rest.repos.listCommits).toHaveBeenCalledWith({
-      owner: repository.owner,
-      repo: repository.name,
-      sha: 'v1',
-      author: 'new-user',
-      per_page: 1,
-    })
+    expect(octokit.request).toHaveBeenCalledWith(
+      'GET /repos/{owner}/{repo}/commits',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        sha: 'v1',
+        author: 'new-user',
+        per_page: 1,
+      },
+    )
     expect(octokit.graphql).toHaveBeenNthCalledWith(
       3,
       expect.stringContaining('query findPreviousContributions'),
@@ -638,11 +633,9 @@ describe('GitHubAdapter', () => {
         })
         .mockResolvedValueOnce({ author0: { issueCount } })
       if (historyError) {
-        vi.mocked(octokit.rest.repos.listCommits).mockRejectedValue(
-          historyError,
-        )
+        vi.mocked(octokit.request).mockRejectedValue(historyError)
       } else {
-        vi.mocked(octokit.rest.repos.listCommits).mockResolvedValue({
+        vi.mocked(octokit.request).mockResolvedValue({
           data: previousCommits,
         } as never)
       }
@@ -668,9 +661,7 @@ describe('GitHubAdapter', () => {
       })
 
       expect(result.newCommitContributors).toEqual([])
-      expect(octokit.rest.repos.listCommits).toHaveBeenCalledTimes(
-        issueCount > 0 ? 0 : 1,
-      )
+      expect(octokit.request).toHaveBeenCalledTimes(issueCount > 0 ? 0 : 1)
       expect(warning).toHaveBeenCalledTimes(shouldWarn ? 1 : 0)
     },
   )
@@ -1248,7 +1239,7 @@ describe('GitHubAdapter', () => {
     })
 
     expect(result.pullRequests[0]?.changedFiles).toEqual(['a.ts', 'b.ts'])
-    expect(octokit.rest.pulls.listFiles).not.toHaveBeenCalled()
+    expect(octokit.request).not.toHaveBeenCalled()
     expect(octokit.graphql).toHaveBeenCalledWith(
       expect.stringContaining('findPullRequestChangedFiles'),
       expect.objectContaining({ cursor: 'next', number: 7 }),
@@ -1308,13 +1299,18 @@ describe('GitHubAdapter', () => {
       return releases as never
     }) as never)
     const releases = await adapter(octokit).listReleases({ repository })
+    expect(octokit.paginate).toHaveBeenCalledWith(
+      'GET /repos/{owner}/{repo}/releases',
+      { owner: repository.owner, repo: repository.name, per_page: 100 },
+      expect.any(Function),
+    )
     expect(releases).toHaveLength(1000)
     expect(releases.at(-1)?.tagName).toBe('v9-99')
   })
 
   it('preserves legacy create release fields and normalizes the response', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.createRelease).mockResolvedValue({
+    vi.mocked(octokit.request).mockResolvedValue({
       data: {
         id: 42,
         tag_name: 'v2',
@@ -1336,17 +1332,20 @@ describe('GitHubAdapter', () => {
         draft: false,
       },
     })
-    expect(octokit.rest.repos.createRelease).toHaveBeenCalledWith({
-      owner: repository.owner,
-      repo: repository.name,
-      name: '',
-      tag_name: 'v2',
-      target_commitish: '',
-      body: 'notes',
-      draft: false,
-      prerelease: true,
-      make_latest: 'false',
-    })
+    expect(octokit.request).toHaveBeenCalledWith(
+      'POST /repos/{owner}/{repo}/releases',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        name: '',
+        tag_name: 'v2',
+        target_commitish: '',
+        body: 'notes',
+        draft: false,
+        prerelease: true,
+        make_latest: 'false',
+      },
+    )
     expect(release).toMatchObject({
       id: 42,
       tagName: 'v2',
@@ -1357,7 +1356,7 @@ describe('GitHubAdapter', () => {
 
   it('falls back on update release fields and omits an empty target', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.updateRelease).mockResolvedValue({
+    vi.mocked(octokit.request).mockResolvedValue({
       data: {
         id: 43,
         tag_name: 'v2',
@@ -1386,17 +1385,20 @@ describe('GitHubAdapter', () => {
       },
     })
 
-    expect(octokit.rest.repos.updateRelease).toHaveBeenCalledWith({
-      owner: repository.owner,
-      repo: repository.name,
-      release_id: 43,
-      name: 'Existing release',
-      tag_name: 'v2',
-      body: 'updated notes',
-      draft: true,
-      prerelease: false,
-      make_latest: 'true',
-    })
+    expect(octokit.request).toHaveBeenCalledWith(
+      'PATCH /repos/{owner}/{repo}/releases/{release_id}',
+      {
+        owner: repository.owner,
+        repo: repository.name,
+        release_id: 43,
+        name: 'Existing release',
+        tag_name: 'v2',
+        body: 'updated notes',
+        draft: true,
+        prerelease: false,
+        make_latest: 'true',
+      },
+    )
     expect(release).toMatchObject({
       id: 43,
       tagName: 'v2',
@@ -1442,7 +1444,7 @@ describe('GitHubAdapter', () => {
 
   it('preserves raw config strings and decodes GHES base64 objects', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.getContent)
+    vi.mocked(octokit.request)
       .mockResolvedValueOnce({ data: 'raw: true\n' } as never)
       .mockResolvedValueOnce({
         data: {
@@ -1459,8 +1461,9 @@ describe('GitHubAdapter', () => {
         ref: 'refs/heads/main',
       }),
     ).resolves.toBe('raw: true\n')
-    expect(octokit.rest.repos.getContent).toHaveBeenNthCalledWith(
+    expect(octokit.request).toHaveBeenNthCalledWith(
       1,
+      'GET /repos/{owner}/{repo}/contents/{path}',
       expect.objectContaining({ ref: 'main' }),
     )
     await expect(
@@ -1470,7 +1473,7 @@ describe('GitHubAdapter', () => {
 
   it('reports null repository config responses clearly', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.getContent).mockResolvedValue({
+    vi.mocked(octokit.request).mockResolvedValue({
       data: null,
       headers: { 'content-type': 'application/json' },
     } as never)
@@ -1486,13 +1489,13 @@ describe('GitHubAdapter', () => {
 describe('GitHub adapter response boundaries', () => {
   it('trims the default branch and rejects missing or blank branches', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.get)
+    vi.mocked(octokit.request)
       .mockResolvedValueOnce({ data: { default_branch: ' main ' } } as never)
       .mockResolvedValueOnce({ data: { default_branch: ' ' } } as never)
       .mockResolvedValueOnce({ data: {} } as never)
     const github = adapter(octokit)
     await expect(github.getDefaultBranch(repository)).resolves.toBe('main')
-    expect(octokit.rest.repos.get).toHaveBeenCalledWith({
+    expect(octokit.request).toHaveBeenCalledWith('GET /repos/{owner}/{repo}', {
       owner: repository.owner,
       repo: repository.name,
     })
@@ -1508,7 +1511,7 @@ describe('GitHub adapter response boundaries', () => {
     [{ title: 'Valid', base: { ref: ' ' } }, 'blank base branch'],
   ])('rejects invalid pull request validation data', async (data, message) => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.pulls.get).mockResolvedValue({ data } as never)
+    vi.mocked(octokit.request).mockResolvedValue({ data } as never)
     await expect(
       adapter(octokit).getPullRequest({ repository, number: 7 }),
     ).rejects.toThrow(`Pull request #7 returned a ${message}`)
@@ -1715,9 +1718,7 @@ describe('GitHub adapter response boundaries', () => {
     'rejects non-file repository config responses',
     async (response, message) => {
       const octokit = mockOctokit()
-      vi.mocked(octokit.rest.repos.getContent).mockResolvedValueOnce(
-        response as never,
-      )
+      vi.mocked(octokit.request).mockResolvedValueOnce(response as never)
       await expect(
         adapter(octokit).getRepositoryConfig({
           repository,
@@ -1729,7 +1730,7 @@ describe('GitHub adapter response boundaries', () => {
 
   it('reports repository config transport failures', async () => {
     const octokit = mockOctokit()
-    vi.mocked(octokit.rest.repos.getContent).mockRejectedValueOnce(
+    vi.mocked(octokit.request).mockRejectedValueOnce(
       new Error('connection lost'),
     )
     await expect(
