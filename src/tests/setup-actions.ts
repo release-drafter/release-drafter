@@ -31,6 +31,13 @@ vi.mock(import('@release-drafter/github-adapter'), async (importOriginal) => {
         ...options,
         requestRetries: options.requestRetries ?? 0,
       }),
+    createGitHubOctokit: (
+      options: Parameters<typeof adapter.createGitHubOctokit>[0],
+    ) =>
+      adapter.createGitHubOctokit({
+        ...options,
+        requestRetries: options.requestRetries ?? 0,
+      }),
   }
 })
 

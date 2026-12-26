@@ -2,8 +2,9 @@ import process from 'node:process'
 import * as core from '@actions/core'
 import type { Repository } from '@release-drafter/core'
 import {
-  createGitHubAdapter,
-  type GitHubAdapter,
+  createGitHubGraphql,
+  createGitHubOctokit,
+  deriveEndpoints,
   type GitHubAdapterOptions,
   type GitHubOctokit,
 } from '@release-drafter/github-adapter'
@@ -39,24 +40,50 @@ export const getGitHubAdapterOptions = (
   }
 }
 
-let defaultAdapter: { token: string; adapter: GitHubAdapter } | undefined
+export const getGitHubClientCacheKey = (
+  options: Pick<
+    GitHubAdapterOptions,
+    'token' | 'serverUrl' | 'apiUrl' | 'graphqlUrl'
+  >,
+): string => {
+  const { serverUrl, apiUrl, graphqlUrl } = deriveEndpoints(options)
+  return `${options.token}\0${serverUrl}\0${apiUrl}\0${graphqlUrl}`
+}
 
-export const getGitHubAdapter = (
-  token: string,
-  octokit?: GitHubOctokit,
-  factory: (
-    options: GitHubAdapterOptions,
-  ) => GitHubAdapter = createGitHubAdapter,
-): GitHubAdapter => {
-  if (octokit || factory !== createGitHubAdapter)
-    return factory(getGitHubAdapterOptions(token, octokit))
+let defaultClient:
+  | {
+      key: string
+      octokit: GitHubOctokit
+      graphql: GitHubOctokit['graphql']
+    }
+  | undefined
 
-  if (defaultAdapter?.token !== token) {
-    defaultAdapter = {
-      token,
-      adapter: factory(getGitHubAdapterOptions(token)),
+const getDefaultGitHubClient = (token: string) => {
+  const options = getGitHubAdapterOptions(token)
+  const key = getGitHubClientCacheKey(options)
+  if (defaultClient?.key !== key) {
+    const octokit = createGitHubOctokit(options)
+    const { graphqlUrl } = deriveEndpoints(options)
+    defaultClient = {
+      key,
+      octokit,
+      graphql: createGitHubGraphql(octokit, graphqlUrl),
     }
   }
-
-  return defaultAdapter.adapter
+  return defaultClient
 }
+
+export const getGitHubOctokit = (
+  token: string,
+  factory: (
+    options: GitHubAdapterOptions,
+  ) => GitHubOctokit = createGitHubOctokit,
+): GitHubOctokit => {
+  if (factory !== createGitHubOctokit)
+    return factory(getGitHubAdapterOptions(token))
+
+  return getDefaultGitHubClient(token).octokit
+}
+
+export const getGitHubGraphql = (token: string): GitHubOctokit['graphql'] =>
+  getDefaultGitHubClient(token).graphql

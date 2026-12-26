@@ -9319,7 +9319,7 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
-export const AdapterPullRequestFieldsFragmentDoc = new TypedDocumentString(`
+export const AdapterPullRequestFieldsFragmentDoc = /*#__PURE__*/ new TypedDocumentString(`
     fragment AdapterPullRequestFields on PullRequest {
   title
   number
@@ -9345,7 +9345,7 @@ export const AdapterPullRequestFieldsFragmentDoc = new TypedDocumentString(`
   headRefName @include(if: $withHeadRefName)
 }
     `, {"fragmentName":"AdapterPullRequestFields"}) as unknown as TypedDocumentString<AdapterPullRequestFieldsFragment, unknown>;
-export const FindPullRequestChangedFilesDocument = new TypedDocumentString(`
+export const FindPullRequestChangedFilesDocument = /*#__PURE__*/ new TypedDocumentString(`
     query findPullRequestChangedFiles($name: String!, $owner: String!, $number: Int!, $cursor: String) {
   repository(name: $name, owner: $owner) {
     pullRequest(number: $number) {
@@ -9362,7 +9362,7 @@ export const FindPullRequestChangedFilesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<FindPullRequestChangedFilesQuery, FindPullRequestChangedFilesQueryVariables>;
-export const FindRecentMergedPullRequestsDocument = new TypedDocumentString(`
+export const FindRecentMergedPullRequestsDocument = /*#__PURE__*/ new TypedDocumentString(`
     query findRecentMergedPullRequests($name: String!, $owner: String!, $baseRefName: String, $limit: Int!, $withPullRequestBody: Boolean!, $withPullRequestURL: Boolean!, $withBaseRefName: Boolean!, $withHeadRefName: Boolean!) {
   repository(name: $name, owner: $owner) {
     pullRequests(
@@ -9404,7 +9404,7 @@ export const FindRecentMergedPullRequestsDocument = new TypedDocumentString(`
   baseRefName @include(if: $withBaseRefName)
   headRefName @include(if: $withHeadRefName)
 }`) as unknown as TypedDocumentString<FindRecentMergedPullRequestsQuery, FindRecentMergedPullRequestsQueryVariables>;
-export const HydrateComparisonCommitsDocument = new TypedDocumentString(`
+export const HydrateComparisonCommitsDocument = /*#__PURE__*/ new TypedDocumentString(`
     query hydrateComparisonCommits($name: String!, $owner: String!, $headRef: String!, $cursor: String, $historyLimit: Int!, $pullRequestLimit: Int!, $withPullRequestBody: Boolean!, $withPullRequestURL: Boolean!, $withBaseRefName: Boolean!, $withHeadRefName: Boolean!) {
   repository(name: $name, owner: $owner) {
     object(expression: $headRef) {
@@ -9480,7 +9480,7 @@ export const HydrateComparisonCommitsDocument = new TypedDocumentString(`
   baseRefName @include(if: $withBaseRefName)
   headRefName @include(if: $withHeadRefName)
 }`) as unknown as TypedDocumentString<HydrateComparisonCommitsQuery, HydrateComparisonCommitsQueryVariables>;
-export const PollCommitAssociationsDocument = new TypedDocumentString(`
+export const PollCommitAssociationsDocument = /*#__PURE__*/ new TypedDocumentString(`
     query pollCommitAssociations($ids: [ID!]!, $withPullRequestBody: Boolean!, $withPullRequestURL: Boolean!, $withBaseRefName: Boolean!, $withHeadRefName: Boolean!) {
   nodes(ids: $ids) {
     ... on Commit {
@@ -9521,7 +9521,7 @@ export const PollCommitAssociationsDocument = new TypedDocumentString(`
   baseRefName @include(if: $withBaseRefName)
   headRefName @include(if: $withHeadRefName)
 }`) as unknown as TypedDocumentString<PollCommitAssociationsQuery, PollCommitAssociationsQueryVariables>;
-export const ResolveCommitishDocument = new TypedDocumentString(`
+export const ResolveCommitishDocument = /*#__PURE__*/ new TypedDocumentString(`
     query resolveCommitish($name: String!, $owner: String!, $expression: String!) {
   repository(name: $name, owner: $owner) {
     object(expression: $expression) {
@@ -9531,7 +9531,7 @@ export const ResolveCommitishDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ResolveCommitishQuery, ResolveCommitishQueryVariables>;
-export const ResolvePullRequestCommitishDocument = new TypedDocumentString(`
+export const ResolvePullRequestCommitishDocument = /*#__PURE__*/ new TypedDocumentString(`
     query resolvePullRequestCommitish($name: String!, $owner: String!, $number: Int!) {
   repository(name: $name, owner: $owner) {
     pullRequest(number: $number) {

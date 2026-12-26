@@ -17,6 +17,7 @@ const githubConfig: CodegenConfig = {
     // and their implementations that GraphQL 17 rejects during schema validation.
     assumeValid: true,
     documentMode: 'string',
+    pureMagicComment: true,
     enumsAsTypes: true,
     useTypeImports: true,
     scalars: {

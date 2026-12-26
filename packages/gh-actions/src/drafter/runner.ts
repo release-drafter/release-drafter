@@ -5,11 +5,8 @@ import {
   mergeInputAndConfig,
   type ReleaseInput,
 } from '@release-drafter/core'
-import {
-  actionLogger,
-  getGitHubAdapter,
-  getRepository,
-} from '../common/github.ts'
+import { actionLogger, getRepository } from '../common/github.ts'
+import { getGitHubAdapter } from './github-adapter.ts'
 import type { ActionInput } from './action-input.schema.ts'
 import { getActionInput } from './get-action-inputs.ts'
 import { getConfig } from './get-config.ts'

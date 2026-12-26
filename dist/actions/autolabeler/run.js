@@ -1,5 +1,6 @@
 import process from "node:process";
-import { $ as siteOf, Ct as context, Et as setFailed, F as union70lvwf156dqqyTransform, G as describeShape, I as unionmzsp1a11bklze, J as failsIn, L as emptyCollectionDefaults, M as union70lvwf156dqqyAllows, N as union70lvwf156dqqyApply, R as applyNodeErrors, St as createPathMatcher, T as create1qlp00v14uo0jp, Tt as info, U as checkInput, V as checkFacts, X as failsWith, Y as failsKeyWith, Z as freeze, _ as intersectionovbqhc0t5nbks, a as sharedActionInputDefinition, at as TransformErrors, b as intersection5et56k08qt8isAllows, bt as transformedInApply, c as readActionInputs, ct as computeDefaultValueMorph, d as getGitHubAdapter, dt as failsVal, ft as keepOwn, g as apply1v5ctub0djtycx, gt as setOwnValue, h as createg8kf581qpoa61, ht as runtimeConfig, i as resolveActionToken, l as writeActionOutputs, lt as copyOf, m as stringToRegex, mt as missingTextOf, o as intersectionva77sf1b4nkweAllows, ot as Traversal, s as defineActionInputNames, t as composeConfigGet, u as actionLogger, v as intersectionovbqhc0t5nbksAllows, x as booleanOrStringBoolSchema, xt as transformsValid, z as assign } from "../../chunks/config.js";
+import { At as context, B as union70lvwf156dqqyApply, C as apply1v5ctub0djtycx, Ct as setOwnValue, D as intersection5et56k08qt8isAllows, Dt as transformedInApply, G as applyNodeErrors, H as union70lvwf156dqqyTransform, J as checkFacts, K as assign, M as create1qlp00v14uo0jp, Mt as info, Nt as setFailed, O as booleanOrStringBoolSchema, Ot as transformsValid, Q as describeShape, S as createg8kf581qpoa61, St as runtimeConfig, T as intersectionovbqhc0t5nbksAllows, U as unionmzsp1a11bklze, W as emptyCollectionDefaults, X as checkInput, a as sharedActionInputDefinition, c as readActionInputs, ft as TransformErrors, gt as copyOf, ht as computeDefaultValueMorph, i as resolveActionToken, it as freeze, kt as createPathMatcher, l as writeActionOutputs, m as getGitHubOctokit, nt as failsKeyWith, o as intersectionva77sf1b4nkweAllows, ot as siteOf, p as getGitHubGraphql, pt as Traversal, rt as failsWith, s as defineActionInputNames, t as composeConfigGet, tt as failsIn, u as actionLogger, vt as failsVal, w as intersectionovbqhc0t5nbks, x as stringToRegex, xt as missingTextOf, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
+import { t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 // \0~arktype/intersectionqfrh040nqlhnm-1x2exqy1bzazsj
 var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "a non-empty string") : !failsWith(ctx, data, "domain", "a non-empty string")], intersectionzelt4x1uc5mh0 = [(data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "a non-empty array of non-empty strings");
@@ -198,10 +199,10 @@ await async function() {
 	try {
 		let input = getActionInput(), config = await getConfig(input["config-name"], input.token);
 		if (info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`), context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
-		let adapter = getGitHubAdapter(input.token), payload = context.payload, result = matchLabels({
+		let octokit = getGitHubOctokit(input.token), payload = context.payload, result = matchLabels({
 			config,
 			pullRequest: {
-				files: await adapter.findPullRequestChangedFiles({
+				files: await findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
 					repository: {
 						owner: context.repo.owner,
 						name: context.repo.repo,
@@ -217,19 +218,19 @@ await async function() {
 		for (let match of result.matches) info(`Found label for ${match.matcher}: '${match.label}'`);
 		let labelsToRemove = [];
 		if (config["sync-labels"]) {
-			let currentLabels = await adapter.octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
+			let currentLabels = await octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 				...context.repo,
 				issue_number: payload.number,
 				per_page: 100
 			}), managedLabels = new Set(config.autolabeler.flatMap((rule) => rule.labels.map((label) => label.toLowerCase()))), selectedLabels = new Set(result.labels.map((label) => label.toLowerCase()));
 			for (let { name } of currentLabels) managedLabels.has(name.toLowerCase()) && !selectedLabels.has(name.toLowerCase()) && labelsToRemove.push(name);
 		}
-		result.labels.length > 0 && (input["dry-run"] ? info(`[dry-run] Would add labels [${result.labels.join(", ")}] to PR #${payload.number}`) : await adapter.octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
+		result.labels.length > 0 && (input["dry-run"] ? info(`[dry-run] Would add labels [${result.labels.join(", ")}] to PR #${payload.number}`) : await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 			...context.repo,
 			issue_number: payload.number,
 			labels: result.labels
 		}));
-		for (let name of labelsToRemove) input["dry-run"] ? info(`[dry-run] Would remove label '${name}' from PR #${payload.number}`) : (await adapter.octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
+		for (let name of labelsToRemove) input["dry-run"] ? info(`[dry-run] Would remove label '${name}' from PR #${payload.number}`) : (await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
 			...context.repo,
 			issue_number: payload.number,
 			name
