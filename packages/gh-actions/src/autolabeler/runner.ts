@@ -2,9 +2,10 @@ import process from 'node:process'
 import * as core from '@actions/core'
 import type { components } from '@octokit/openapi-webhooks-types'
 import { matchLabels } from '@release-drafter/autolabeler'
+import { findGitHubPullRequestChangedFiles } from '@release-drafter/github-adapter'
 import { writeActionOutputs } from '../common/action-contract.ts'
 import { context } from '../common/context.ts'
-import { getGitHubAdapter } from '../common/github.ts'
+import { getGitHubGraphql, getGitHubOctokit } from '../common/github.ts'
 import { actionOutputNames } from './action-metadata.ts'
 import { getActionInput } from './get-action-inputs.ts'
 import { getConfig } from './get-config.ts'
@@ -31,16 +32,19 @@ export async function run(): Promise<void> {
       )
     }
 
-    const adapter = getGitHubAdapter(input.token)
+    const octokit = getGitHubOctokit(input.token)
     const payload = context.payload as PullRequestPayload
-    const files = await adapter.findPullRequestChangedFiles({
-      repository: {
-        owner: context.repo.owner,
-        name: context.repo.repo,
-        serverUrl: process.env.GITHUB_SERVER_URL ?? 'https://github.com',
+    const files = await findGitHubPullRequestChangedFiles(
+      getGitHubGraphql(input.token),
+      {
+        repository: {
+          owner: context.repo.owner,
+          name: context.repo.repo,
+          serverUrl: process.env.GITHUB_SERVER_URL ?? 'https://github.com',
+        },
+        number: payload.number,
       },
-      number: payload.number,
-    })
+    )
     const result = matchLabels({
       config,
       pullRequest: {
@@ -56,7 +60,7 @@ export async function run(): Promise<void> {
 
     const labelsToRemove: string[] = []
     if (config['sync-labels']) {
-      const currentLabels = await adapter.octokit.paginate(
+      const currentLabels = await octokit.paginate(
         'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
         { ...context.repo, issue_number: payload.number, per_page: 100 },
       )
@@ -83,7 +87,7 @@ export async function run(): Promise<void> {
           `[dry-run] Would add labels [${result.labels.join(', ')}] to PR #${payload.number}`,
         )
       } else {
-        await adapter.octokit.request(
+        await octokit.request(
           'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
           {
             ...context.repo,
@@ -99,7 +103,7 @@ export async function run(): Promise<void> {
           `[dry-run] Would remove label '${name}' from PR #${payload.number}`,
         )
       } else {
-        await adapter.octokit.request(
+        await octokit.request(
           'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
           {
             ...context.repo,
