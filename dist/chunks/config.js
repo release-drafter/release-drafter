@@ -1,8 +1,8 @@
 import * as os from "node:os";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
-import path, { basename, dirname, isAbsolute, join, normalize } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import path, { dirname, isAbsolute, posix, relative, resolve, sep as sep$1 } from "node:path";
+import { constants, existsSync, readFileSync } from "node:fs";
 import process$1 from "node:process";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 // node_modules/@actions/core/lib/utils.js
@@ -6570,6 +6570,409 @@ var CHOMPING_CLIP = CHOMPING_MODE.CLIP;
 var CHOMPING_STRIP = CHOMPING_MODE.STRIP;
 /** @deprecated Use `CHOMPING_MODE.KEEP` instead. @internal */
 var CHOMPING_KEEP = CHOMPING_MODE.KEEP;
+// packages/core/src/config/local-config-file.ts
+var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0);
+var LOCAL_CONFIG_CWD_FLAGS = constants.O_RDONLY | (typeof constants.O_DIRECTORY === "number" ? constants.O_DIRECTORY : 0);
+var LocalConfigFileBoundaryError = class extends Error {
+	reason;
+	constructor(message, reason) {
+		super(message);
+		this.reason = reason;
+		this.name = "LocalConfigFileBoundaryError";
+	}
+};
+// packages/core/src/config/load-config.ts
+var SUPPORTED_EXTENSIONS = [
+	"json",
+	"yml",
+	"yaml"
+];
+var MAX_EXTENDS_DEPTH = 33;
+var ConfigLoadError = class extends Error {
+	kind;
+	targets;
+	position;
+	detail;
+	constructor(message, kind, targets, position, detail, options) {
+		super(message, options);
+		this.kind = kind;
+		this.targets = targets;
+		this.position = position;
+		this.detail = detail;
+		this.name = "ConfigLoadError";
+	}
+};
+var sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && normalizedServerUrl(left.serverUrl) === normalizedServerUrl(right.serverUrl);
+var normalizedServerUrl = (serverUrl) => serverUrl.replace(/\/+$/, "");
+var describeTarget = (target) => {
+	const repository = `${target.repository.owner}/${target.repository.name}`;
+	const ref = target.ref ? `@${target.ref}` : "";
+	return `${target.scheme}:${repository}:${target.path}${ref}`;
+};
+var safeTargetText = (target) => {
+	return target.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]+@/i, "$1");
+};
+var targetError = (target, detail) => /* @__PURE__ */ new Error(`Invalid config target "${safeTargetText(target)}": ${detail} Expected [github:][[owner/]repo:]filepath[@ref], file:relative/path, or a matching repository blob URL.`);
+var parseBlobUrl = (target, repository) => {
+	if (!/^https?:\/\//i.test(target)) return void 0;
+	let targetUrl;
+	let serverUrl;
+	try {
+		targetUrl = new URL(target);
+		serverUrl = new URL(repository.serverUrl);
+	} catch {
+		throw targetError(target, "The URL is malformed.");
+	}
+	if (targetUrl.origin !== serverUrl.origin) throw targetError(target, "The URL origin does not match the repository server.");
+	const serverPrefix = serverUrl.pathname.replace(/^\/+|\/+$/g, "");
+	const targetParts = targetUrl.pathname.split("/").filter(Boolean);
+	const prefixParts = serverPrefix ? serverPrefix.split("/") : [];
+	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
+	const parts = targetParts.slice(prefixParts.length);
+	if (parts.length < 5 || parts[2] !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
+	const [owner, name, , ...refAndPathParts] = parts;
+	if (!owner || !name || refAndPathParts.length < 2) throw targetError(target, "The blob URL is missing a repository, ref, or path.");
+	const targetRepository = {
+		owner: decodeURIComponent(owner),
+		name: decodeURIComponent(name),
+		serverUrl: normalizedServerUrl(repository.serverUrl)
+	};
+	const decodedParts = refAndPathParts.map((part) => decodeURIComponent(part));
+	const [primary, ...alternatives] = decodedParts.slice(0, -1).map((_, splitIndex) => ({
+		scheme: "github",
+		repository: targetRepository,
+		path: `/${decodedParts.slice(splitIndex + 1).join("/")}`,
+		ref: decodedParts.slice(0, splitIndex + 1).join("/").replace(/^refs\/heads\//, "")
+	}));
+	return {
+		...primary,
+		hasExplicitRepository: true,
+		alternatives
+	};
+};
+var parseConfigTarget = (value, context) => {
+	const target = value.trim();
+	if (!target) throw targetError(value, "The target is blank.");
+	if (/\s/.test(target)) throw targetError(target, "Spaces are not allowed.");
+	const blobTarget = parseBlobUrl(target, context.repository);
+	if (blobTarget) return blobTarget;
+	const scheme = target.startsWith("file:") ? "file" : "github";
+	let body = target;
+	if (body.startsWith("file:")) body = body.slice(5);
+	else if (body.startsWith("github:")) body = body.slice(7);
+	const inheritedRef = context.ref?.replace(/^refs\/heads\//, "");
+	if (scheme === "file") {
+		if (!body) throw targetError(target, "The local path is missing.");
+		if (body.includes(":") || body.includes("@")) throw targetError(target, "Local targets cannot contain repository or ref specifiers.");
+		return {
+			scheme,
+			repository: context.repository,
+			path: body,
+			ref: inheritedRef,
+			hasExplicitRepository: false
+		};
+	}
+	const colonIndex = body.indexOf(":");
+	if (colonIndex !== body.lastIndexOf(":")) throw targetError(target, "\":\" may be specified at most once.");
+	let repositorySpecifier;
+	let pathAndRef = body;
+	if (colonIndex >= 0) {
+		repositorySpecifier = body.slice(0, colonIndex);
+		pathAndRef = body.slice(colonIndex + 1);
+		if (!repositorySpecifier) throw targetError(target, "The repository specifier is missing.");
+	} else {
+		const atIndex = body.lastIndexOf("@");
+		const withoutRef = atIndex >= 0 ? body.slice(0, atIndex) : body;
+		const basename = withoutRef.split("/").at(-1) ?? "";
+		if (basename === ".github" || !basename.includes(".")) {
+			repositorySpecifier = withoutRef;
+			pathAndRef = atIndex >= 0 ? body.slice(atIndex) : "";
+		}
+	}
+	let targetRepository = context.repository;
+	if (repositorySpecifier !== void 0) {
+		const repositoryParts = repositorySpecifier.split("/");
+		if (repositoryParts.length > 2 || repositoryParts.some((part) => part.length === 0)) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
+		targetRepository = {
+			owner: repositoryParts.length === 2 ? repositoryParts[0] : context.repository.owner,
+			name: repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
+			serverUrl: normalizedServerUrl(context.repository.serverUrl)
+		};
+	}
+	const atIndex = pathAndRef.lastIndexOf("@");
+	if (atIndex !== pathAndRef.indexOf("@")) throw targetError(target, "\"@\" may be specified at most once.");
+	const path = atIndex >= 0 ? pathAndRef.slice(0, atIndex) : pathAndRef;
+	const explicitRef = atIndex >= 0 ? pathAndRef.slice(atIndex + 1) : void 0;
+	if (atIndex >= 0 && !explicitRef) throw targetError(target, "The ref specifier is empty.");
+	return {
+		scheme,
+		repository: targetRepository,
+		path,
+		ref: explicitRef?.replace(/^refs\/heads\//, "") ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
+		hasExplicitRepository: repositorySpecifier !== void 0
+	};
+};
+var ensureSupportedExtension = (target) => {
+	const extension = target.path.split(".").pop()?.toLowerCase();
+	if (!extension || !SUPPORTED_EXTENSIONS.includes(extension)) throw new Error(`Unsupported config extension for ${describeTarget(target)}. Supported extensions are .json, .yml, and .yaml.`);
+};
+var normalizeRepositoryPath = (target, parent) => {
+	const rawPath = target.path.replaceAll("\\", "/");
+	let normalized;
+	if (rawPath.startsWith("/")) normalized = posix.normalize(rawPath).replace(/^\/+/, "");
+	else if (parent && sameRepository(target.repository, parent.repository) && target.ref === parent.ref) normalized = posix.normalize(posix.join(posix.dirname(parent.path.replaceAll("\\", "/")), rawPath));
+	else {
+		const trimmed = rawPath.replace(/^(?:\.\/)+/, "");
+		normalized = posix.normalize(trimmed.startsWith(".github/") ? trimmed : posix.join(".github", rawPath));
+	}
+	if (!normalized || normalized === ".." || normalized.startsWith("../")) throw new Error(`Repository config path escapes the repository for ${describeTarget(target)}.`);
+	return normalized;
+};
+var normalizeLocalPathLexically = (target, parent, cwd) => {
+	if (isAbsolute(target.path)) throw new Error(`Local config path must be relative for ${describeTarget(target)}.`);
+	const base = parent?.scheme === "file" ? dirname(parent.path) : "";
+	const candidate = resolve(cwd, base, target.path);
+	const relativePath = relative(resolve(cwd), candidate);
+	if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep$1}`) || isAbsolute(relativePath)) throw new Error(`Local config path must remain within cwd for ${describeTarget(target)}.`);
+	return {
+		absolutePath: candidate,
+		relativePath: relativePath.split(sep$1).join("/")
+	};
+};
+var isNotFoundError = (error) => {
+	if (!error || typeof error !== "object") return false;
+	const candidate = error;
+	if (candidate.status === 404 || candidate.statusCode === 404 || candidate.response?.status === 404 || candidate.code === "ENOENT" || candidate.code === "NOT_FOUND") return true;
+	return typeof candidate.message === "string" && /(?:\b404\b|not[ -]?found|no such file)/i.test(candidate.message);
+};
+var assertAllowedSchemeTransition = (target, parent) => {
+	if (parent?.scheme === "github" && target.scheme === "file") throw new Error(`The _extends chain cannot transition from github to file at ${describeTarget(target)}.`);
+};
+var normalizeTargetPath = (target, parent, options) => {
+	assertAllowedSchemeTransition(target, parent);
+	if (target.scheme === "file") {
+		if (options.localPathMode === "repository") {
+			const relativePath = normalizeRepositoryPath(target, parent);
+			return {
+				absolutePath: options.cwd ? resolve(options.cwd, relativePath) : relativePath,
+				relativePath
+			};
+		}
+		return normalizeLocalPathLexically(target, parent, options.cwd);
+	}
+	return { relativePath: normalizeRepositoryPath(target, parent) };
+};
+var getYamlErrorPosition = (error) => {
+	if (!(error instanceof YAMLException) || !error.mark) return void 0;
+	return {
+		line: error.mark.line + 1,
+		col: error.mark.column + 1
+	};
+};
+var DANGEROUS_CONFIG_KEYS = /* @__PURE__ */ new Set([
+	"__proto__",
+	"constructor",
+	"prototype"
+]);
+var rejectDangerousConfigKeys = (value, target, path = "$", visited = /* @__PURE__ */ new WeakSet()) => {
+	if (value === null || typeof value !== "object" || visited.has(value)) return;
+	visited.add(value);
+	for (const key of Object.keys(value)) {
+		const keyPath = `${path}.${key}`;
+		if (DANGEROUS_CONFIG_KEYS.has(key)) {
+			const detail = `Unsafe config key '${key}' at ${keyPath}.`;
+			throw new ConfigLoadError(`Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`, "unsafe-key", [target], void 0, detail);
+		}
+		rejectDangerousConfigKeys(value[key], target, keyPath, visited);
+	}
+};
+var parseConfigFile = (contents, target) => {
+	const extension = target.path.split(".").pop()?.toLowerCase();
+	let rawConfig;
+	try {
+		rawConfig = extension === "json" ? JSON.parse(contents) : load(contents, { maxAliases: 25 });
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
+	}
+	rejectDangerousConfigKeys(rawConfig, target);
+	const parsed = configFileSchema(rawConfig);
+	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:\n${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
+	return parsed;
+};
+var loadSingleConfigFile = async (target, options, parent) => {
+	const normalizedPath = normalizeTargetPath(target, parent, options);
+	if (target.scheme === "file") {
+		const fetchedTarget = {
+			...target,
+			path: normalizedPath.relativePath
+		};
+		ensureSupportedExtension(fetchedTarget);
+		if (!options.readLocalFile) throw new Error(`No local file reader was provided for ${describeTarget(fetchedTarget)}.`);
+		let contents;
+		try {
+			const localFile = await options.readLocalFile(normalizedPath.absolutePath ?? normalizedPath.relativePath, options.cwd);
+			fetchedTarget.path = relative(localFile.canonicalCwd, localFile.canonicalPath).split(sep$1).join("/");
+			contents = localFile.contents;
+		} catch (error) {
+			if (error instanceof LocalConfigFileBoundaryError) {
+				const detail = error.reason === "outside-cwd" ? "Local config path must remain within cwd" : "Local config path changed while it was being opened";
+				throw new Error(`${detail} for ${describeTarget(fetchedTarget)}.`);
+			}
+			const detail = error instanceof Error ? error.message : String(error);
+			throw new ConfigLoadError(`Could not read local config ${describeTarget(fetchedTarget)}.`, "read-local", [fetchedTarget], void 0, detail, { cause: error });
+		}
+		return {
+			config: parseConfigFile(contents, fetchedTarget),
+			target: fetchedTarget
+		};
+	}
+	const fetchedTarget = {
+		...target,
+		path: normalizedPath.relativePath
+	};
+	ensureSupportedExtension(fetchedTarget);
+	let contents;
+	try {
+		contents = await options.reader.getRepositoryConfig({
+			repository: fetchedTarget.repository,
+			path: fetchedTarget.path,
+			ref: fetchedTarget.ref
+		});
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		const safeError = new ConfigLoadError(`Could not read repository config ${describeTarget(fetchedTarget)}.`, "read-repo", [fetchedTarget], void 0, detail, { cause: error });
+		safeError.configNotFound = isNotFoundError(error);
+		throw safeError;
+	}
+	return {
+		config: parseConfigFile(contents, fetchedTarget),
+		target: fetchedTarget
+	};
+};
+var loadConfigFile = async (target, options, parent) => {
+	const { alternatives = [], ...primary } = target;
+	const candidates = [primary, ...alternatives];
+	let lastNotFound;
+	for (const candidate of candidates) try {
+		return await loadSingleConfigFile(candidate, options, parent);
+	} catch (error) {
+		if (!(error instanceof Error && error.configNotFound === true)) throw error;
+		lastNotFound = error;
+	}
+	throw lastNotFound;
+};
+var recursionKey = (target) => [
+	target.scheme,
+	normalizedServerUrl(target.repository.serverUrl),
+	target.repository.owner,
+	target.repository.name,
+	target.ref ?? "",
+	target.path
+].join("\0");
+var localFileAlreadyLoaded = (files, candidate) => candidate.scheme === "github" && files.some(({ target }) => target.scheme === "file" && sameRepository(target.repository, candidate.repository) && target.path.replaceAll("\\", "/") === candidate.path.replaceAll("\\", "/"));
+var toMergeableList = (value, strategy, key, description) => {
+	if (value == null) return [];
+	if (!Array.isArray(value)) throw new Error(`Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`);
+	return value;
+};
+var mergeConfigChain = (files, logger) => {
+	const merged = {};
+	for (const { config, target } of [...files].reverse()) {
+		const { _extends, ...ownConfig } = config;
+		const strategies = _extends?.strategy ?? {};
+		for (const key of Object.keys(strategies)) if (!Object.hasOwn(ownConfig, key)) logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
+		for (const [key, value] of Object.entries(ownConfig)) {
+			const strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
+			if (strategy === "override") {
+				Object.defineProperty(merged, key, {
+					value,
+					enumerable: true,
+					writable: true,
+					configurable: true
+				});
+				continue;
+			}
+			const inherited = toMergeableList(Object.hasOwn(merged, key) ? merged[key] : void 0, strategy, key, `the value inherited by ${describeTarget(target)}`);
+			const own = toMergeableList(value, strategy, key, `the value in ${describeTarget(target)}`);
+			Object.defineProperty(merged, key, {
+				value: strategy === "append" ? [...inherited, ...own] : [...own, ...inherited],
+				enumerable: true,
+				writable: true,
+				configurable: true
+			});
+			logger.info(`_extends strategy ${strategy} merged ${own.length} '${key}' item(s) in ${describeTarget(target)}.`);
+		}
+	}
+	return merged;
+};
+/**
+* Loads and composes a raw configuration chain without running a specific
+* action schema validator. Used by GitHub Actions (Drafter, Autolabeler,
+* Check PR) and by `loadConfig`.
+*/
+async function loadConfigChain(options) {
+	const initialTarget = parseConfigTarget(options.target, {
+		repository: options.repository,
+		ref: options.ref
+	});
+	const canUseOrgFallback = initialTarget.scheme === "github" && !initialTarget.hasExplicitRepository && sameRepository(initialTarget.repository, options.repository) && options.repository.name !== ".github";
+	options.logger.debug(`Loading config ${describeTarget(initialTarget)}.`);
+	let initial;
+	try {
+		initial = await loadConfigFile(initialTarget, options);
+	} catch (error) {
+		const configNotFound = error instanceof Error && error.configNotFound === true;
+		if (!canUseOrgFallback || !configNotFound) throw error;
+		const fallbackTarget = {
+			...initialTarget,
+			repository: {
+				...options.repository,
+				name: ".github"
+			},
+			ref: void 0
+		};
+		options.logger.info(`Config not found in ${options.repository.owner}/${options.repository.name}; falling back to ${options.repository.owner}/.github.`);
+		initial = await loadConfigFile(fallbackTarget, options);
+	}
+	const files = [initial];
+	const loadedTargets = /* @__PURE__ */ new Set([recursionKey(initial.target)]);
+	let current = initial;
+	let depth = 0;
+	while (current.config._extends) {
+		depth += 1;
+		if (depth > MAX_EXTENDS_DEPTH) {
+			options.logger.error(`Maximum _extends depth (${MAX_EXTENDS_DEPTH}) exceeded at ${describeTarget(current.target)}.`);
+			throw new Error(`Maximum _extends depth (${MAX_EXTENDS_DEPTH}) exceeded at ${describeTarget(current.target)}.`);
+		}
+		const declaration = current.config._extends;
+		const parsedParent = parseConfigTarget(declaration.from, current.target);
+		if (!parsedParent.path) parsedParent.path = posix.basename(current.target.path.replaceAll("\\", "/"));
+		const normalizedParent = {
+			...parsedParent,
+			path: normalizeTargetPath(parsedParent, current.target, options).relativePath
+		};
+		const key = recursionKey(normalizedParent);
+		if (loadedTargets.has(key) || localFileAlreadyLoaded(files, normalizedParent)) {
+			options.logger.warning(`Recursion detected. Ignoring "_extends: ${safeTargetText(declaration.from)}" in ${describeTarget(current.target)}.`);
+			break;
+		}
+		options.logger.debug(`Loading inherited config ${describeTarget(normalizedParent)}.`);
+		const inherited = await loadConfigFile(parsedParent, options, current.target);
+		const inheritedKey = recursionKey(inherited.target);
+		if (loadedTargets.has(inheritedKey) || localFileAlreadyLoaded(files, inherited.target)) {
+			options.logger.warning(`Recursion detected. Ignoring "_extends: ${safeTargetText(declaration.from)}" in ${describeTarget(current.target)}.`);
+			break;
+		}
+		files.push(inherited);
+		loadedTargets.add(inheritedKey);
+		current = inherited;
+	}
+	return {
+		config: mergeConfigChain(files, options.logger),
+		files
+	};
+}
 // node_modules/escape-string-regexp/index.js
 function escapeStringRegexp(string) {
 	if (typeof string !== "string") throw new TypeError("Expected a string");
@@ -9169,6 +9572,7 @@ var sharedActionInputDefinition = {
 	token: created0
 };
 // packages/gh-actions/src/common/config/config-error.ts
+var describeConfigTarget = (target) => `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ""})` : ""}`;
 /** Carries source locations without attaching external config to local files. */
 var ConfigError = class extends Error {
 	targets;
@@ -9215,262 +9619,24 @@ var getConfigFileFromRepo = async (configTarget, token = process$1.env.GITHUB_TO
 	path: configTarget.filepath,
 	ref: configTarget.ref
 });
-// packages/gh-actions/src/common/config/normalize-filepath.ts
-/**
-* current path is assumed to be the ".github" folder in your repo
-* root path is assumed to be the root of your repo
-* @example
-*  filepath: release-drafter.yml
-*  output: [repo root]/.github/release-drafter.yml
-* @example
-*  filepath: /src/../configs/release-drafter.yml
-*  output: [repo root]/configs/release-drafter.yml
-* @example
-*  filepath: ../configs/release-drafter.yml
-*  output: [repo root]/configs/release-drafter.yml
-* @example
-*  filepath: /src/../configs/release-drafter.yml
-*  output: [repo root]/configs/release-drafter.yml
-*
-* When specifying a target using _extends in the same repo & ref, current path is assumed to be
-* the dirname of the current (parent) config file, instead of the .github repository.
-* This allows files to reference each-other in a more natural way.
-*/
-var normalizeFilepath = (config, parentConfig) => {
-	const _filepath = normalize(config.filepath);
-	if (isAbsolute(_filepath)) {
-		if (_filepath.startsWith("/")) return _filepath.slice(1);
-		else throw new Error(`Encountered malformed absolute path ${_filepath}`);
-	} else if (parentConfig && parentConfig.repo.owner === config.repo.owner && parentConfig.repo.repo === config.repo.repo && config.ref === parentConfig.ref) return normalize(join(dirname(parentConfig.filepath), _filepath));
-	else {
-		if (_filepath.startsWith(".github/")) return _filepath;
-		return join(".github", _filepath);
-	}
-};
-// packages/gh-actions/src/common/config/parse-config-target.ts
-var describeConfigTarget = (target) => `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ""})` : ""}`;
-/**
-* Parses a config target string into its components
-* @param target - Target string in format `[github:][[owner/]repo:]filepath[@ref]` or `file:filepath`
-* @param currentContext - Current runtime context (repo owner, name, and ref)
-* @returns Parsed config target with resolved components
-*/
-function parseConfigTarget(target, context) {
-	let _target = structuredClone(target).trim();
-	const getErr = (m) => /* @__PURE__ */ new Error(`invalid format: "${_target}". Expected format [github:][owner/repo:]filepath[@ref] or file:filepath. ${m}`);
-	if (_target.includes(" ")) throw getErr("Target must not contain spaces.");
-	const scheme = _target.startsWith("file:") ? "file" : "github";
-	if (_target.startsWith("file:")) _target = _target.slice(5);
-	if (_target.startsWith("github:")) _target = _target.slice(7);
-	let hasRepoSpecifier = _target.includes(":");
-	const hasRefSpecifier = _target.includes("@");
-	if (scheme === "file") {
-		if (hasRepoSpecifier) throw getErr("Local file targets cannot have \":\" github specifiers.");
-		if (hasRefSpecifier) throw getErr("Local file targets cannot have \"@\" github specifiers.");
-	}
-	if (!hasRepoSpecifier && scheme !== "file") {
-		const targetWithoutRef = hasRefSpecifier ? _target.slice(0, _target.indexOf("@")) : _target;
-		const repoName = targetWithoutRef.split("/").at(-1) || "";
-		if (!repoName.includes(".") || repoName === ".github") {
-			if (hasRefSpecifier) _target = `${targetWithoutRef}:${_target.slice(_target.indexOf("@"))}`;
-			else _target = `${_target}:`;
-			hasRepoSpecifier = true;
-		}
-	}
-	const parts = _target.split(":").flatMap((part) => part.split("@"));
-	let targetRepo;
-	let targetRef;
-	if (parts.length > 3) throw getErr("\":\" or \"@\" was specified more than once.");
-	if (hasRepoSpecifier) {
-		if (parts.length < 2) throw getErr("Missing repo specifier.");
-		const repoParts = parts[0].split("/");
-		let targetRepoOwner;
-		let targetRepoName;
-		if (!repoParts.length) throw getErr("Missing repo specifier.");
-		if (repoParts.length > 2) throw getErr("\"/\" specified more than once.");
-		if (repoParts.length === 2) {
-			targetRepoOwner = repoParts[0];
-			targetRepoName = repoParts[1];
-		} else {
-			targetRepoName = repoParts[0];
-			targetRepoOwner = context.repo.owner;
-		}
-		targetRepo = {
-			owner: targetRepoOwner,
-			repo: targetRepoName
-		};
-	} else targetRepo = context.repo;
-	const isCurrentRepo = context.repo.owner === targetRepo.owner && context.repo.repo === targetRepo.repo;
-	if (hasRefSpecifier) {
-		if (parts.length < 2) throw getErr("Too short to contain ref specifier.");
-		const refSpecifier = parts.at(-1);
-		if (!refSpecifier) throw getErr("Missing ref specifier.");
-		if (!refSpecifier.length) throw getErr("Ref specifier is empty.");
-		targetRef = refSpecifier;
-	} else targetRef = isCurrentRepo ? context.ref : void 0;
-	const filepathIndex = hasRepoSpecifier ? 1 : 0;
-	return {
-		scheme,
-		filepath: parts.at(filepathIndex) || "",
-		ref: targetRef?.replace(/^refs\/heads\//, ""),
-		repo: targetRepo
-	};
-}
-// packages/gh-actions/src/common/config/get-config-file.ts
-var SUPPORTED_FILE_EXTENSIONS = [
-	"json",
-	"yml",
-	"yaml"
-];
-var getYamlErrorPosition = (error) => {
-	if (!(error instanceof YAMLException) || !error.mark) return void 0;
-	return {
-		line: error.mark.line + 1,
-		col: error.mark.column + 1
-	};
-};
-var getConfigFile = async (configTarget, parentTarget, token) => {
-	const _configTarget = structuredClone(configTarget);
-	const fileExtension = _configTarget.filepath.split(".").pop().toLowerCase();
-	if (!SUPPORTED_FILE_EXTENSIONS.includes(fileExtension)) throw new Error(`Unsupported file extension: .${fileExtension}. Supported extensions are: ${SUPPORTED_FILE_EXTENSIONS.join(", ")}`);
-	if (parentTarget?.scheme) {
-		if (parentTarget?.scheme === "github" && _configTarget.scheme === "file") throw new Error(`The '_extends' import-chain cannot contain github: to file: scheme transitions. Please change '_extends: ${configTarget.scheme}:${configTarget.filepath}' to use the github: scheme. ex: '_extends: ${parentTarget.repo.owner}/${parentTarget.repo.repo}:${configTarget.filepath}'`);
-	}
-	_configTarget.filepath = normalizeFilepath(_configTarget, parentTarget);
-	const loadFromFs = _configTarget.scheme === "file";
-	let configRaw;
-	if (loadFromFs) try {
-		configRaw = getConfigFileFromFs(_configTarget.filepath);
-	} catch (error) {
-		throw new Error(`Local load failed. ${error.message}`);
-	}
-	else try {
-		configRaw = await getConfigFileFromRepo(_configTarget, token);
-	} catch (error) {
-		throw new Error(`Repo load failed. ${error.message}`);
-	}
-	let rawConfig;
-	try {
-		rawConfig = fileExtension === "json" ? JSON.parse(configRaw) : load(configRaw, { maxAliases: 25 });
-	} catch (error) {
-		throw new ConfigError(`Invalid config in ${describeConfigTarget(_configTarget)}:\n${error instanceof Error ? error.message : String(error)}`, [_configTarget], getYamlErrorPosition(error), { cause: error });
-	}
-	const parsed = configFileSchema(rawConfig);
-	if (parsed instanceof Issues) throw new ConfigError(`Invalid config in ${describeConfigTarget(_configTarget)}:\n${parsed.summary}`, [_configTarget], void 0, { cause: new ThrownIssues(parsed) });
-	return {
-		config: parsed,
-		fetchedFrom: _configTarget
-	};
-};
-// packages/gh-actions/src/common/config/get-config-files.ts
-var getConfigFiles = async (configFilename, currentContext, token) => {
-	debug(`getConfigFiles: Starting with filename: ${configFilename}`);
-	let configTarget = parseConfigTarget(configFilename, currentContext);
-	debug(`getConfigFiles: Parsed config target - scheme: ${configTarget.scheme}, filepath: ${configTarget.filepath}`);
-	const canFallBackToOrgRepo = configTarget.scheme === "github" && configTarget.repo.owner === currentContext.repo.owner && configTarget.repo.repo === currentContext.repo.repo && currentContext.repo.repo !== ".github";
-	let requestedRepoConfig;
-	try {
-		requestedRepoConfig = await getConfigFile(configTarget, void 0, token);
-	} catch (error) {
-		if (canFallBackToOrgRepo && error instanceof Error && error.message.includes("Config file not found") && configTarget.scheme === "github") {
-			info(`Config not found in ${currentContext.repo.owner}/${currentContext.repo.repo}, falling back to ${currentContext.repo.owner}/.github`);
-			const orgFallbackTarget = {
-				...configTarget,
-				repo: {
-					owner: currentContext.repo.owner,
-					repo: ".github"
-				},
-				ref: void 0
-			};
-			requestedRepoConfig = await getConfigFile(orgFallbackTarget, void 0, token);
-		} else throw error;
-	}
-	debug(`getConfigFiles: Fetched initial config from ${requestedRepoConfig.fetchedFrom.scheme}:${requestedRepoConfig.fetchedFrom.filepath}`);
-	const files = [requestedRepoConfig];
-	let lastFetchedFrom = requestedRepoConfig.fetchedFrom;
-	let lastExtends = requestedRepoConfig.config._extends;
-	if (!lastExtends) {
-		debug(`getConfigFiles: No _extends found in config, returning single file`);
-		return files;
-	}
-	debug(`getConfigFiles: Found _extends directive: ${lastExtends.from}`);
-	const MAX_EXTENDS_DEPTH = 33;
-	let extendsDepth = 0;
-	do {
-		extendsDepth++;
-		debug(`getConfigFiles: Processing _extends depth ${extendsDepth}: ${lastExtends.from}`);
-		if (extendsDepth > MAX_EXTENDS_DEPTH) {
-			const error$1 = `Maximum extends depth (${MAX_EXTENDS_DEPTH}) exceeded. Check for circular dependencies or reduce the chain of extended configurations.`;
-			error(`getConfigFiles: ${error$1}`);
-			throw new Error(error$1);
-		}
-		configTarget = parseConfigTarget(lastExtends.from, lastFetchedFrom);
-		if (!configTarget.filepath) configTarget.filepath = basename(lastFetchedFrom.filepath);
-		debug(`getConfigFiles: Parsed _extends target - scheme: ${configTarget.scheme}, filepath: ${configTarget.filepath}`);
-		const normalizedFilepath = normalizeFilepath(configTarget, lastFetchedFrom);
-		const preCheckTarget = {
-			...configTarget,
-			filepath: normalizedFilepath
-		};
-		if (files.find(({ fetchedFrom: loadedFrom }) => {
-			const sameFilepath = loadedFrom.filepath === preCheckTarget.filepath;
-			const sameRepo = loadedFrom.repo.owner === preCheckTarget.repo.owner && loadedFrom.repo.repo === preCheckTarget.repo.repo;
-			const crossScheme = loadedFrom.scheme === "file" && preCheckTarget.scheme === "github";
-			return sameFilepath && sameRepo && (crossScheme || loadedFrom.ref === preCheckTarget.ref);
-		})) {
-			warning(`Recursion detected. Ignoring "_extends: ${lastExtends.from}".`);
-			debug(`getConfigFiles: Recursion detected, stopping extends chain`);
-			return files;
-		}
-		const extendRepoConfig = await getConfigFile(configTarget, lastFetchedFrom, token);
-		debug(`getConfigFiles: Fetched extended config from ${extendRepoConfig.fetchedFrom.scheme}:${extendRepoConfig.fetchedFrom.filepath}`);
-		lastFetchedFrom = extendRepoConfig.fetchedFrom;
-		lastExtends = extendRepoConfig.config._extends;
-		files.push(extendRepoConfig);
-		debug(`getConfigFiles: Added extended config to chain. Total files: ${files.length}, next _extends: ${lastExtends?.from || "none"}`);
-	} while (lastExtends);
-	debug(`getConfigFiles: Extends chain complete with ${files.length} file(s)`);
-	return files;
-};
-// packages/gh-actions/src/common/config/merge-config-chain.ts
-var toMergeableList = (value, strategy, key, description) => {
-	if (value === void 0 || value === null) return [];
-	if (!Array.isArray(value)) throw new Error(`Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`);
-	return value;
-};
-/**
-* Merges an `_extends` chain (ordered leaf-first, as returned by
-* `getConfigFiles`) into a single config object.
-*
-* Keys merge shallowly by default: the extending file's value replaces the
-* inherited one. A file can opt into appending or prepending a list key
-* to/onto the inherited list via the mapping form of `_extends`
-* (`_extends: {from: ..., strategy: {<key>: append|prepend}}`). A file's
-* strategy governs only the step where that file itself is merged onto the
-* configs it extends; it is not inherited by files extending it. The
-* `_extends` key is stripped from the result.
-*/
-var mergeConfigChain = (configResults) => {
-	const merged = {};
-	for (const { config, fetchedFrom } of [...configResults].reverse()) {
-		const { _extends, ...rest } = config;
-		const strategies = _extends?.strategy ?? {};
-		for (const key of Object.keys(strategies)) if (!Object.hasOwn(rest, key)) warning(`_extends strategy declares '${key}' in ${describeConfigTarget(fetchedFrom)}, but the file does not set '${key}'; the strategy has no effect.`);
-		for (const [key, value] of Object.entries(rest)) {
-			const strategy = (Object.hasOwn(strategies, key) ? strategies[key] : void 0) ?? "override";
-			if (strategy === "override") {
-				merged[key] = value;
-				continue;
-			}
-			const inherited = toMergeableList(Object.hasOwn(merged, key) ? merged[key] : void 0, strategy, key, `the value inherited by ${describeConfigTarget(fetchedFrom)}`);
-			const own = toMergeableList(value, strategy, key, `the value in ${describeConfigTarget(fetchedFrom)}`);
-			merged[key] = strategy === "append" ? [...inherited, ...own] : [...own, ...inherited];
-			info(`_extends strategy: ${strategy}ed ${own.length} '${key}' item(s) from ${describeConfigTarget(fetchedFrom)} onto ${inherited.length} inherited item(s)`);
-		}
-	}
-	return merged;
-};
 // packages/gh-actions/src/common/config/index.ts
+var toActionConfigTarget = (target) => ({
+	scheme: target.scheme,
+	filepath: target.path,
+	ref: target.ref,
+	repo: {
+		owner: target.repository.owner,
+		repo: target.repository.name
+	}
+});
+var readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
+	const relativePath = workspaceRoot ? path.relative(workspaceRoot, configPath) : configPath;
+	return {
+		contents: getConfigFileFromFs(relativePath),
+		canonicalCwd: workspaceRoot,
+		canonicalPath: path.join(workspaceRoot, relativePath)
+	};
+};
 /**
 * Loads configuration from one or multiple files and resolves with
 * the combined configuration as well as the list of contexts the configuration
@@ -9479,18 +9645,52 @@ var mergeConfigChain = (configResults) => {
 async function composeConfigGet(configFilename, currentContext, token) {
 	debug(`composeConfigGet: Starting config composition with filename: ${configFilename}`);
 	debug(`composeConfigGet: Current context - repo: ${currentContext.repo.owner}/${currentContext.repo.repo}, ref: ${currentContext.ref}`);
-	const configResults = await getConfigFiles(configFilename, currentContext, token);
-	debug(`composeConfigGet: Retrieved ${configResults.length} config file(s)`);
-	const contexts = configResults.map((c) => c.fetchedFrom).filter(Boolean);
-	debug(`composeConfigGet: Resolved ${contexts.length} context(s)`);
-	contexts.forEach((ctx, idx) => {
-		debug(`composeConfigGet: Context[${idx}] - scheme: ${ctx.scheme}, filepath: ${ctx.filepath}${ctx.repo ? `, repo: ${ctx.repo.owner}/${ctx.repo.repo}` : ""}`);
-	});
-	const result = {
-		contexts,
-		config: mergeConfigChain(configResults)
-	};
-	debug(`composeConfigGet: Config composition complete with ${Object.keys(result.config).length} keys`);
-	return result;
+	const serverUrl = process$1.env.GITHUB_SERVER_URL ?? "https://github.com";
+	try {
+		const { config, files } = await loadConfigChain({
+			target: configFilename,
+			repository: {
+				owner: currentContext.repo.owner,
+				name: currentContext.repo.repo,
+				serverUrl
+			},
+			ref: currentContext.ref,
+			cwd: process$1.env.GITHUB_WORKSPACE ?? "",
+			localPathMode: "repository",
+			logger: actionLogger,
+			readLocalFile: readWorkspaceConfigFile,
+			reader: { getRepositoryConfig: ({ repository, path: filepath, ref }) => getConfigFileFromRepo({
+				scheme: "github",
+				filepath,
+				ref,
+				repo: {
+					owner: repository.owner,
+					repo: repository.name
+				}
+			}, token) }
+		});
+		const contexts = files.map((file) => toActionConfigTarget(file.target));
+		debug(`composeConfigGet: Resolved ${contexts.length} context(s)`);
+		contexts.forEach((ctx, idx) => {
+			debug(`composeConfigGet: Context[${idx}] - scheme: ${ctx.scheme}, filepath: ${ctx.filepath}${ctx.repo ? `, repo: ${ctx.repo.owner}/${ctx.repo.repo}` : ""}`);
+		});
+		debug(`composeConfigGet: Config composition complete with ${Object.keys(config).length} keys`);
+		return {
+			contexts,
+			config
+		};
+	} catch (error) {
+		if (error instanceof ConfigLoadError) {
+			const targets = error.targets.map(toActionConfigTarget);
+			const detail = error.detail ?? error.message;
+			if (error.kind === "read-local") throw new Error(`Local load failed. ${detail}`, { cause: error.cause });
+			if (error.kind === "read-repo") throw new Error(`Repo load failed. ${detail}`, { cause: error.cause });
+			if (error.kind === "syntax" || error.kind === "envelope" || error.kind === "unsafe-key") {
+				const source = targets.length > 0 ? targets.map(describeConfigTarget).join(", ") : configFilename;
+				throw new ConfigError(`Invalid config in ${source}:\n${detail}`, targets, error.position, { cause: error.cause ?? error });
+			}
+		}
+		throw error;
+	}
 }
-export { freeze as $, union1k1fv9g0ordwelApply as A, assign as B, commonConfigDefinition as C, transformsValid as Ct, hole1rmk9hu1qbyv9h as D, info as Dt, create1qlp00v14uo0jp as E, error as Et, union70lvwf156dqqyNode as F, contextualValidatorPrototype as G, checkFacts as H, union70lvwf156dqqyTransform as I, failsBranches as J, describeShape as K, unionmzsp1a11bklze as L, union70lvwf156dqqy as M, union70lvwf156dqqyAllows as N, union1k1fv9g0ordwel as O, setFailed as Ot, union70lvwf156dqqyApply as P, failsWith as Q, emptyCollectionDefaults as R, booleanOrStringBoolSchema as S, transformedInApply as St, held as T, context as Tt, checkHeld as U, checkDigest as V, checkInput as W, failsKeyWith as X, failsIn as Y, failsListed as Z, apply1v5ctub0djtycx as _, runtimeConfig as _t, sharedActionInputDefinition as a, Issues as at, intersection5et56k08qt8is as b, silentCtx as bt, readActionInputs as c, Traversal as ct, getGitHubAdapter as d, copyOf as dt, internIn as et, getRepository as f, describePredicate as ft, createg8kf581qpoa61 as g, missingTextOf as gt, escapeStringRegexp as h, listedIssue as ht, resolveActionToken as i, unreadErrors as it, union1k1fv9g0ordwelTransform as j, union1k1fv9g0ordwelAllows as k, writeActionOutputs as l, addMorphErrs as lt, stringToRegex as m, keepOwn as mt, describeConfigTarget as n, type as nt, intersectionva77sf1b4nkweAllows as o, ThrownIssues as ot, noopLogger as p, failsVal as pt, failsAt as q, ConfigError as r, unfrozenMeta as rt, defineActionInputNames as s, TransformErrors as st, composeConfigGet as t, siteOf as tt, actionLogger as u, computeDefaultValueMorph as ut, intersectionovbqhc0t5nbks as v, setOwnValue as vt, plainObject as w, createPathMatcher as wt, intersection5et56k08qt8isAllows as x, throwOnDefault as xt, intersectionovbqhc0t5nbksAllows as y, setPrototypeOf as yt, applyNodeErrors as z };
+export { freeze as $, union1k1fv9g0ordwelApply as A, assign as B, commonConfigDefinition as C, transformsValid as Ct, hole1rmk9hu1qbyv9h as D, info as Dt, create1qlp00v14uo0jp as E, error as Et, union70lvwf156dqqyNode as F, contextualValidatorPrototype as G, checkFacts as H, union70lvwf156dqqyTransform as I, failsBranches as J, describeShape as K, unionmzsp1a11bklze as L, union70lvwf156dqqy as M, union70lvwf156dqqyAllows as N, union1k1fv9g0ordwel as O, setFailed as Ot, union70lvwf156dqqyApply as P, failsWith as Q, emptyCollectionDefaults as R, booleanOrStringBoolSchema as S, transformedInApply as St, held as T, context as Tt, checkHeld as U, checkDigest as V, checkInput as W, failsKeyWith as X, failsIn as Y, failsListed as Z, apply1v5ctub0djtycx as _, runtimeConfig as _t, sharedActionInputDefinition as a, Issues as at, intersection5et56k08qt8is as b, silentCtx as bt, readActionInputs as c, Traversal as ct, getGitHubAdapter as d, copyOf as dt, internIn as et, getRepository as f, describePredicate as ft, createg8kf581qpoa61 as g, missingTextOf as gt, escapeStringRegexp as h, listedIssue as ht, resolveActionToken as i, unreadErrors as it, union1k1fv9g0ordwelTransform as j, union1k1fv9g0ordwelAllows as k, writeActionOutputs as l, addMorphErrs as lt, stringToRegex as m, keepOwn as mt, ConfigError as n, type as nt, intersectionva77sf1b4nkweAllows as o, ThrownIssues as ot, noopLogger as p, failsVal as pt, failsAt as q, describeConfigTarget as r, unfrozenMeta as rt, defineActionInputNames as s, TransformErrors as st, composeConfigGet as t, siteOf as tt, actionLogger as u, computeDefaultValueMorph as ut, intersectionovbqhc0t5nbks as v, setOwnValue as vt, plainObject as w, createPathMatcher as wt, intersection5et56k08qt8isAllows as x, throwOnDefault as xt, intersectionovbqhc0t5nbksAllows as y, setPrototypeOf as yt, applyNodeErrors as z };

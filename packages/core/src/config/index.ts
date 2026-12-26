@@ -24,7 +24,14 @@ export {
   extendsDeclarationSchema,
   type MergeStrategy,
 } from './extends.schema.ts'
-export { type LoadConfigOptions, loadConfig } from './load-config.ts'
+export {
+  ConfigLoadError,
+  type ConfigTarget,
+  type LoadConfigChainOptions,
+  type LoadConfigOptions,
+  loadConfig,
+  loadConfigChain,
+} from './load-config.ts'
 export * from './local-config-file.ts'
 export { mergeInputAndConfig } from './merge-input-and-config.ts'
 export { parseCategories } from './parse-categories.ts'
