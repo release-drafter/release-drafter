@@ -91,4 +91,34 @@ describe('contributor rendering', () => {
       '@alice in #2 (https://github.com/acme/widgets/pull/2)\n@bob in #3 (https://github.com/acme/widgets/pull/3)',
     )
   })
+
+  it('falls back to commit oid for $CHANGE_TITLE and formats short SHA for $CHANGE_REFERENCE when a commit message is empty', () => {
+    expect(
+      generateNewContributorsList({
+        changes: [
+          {
+            type: 'commit',
+            commit: {
+              oid: 'abcdef1234567890',
+              message: '',
+              associationStatus: 'unassociated',
+              author: { login: 'alice' },
+              url: 'https://github.com/acme/widgets/commit/abcdef1234567890',
+            },
+          },
+        ],
+        newContributorLogins: new Set(),
+        newCommitContributors: [{ login: 'alice' }],
+        config: {
+          categories: [],
+          'exclude-contributors': [],
+          'new-contributor-template':
+            '$AUTHOR_MENTION: $CHANGE_TITLE ($CHANGE_REFERENCE)',
+          'no-new-contributor-template': 'None',
+        },
+      }),
+    ).toBe(
+      '@alice: abcdef1234567890 ([`abcdef1`](https://github.com/acme/widgets/commit/abcdef1234567890))',
+    )
+  })
 })

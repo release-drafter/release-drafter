@@ -1,5 +1,5 @@
-import { $ as failsIn, A as create1qlp00v14uo0jp, B as union70lvwf156dqqyNode, Ct as transformedInApply, Dt as formatErrorMessage, E as commonConfigDefinition, Et as extractLabelNames, I as apply1tv5vp70qflprr, J as checkInput, K as checkFacts, L as union70lvwf156dqqy, M as union1k1fv9g0ordwel, Mt as setFailed, Ot as mapConcurrent, St as throwOnDefault, T as booleanOrStringBoolSchema, U as applyNodeErrors, W as assign, X as describeShape, Y as contextualValidatorPrototype, _ as writeActionOutputs, _t as missingTextOf, a as getGitHubAdapterOptions, at as unfrozenMeta, bt as setPrototypeOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as computeDefaultValueMorph, f as deriveEndpoints, ft as copyOf, g as parseActionInputs, h as defineActionInputNames, ht as keepOwn, i as actionLogger, it as siteOf, jt as info, kt as stripBranchRefPrefix, l as getRepository, lt as Traversal, m as context, mt as failsVal, nt as failsWith, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, rt as freeze, u as createGitHubGraphql, ut as addMorphErrs, v as sharedActionInputDefinition, vt as runtimeConfig, wt as transformsValid, x as noopLogger, y as intersectionva77sf1b4nkwe, yt as setOwnValue } from "../../chunks/config.js";
-import { C as changeForCategory, D as splitCommitMessage, E as commitAuthors, S as changeDate, T as commitAuthorKey, _ as filterChangesByPreCategories, a as COERCE, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as getChangelogCategories, w as changeTitle, x as needsPullRequestChangedFiles, y as getVersionResolverCategories } from "../../chunks/get-release-drafter-config.js";
+import { $ as failsIn, A as create1qlp00v14uo0jp, At as stripTagPrefix, B as union70lvwf156dqqyNode, Ct as transformedInApply, Dt as formatErrorMessage, E as commonConfigDefinition, Et as extractLabelNames, I as apply1tv5vp70qflprr, J as checkInput, K as checkFacts, L as union70lvwf156dqqy, M as union1k1fv9g0ordwel, Nt as info, Ot as mapConcurrent, Pt as setFailed, St as throwOnDefault, T as booleanOrStringBoolSchema, U as applyNodeErrors, W as assign, X as describeShape, Y as contextualValidatorPrototype, _ as writeActionOutputs, _t as missingTextOf, a as getGitHubAdapterOptions, at as unfrozenMeta, bt as setPrototypeOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as computeDefaultValueMorph, f as deriveEndpoints, ft as copyOf, g as parseActionInputs, h as defineActionInputNames, ht as keepOwn, i as actionLogger, it as siteOf, jt as trimTrailingSlashes, kt as stripBranchRefPrefix, l as getRepository, lt as Traversal, m as context, mt as failsVal, nt as failsWith, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, rt as freeze, u as createGitHubGraphql, ut as addMorphErrs, v as sharedActionInputDefinition, vt as runtimeConfig, wt as transformsValid, x as noopLogger, y as intersectionva77sf1b4nkwe, yt as setOwnValue } from "../../chunks/config.js";
+import { C as changeForCategory, D as commitAuthors, E as commitAuthorKey, O as splitCommitMessage, S as changeDate, T as changeTitle, _ as filterChangesByPreCategories, a as COERCE, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as getChangelogCategories, w as changeReference, x as needsPullRequestChangedFiles, y as getVersionResolverCategories } from "../../chunks/get-release-drafter-config.js";
 import { a as ResolveCommitishDocument, i as PollCommitAssociationsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolvePullRequestCommitishDocument, r as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
@@ -398,7 +398,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 	}), replacers);
 }, botSuffix = "[bot]", pullRequestKey$1 = (pullRequest) => `${pullRequest.baseRepository}#${pullRequest.number}`, normalizeLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
 	if ("name" in contributor) return contributor.name;
-	let botUrl = contributor.login.endsWith(botSuffix) ? contributor.url ?? `${serverUrl.replace(/\/$/, "")}/apps/${contributor.login.slice(0, -5)}` : void 0;
+	let botUrl = contributor.login.endsWith(botSuffix) ? contributor.url ?? `${trimTrailingSlashes(serverUrl)}/apps/${contributor.login.slice(0, -5)}` : void 0;
 	return botUrl ? `[@${contributor.login}](${botUrl})` : `@${contributor.login}`;
 }, generateContributorsSentence = (params) => {
 	let { commits, changes, config, serverUrl } = params, includedChanges = filterChangesByPreCategories(changes, config.categories);
@@ -481,7 +481,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 	}
 	let entries = [...firstChangeByContributor.values()].sort((a, b) => (changeDate(a.change) ?? "").localeCompare(changeDate(b.change) ?? "") || (a.change.type === "pull-request" && b.change.type === "pull-request" ? a.change.pullRequest.number - b.change.pullRequest.number : 0));
 	return entries.length === 0 ? config["no-new-contributor-template"] : entries.map(({ change, author }) => {
-		let login = author.login, title = change.type === "pull-request" ? change.pullRequest.title : change.commit.message?.split(/\r?\n/, 1)[0] ?? change.commit.oid, url = change.type === "pull-request" ? change.pullRequest.url ?? "" : change.commit.url ?? "", reference = change.type === "pull-request" ? `#${change.pullRequest.number}` : change.commit.url ? `[\`${change.commit.oid.slice(0, 7)}\`](${change.commit.url})` : `\`${change.commit.oid.slice(0, 7)}\``;
+		let login = author.login, title = changeTitle(change), url = change.type === "pull-request" ? change.pullRequest.url ?? "" : change.commit.url ?? "", reference = changeReference(change);
 		return renderTemplate({
 			template: config["new-contributor-template"],
 			object: {
@@ -556,7 +556,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 			}
 		});
 	}
-	let { commit } = change, message = splitCommitMessage(commit.message), author = commitAuthorName(commit.author), authorUrl = commit.author?.url ?? "", title = renderText(message.title || commit.oid, "change-title"), body = renderText(message.body, "change-body"), shortSha = commit.oid.slice(0, 7), reference = commit.url ? `[\`${shortSha}\`](${commit.url})` : `\`${shortSha}\``;
+	let { commit } = change, message = splitCommitMessage(commit.message), author = commitAuthorName(commit.author), authorUrl = commit.author?.url ?? "", title = renderText(message.title || commit.oid, "change-title"), body = renderText(message.body, "change-body"), reference = changeReference(change);
 	return renderTemplate({
 		template: params.config["commit-template"] ?? params.config["change-template"],
 		object: {
@@ -571,7 +571,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 			$CHANGE_AUTHORS: authors,
 			$CHANGE_DATE: commit.committedAt ?? "",
 			$COMMIT_SHA: commit.oid,
-			$COMMIT_SHA_SHORT: shortSha,
+			$COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
 			$COMMIT_TITLE: title,
 			$COMMIT_BODY: body,
 			$COMMIT_MESSAGE: commit.message ?? "",
@@ -698,7 +698,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		return typeof input == "object" && !!input && (typeof input.tagName == "string" || typeof input.name == "string");
 	}
 	stripTag(input) {
-		return this.tagPrefix && input?.startsWith(this.tagPrefix) ? input.slice(this.tagPrefix.length) : input;
+		return input && stripTagPrefix(input, this.tagPrefix);
 	}
 	toSemver(version) {
 		return version ? tryParse$1(version) ?? coerce(version) : null;
@@ -776,24 +776,29 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		$RESOLVED_VERSION_PATCH: referenceVersion.incremented(_localIncrement).patch,
 		$RESOLVED_VERSION_PRERELEASE: referenceVersion.incremented(_localIncrement).prerelease
 	};
-}, lastReleaseNotFoundTemplate = "> [!WARNING]\n> Release Drafter could not find a previous **published release** for `$OWNER/$REPOSITORY`. This draft was created **without a comparison baseline**.\n\n> [!IMPORTANT]\n> Treat this draft as a manual starting point.\n> Review the proposed version, tag, and notes before publishing.\n\nIf you did not expect this to happen, [open an issue](https://github.com/release-drafter/release-drafter/issues/new?template=previous-published-release-not-found.yml).\n", renderReleaseName = (params) => {
-	let name = structuredClone(params.inputName), { config, versionInfo, logger } = params;
-	return name === void 0 ? name = versionInfo ? renderTemplate({
-		template: config["name-template"] || "",
+}, lastReleaseNotFoundTemplate = "> [!WARNING]\n> Release Drafter could not find a previous **published release** for `$OWNER/$REPOSITORY`. This draft was created **without a comparison baseline**.\n\n> [!IMPORTANT]\n> Treat this draft as a manual starting point.\n> Review the proposed version, tag, and notes before publishing.\n\nIf you did not expect this to happen, [open an issue](https://github.com/release-drafter/release-drafter/issues/new?template=previous-published-release-not-found.yml).\n", renderVersionedTemplate = (params) => {
+	let { input, fallbackTemplate, versionInfo } = params;
+	return input === void 0 ? versionInfo ? renderTemplate({
+		template: fallbackTemplate || "",
 		object: versionInfo
-	}) : "" : versionInfo && (name = renderTemplate({
-		template: name,
+	}) : "" : versionInfo ? renderTemplate({
+		template: input,
 		object: versionInfo
-	})), logger.debug(`name: ${name}`), name;
+	}) : input;
+}, renderReleaseName = (params) => {
+	let name = renderVersionedTemplate({
+		input: params.inputName,
+		fallbackTemplate: params.config["name-template"],
+		versionInfo: params.versionInfo
+	});
+	return params.logger.debug(`name: ${name}`), name;
 }, renderTagName = (params) => {
-	let tagName = structuredClone(params.inputTagName), { config, versionInfo, logger } = params;
-	return tagName === void 0 ? tagName = versionInfo ? renderTemplate({
-		template: config["tag-template"] || "",
-		object: versionInfo
-	}) : "" : versionInfo && (tagName = renderTemplate({
-		template: tagName,
-		object: versionInfo
-	})), logger.debug(`tag: ${tagName}`), tagName;
+	let tagName = renderVersionedTemplate({
+		input: params.inputTagName,
+		fallbackTemplate: params.config["tag-template"],
+		versionInfo: params.versionInfo
+	});
+	return params.logger.debug(`tag: ${tagName}`), tagName;
 }, priority = {
 	patch: 1,
 	minor: 2,
@@ -972,21 +977,18 @@ ${renderTemplate({
 }, compareVersions = (v1, v2) => {
 	let n1 = validateAndParse(v1), n2 = validateAndParse(v2), p1 = n1.pop(), p2 = n2.pop(), r = compareSegments(n1, n2);
 	return r === 0 ? p1 && p2 ? compareSegments(p1.split("."), p2.split(".")) : p1 || p2 ? p1 ? -1 : 1 : 0 : r;
-}, stripHeadRef = (commitish) => commitish.replace(/^refs\/heads\//, ""), sortReleases = (params) => {
-	let stripTagPrefix = (tagName) => params.tagPrefix && tagName.startsWith(params.tagPrefix) ? tagName.slice(params.tagPrefix.length) : tagName;
-	return [...params.releases].sort((first, second) => {
-		try {
-			let semverOrder = compareVersions(stripTagPrefix(first.tagName), stripTagPrefix(second.tagName));
-			if (semverOrder !== 0) return semverOrder;
-		} catch {
-			let firstCreatedAt = new Date(first.createdAt ?? "").getTime(), secondCreatedAt = new Date(second.createdAt ?? "").getTime();
-			if (Number.isFinite(firstCreatedAt) && Number.isFinite(secondCreatedAt) && firstCreatedAt !== secondCreatedAt) return firstCreatedAt - secondCreatedAt;
-		}
-		return first.tagName.localeCompare(second.tagName) || String(first.id).localeCompare(String(second.id));
-	});
-}, selectPreviousReleases = (params) => {
-	let { config, logger } = params, targetCommitish = stripHeadRef(config.commitish ?? ""), filterByRange = config["filter-by-range"], shouldFilterByRange = !!filterByRange && filterByRange !== "*", parsedRange = shouldFilterByRange && filterByRange ? normalizeRange(filterByRange) : null, releases = params.releases.filter((release) => {
-		if (config["filter-by-commitish"] && targetCommitish !== stripHeadRef(release.targetCommitish ?? "") || config["tag-prefix"] && !release.tagName.startsWith(config["tag-prefix"])) return !1;
+}, sortReleases = (params) => [...params.releases].sort((first, second) => {
+	try {
+		let semverOrder = compareVersions(stripTagPrefix(first.tagName, params.tagPrefix), stripTagPrefix(second.tagName, params.tagPrefix));
+		if (semverOrder !== 0) return semverOrder;
+	} catch {
+		let firstCreatedAt = new Date(first.createdAt ?? "").getTime(), secondCreatedAt = new Date(second.createdAt ?? "").getTime();
+		if (Number.isFinite(firstCreatedAt) && Number.isFinite(secondCreatedAt) && firstCreatedAt !== secondCreatedAt) return firstCreatedAt - secondCreatedAt;
+	}
+	return first.tagName.localeCompare(second.tagName) || String(first.id).localeCompare(String(second.id));
+}), selectPreviousReleases = (params) => {
+	let { config, logger } = params, targetCommitish = stripBranchRefPrefix(config.commitish ?? ""), filterByRange = config["filter-by-range"], shouldFilterByRange = !!filterByRange && filterByRange !== "*", parsedRange = shouldFilterByRange && filterByRange ? normalizeRange(filterByRange) : null, releases = params.releases.filter((release) => {
+		if (config["filter-by-commitish"] && targetCommitish !== stripBranchRefPrefix(release.targetCommitish ?? "") || config["tag-prefix"] && !release.tagName.startsWith(config["tag-prefix"])) return !1;
 		if (shouldFilterByRange) {
 			if (!parsedRange) return !1;
 			let coercedVersion = coerce(release.tagName, { loose: !0 });

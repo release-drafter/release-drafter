@@ -10,6 +10,11 @@ export const trimTrailingSlashes = (value: string): string =>
 export const stripBranchRefPrefix = (ref: string): string =>
   ref.replace(/^refs\/heads\//, '')
 
+export const stripTagPrefix = (value: string, tagPrefix?: string): string =>
+  tagPrefix && value.startsWith(tagPrefix)
+    ? value.slice(tagPrefix.length)
+    : value
+
 export const redactToken = (value: string, token: string): string =>
   token ? value.split(token).join('[REDACTED]') : value
 
@@ -128,3 +133,77 @@ export const comparePullRequestsStably = (
   (left.mergedAt ?? '').localeCompare(right.mergedAt ?? '') ||
   (left.baseRepository ?? '').localeCompare(right.baseRepository ?? '') ||
   left.number - right.number
+
+const parseTotalCountHeader = (
+  value: string | null | undefined,
+): number | undefined => {
+  const trimmed = value?.trim()
+  if (!trimmed || !/^\d+$/.test(trimmed)) return undefined
+  const parsed = Number(trimmed)
+  return Number.isSafeInteger(parsed) ? parsed : undefined
+}
+
+export type BoundedPageResult<Item> = {
+  items: readonly Item[]
+  totalHeader?: string | null
+  hasNextPage?: boolean
+}
+
+export const paginateBounded = async <Item>(params: {
+  label: string
+  maxPages: number
+  maxItems: number
+  pageSize: number
+  overflowMessage?: string
+  fetchPage: (page: number) => Promise<BoundedPageResult<Item>>
+}): Promise<Item[]> => {
+  const { label, maxPages, maxItems, pageSize, overflowMessage, fetchPage } =
+    params
+  const items: Item[] = []
+  let advertisedTotal: number | undefined
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const response = await fetchPage(page)
+    const total = parseTotalCountHeader(response.totalHeader)
+    if (total !== undefined) {
+      if (advertisedTotal !== undefined && advertisedTotal !== total) {
+        throw new Error(
+          `${label} pagination total changed from ${advertisedTotal} to ${total}`,
+        )
+      }
+      advertisedTotal = total
+      if (total > maxItems) {
+        throw new Error(
+          overflowMessage ??
+            `${label} pagination advertised ${total} items, above the ${maxItems} item limit`,
+        )
+      }
+    }
+    if (items.length + response.items.length > maxItems) {
+      throw new Error(
+        overflowMessage ??
+          `${label} pagination exceeded the ${maxItems} item limit`,
+      )
+    }
+    items.push(...response.items)
+    if (advertisedTotal !== undefined) {
+      if (items.length > advertisedTotal) {
+        throw new Error(
+          `${label} pagination received ${items.length} items, above the advertised total of ${advertisedTotal}`,
+        )
+      }
+      if (items.length === advertisedTotal) return items
+      if (response.items.length === 0) {
+        throw new Error(
+          `${label} pagination was incomplete: expected ${advertisedTotal} items but received ${items.length}`,
+        )
+      }
+    } else if (!response.hasNextPage && response.items.length < pageSize) {
+      return items
+    }
+  }
+
+  throw new Error(
+    `${label} pagination reached the ${maxPages} page limit before proving completion`,
+  )
+}

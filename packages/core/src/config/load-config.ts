@@ -1,6 +1,11 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { TraversalError, type } from 'arktype'
 import { load as loadYaml, YAMLException } from 'js-yaml'
+import {
+  formatErrorMessage,
+  stripBranchRefPrefix,
+  trimTrailingSlashes,
+} from '../adapter-utils.ts'
 import type { Repository } from '../types.ts'
 import {
   applyConfigDefaults,
@@ -117,10 +122,7 @@ export type LoadedConfigChain = {
 const sameRepository = (left: Repository, right: Repository): boolean =>
   left.owner === right.owner &&
   left.name === right.name &&
-  normalizedServerUrl(left.serverUrl) === normalizedServerUrl(right.serverUrl)
-
-const normalizedServerUrl = (serverUrl: string): string =>
-  serverUrl.replace(/\/+$/, '')
+  trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl)
 
 const describeTarget = (target: ConfigTarget): string => {
   const repository = `${target.repository.owner}/${target.repository.name}`
@@ -186,17 +188,14 @@ const parseBlobUrl = (
   const targetRepository = {
     owner: decodeURIComponent(owner),
     name: decodeURIComponent(name),
-    serverUrl: normalizedServerUrl(repository.serverUrl),
+    serverUrl: trimTrailingSlashes(repository.serverUrl),
   }
   const decodedParts = refAndPathParts.map((part) => decodeURIComponent(part))
   const candidates = decodedParts.slice(0, -1).map((_, splitIndex) => ({
     scheme: 'github' as const,
     repository: targetRepository,
     path: `/${decodedParts.slice(splitIndex + 1).join('/')}`,
-    ref: decodedParts
-      .slice(0, splitIndex + 1)
-      .join('/')
-      .replace(/^refs\/heads\//, ''),
+    ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join('/')),
   }))
   const [primary, ...alternatives] = candidates
   return {
@@ -222,7 +221,8 @@ export const parseConfigTarget = (
   if (body.startsWith('file:')) body = body.slice('file:'.length)
   else if (body.startsWith('github:')) body = body.slice('github:'.length)
 
-  const inheritedRef = context.ref?.replace(/^refs\/heads\//, '')
+  const inheritedRef =
+    context.ref !== undefined ? stripBranchRefPrefix(context.ref) : undefined
 
   if (scheme === 'file') {
     if (!body) throw targetError(target, 'The local path is missing.')
@@ -283,7 +283,7 @@ export const parseConfigTarget = (
           : context.repository.owner,
       name:
         repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
-      serverUrl: normalizedServerUrl(context.repository.serverUrl),
+      serverUrl: trimTrailingSlashes(context.repository.serverUrl),
     }
   }
 
@@ -303,7 +303,9 @@ export const parseConfigTarget = (
     repository: targetRepository,
     path,
     ref:
-      explicitRef?.replace(/^refs\/heads\//, '') ??
+      (explicitRef !== undefined
+        ? stripBranchRefPrefix(explicitRef)
+        : undefined) ??
       (sameRepository(targetRepository, context.repository)
         ? inheritedRef
         : undefined),
@@ -496,7 +498,7 @@ const parseConfigFile = (
     rawConfig =
       extension === 'json' ? JSON.parse(contents) : parseYaml(contents)
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = formatErrorMessage(error)
     throw new ConfigLoadError(
       `Could not parse config syntax in ${describeTarget(target)}.`,
       'syntax',
@@ -560,7 +562,7 @@ const loadSingleConfigFile = async (
             : 'Local config path changed while it was being opened'
         throw new Error(`${detail} for ${describeTarget(fetchedTarget)}.`)
       }
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = formatErrorMessage(error)
       throw new ConfigLoadError(
         `Could not read local config ${describeTarget(fetchedTarget)}.`,
         'read-local',
@@ -589,7 +591,7 @@ const loadSingleConfigFile = async (
       ref: fetchedTarget.ref,
     })
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = formatErrorMessage(error)
     const safeError = new ConfigLoadError(
       `Could not read repository config ${describeTarget(fetchedTarget)}.`,
       'read-repo',
@@ -634,7 +636,7 @@ const loadConfigFile = async (
 const recursionKey = (target: ConfigTarget): string =>
   [
     target.scheme,
-    normalizedServerUrl(target.repository.serverUrl),
+    trimTrailingSlashes(target.repository.serverUrl),
     target.repository.owner,
     target.repository.name,
     target.ref ?? '',

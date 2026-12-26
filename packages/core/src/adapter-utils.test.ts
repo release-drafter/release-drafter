@@ -6,20 +6,25 @@ import {
   extractLabelNames,
   formatErrorMessage,
   mapConcurrent,
+  paginateBounded,
   parseRetryAfterMs,
   readBoundedBody,
   redactToken,
   stripBranchRefPrefix,
+  stripTagPrefix,
   trimTrailingSlashes,
 } from './adapter-utils.ts'
 
 describe('adapter utilities', () => {
-  it('trims trailing slashes and strips refs/heads/ prefixes', () => {
+  it('trims trailing slashes and strips refs/heads/ and tag prefixes', () => {
     expect(trimTrailingSlashes('https://github.com///')).toBe(
       'https://github.com',
     )
     expect(stripBranchRefPrefix('refs/heads/main')).toBe('main')
     expect(stripBranchRefPrefix('refs/tags/v1.0.0')).toBe('refs/tags/v1.0.0')
+    expect(stripTagPrefix('pkg/v1.0.0', 'pkg/')).toBe('v1.0.0')
+    expect(stripTagPrefix('v1.0.0', 'pkg/')).toBe('v1.0.0')
+    expect(stripTagPrefix('v1.0.0')).toBe('v1.0.0')
   })
 
   it('redacts tokens and stringifies errors safely', () => {
@@ -94,5 +99,82 @@ describe('adapter utilities', () => {
         },
       ),
     ).toBeLessThan(0)
+  })
+
+  it('paginates bounded pages and ignores blank or non-numeric total headers', async () => {
+    const items = await paginateBounded({
+      label: 'Test',
+      maxPages: 3,
+      maxItems: 10,
+      pageSize: 2,
+      fetchPage: async (page) =>
+        page === 1
+          ? { items: ['a'], totalHeader: '', hasNextPage: true }
+          : { items: ['b'], totalHeader: 'not-a-number', hasNextPage: false },
+    })
+    expect(items).toEqual(['a', 'b'])
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 3,
+        maxItems: 10,
+        pageSize: 2,
+        fetchPage: async (page) =>
+          page === 1
+            ? { items: ['a'], totalHeader: '3' }
+            : { items: ['b'], totalHeader: '4' },
+      }),
+    ).rejects.toThrow('Test pagination total changed from 3 to 4')
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 3,
+        maxItems: 2,
+        pageSize: 2,
+        overflowMessage: 'custom overflow',
+        fetchPage: async () => ({ items: ['a'], totalHeader: '5' }),
+      }),
+    ).rejects.toThrow('custom overflow')
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 3,
+        maxItems: 10,
+        pageSize: 2,
+        fetchPage: async () => ({ items: ['a', 'b'], totalHeader: '1' }),
+      }),
+    ).rejects.toThrow(
+      'Test pagination received 2 items, above the advertised total of 1',
+    )
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 3,
+        maxItems: 10,
+        pageSize: 2,
+        fetchPage: async (page) =>
+          page === 1
+            ? { items: ['a'], totalHeader: '2' }
+            : { items: [], totalHeader: '2' },
+      }),
+    ).rejects.toThrow(
+      'Test pagination was incomplete: expected 2 items but received 1',
+    )
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 1,
+        maxItems: 10,
+        pageSize: 1,
+        fetchPage: async () => ({ items: ['a'], hasNextPage: true }),
+      }),
+    ).rejects.toThrow(
+      'Test pagination reached the 1 page limit before proving completion',
+    )
   })
 })

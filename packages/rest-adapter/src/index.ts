@@ -171,7 +171,7 @@ export interface GitHubCompatibleRestAdapterRuntime
   }): Promise<string>
 }
 
-class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime {
+export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime {
   readonly capabilities: RestForgeProfile['capabilities']
   private readonly client: RestClient
 

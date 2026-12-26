@@ -221,68 +221,41 @@ export function parseCategories(
   })
 
   // Handle top_level deprecated configs
-  if (
-    (deprecatedConfig['exclude-labels'] &&
-      deprecatedConfig['exclude-labels'].length > 0) ||
-    (deprecatedConfig['exclude-paths'] &&
-      deprecatedConfig['exclude-paths'].length > 0)
-  ) {
-    logger.warning(
-      withMigrationDocumentationLink(
-        `Use of deprecated 'exclude-labels' or 'exclude-paths' field detected. Please migrate. This field will be removed in a future release. To migrate, add the correspoding labels or paths to a 'type: "pre-exclude"' category.`,
-      ),
-    )
-  }
-  if (
-    (deprecatedConfig['exclude-labels'] &&
-      deprecatedConfig['exclude-labels'].length > 0) ||
-    (deprecatedConfig['exclude-paths'] &&
-      deprecatedConfig['exclude-paths'].length > 0)
-  ) {
-    if (
-      parsedCategories.findIndex((cat) => cat.type === 'pre-exclude') !== -1
-    ) {
-      throw new Error(
-        "A 'pre-exclude' category already exists. Cannot migrate deprecated exclude-labels field. Please either remove the deprecated field or remove the existing 'pre-exclude' category to resolve this conflict.",
-      )
-    }
-    parsedCategories.push({
+  const deprecatedPreFilters = [
+    {
       type: 'pre-exclude',
-      when: [
-        {
-          labels: deprecatedConfig['exclude-labels'] || [],
-          'labels-mode': 'any',
-          paths: deprecatedConfig['exclude-paths'] || [],
-          'paths-mode': 'any',
-        },
-      ],
-    })
-  }
-  if (
-    (deprecatedConfig['include-labels'] &&
-      deprecatedConfig['include-labels'].length > 0) ||
-    (deprecatedConfig['include-paths'] &&
-      deprecatedConfig['include-paths'].length > 0)
-  ) {
+      labelsKey: 'exclude-labels',
+      pathsKey: 'exclude-paths',
+    },
+    {
+      type: 'pre-include',
+      labelsKey: 'include-labels',
+      pathsKey: 'include-paths',
+    },
+  ] as const
+
+  for (const { type, labelsKey, pathsKey } of deprecatedPreFilters) {
+    const labels = deprecatedConfig[labelsKey] ?? []
+    const paths = deprecatedConfig[pathsKey] ?? []
+    if (labels.length === 0 && paths.length === 0) continue
+
     logger.warning(
       withMigrationDocumentationLink(
-        `Use of deprecated 'include-labels' or 'include-paths' field detected. Please migrate. This field will be removed in a future release. To migrate, add the correspoding labels or paths to a 'type: "pre-include"' category.`,
+        `Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`,
       ),
     )
-    if (
-      parsedCategories.findIndex((cat) => cat.type === 'pre-include') !== -1
-    ) {
+    if (parsedCategories.some((cat) => cat.type === type)) {
       throw new Error(
-        "A 'pre-include' category already exists. Cannot migrate deprecated include-labels or include-paths fields. Please either remove the deprecated fields or remove the existing 'pre-include' category to resolve this conflict.",
+        `A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`,
       )
     }
     parsedCategories.push({
-      type: 'pre-include',
+      type,
       when: [
         {
-          labels: deprecatedConfig['include-labels'] || [],
+          labels,
           'labels-mode': 'any',
-          paths: deprecatedConfig['include-paths'] || [],
+          paths,
           'paths-mode': 'any',
         },
       ],
@@ -313,61 +286,21 @@ export function parseCategories(
       exclusive: false,
     })
   }
-  const majorLabels = deprecatedConfig['version-resolver']?.major?.labels ?? []
-  if (majorLabels.length > 0) {
+  for (const increment of ['major', 'minor', 'patch'] as const) {
+    const labels =
+      deprecatedConfig['version-resolver']?.[increment]?.labels ?? []
+    if (labels.length === 0) continue
     logger.warning(
       withMigrationDocumentationLink(
-        `Use of deprecated 'version-resolver.major.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "major"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.major.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'major'.`,
+        `Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`,
       ),
     )
     parsedCategories.push({
       type: 'version-resolver',
-      'semver-increment': 'major',
+      'semver-increment': increment,
       when: [
         {
-          labels: majorLabels,
-          'labels-mode': 'any',
-          paths: [],
-          'paths-mode': 'any',
-        },
-      ],
-      exclusive: false,
-    })
-  }
-  const minorLabels = deprecatedConfig['version-resolver']?.minor?.labels ?? []
-  if (minorLabels.length > 0) {
-    logger.warning(
-      withMigrationDocumentationLink(
-        `Use of deprecated 'version-resolver.minor.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "minor"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.minor.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'minor'.`,
-      ),
-    )
-    parsedCategories.push({
-      type: 'version-resolver',
-      'semver-increment': 'minor',
-      when: [
-        {
-          labels: minorLabels,
-          'labels-mode': 'any',
-          paths: [],
-          'paths-mode': 'any',
-        },
-      ],
-      exclusive: false,
-    })
-  }
-  const patchLabels = deprecatedConfig['version-resolver']?.patch?.labels ?? []
-  if (patchLabels.length > 0) {
-    logger.warning(
-      withMigrationDocumentationLink(
-        `Use of deprecated 'version-resolver.patch.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "patch"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.patch.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'patch'.`,
-      ),
-    )
-    parsedCategories.push({
-      type: 'version-resolver',
-      'semver-increment': 'patch',
-      when: [
-        {
-          labels: patchLabels,
+          labels,
           'labels-mode': 'any',
           paths: [],
           'paths-mode': 'any',

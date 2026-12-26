@@ -90,7 +90,7 @@ function info(message) {
 	process.stdout.write(message + os.EOL);
 }
 // packages/core/src/adapter-utils.ts
-var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), parseRetryAfterMs = (value, now = Date.now()) => {
+var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), parseRetryAfterMs = (value, now = Date.now()) => {
 	let trimmed = value?.trim();
 	if (!trimmed) return;
 	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
@@ -4146,7 +4146,7 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	constructor(message, kind, targets, position, detail, options) {
 		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError";
 	}
-}, sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && normalizedServerUrl(left.serverUrl) === normalizedServerUrl(right.serverUrl), normalizedServerUrl = (serverUrl) => serverUrl.replace(/\/+$/, ""), describeTarget = (target) => {
+}, sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
 	let repository = `${target.repository.owner}/${target.repository.name}`, ref = target.ref ? `@${target.ref}` : "";
 	return `${target.scheme}:${repository}:${target.path}${ref}`;
 }, safeTargetText = (target) => target.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]+@/i, "$1"), targetError = (target, detail) => Error(`Invalid config target "${safeTargetText(target)}": ${detail} Expected [github:][[owner/]repo:]filepath[@ref], file:relative/path, or a matching repository blob URL.`), parseBlobUrl = (target, repository) => {
@@ -4167,12 +4167,12 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	let targetRepository = {
 		owner: decodeURIComponent(owner),
 		name: decodeURIComponent(name),
-		serverUrl: normalizedServerUrl(repository.serverUrl)
+		serverUrl: trimTrailingSlashes(repository.serverUrl)
 	}, decodedParts = refAndPathParts.map((part) => decodeURIComponent(part)), [primary, ...alternatives] = decodedParts.slice(0, -1).map((_, splitIndex) => ({
 		scheme: "github",
 		repository: targetRepository,
 		path: `/${decodedParts.slice(splitIndex + 1).join("/")}`,
-		ref: decodedParts.slice(0, splitIndex + 1).join("/").replace(/^refs\/heads\//, "")
+		ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join("/"))
 	}));
 	return {
 		...primary,
@@ -4187,7 +4187,7 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	if (blobTarget) return blobTarget;
 	let scheme = target.startsWith("file:") ? "file" : "github", body = target;
 	body.startsWith("file:") ? body = body.slice(5) : body.startsWith("github:") && (body = body.slice(7));
-	let inheritedRef = context.ref?.replace(/^refs\/heads\//, "");
+	let inheritedRef = context.ref === void 0 ? void 0 : stripBranchRefPrefix(context.ref);
 	if (scheme === "file") {
 		if (!body) throw targetError(target, "The local path is missing.");
 		if (body.includes(":") || body.includes("@")) throw targetError(target, "Local targets cannot contain repository or ref specifiers.");
@@ -4215,7 +4215,7 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 		targetRepository = {
 			owner: repositoryParts.length === 2 ? repositoryParts[0] : context.repository.owner,
 			name: repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
-			serverUrl: normalizedServerUrl(context.repository.serverUrl)
+			serverUrl: trimTrailingSlashes(context.repository.serverUrl)
 		};
 	}
 	let atIndex = pathAndRef.lastIndexOf("@");
@@ -4226,7 +4226,7 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 		scheme,
 		repository: targetRepository,
 		path,
-		ref: explicitRef?.replace(/^refs\/heads\//, "") ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
+		ref: (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
 		hasExplicitRepository: repositorySpecifier !== void 0
 	};
 }, ensureSupportedExtension = (target) => {
@@ -4294,7 +4294,7 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	try {
 		rawConfig = extension === "json" ? JSON.parse(contents) : parseYaml(contents);
 	} catch (error) {
-		let detail = error instanceof Error ? error.message : String(error);
+		let detail = formatErrorMessage(error);
 		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
 	}
 	rejectDangerousConfigKeys(rawConfig, target);
@@ -4318,7 +4318,7 @@ ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new T
 				let detail = error.reason === "outside-cwd" ? "Local config path must remain within cwd" : "Local config path changed while it was being opened";
 				throw Error(`${detail} for ${describeTarget(fetchedTarget)}.`);
 			}
-			let detail = error instanceof Error ? error.message : String(error);
+			let detail = formatErrorMessage(error);
 			throw new ConfigLoadError(`Could not read local config ${describeTarget(fetchedTarget)}.`, "read-local", [fetchedTarget], void 0, detail, { cause: error });
 		}
 		return {
@@ -4338,7 +4338,7 @@ ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new T
 			ref: fetchedTarget.ref
 		});
 	} catch (error) {
-		let detail = error instanceof Error ? error.message : String(error), safeError = new ConfigLoadError(`Could not read repository config ${describeTarget(fetchedTarget)}.`, "read-repo", [fetchedTarget], void 0, detail, { cause: error });
+		let detail = formatErrorMessage(error), safeError = new ConfigLoadError(`Could not read repository config ${describeTarget(fetchedTarget)}.`, "read-repo", [fetchedTarget], void 0, detail, { cause: error });
 		throw safeError.configNotFound = isNotFoundError(error), safeError;
 	}
 	return {
@@ -4356,7 +4356,7 @@ ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new T
 	throw lastNotFound;
 }, recursionKey = (target) => [
 	target.scheme,
-	normalizedServerUrl(target.repository.serverUrl),
+	trimTrailingSlashes(target.repository.serverUrl),
 	target.repository.owner,
 	target.repository.name,
 	target.ref ?? "",
@@ -5492,4 +5492,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsIn as $, create1qlp00v14uo0jp as A, error as At, union70lvwf156dqqyNode as B, intersectionovbqhc0t5nbksAllows as C, transformedInApply as Ct, plainObject as D, formatErrorMessage as Dt, commonConfigDefinition as E, extractLabelNames as Et, union1k1fv9g0ordwelTransform as F, checkDigest as G, unionmzsp1a11bklzeAllows as H, apply1tv5vp70qflprr as I, checkInput as J, checkFacts as K, union70lvwf156dqqy as L, union1k1fv9g0ordwel as M, setFailed as Mt, union1k1fv9g0ordwelAllows as N, held as O, mapConcurrent as Ot, union1k1fv9g0ordwelApply as P, failsBranches as Q, union70lvwf156dqqyAllows as R, stringToRegex as S, throwOnDefault as St, booleanOrStringBoolSchema as T, createPathMatcher as Tt, applyNodeErrors as U, union70lvwf156dqqyTransform as V, assign as W, describeShape as X, contextualValidatorPrototype as Y, failsAt as Z, writeActionOutputs as _, missingTextOf as _t, getGitHubAdapterOptions as a, unfrozenMeta as at, intersectionva77sf1b4nkweAllows as b, setPrototypeOf as bt, getGitHubOctokit as c, ThrownIssues as ct, createGitHubOctokit as d, computeDefaultValueMorph as dt, failsKeyWith as et, deriveEndpoints as f, copyOf as ft, parseActionInputs as g, listedIssue as gt, defineActionInputNames as h, keepOwn as ht, actionLogger as i, siteOf as it, hole1rmk9hu1qbyv9h as j, info as jt, create1vh395w0jelxgl as k, stripBranchRefPrefix as kt, getRepository as l, Traversal as lt, context as m, failsVal as mt, ConfigError as n, failsWith as nt, getGitHubClientCacheKey as o, unreadErrors as ot, fetchGitHubRepositoryConfig as p, describePredicate as pt, checkHeld as q, describeConfigTarget as r, freeze as rt, getGitHubGraphql as s, Issues as st, composeConfigGet as t, failsListed as tt, createGitHubGraphql as u, addMorphErrs as ut, sharedActionInputDefinition as v, runtimeConfig as vt, intersection5et56k08qt8isAllows as w, transformsValid as wt, noopLogger as x, silentCtx as xt, intersectionva77sf1b4nkwe as y, setOwnValue as yt, union70lvwf156dqqyApply as z };
+export { failsIn as $, create1qlp00v14uo0jp as A, stripTagPrefix as At, union70lvwf156dqqyNode as B, intersectionovbqhc0t5nbksAllows as C, transformedInApply as Ct, plainObject as D, formatErrorMessage as Dt, commonConfigDefinition as E, extractLabelNames as Et, union1k1fv9g0ordwelTransform as F, checkDigest as G, unionmzsp1a11bklzeAllows as H, apply1tv5vp70qflprr as I, checkInput as J, checkFacts as K, union70lvwf156dqqy as L, union1k1fv9g0ordwel as M, error as Mt, union1k1fv9g0ordwelAllows as N, info as Nt, held as O, mapConcurrent as Ot, union1k1fv9g0ordwelApply as P, setFailed as Pt, failsBranches as Q, union70lvwf156dqqyAllows as R, stringToRegex as S, throwOnDefault as St, booleanOrStringBoolSchema as T, createPathMatcher as Tt, applyNodeErrors as U, union70lvwf156dqqyTransform as V, assign as W, describeShape as X, contextualValidatorPrototype as Y, failsAt as Z, writeActionOutputs as _, missingTextOf as _t, getGitHubAdapterOptions as a, unfrozenMeta as at, intersectionva77sf1b4nkweAllows as b, setPrototypeOf as bt, getGitHubOctokit as c, ThrownIssues as ct, createGitHubOctokit as d, computeDefaultValueMorph as dt, failsKeyWith as et, deriveEndpoints as f, copyOf as ft, parseActionInputs as g, listedIssue as gt, defineActionInputNames as h, keepOwn as ht, actionLogger as i, siteOf as it, hole1rmk9hu1qbyv9h as j, trimTrailingSlashes as jt, create1vh395w0jelxgl as k, stripBranchRefPrefix as kt, getRepository as l, Traversal as lt, context as m, failsVal as mt, ConfigError as n, failsWith as nt, getGitHubClientCacheKey as o, unreadErrors as ot, fetchGitHubRepositoryConfig as p, describePredicate as pt, checkHeld as q, describeConfigTarget as r, freeze as rt, getGitHubGraphql as s, Issues as st, composeConfigGet as t, failsListed as tt, createGitHubGraphql as u, addMorphErrs as ut, sharedActionInputDefinition as v, runtimeConfig as vt, intersection5et56k08qt8isAllows as w, transformsValid as wt, noopLogger as x, silentCtx as xt, intersectionva77sf1b4nkwe as y, setOwnValue as yt, union70lvwf156dqqyApply as z };

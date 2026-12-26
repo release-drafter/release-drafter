@@ -1,4 +1,4 @@
-import { $ as failsIn, A as create1qlp00v14uo0jp, C as intersectionovbqhc0t5nbksAllows, Ct as transformedInApply, D as plainObject, E as commonConfigDefinition, F as union1k1fv9g0ordwelTransform, H as unionmzsp1a11bklzeAllows, J as checkInput, K as checkFacts, N as union1k1fv9g0ordwelAllows, O as held, P as union1k1fv9g0ordwelApply, Q as failsBranches, R as union70lvwf156dqqyAllows, S as stringToRegex, Tt as createPathMatcher, U as applyNodeErrors, V as union70lvwf156dqqyTransform, X as describeShape, Z as failsAt, ct as ThrownIssues, et as failsKeyWith, ft as copyOf, gt as listedIssue, ht as keepOwn, it as siteOf, j as hole1rmk9hu1qbyv9h, jt as info, k as create1vh395w0jelxgl, lt as Traversal, mt as failsVal, n as ConfigError, nt as failsWith, pt as describePredicate, q as checkHeld, r as describeConfigTarget, rt as freeze, st as Issues, t as composeConfigGet, tt as failsListed, vt as runtimeConfig, w as intersection5et56k08qt8isAllows, wt as transformsValid, xt as silentCtx, yt as setOwnValue, z as union70lvwf156dqqyApply } from "./config.js";
+import { $ as failsIn, A as create1qlp00v14uo0jp, C as intersectionovbqhc0t5nbksAllows, Ct as transformedInApply, D as plainObject, E as commonConfigDefinition, F as union1k1fv9g0ordwelTransform, H as unionmzsp1a11bklzeAllows, J as checkInput, K as checkFacts, N as union1k1fv9g0ordwelAllows, Nt as info, O as held, P as union1k1fv9g0ordwelApply, Q as failsBranches, R as union70lvwf156dqqyAllows, S as stringToRegex, Tt as createPathMatcher, U as applyNodeErrors, V as union70lvwf156dqqyTransform, X as describeShape, Z as failsAt, ct as ThrownIssues, et as failsKeyWith, ft as copyOf, gt as listedIssue, ht as keepOwn, it as siteOf, j as hole1rmk9hu1qbyv9h, k as create1vh395w0jelxgl, lt as Traversal, mt as failsVal, n as ConfigError, nt as failsWith, pt as describePredicate, q as checkHeld, r as describeConfigTarget, rt as freeze, st as Issues, t as composeConfigGet, tt as failsListed, vt as runtimeConfig, w as intersection5et56k08qt8isAllows, wt as transformsValid, xt as silentCtx, yt as setOwnValue, z as union70lvwf156dqqyApply } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function joinOr(parts) {
@@ -237,7 +237,11 @@ var CommitParser = class {
 		title,
 		body: body.join("\n").replace(/^\n+/, "").trimEnd()
 	};
-}, changeTitle = (change) => change.type === "pull-request" ? change.pullRequest.title : splitCommitMessage(change.commit.message).title || change.commit.oid, changeDate = (change) => change.type === "pull-request" ? change.pullRequest.mergedAt : change.commit.committedAt, changeForCategory = (change) => change.type === "pull-request" ? change.pullRequest : { title: change.commit.message }, commitAuthors = (commit) => {
+}, changeTitle = (change) => change.type === "pull-request" ? change.pullRequest.title : splitCommitMessage(change.commit.message).title || change.commit.oid, changeReference = (change) => {
+	if (change.type === "pull-request") return `#${change.pullRequest.number}`;
+	let shortSha = change.commit.oid.slice(0, 7);
+	return change.commit.url ? `[\`${shortSha}\`](${change.commit.url})` : `\`${shortSha}\``;
+}, changeDate = (change) => change.type === "pull-request" ? change.pullRequest.mergedAt : change.commit.committedAt, changeForCategory = (change) => change.type === "pull-request" ? change.pullRequest : { title: change.commit.message }, commitAuthors = (commit) => {
 	if (commit.authors) return commit.authors.filter((author) => author != null);
 	let authors = commit.author ? [commit.author] : [], coauthorPattern = new RegExp(["^Co-authored-by:", String.raw`\s*(.+?)\s*<([^>]+)>\s*$`].join(""), "gim");
 	for (let match of (commit.message ?? "").matchAll(coauthorPattern)) {
@@ -848,29 +852,28 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			default: throw Error(`Unsupported category type: ${String(categoryType)}`);
 		}
 	});
-	if ((deprecatedConfig["exclude-labels"] && deprecatedConfig["exclude-labels"].length > 0 || deprecatedConfig["exclude-paths"] && deprecatedConfig["exclude-paths"].length > 0) && logger.warning(withMigrationDocumentationLink("Use of deprecated 'exclude-labels' or 'exclude-paths' field detected. Please migrate. This field will be removed in a future release. To migrate, add the correspoding labels or paths to a 'type: \"pre-exclude\"' category.")), deprecatedConfig["exclude-labels"] && deprecatedConfig["exclude-labels"].length > 0 || deprecatedConfig["exclude-paths"] && deprecatedConfig["exclude-paths"].length > 0) {
-		if (parsedCategories.findIndex((cat) => cat.type === "pre-exclude") !== -1) throw Error("A 'pre-exclude' category already exists. Cannot migrate deprecated exclude-labels field. Please either remove the deprecated field or remove the existing 'pre-exclude' category to resolve this conflict.");
-		parsedCategories.push({
-			type: "pre-exclude",
-			when: [{
-				labels: deprecatedConfig["exclude-labels"] || [],
-				"labels-mode": "any",
-				paths: deprecatedConfig["exclude-paths"] || [],
-				"paths-mode": "any"
-			}]
-		});
-	}
-	if (deprecatedConfig["include-labels"] && deprecatedConfig["include-labels"].length > 0 || deprecatedConfig["include-paths"] && deprecatedConfig["include-paths"].length > 0) {
-		if (logger.warning(withMigrationDocumentationLink("Use of deprecated 'include-labels' or 'include-paths' field detected. Please migrate. This field will be removed in a future release. To migrate, add the correspoding labels or paths to a 'type: \"pre-include\"' category.")), parsedCategories.findIndex((cat) => cat.type === "pre-include") !== -1) throw Error("A 'pre-include' category already exists. Cannot migrate deprecated include-labels or include-paths fields. Please either remove the deprecated fields or remove the existing 'pre-include' category to resolve this conflict.");
-		parsedCategories.push({
-			type: "pre-include",
-			when: [{
-				labels: deprecatedConfig["include-labels"] || [],
-				"labels-mode": "any",
-				paths: deprecatedConfig["include-paths"] || [],
-				"paths-mode": "any"
-			}]
-		});
+	for (let { type, labelsKey, pathsKey } of [{
+		type: "pre-exclude",
+		labelsKey: "exclude-labels",
+		pathsKey: "exclude-paths"
+	}, {
+		type: "pre-include",
+		labelsKey: "include-labels",
+		pathsKey: "include-paths"
+	}]) {
+		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
+		if (labels.length !== 0 || paths.length !== 0) {
+			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
+			parsedCategories.push({
+				type,
+				when: [{
+					labels,
+					"labels-mode": "any",
+					paths,
+					"paths-mode": "any"
+				}]
+			});
+		}
 	}
 	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
 	if (versionResolverDefault !== versionResolverDefaults.default) {
@@ -882,42 +885,25 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			exclusive: !1
 		});
 	}
-	let majorLabels = deprecatedConfig["version-resolver"]?.major?.labels ?? [];
-	majorLabels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.major.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"major\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.major.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'major'.")), parsedCategories.push({
-		type: "version-resolver",
-		"semver-increment": "major",
-		when: [{
-			labels: majorLabels,
-			"labels-mode": "any",
-			paths: [],
-			"paths-mode": "any"
-		}],
-		exclusive: !1
-	}));
-	let minorLabels = deprecatedConfig["version-resolver"]?.minor?.labels ?? [];
-	minorLabels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.minor.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"minor\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.minor.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'minor'.")), parsedCategories.push({
-		type: "version-resolver",
-		"semver-increment": "minor",
-		when: [{
-			labels: minorLabels,
-			"labels-mode": "any",
-			paths: [],
-			"paths-mode": "any"
-		}],
-		exclusive: !1
-	}));
-	let patchLabels = deprecatedConfig["version-resolver"]?.patch?.labels ?? [];
-	return patchLabels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.patch.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"patch\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.patch.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'patch'.")), parsedCategories.push({
-		type: "version-resolver",
-		"semver-increment": "patch",
-		when: [{
-			labels: patchLabels,
-			"labels-mode": "any",
-			paths: [],
-			"paths-mode": "any"
-		}],
-		exclusive: !1
-	})), parsedCategories;
+	for (let increment of [
+		"major",
+		"minor",
+		"patch"
+	]) {
+		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
+		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
+			type: "version-resolver",
+			"semver-increment": increment,
+			when: [{
+				labels,
+				"labels-mode": "any",
+				paths: [],
+				"paths-mode": "any"
+			}],
+			exclusive: !1
+		}));
+	}
+	return parsedCategories;
 }
 // packages/core/src/config/parse-group-changes.ts
 var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.test(name), parseGroupChanges = (params) => {
@@ -1027,4 +1013,4 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 ${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
 	return applyConfigDefaults(result);
 };
-export { changeForCategory as C, splitCommitMessage as D, commitAuthors as E, changeDate as S, commitAuthorKey as T, filterChangesByPreCategories as _, COERCE as a, matchesCategoryCondition as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, getChangelogCategories as v, changeTitle as w, needsPullRequestChangedFiles as x, getVersionResolverCategories as y };
+export { changeForCategory as C, commitAuthors as D, commitAuthorKey as E, splitCommitMessage as O, changeDate as S, changeTitle as T, filterChangesByPreCategories as _, COERCE as a, matchesCategoryCondition as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, getChangelogCategories as v, changeReference as w, needsPullRequestChangedFiles as x, getVersionResolverCategories as y };

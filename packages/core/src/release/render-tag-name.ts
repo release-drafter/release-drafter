@@ -1,7 +1,7 @@
 import type { Logger } from '../ports.ts'
 import type { ParsedConfig } from '../types.ts'
 import type { getVersionInfo } from './get-version-info.ts'
-import { renderTemplate } from './render-template/index.ts'
+import { renderVersionedTemplate } from './render-versioned-template.ts'
 
 /**
  * Renders the tag name for the release,
@@ -13,23 +13,11 @@ export const renderTagName = (params: {
   versionInfo: ReturnType<typeof getVersionInfo>
   logger: Logger
 }) => {
-  let tagName = structuredClone(params.inputTagName)
-  const { config, versionInfo, logger } = params
-
-  if (tagName === undefined) {
-    tagName = versionInfo
-      ? renderTemplate({
-          template: config['tag-template'] || '',
-          object: versionInfo,
-        })
-      : ''
-  } else if (versionInfo) {
-    tagName = renderTemplate({
-      template: tagName,
-      object: versionInfo,
-    })
-  }
-
-  logger.debug(`tag: ${tagName}`)
+  const tagName = renderVersionedTemplate({
+    input: params.inputTagName,
+    fallbackTemplate: params.config['tag-template'],
+    versionInfo: params.versionInfo,
+  })
+  params.logger.debug(`tag: ${tagName}`)
   return tagName
 }

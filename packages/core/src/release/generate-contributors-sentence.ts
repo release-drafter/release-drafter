@@ -1,5 +1,12 @@
+import { trimTrailingSlashes } from '../adapter-utils.ts'
 import { filterChangesByPreCategories } from '../category-matching.ts'
-import { changeDate, commitAuthorKey, commitAuthors } from '../change.ts'
+import {
+  changeDate,
+  changeReference,
+  changeTitle,
+  commitAuthorKey,
+  commitAuthors,
+} from '../change.ts'
 import type {
   Change,
   Commit,
@@ -23,7 +30,7 @@ const renderAuthorMention = (contributor: Contributor, serverUrl: string) => {
   if ('name' in contributor) return contributor.name
   const botUrl = contributor.login.endsWith(botSuffix)
     ? (contributor.url ??
-      `${serverUrl.replace(/\/$/, '')}/apps/${contributor.login.slice(0, -botSuffix.length)}`)
+      `${trimTrailingSlashes(serverUrl)}/apps/${contributor.login.slice(0, -botSuffix.length)}`)
     : undefined
   if (botUrl) {
     return `[@${contributor.login}](${botUrl})`
@@ -281,20 +288,12 @@ export const generateNewContributorsList = (params: {
   return entries
     .map(({ change, author }) => {
       const login = author.login
-      const title =
-        change.type === 'pull-request'
-          ? change.pullRequest.title
-          : (change.commit.message?.split(/\r?\n/, 1)[0] ?? change.commit.oid)
+      const title = changeTitle(change)
       const url =
         change.type === 'pull-request'
           ? (change.pullRequest.url ?? '')
           : (change.commit.url ?? '')
-      const reference =
-        change.type === 'pull-request'
-          ? `#${change.pullRequest.number}`
-          : change.commit.url
-            ? `[\`${change.commit.oid.slice(0, 7)}\`](${change.commit.url})`
-            : `\`${change.commit.oid.slice(0, 7)}\``
+      const reference = changeReference(change)
       return renderTemplate({
         template: config['new-contributor-template'],
         object: {
