@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { TraversalError, type } from 'arktype'
-import { load as parseYaml, YAMLException } from 'js-yaml'
+import { load as loadYaml, YAMLException } from 'js-yaml'
 import type { Repository } from '../types.ts'
 import {
   applyConfigDefaults,
@@ -482,6 +482,10 @@ const rejectDangerousConfigKeys = (
   }
 }
 
+/** Parses a YAML document with Release Drafter's alias expansion limit. */
+export const parseYaml = (contents: string): unknown =>
+  loadYaml(contents, { maxAliases: 25 })
+
 const parseConfigFile = (
   contents: string,
   target: ConfigTarget,
@@ -490,9 +494,7 @@ const parseConfigFile = (
   let rawConfig: unknown
   try {
     rawConfig =
-      extension === 'json'
-        ? JSON.parse(contents)
-        : parseYaml(contents, { maxAliases: 25 })
+      extension === 'json' ? JSON.parse(contents) : parseYaml(contents)
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw new ConfigLoadError(

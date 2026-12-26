@@ -1,4 +1,4 @@
-import { load as parseYaml } from 'js-yaml'
+import { parseYaml } from '@release-drafter/core'
 import {
   applyAutolabelerDefaults,
   type Config,
@@ -9,7 +9,7 @@ import { validateConfig } from './validate-config.ts'
 /** Parses and validates an autolabeler YAML document. */
 export const parseConfigFile = async (configFile: string): Promise<Config> => {
   const config = applyAutolabelerDefaults(
-    configSchema.assert(parseYaml(configFile, { maxAliases: 25 })),
+    configSchema.assert(parseYaml(configFile)),
   )
   validateConfig(config)
   return config
