@@ -52,11 +52,15 @@ function generateDrafterJSONSchema(): JsonSchema.Object {
       anyOf: [conditionSchema, { type: 'array', items: conditionSchema }],
     }
   }
+  const latest = schema.properties?.latest as { anyOf?: unknown[] } | undefined
+  if (latest?.anyOf) {
+    latest.anyOf = [...latest.anyOf, { type: 'string', const: 'legacy' }]
+  }
   return schema
 }
 
 function generateAutolabelerJSONSchema(): JsonSchema.Object {
-  return autolabelerConfigSchema
+  const schema = autolabelerConfigSchema
     .merge({ '_extends?': extendsDeclarationInputSchema })
     .configure({
       title: "JSON schema for Release Drafter's autolabeler action config.",
@@ -64,6 +68,17 @@ function generateAutolabelerJSONSchema(): JsonSchema.Object {
     .toJsonSchema({
       fallback: jsonSchemaFallback,
     }) as JsonSchema.Object
+
+  const autolabeler = schema.properties?.autolabeler as
+    | { items?: Record<string, unknown> }
+    | undefined
+  if (autolabeler?.items) {
+    autolabeler.items.anyOf = [
+      { required: ['label'] },
+      { required: ['labels'] },
+    ]
+  }
+  return schema
 }
 
 const drafterFilePath = resolve(

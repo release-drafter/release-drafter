@@ -1582,206 +1582,22 @@ var trimTrailingUnescapedSpaces = (pattern) => {
 		}
 		return !1;
 	};
-}, hasDomain = (data, kind) => domainOf$1(data) === kind, domainOf$1 = (data) => {
+}, hasDomain = (data, kind) => domainOf(data) === kind, domainOf = (data) => {
 	let builtinType = typeof data;
 	return builtinType === "object" ? data === null ? "null" : "object" : builtinType === "function" ? "object" : builtinType;
 }, throwError$3 = (message, ctor = Error) => {
 	throw new ctor(message);
-}, prototypeOf$1 = (o) => Object.getPrototypeOf(o), dateGetTime$1 = Date.prototype.getTime, domainOf = (data) => {
-	let builtinType = typeof data;
-	return builtinType === "object" ? data === null ? "null" : "object" : builtinType === "function" ? "object" : builtinType;
-}, InternalArktypeError = class extends Error {}, throwInternalError = (message) => throwError$2(message, InternalArktypeError), throwError$2 = (message, ctor = Error) => {
+}, prototypeOf = (o) => Object.getPrototypeOf(o), dateGetTime = Date.prototype.getTime, throwError$2 = (message, ctor = Error) => {
 	throw new ctor(message);
-}, isDate = (value) => value instanceof Date, prototypeOf = (o) => Object.getPrototypeOf(o), arityOf = (fn) => {
+}, arityOf = (fn) => {
 	let proto = Object.getPrototypeOf(fn);
 	return proto && Object.prototype.hasOwnProperty.call(proto, "traverse") ? 2 : fn.length;
-}, functionNameOf = (fn) => fn.name, constructorNameOf = (o, opts) => {
-	if (opts?.onAccessor) {
-		if (typeof o == "function") return o.constructor?.name;
-		let proto = Object.getPrototypeOf(o);
-		if (proto === Object.prototype) return "Object";
-		if (proto === Array.prototype) return "Array";
-		if (proto === null) return;
-		let ownDesc = Object.getOwnPropertyDescriptor(o, "constructor");
-		if (ownDesc && !("value" in ownDesc)) return proto.constructor?.name;
-	}
-	return o.constructor?.name;
-}, expressionOf = (o) => "expression" in o && typeof o.expression == "string" ? o.expression : void 0, toJsonMethodOf = (o) => {
-	let toJson = o.toJSON;
-	return typeof toJson == "function" ? toJson : void 0;
-}, ownEntriesOf = (o, opts) => {
-	let result = [];
-	for (let k of Reflect.ownKeys(o)) {
-		let descriptor = Object.getOwnPropertyDescriptor(o, k);
-		descriptor.enumerable && result.push([k, "value" in descriptor ? descriptor.value : opts.onAccessor ? opts.onAccessor(descriptor) : o[k]]);
-	}
-	return result;
-}, hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k), defineProperties = ((base, merged) => Object.defineProperties(base, Object.getOwnPropertyDescriptors(merged))), defineProperty = Object.defineProperty, setPrototypeOf = Object.setPrototypeOf, defineValue = (o, k, value) => (defineProperty(o, k, {
+}, functionNameOf = (fn) => fn.name, hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k), defineProperty = Object.defineProperty, setPrototypeOf = Object.setPrototypeOf, defineValue = (o, k, value) => (defineProperty(o, k, {
 	value,
 	writable: !0,
 	enumerable: !0,
 	configurable: !0
-}), value), ecmascriptConstructorsOf = () => ({
-	Array,
-	Boolean,
-	Date,
-	Error,
-	Function,
-	Map,
-	Number,
-	Promise,
-	RegExp,
-	Set,
-	String,
-	WeakMap,
-	WeakSet
-}), platformConstructorsOf = () => ({
-	ArrayBuffer,
-	Blob: globalThis.Blob,
-	get File() {
-		return globalThis.File ?? globalThis.Blob;
-	},
-	get FormData() {
-		return globalThis.FormData;
-	},
-	get Headers() {
-		return globalThis.Headers;
-	},
-	get Request() {
-		return globalThis.Request;
-	},
-	get Response() {
-		return globalThis.Response;
-	},
-	URL: globalThis.URL
-}), typedArrayConstructorsOf = () => ({
-	Int8Array,
-	Uint8Array,
-	Uint8ClampedArray,
-	Int16Array,
-	Uint16Array,
-	Int32Array,
-	Uint32Array,
-	Float32Array,
-	Float64Array,
-	BigInt64Array,
-	BigUint64Array
-}), builtins, builtinsOf = () => builtins ??= defineProperties(defineProperties(Object.assign({}, ecmascriptConstructorsOf()), platformConstructorsOf()), typedArrayConstructorsOf()), objectKindOf = (data) => {
-	if (Array.isArray(data)) return "Array";
-	let prototype = prototypeOf(data);
-	if (prototype === Object.prototype) return;
-	let constructors = builtinsOf();
-	for (; prototype?.constructor && (!hasOwn(constructors, prototype.constructor.name) || constructors[prototype.constructor.name]?.prototype !== prototype);) prototype = Object.getPrototypeOf(prototype);
-	let name = prototype?.constructor?.name;
-	if (name !== void 0 && name !== "Object") return name;
-}, isArray = Array.isArray, dateGetTime = Date.prototype.getTime, getTimeOk = (date) => {
-	try {
-		let t = date.getTime();
-		return t === t;
-	} catch {
-		return !1;
-	}
-}, isValidDateFallback = (date) => {
-	try {
-		let t = dateGetTime.call(date);
-		return t === t;
-	} catch {
-		return !1;
-	}
-}, isValidDate = (date) => date.getTime === dateGetTime ? getTimeOk(date) : isValidDateFallback(date), isThunk = (value) => typeof value == "function" && arityOf(value) === 0, lastString, lastSerialized, serializePrimitive = (value) => typeof value == "string" ? value === lastString ? lastSerialized : lastSerialized = JSON.stringify(lastString = value) : typeof value == "bigint" ? `${value}n` : `${value}`, printable = (data, opts) => {
-	switch (domainOf(data)) {
-		case "object":
-			let o = data, serializationOpts = opts?.ownDataOnly ? ownDataPrintableOpts : printableOpts, ctorName = constructorNameOf(o, serializationOpts) ?? "Object";
-			return ctorName === "Object" || ctorName === "Array" ? opts?.quoteKeys === !1 ? stringifyUnquoted(o, opts?.indent ?? 0, "", serializationOpts, []) : JSON.stringify(_serialize(o, serializationOpts, []), null, opts?.indent).replace(quotedMarkedValue, "$1") : stringifyUnquoted(o, opts?.indent ?? 0, "", serializationOpts, []);
-		case "symbol": return printableOpts.onSymbol(data);
-		default: return serializePrimitive(data);
-	}
-}, stringifyUnquoted = (value, indent, currentIndent, opts, seen) => {
-	if (typeof value == "function") return printableOpts.onFunction(value);
-	if (typeof value == "symbol") return printableOpts.onSymbol(value);
-	if (typeof value != "object" || !value) return serializePrimitive(value);
-	if (seen.includes(value)) return (opts.onCycle ?? printableOpts.onCycle)(value);
-	let nextIndent = currentIndent + " ".repeat(indent), nextSeen = [...seen, value];
-	if (isArray(value)) {
-		if (value.length === 0) return "[]";
-		let items = value.map((item) => stringifyUnquoted(item, indent, nextIndent, opts, nextSeen)).join(indent ? ",\n" + nextIndent : ", ");
-		return indent ? `[
-${nextIndent}${items}
-${currentIndent}]` : `[${items}]`;
-	}
-	let ctorName = constructorNameOf(value, opts) ?? "Object";
-	if (ctorName === "Object") {
-		let keyValues = ownEntriesOf(value, opts).map(([key, val]) => {
-			let stringifiedKey = typeof key == "symbol" ? printableOpts.onSymbol(key) : isDotAccessible(key) ? key : JSON.stringify(key), stringifiedValue = stringifyUnquoted(val, indent, nextIndent, opts, nextSeen);
-			return `${nextIndent}${stringifiedKey}: ${stringifiedValue}`;
-		});
-		return keyValues.length === 0 ? "{}" : indent ? `{
-${keyValues.join(",\n")}
-${currentIndent}}` : `{${keyValues.join(", ")}}`;
-	}
-	return isDate(value) ? describeCollapsibleDate(value) : expressionOf(value) ?? ctorName;
-}, printableOpts = {
-	onCycle: () => "(cycle)",
-	onSymbol: (symbol) => `Symbol(${baseNameOfSymbol(symbol)})`,
-	onFunction: (v) => `Function(${baseNameOf(v)})`,
-	onBigInt: (n) => `\uE000${n}n`,
-	onUndefined: "\uE000undefined"
-}, ownDataPrintableOpts = Object.assign({}, printableOpts, { onAccessor: (descriptor) => descriptor.get ? "(getter)" : "(setter)" }), quotedMarkedValue = /"\uE000(-?\d+n|undefined)"/g, _serialize = (data, opts, seen) => {
-	switch (domainOf(data)) {
-		case "object": {
-			let o = data, toJson = !opts.onAccessor || isDate(o) ? toJsonMethodOf(o) : void 0;
-			if (toJson) return Reflect.apply(toJson, o, []);
-			if (typeof o == "function") return opts.onFunction?.(o) ?? printableOpts.onFunction(o);
-			if (seen.includes(o)) return opts.onCycle?.(o) ?? "(cycle)";
-			let nextSeen = [...seen, o];
-			if (isArray(o)) return o.map((item) => _serialize(item, opts, nextSeen));
-			if (isDate(o)) return o.toDateString();
-			let result = {};
-			for (let [k, v] of ownEntriesOf(o, opts)) defineValue(result, typeof k == "symbol" ? opts.onSymbol?.(k) ?? k.toString() : k, _serialize(v, opts, nextSeen));
-			return result;
-		}
-		case "symbol": return opts.onSymbol?.(data) ?? printableOpts.onSymbol(data);
-		case "bigint": return opts.onBigInt?.(data) ?? `${data}n`;
-		case "undefined": return opts.onUndefined ?? "undefined";
-		case "string": return data.replace(/\\/g, "\\\\");
-		default: return data;
-	}
-}, describeCollapsibleDate = (date) => {
-	if (!isValidDate(date)) return "Invalid Date";
-	let year = date.getUTCFullYear(), month = date.getUTCMonth(), dayOfMonth = date.getUTCDate(), hours = date.getUTCHours(), minutes = date.getUTCMinutes(), seconds = date.getUTCSeconds(), milliseconds = date.getUTCMilliseconds();
-	if (hours === 0 && minutes === 0 && seconds === 0 && milliseconds === 0) return `${months[month]} ${dayOfMonth}, ${year}`;
-	let h = hours % 12 || 12, suffix = hours < 12 ? " AM" : " PM", timePortion = seconds || milliseconds ? `${h}:${pad(minutes, 2)}:${pad(seconds, 2)}` : `${h}:${pad(minutes, 2)}`;
-	return milliseconds && (timePortion += `.${pad(milliseconds, 3)}`), `${months[month]} ${dayOfMonth}, ${year}, ${timePortion + suffix} UTC`;
-}, months = [
-	"January",
-	"February",
-	"March",
-	"April",
-	"May",
-	"June",
-	"July",
-	"August",
-	"September",
-	"October",
-	"November",
-	"December"
-], pad = (value, length) => String(value).padStart(length, "0"), dotAccessibleKeys = new Map(), isDotAccessible = (keyName) => {
-	let accessible = dotAccessibleKeys.get(keyName);
-	return accessible === void 0 && (accessible = /^[$A-Z_a-z][\w$]*$/.test(keyName), keyName.length <= 64 && (dotAccessibleKeys.size === 1024 && dotAccessibleKeys.clear(), dotAccessibleKeys.set(keyName, accessible))), accessible;
-}, baseNameOf = (value) => {
-	switch (typeof value) {
-		case "object": {
-			if (value === null) break;
-			let prefix = objectKindOf(value) ?? "object";
-			return prefix[0].toLowerCase() + prefix.slice(1);
-		}
-		case "function":
-			let name = functionNameOf(value);
-			return isDotAccessible(name) ? name : "fn";
-		case "symbol": return baseNameOfSymbol(value);
-	}
-	return throwInternalError(`Unexpected attempt to register serializable value of type ${domainOf(value)}`);
-}, baseNameOfSymbol = (symbol) => symbol.description && isDotAccessible(symbol.description) ? symbol.description : "symbol", summaryOf = (issues) => {
+}), value), isArray = Array.isArray, isThunk = (value) => typeof value == "function" && arityOf(value) === 0, summaryOf = (issues) => {
 	let out = "";
 	for (let i = 0; i < issues.length; i++) {
 		let issue = issues[i], { path, expected, code, message } = issue, w = written[i], before = out, keys, j = path.length, hit = issue._l === void 0 && w?.[4] === out && w[2] === code && w[1] === expected && w[3] === message && (keys = w[0]).length === j;
@@ -1954,25 +1770,7 @@ var firstIssuesClass = () => definedFirst ??= class extends issuesClass() {
 }, listed = (path, data, errors, write) => {
 	let line = write(errors), expected = writeFromPath(path, errors, write), shared = sharedMessageOf(errors);
 	return listedOf(path.slice(), data, errors, shared === void 0 ? line : void 0, expected, shared, write);
-}, listedIssue = ((write, describeBases) => (path, data, errors) => basesIssueOf(path, data, errors, describeBases) ?? listed(path, data, errors, write))(writeListed, writeBranches), ToJsonSchemaError = class extends Error {
-	name = "ToJsonSchemaError";
-	code;
-	context;
-	constructor(code, context, path = "", message = `Can't convert "${code}"${path && ` at ${path}`} to JSON Schema. Configure fallback.${code} to write it:
-${printable(context, {
-		quoteKeys: !1,
-		indent: 4
-	})}`) {
-		super(message), this.code = code, this.context = context;
-	}
-	hasCode(code) {
-		return this.code === code;
-	}
-}, supportedJsonSchemaTargets = [
-	"draft-2020-12",
-	"draft-07",
-	"openapi-3.0"
-], TransformErrors = class TransformErrors {
+}, listedIssue = ((write, describeBases) => (path, data, errors) => basesIssueOf(path, data, errors, describeBases) ?? listed(path, data, errors, write))(writeListed, writeBranches), TransformErrors = class TransformErrors {
 	constructor(result, data) {
 		let errors = setPrototypeOf(() => {}, TransformErrors.prototype);
 		return errors.entries = [{
@@ -2279,19 +2077,7 @@ var inProgress = {
 	code,
 	description,
 	x: message
-}), bakedTargetOf = (opts, allowsFallback) => {
-	let target, hasUndefinedDialect = !1;
-	for (let k in opts) {
-		let value = opts[k];
-		k === "target" ? value !== void 0 && (target = supportedJsonSchemaTargets.indexOf(value)) : k === "dialect" ? value === void 0 ? hasUndefinedDialect = !0 : throwError$3(bakedJsonSchemaOptionsMessage) : k === "fallback" ? !allowsFallback && value != null && throwError$3(bakedJsonSchemaOptionsMessage) : throwError$3(bakedJsonSchemaOptionsMessage);
-	}
-	return hasUndefinedDialect && target === void 0 && throwError$3(bakedJsonSchemaOptionsMessage), target;
-}, bakedJsonSchema = (write, byTarget, ignoresFallback) => freeze((opts) => {
-	let target = bakedTargetOf(opts, !!ignoresFallback), written = target === void 0 ? write : byTarget[target];
-	return written ? written() : throwError$3(bakedJsonSchemaOptionsMessage);
-}), throwJsonSchemaError = (code, message, context) => {
-	throw new ToJsonSchemaError(code, context, "", message);
-}, type = freeze({ errors: Issues }), failsAt = (ctx, site, data) => !ctx?._e || failsSite(ctx, site, data), failsIn = ((ctx, apply, data, key, ...missing) => ctx?._e ? ctx._k(apply, data, key, ...missing) : !apply(data[key])), failsListed = (ctx, firsts, data, issueOf) => {
+}), type = freeze({ errors: Issues }), failsAt = (ctx, site, data) => !ctx?._e || failsSite(ctx, site, data), failsIn = ((ctx, apply, data, key, ...missing) => ctx?._e ? ctx._k(apply, data, key, ...missing) : !apply(data[key])), failsListed = (ctx, firsts, data, issueOf) => {
 	let issue = issueOf(ctx._p ?? ctx.path, data, [...new Set(firsts.flatMap((first) => first.errors?.length ? first.errors : first))]);
 	return ctx._p ? ctx._.push(issue) : ctx.addError(issue), ctx.failFast;
 }, stops = () => !0, failsBranches = (ctx, branches, data, issueOf) => {
@@ -2316,10 +2102,10 @@ var inProgress = {
 	return errors?.count ? onFail ? onFail(errors) : errors : data;
 }, applyNodeErrors = (node, data, config, onFail, Ctx) => applyErrors(node.tApply, data, config, onFail, Ctx), describeShape = (value) => {
 	if (!hasDomain(value, "object")) return describeValue(value);
-	if (value instanceof Date) return `a Date at ${dateGetTime$1.call(value)}`;
+	if (value instanceof Date) return `a Date at ${dateGetTime.call(value)}`;
 	if (value instanceof RegExp) return `the RegExp ${value}`;
 	if (Array.isArray(value)) return `an array of length ${value.length}`;
-	let prototype = prototypeOf$1(value);
+	let prototype = prototypeOf(value);
 	if (prototype !== Object.prototype && prototype !== null) return describeValue(value);
 	let kind = prototype ? "object" : "null-prototype object", keys = Reflect.ownKeys(value);
 	return keys.length ? `${prototype ? "an" : "a"} ${kind} with keys ${keys.map(String).join(", ")}` : `an empty ${kind}`;
@@ -2329,7 +2115,7 @@ var inProgress = {
 			let code = i < part.length ? part.charCodeAt(i) : 1114111;
 			low = Math.imul(low ^ code, 0x9e3779b1), high = Math.imul(high ^ code, 0x5f356495);
 		}
-	}, prototype = prototypeOf$1(value);
+	}, prototype = prototypeOf(value);
 	add(Array.isArray(value) ? "array" : prototype === Object.prototype ? "object" : prototype === null ? "null" : "instance");
 	for (let k of Reflect.ownKeys(value)) {
 		if (k === "length" && Array.isArray(value)) continue;
@@ -2360,7 +2146,7 @@ var inProgress = {
 }, checkedDefaults = new InternTable(), intern = (table, holes, create, defaults = []) => {
 	for (let hole of holes) table = table.next(hole);
 	return table.value !== void 0 && defaults.some((key) => !checkedDefaultOf(key).value) && create(), table.value ??= create();
-}, tablesByHolder = new InternTable(), internIn = (holder, holes, create, defaults) => intern(tablesByHolder.next(holder), holes, create, defaults), isValidator = (value) => isPrototypeOf.call(validatorMethods, value) || isPrototypeOf.call(validatorPrototype, value), describeValue = (value) => isValidator(value) ? Reflect.getOwnPropertyDescriptor(value, "expression") ? String(value) : "a Type" : typeof value == "string" ? JSON.stringify(value) : typeof value == "function" ? "a function" : typeof value == "object" && value ? "an object" : String(value), writeCreationMismatchMessage = (label, actual, expected) => `${label} is ${actual}, but was precompiled as ${expected}`, bakedJsonSchemaOptionsMessage = "A standalone validator's JSON Schema takes only a target it was built with, and a fallback only where it was built to apply one; set members[\"toJsonSchema\"] true, or build with runtime: \"arktype\"", deepFreeze = (value) => {
+}, tablesByHolder = new InternTable(), internIn = (holder, holes, create, defaults) => intern(tablesByHolder.next(holder), holes, create, defaults), isValidator = (value) => isPrototypeOf.call(validatorMethods, value) || isPrototypeOf.call(validatorPrototype, value), describeValue = (value) => isValidator(value) ? Reflect.getOwnPropertyDescriptor(value, "expression") ? String(value) : "a Type" : typeof value == "string" ? JSON.stringify(value) : typeof value == "function" ? "a function" : typeof value == "object" && value ? "an object" : String(value), writeCreationMismatchMessage = (label, actual, expected) => `${label} is ${actual}, but was precompiled as ${expected}`, deepFreeze = (value) => {
 	if (value && typeof value == "object" && !Object.isFrozen(value)) for (let k in freeze(value)) deepFreeze(value[k]);
 	return value;
 }, parseBoolean = (s) => s === "true", lowercaseString = (s) => s.toLowerCase(), emptyCollectionDefaults = {
@@ -2483,44 +2269,17 @@ var inProgress = {
 }, hole1rmk9hu1qbyv9h, create1qlp00v14uo0jp = (make, parts) => {
 	let rootApply = make(parts), validator = (data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
 	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = parts.allows, validator;
-}, created0$1 = (() => {
-	let jsonSchema0 = () => throwJsonSchemaError("morph", "Can't convert \"morph\" to JSON Schema. Configure fallback.morph to write it:\n{\n    code: \"morph\",\n    base: {\n        type: \"string\"\n    },\n    out: {\n        type: \"boolean\"\n    }\n}", {
-		code: "morph",
-		base: { type: "string" },
-		out: { type: "boolean" }
-	});
-	return create15u0c561olv4w9(apply1tv5vp70qflprr, union70lvwf156dqqyNode, {
-		expression: expressionijolx61i3zn5y(),
-		description: "a morph from a string to boolean, false or true",
-		json: jsonr50d9z0gay251,
-		toJSON: () => jsonr50d9z0gay251,
-		toJsonSchema: bakedJsonSchema(jsonSchema0, [
-			jsonSchema0,
-			jsonSchema0,
-			jsonSchema0
-		])
-	});
-})(), created1 = (() => {
-	let jsonSchema0 = () => throwJsonSchemaError("morph", "Can't convert \"morph\" to JSON Schema. Configure fallback.morph to write it:\n{\n    code: \"morph\",\n    base: {\n        type: \"string\"\n    },\n    out: {\n        anyOf: [\n            {\n                type: \"string\",\n                const: \"legacy\"\n            },\n            {\n                type: \"boolean\"\n            }\n        ]\n    }\n}", {
-		code: "morph",
-		base: { type: "string" },
-		out: { anyOf: [{
-			type: "string",
-			const: "legacy"
-		}, { type: "boolean" }] }
-	});
-	return create15u0c561olv4w9(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode, {
-		expression: expression1hytyy81cfpmeo(),
-		description: "a morph from a string to \"legacy\", false or true, false or true",
-		json: json1tnvgxw1pbh0j0,
-		toJSON: () => json1tnvgxw1pbh0j0,
-		toJsonSchema: bakedJsonSchema(jsonSchema0, [
-			jsonSchema0,
-			jsonSchema0,
-			0
-		])
-	});
-})(), intersection1rfsk611exfzqaApply = (data, ctx) => data instanceof Object || Object(data) === data ? predicate1vhgqp21v2yfm0Apply$1(data, ctx) : !failsWith(ctx, data, "domain", "an object"), predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
+}, created0$1 = create15u0c561olv4w9(apply1tv5vp70qflprr, union70lvwf156dqqyNode, {
+	expression: expressionijolx61i3zn5y(),
+	description: "a morph from a string to boolean, false or true",
+	json: jsonr50d9z0gay251,
+	toJSON: () => jsonr50d9z0gay251
+}), created1 = create15u0c561olv4w9(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode, {
+	expression: expression1hytyy81cfpmeo(),
+	description: "a morph from a string to \"legacy\", false or true, false or true",
+	json: json1tnvgxw1pbh0j0,
+	toJSON: () => json1tnvgxw1pbh0j0
+}), intersection1rfsk611exfzqaApply = (data, ctx) => data instanceof Object || Object(data) === data ? predicate1vhgqp21v2yfm0Apply$1(data, ctx) : !failsWith(ctx, data, "domain", "an object"), predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
 }, create1vh395w0jelxgl = (allows, apply) => {
@@ -6056,27 +5815,15 @@ var DEFAULT_DO_NOT_RETRY = [
 		meta: jsonl5dixm0iqn8g0
 	},
 	meta: jsonl5dixm0iqn8g0
-}), create13knf7l0rdv2g1 = (allows, attributes) => {
+}), created0 = ((allows, attributes) => {
 	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
 	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = allows, validator;
-}, created0 = (() => {
-	let jsonSchema0 = () => ({
-		$schema: "https://json-schema.org/draft/2020-12/schema",
-		type: "string",
-		minLength: 1
-	});
-	return create13knf7l0rdv2g1(intersectionva77sf1b4nkweAllows, {
-		expression: expression1gjisfn1fy0h5o(),
-		description: "a string and non-empty",
-		json: json1gpdfuj02z1crc,
-		toJSON: () => json1gpdfuj02z1crc,
-		toJsonSchema: bakedJsonSchema(jsonSchema0, [
-			jsonSchema0,
-			0,
-			0
-		], 1)
-	});
-})(), resolveActionToken = (inputs) => {
+})(intersectionva77sf1b4nkweAllows, {
+	expression: expression1gjisfn1fy0h5o(),
+	description: "a string and non-empty",
+	json: json1gpdfuj02z1crc,
+	toJSON: () => json1gpdfuj02z1crc
+}), resolveActionToken = (inputs) => {
 	let token = inputs.token || process$1.env.GITHUB_TOKEN || "";
 	return token && !process$1.env.GITHUB_TOKEN && (process$1.env.GITHUB_TOKEN = token), {
 		...inputs,
@@ -6176,4 +5923,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { internIn as $, union1k1fv9g0ordwelTransform as A, checkDigest as B, plainObject as C, createPathMatcher as Ct, union1k1fv9g0ordwel as D, setFailed as Dt, hole1rmk9hu1qbyv9h as E, info as Et, union70lvwf156dqqyTransform as F, describeShape as G, checkHeld as H, unionmzsp1a11bklze as I, failsIn as J, failsAt as K, emptyCollectionDefaults as L, union70lvwf156dqqyAllows as M, union70lvwf156dqqyApply as N, union1k1fv9g0ordwelAllows as O, union70lvwf156dqqyNode as P, freeze as Q, applyNodeErrors as R, commonConfigDefinition as S, transformsValid as St, create1qlp00v14uo0jp as T, error as Tt, checkInput as U, checkFacts as V, contextualValidatorPrototype as W, failsListed as X, failsKeyWith as Y, failsWith as Z, intersectionovbqhc0t5nbks as _, setOwnValue as _t, sharedActionInputDefinition as a, ThrownIssues as at, intersection5et56k08qt8isAllows as b, throwOnDefault as bt, readActionInputs as c, addMorphErrs as ct, getGitHubAdapter as d, describePredicate as dt, siteOf as et, getRepository as f, failsVal as ft, apply1v5ctub0djtycx as g, runtimeConfig as gt, createg8kf581qpoa61 as h, missingTextOf as ht, resolveActionToken as i, Issues as it, union70lvwf156dqqy as j, union1k1fv9g0ordwelApply as k, writeActionOutputs as l, computeDefaultValueMorph as lt, stringToRegex as m, listedIssue as mt, ConfigError as n, unfrozenMeta as nt, intersectionva77sf1b4nkweAllows as o, TransformErrors as ot, noopLogger as p, keepOwn as pt, failsBranches as q, describeConfigTarget as r, unreadErrors as rt, defineActionInputNames as s, Traversal as st, composeConfigGet as t, type as tt, actionLogger as u, copyOf as ut, intersectionovbqhc0t5nbksAllows as v, setPrototypeOf as vt, held as w, context as wt, booleanOrStringBoolSchema as x, transformedInApply as xt, intersection5et56k08qt8is as y, silentCtx as yt, assign as z };
+export { siteOf as $, union1k1fv9g0ordwelTransform as A, checkDigest as B, plainObject as C, context as Ct, union1k1fv9g0ordwel as D, hole1rmk9hu1qbyv9h as E, setFailed as Et, union70lvwf156dqqyTransform as F, describeShape as G, checkHeld as H, unionmzsp1a11bklze as I, failsIn as J, failsAt as K, emptyCollectionDefaults as L, union70lvwf156dqqyAllows as M, union70lvwf156dqqyApply as N, union1k1fv9g0ordwelAllows as O, union70lvwf156dqqyNode as P, internIn as Q, applyNodeErrors as R, commonConfigDefinition as S, createPathMatcher as St, create1qlp00v14uo0jp as T, info as Tt, checkInput as U, checkFacts as V, contextualValidatorPrototype as W, failsWith as X, failsKeyWith as Y, freeze as Z, intersectionovbqhc0t5nbks as _, setPrototypeOf as _t, sharedActionInputDefinition as a, TransformErrors as at, intersection5et56k08qt8isAllows as b, transformedInApply as bt, readActionInputs as c, computeDefaultValueMorph as ct, getGitHubAdapter as d, failsVal as dt, type as et, getRepository as f, keepOwn as ft, apply1v5ctub0djtycx as g, setOwnValue as gt, createg8kf581qpoa61 as h, runtimeConfig as ht, resolveActionToken as i, ThrownIssues as it, union70lvwf156dqqy as j, union1k1fv9g0ordwelApply as k, writeActionOutputs as l, copyOf as lt, stringToRegex as m, missingTextOf as mt, ConfigError as n, unreadErrors as nt, intersectionva77sf1b4nkweAllows as o, Traversal as ot, noopLogger as p, listedIssue as pt, failsBranches as q, describeConfigTarget as r, Issues as rt, defineActionInputNames as s, addMorphErrs as st, composeConfigGet as t, unfrozenMeta as tt, actionLogger as u, describePredicate as ut, intersectionovbqhc0t5nbksAllows as v, silentCtx as vt, held as w, error as wt, booleanOrStringBoolSchema as x, transformsValid as xt, intersection5et56k08qt8is as y, throwOnDefault as yt, assign as z };

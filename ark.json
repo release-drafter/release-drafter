@@ -8,6 +8,7 @@
     "members": {
       "meta": false,
       "methods": false,
+      "toJsonSchema": false,
       "withContext": false,
       "~standard": false
     }

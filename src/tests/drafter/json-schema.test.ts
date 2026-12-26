@@ -25,6 +25,20 @@ describe('JSON schema', () => {
     drafterSchema = generated.drafter
     autolabelerSchema = generated.autolabeler
   })
+  it('should expose legacy autocomplete on the drafter latest option', () => {
+    const latest = drafterSchema.properties?.latest as
+      | { anyOf?: unknown[] }
+      | undefined
+
+    expect(latest?.anyOf).toEqual(
+      expect.arrayContaining([
+        { type: 'boolean' },
+        { type: 'string' },
+        { type: 'string', const: 'legacy' },
+      ]),
+    )
+  })
+
   it('should not emit a non-standard id keyword on the autolabeler schema', () => {
     expect(autolabelerSchema).not.toHaveProperty('id')
   })
@@ -48,18 +62,9 @@ describe('JSON schema', () => {
         autolabeler: {
           type: 'array',
           items: {
-            anyOf: [
-              {
-                type: 'object',
-                required: ['label'],
-                properties: ruleProperties,
-              },
-              {
-                type: 'object',
-                required: ['labels'],
-                properties: ruleProperties,
-              },
-            ],
+            type: 'object',
+            properties: ruleProperties,
+            anyOf: [{ required: ['label'] }, { required: ['labels'] }],
           },
         },
       },

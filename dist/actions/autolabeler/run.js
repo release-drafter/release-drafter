@@ -1,5 +1,5 @@
 import process from "node:process";
-import { Ct as createPathMatcher, Dt as setFailed, Et as info, F as union70lvwf156dqqyTransform, G as describeShape, I as unionmzsp1a11bklze, J as failsIn, L as emptyCollectionDefaults, M as union70lvwf156dqqyAllows, N as union70lvwf156dqqyApply, Q as freeze, R as applyNodeErrors, St as transformsValid, T as create1qlp00v14uo0jp, U as checkInput, V as checkFacts, X as failsListed, Y as failsKeyWith, Z as failsWith, _ as intersectionovbqhc0t5nbks, _t as setOwnValue, a as sharedActionInputDefinition, b as intersection5et56k08qt8isAllows, c as readActionInputs, d as getGitHubAdapter, et as siteOf, ft as failsVal, g as apply1v5ctub0djtycx, gt as runtimeConfig, h as createg8kf581qpoa61, ht as missingTextOf, i as resolveActionToken, l as writeActionOutputs, lt as computeDefaultValueMorph, m as stringToRegex, mt as listedIssue, o as intersectionva77sf1b4nkweAllows, ot as TransformErrors, pt as keepOwn, s as defineActionInputNames, st as Traversal, t as composeConfigGet, u as actionLogger, ut as copyOf, v as intersectionovbqhc0t5nbksAllows, wt as context, x as booleanOrStringBoolSchema, xt as transformedInApply, z as assign } from "../../chunks/config.js";
+import { $ as siteOf, Ct as context, Et as setFailed, F as union70lvwf156dqqyTransform, G as describeShape, I as unionmzsp1a11bklze, J as failsIn, L as emptyCollectionDefaults, M as union70lvwf156dqqyAllows, N as union70lvwf156dqqyApply, R as applyNodeErrors, St as createPathMatcher, T as create1qlp00v14uo0jp, Tt as info, U as checkInput, V as checkFacts, X as failsWith, Y as failsKeyWith, Z as freeze, _ as intersectionovbqhc0t5nbks, a as sharedActionInputDefinition, at as TransformErrors, b as intersection5et56k08qt8isAllows, bt as transformedInApply, c as readActionInputs, ct as computeDefaultValueMorph, d as getGitHubAdapter, dt as failsVal, ft as keepOwn, g as apply1v5ctub0djtycx, gt as setOwnValue, h as createg8kf581qpoa61, ht as runtimeConfig, i as resolveActionToken, l as writeActionOutputs, lt as copyOf, m as stringToRegex, mt as missingTextOf, o as intersectionva77sf1b4nkweAllows, ot as Traversal, s as defineActionInputNames, t as composeConfigGet, u as actionLogger, v as intersectionovbqhc0t5nbksAllows, x as booleanOrStringBoolSchema, xt as transformsValid, z as assign } from "../../chunks/config.js";
 // \0~arktype/intersectionqfrh040nqlhnm-1x2exqy1bzazsj
 var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "a non-empty string") : !failsWith(ctx, data, "domain", "a non-empty string")], intersectionzelt4x1uc5mh0 = [(data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "a non-empty array of non-empty strings");
@@ -12,130 +12,93 @@ var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.l
 		case !0: return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "a boolean");
-}], local137h9aj0zg814t = ([intersectionqfrh040nqlhnmAllows], [intersectionovbqhc0t5nbksAllows], [intersectionzelt4x1uc5mh0Allows], [unionmzsp1a11bklzeAllows], ...refs) => {
-	let intersection19flhlq1gp3411R2 = refs[0], intersection19flhlq1gp3411R3 = refs[1], intersection19flhlq1gp3411R4 = refs[2], intersection19flhlq1gp3411R5 = refs[3], intersection19flhlq1gp3411R6 = refs[4], intersection19flhlq1gp3411R7 = refs[5];
+}], local1hl2wf30ayndz4 = ([intersectionqfrh040nqlhnmAllows], [intersectionovbqhc0t5nbksAllows], [intersectionzelt4x1uc5mh0Allows], [unionmzsp1a11bklzeAllows], ...refs) => {
+	let intersectionftwk2913w9sc9R1 = refs[0], intersectionftwk2913w9sc9R2 = refs[1], intersectionftwk2913w9sc9R3 = refs[2], intersectionftwk2913w9sc9R4 = refs[3], intersectionftwk2913w9sc9R5 = refs[4], intersectionftwk2913w9sc9R6 = refs[5];
 	return [
-		(data) => !(!(data instanceof Object || Object(data) === data) || "fallback" in data && typeof data.fallback != "boolean" || "stop-on-match" in data && typeof data["stop-on-match"] != "boolean" || !intersectionqfrh040nqlhnmAllows(data.label) || "files" in data && !intersectionovbqhc0t5nbksAllows(data.files) || "branch" in data && !intersectionovbqhc0t5nbksAllows(data.branch) || "title" in data && !intersectionovbqhc0t5nbksAllows(data.title) || "body" in data && !intersectionovbqhc0t5nbksAllows(data.body) || "labels" in data && !intersectionzelt4x1uc5mh0Allows(data.labels)),
-		(data, ctx) => data instanceof Object || Object(data) === data ? (!("fallback" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "fallback")) && (!("stop-on-match" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "stop-on-match")) && (!("files" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "files")) && (!("branch" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "branch")) && (!("title" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "title")) && (!("body" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "body")) && (!("labels" in data) || !failsIn(ctx, intersectionzelt4x1uc5mh0Allows, data, "labels")) && !failsIn(ctx, intersectionqfrh040nqlhnmAllows, data, "label", "a string") : !failsWith(ctx, data, "domain", "an object"),
+		(data) => !(!(data instanceof Object || Object(data) === data) || "fallback" in data && typeof data.fallback != "boolean" || "stop-on-match" in data && typeof data["stop-on-match"] != "boolean" || "label" in data && !intersectionqfrh040nqlhnmAllows(data.label) || "files" in data && !intersectionovbqhc0t5nbksAllows(data.files) || "branch" in data && !intersectionovbqhc0t5nbksAllows(data.branch) || "title" in data && !intersectionovbqhc0t5nbksAllows(data.title) || "body" in data && !intersectionovbqhc0t5nbksAllows(data.body) || "labels" in data && !intersectionzelt4x1uc5mh0Allows(data.labels)),
+		(data, ctx) => data instanceof Object || Object(data) === data ? (!("fallback" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "fallback")) && (!("stop-on-match" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "stop-on-match")) && (!("files" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "files")) && (!("branch" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "branch")) && (!("title" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "title")) && (!("body" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "body")) && (!("labels" in data) || !failsIn(ctx, intersectionzelt4x1uc5mh0Allows, data, "labels")) && (!("label" in data) || !failsIn(ctx, intersectionqfrh040nqlhnmAllows, data, "label")) : !failsWith(ctx, data, "domain", "an object"),
 		(data) => {
 			let failed, out = data;
 			if (failed) return failed;
-			if ("fallback" in data || (out = intersection19flhlq1gp3411R2(data), out.fallback = !1), "stop-on-match" in data || (out === data && (out = intersection19flhlq1gp3411R2(data)), out["stop-on-match"] = !1), !("files" in data)) {
-				out === data && (out = intersection19flhlq1gp3411R2(data));
-				let defaulted = intersection19flhlq1gp3411R3(out);
+			if ("fallback" in data || (out = intersectionftwk2913w9sc9R1(data), out.fallback = !1), "stop-on-match" in data || (out === data && (out = intersectionftwk2913w9sc9R1(data)), out["stop-on-match"] = !1), !("files" in data)) {
+				out === data && (out = intersectionftwk2913w9sc9R1(data));
+				let defaulted = intersectionftwk2913w9sc9R2(out);
 				defaulted !== out && (failed = defaulted.addTo(failed));
 			}
 			if (!("branch" in data)) {
-				out === data && (out = intersection19flhlq1gp3411R2(data));
-				let defaulted = intersection19flhlq1gp3411R4(out);
+				out === data && (out = intersectionftwk2913w9sc9R1(data));
+				let defaulted = intersectionftwk2913w9sc9R3(out);
 				defaulted !== out && (failed = defaulted.addTo(failed));
 			}
 			if (!("title" in data)) {
-				out === data && (out = intersection19flhlq1gp3411R2(data));
-				let defaulted = intersection19flhlq1gp3411R5(out);
+				out === data && (out = intersectionftwk2913w9sc9R1(data));
+				let defaulted = intersectionftwk2913w9sc9R4(out);
 				defaulted !== out && (failed = defaulted.addTo(failed));
 			}
 			if (!("body" in data)) {
-				out === data && (out = intersection19flhlq1gp3411R2(data));
-				let defaulted = intersection19flhlq1gp3411R6(out);
+				out === data && (out = intersectionftwk2913w9sc9R1(data));
+				let defaulted = intersectionftwk2913w9sc9R5(out);
 				defaulted !== out && (failed = defaulted.addTo(failed));
 			}
-			return failed || (out !== data && intersection19flhlq1gp3411R7(out, data, "fallback", "stop-on-match", "files", "branch", "title", "body", "labels", "label"), out);
+			return failed || (out !== data && intersectionftwk2913w9sc9R6(out, data, "fallback", "stop-on-match", "files", "branch", "title", "body", "labels", "label"), out);
 		}
 	];
-}, localq3nxy30hbo9uy = ([intersectionqfrh040nqlhnmAllows], [intersectionovbqhc0t5nbksAllows], [intersectionzelt4x1uc5mh0Allows], [unionmzsp1a11bklzeAllows], ...refs) => {
-	let intersection67piww0115iczR2 = refs[0], intersection67piww0115iczR3 = refs[1], intersection67piww0115iczR4 = refs[2], intersection67piww0115iczR5 = refs[3], intersection67piww0115iczR6 = refs[4], intersection67piww0115iczR7 = refs[5];
-	return [
-		(data) => !(!(data instanceof Object || Object(data) === data) || "fallback" in data && typeof data.fallback != "boolean" || "stop-on-match" in data && typeof data["stop-on-match"] != "boolean" || "label" in data && !intersectionqfrh040nqlhnmAllows(data.label) || "files" in data && !intersectionovbqhc0t5nbksAllows(data.files) || "branch" in data && !intersectionovbqhc0t5nbksAllows(data.branch) || "title" in data && !intersectionovbqhc0t5nbksAllows(data.title) || "body" in data && !intersectionovbqhc0t5nbksAllows(data.body) || !intersectionzelt4x1uc5mh0Allows(data.labels)),
-		(data, ctx) => data instanceof Object || Object(data) === data ? (!("fallback" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "fallback")) && (!("stop-on-match" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "stop-on-match")) && (!("files" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "files")) && (!("branch" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "branch")) && (!("title" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "title")) && (!("body" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "body")) && !failsIn(ctx, intersectionzelt4x1uc5mh0Allows, data, "labels", "an array") && (!("label" in data) || !failsIn(ctx, intersectionqfrh040nqlhnmAllows, data, "label")) : !failsWith(ctx, data, "domain", "an object"),
-		(data) => {
-			let failed, out = data;
-			if (failed) return failed;
-			if ("fallback" in data || (out = intersection67piww0115iczR2(data), out.fallback = !1), "stop-on-match" in data || (out === data && (out = intersection67piww0115iczR2(data)), out["stop-on-match"] = !1), !("files" in data)) {
-				out === data && (out = intersection67piww0115iczR2(data));
-				let defaulted = intersection67piww0115iczR3(out);
-				defaulted !== out && (failed = defaulted.addTo(failed));
-			}
-			if (!("branch" in data)) {
-				out === data && (out = intersection67piww0115iczR2(data));
-				let defaulted = intersection67piww0115iczR4(out);
-				defaulted !== out && (failed = defaulted.addTo(failed));
-			}
-			if (!("title" in data)) {
-				out === data && (out = intersection67piww0115iczR2(data));
-				let defaulted = intersection67piww0115iczR5(out);
-				defaulted !== out && (failed = defaulted.addTo(failed));
-			}
-			if (!("body" in data)) {
-				out === data && (out = intersection67piww0115iczR2(data));
-				let defaulted = intersection67piww0115iczR6(out);
-				defaulted !== out && (failed = defaulted.addTo(failed));
-			}
-			return failed || (out !== data && intersection67piww0115iczR7(out, data, "fallback", "stop-on-match", "files", "branch", "title", "body", "labels", "label"), out);
-		}
-	];
-}, local1uajuhp0rh6lbj = ([intersection19flhlq1gp3411Allows, intersection19flhlq1gp3411Apply, intersection19flhlq1gp3411Transform], [intersection67piww0115iczAllows, intersection67piww0115iczApply, intersection67piww0115iczTransform], ...refs) => [
-	(data) => !!(intersection19flhlq1gp3411Allows(data) || intersection67piww0115iczAllows(data)),
-	(data, ctx) => {
-		let errors = [];
-		return ctx.pushBr(), intersection19flhlq1gp3411Apply(data, ctx), !ctx.hasError() || (errors.push(ctx.popBr().error), ctx.pushBr(), intersection67piww0115iczApply(data, ctx), !ctx.hasError()) ? (ctx.popBr(), !0) : (errors.push(ctx.popBr().error), !failsListed(ctx, errors, data, listedIssue));
-	},
-	(data) => intersection19flhlq1gp3411Allows(data) ? intersection19flhlq1gp3411Transform(data) : intersection67piww0115iczAllows(data) ? intersection67piww0115iczTransform(data) : " unset\u200B"
-], localh6qj4b1hmgrbx = ([union1w16utr1nwtrk2Allows, union1w16utr1nwtrk2Apply, union1w16utr1nwtrk2Transform], ...refs) => {
-	let intersectionikoyex0hj4rtrR1 = refs[0], intersectionikoyex0hj4rtrR2 = refs[1], intersectionikoyex0hj4rtrR3 = refs[2], intersectionikoyex0hj4rtrR4 = refs[3], intersectionikoyex0hj4rtrAllows = (data) => !(!Array.isArray(data) || !sequence1yhdupo0fy8rgiAllows(data)), intersectionikoyex0hj4rtrApply = (data, ctx) => Array.isArray(data) ? sequence1yhdupo0fy8rgiApply(data, ctx) : !failsWith(ctx, data, "proto", "an array"), intersectionikoyex0hj4rtrTransform = (data) => structure1mkf4qg1a9hz6aTransform(data), sequence1yhdupo0fy8rgiAllows = (data) => {
-		for (let i = 0; i < data.length; i++) if (!union1w16utr1nwtrk2Allows(data[i])) return !1;
+}, localvv929r1xd1u06 = ([intersectionftwk2913w9sc9Allows, intersectionftwk2913w9sc9Apply, intersectionftwk2913w9sc9Transform], ...refs) => {
+	let intersection1t1gw9t06rncw0R1 = refs[0], intersection1t1gw9t06rncw0R2 = refs[1], intersection1t1gw9t06rncw0R3 = refs[2], intersection1t1gw9t06rncw0R4 = refs[3], intersection1t1gw9t06rncw0Allows = (data) => !(!Array.isArray(data) || !sequencekkl0rl0kn09jgAllows(data)), intersection1t1gw9t06rncw0Apply = (data, ctx) => Array.isArray(data) ? sequencekkl0rl0kn09jgApply(data, ctx) : !failsWith(ctx, data, "proto", "an array"), intersection1t1gw9t06rncw0Transform = (data) => structure16uw1qc0nrdozgTransform(data), sequencekkl0rl0kn09jgAllows = (data) => {
+		for (let i = 0; i < data.length; i++) if (!intersectionftwk2913w9sc9Allows(data[i])) return !1;
 		return !0;
-	}, sequence1yhdupo0fy8rgiApply = (data, ctx) => {
+	}, sequencekkl0rl0kn09jgApply = (data, ctx) => {
 		for (let i = 0; i < data.length; i++) {
-			if (ctx.path.push(i), intersectionikoyex0hj4rtrR1(ctx) && union1w16utr1nwtrk2Allows(data[i], ctx)) intersectionikoyex0hj4rtrR2(ctx, union1w16utr1nwtrk2Transform(data[i], ctx));
-			else if (!union1w16utr1nwtrk2Apply(data[i], ctx)) return ctx.path.pop(), !1;
+			if (ctx.path.push(i), intersection1t1gw9t06rncw0R1(ctx) && intersectionftwk2913w9sc9Allows(data[i], ctx)) intersection1t1gw9t06rncw0R2(ctx, intersectionftwk2913w9sc9Transform(data[i], ctx));
+			else if (!intersectionftwk2913w9sc9Apply(data[i], ctx)) return ctx.path.pop(), !1;
 			ctx.path.pop();
 		}
 		return !0;
-	}, sequence1yhdupo0fy8rgiTransform = (data) => {
+	}, sequencekkl0rl0kn09jgTransform = (data) => {
 		let failed, out = data;
 		for (let i = 0; i < data.length; i++) {
-			let element0 = data[i], elementTf0 = union1w16utr1nwtrk2Transform(element0);
-			elementTf0 !== element0 && (typeof elementTf0 == "function" && elementTf0 instanceof intersectionikoyex0hj4rtrR4 ? failed = elementTf0.addTo(failed, i) : (out === data && (out = intersectionikoyex0hj4rtrR3(data)), out[i] = elementTf0));
+			let element0 = data[i], elementTf0 = intersectionftwk2913w9sc9Transform(element0);
+			elementTf0 !== element0 && (typeof elementTf0 == "function" && elementTf0 instanceof intersection1t1gw9t06rncw0R4 ? failed = elementTf0.addTo(failed, i) : (out === data && (out = intersection1t1gw9t06rncw0R3(data)), out[i] = elementTf0));
 		}
 		return failed || out;
-	}, structure1mkf4qg1a9hz6aTransform = (data) => {
-		let failed, out = data, transformedSequence = sequence1yhdupo0fy8rgiTransform(data);
-		return transformedSequence !== data && (typeof transformedSequence == "function" && transformedSequence instanceof intersectionikoyex0hj4rtrR4 ? failed = transformedSequence.addTo(failed) : out = transformedSequence), failed || out;
+	}, structure16uw1qc0nrdozgTransform = (data) => {
+		let failed, out = data, transformedSequence = sequencekkl0rl0kn09jgTransform(data);
+		return transformedSequence !== data && (typeof transformedSequence == "function" && transformedSequence instanceof intersection1t1gw9t06rncw0R4 ? failed = transformedSequence.addTo(failed) : out = transformedSequence), failed || out;
 	};
 	return [
-		intersectionikoyex0hj4rtrAllows,
-		intersectionikoyex0hj4rtrApply,
-		intersectionikoyex0hj4rtrTransform
+		intersection1t1gw9t06rncw0Allows,
+		intersection1t1gw9t06rncw0Apply,
+		intersection1t1gw9t06rncw0Transform
 	];
-}, local1dsw2nl1ny6mu1 = ([intersectionikoyex0hj4rtrAllows, intersectionikoyex0hj4rtrApply, intersectionikoyex0hj4rtrTransform], [union1nyvu7913oj9epAllows], ...refs) => {
-	let intersection1s3lja501ubio0R1 = refs[0], intersection1s3lja501ubio0R2 = refs[1], intersection1s3lja501ubio0R4 = refs[2], intersection1s3lja501ubio0R5 = refs[3], intersection1s3lja501ubio0R6 = refs[4], intersection1s3lja501ubio0R7 = refs[5], intersection1s3lja501ubio0Allows = (data) => !(!(data instanceof Object || Object(data) === data) || "sync-labels" in data && typeof data["sync-labels"] != "boolean" || !intersectionikoyex0hj4rtrAllows(data.autolabeler)), intersection1s3lja501ubio0Apply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("sync-labels" in data) || !failsIn(ctx, union1nyvu7913oj9epAllows, data, "sync-labels")) && requiredovscxu1n7ctmrApply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), requiredovscxu1n7ctmrApply = (data, ctx) => {
+}, localwk384f0f0fk7w = ([intersection1t1gw9t06rncw0Allows, intersection1t1gw9t06rncw0Apply, intersection1t1gw9t06rncw0Transform], [union1nyvu7913oj9epAllows], ...refs) => {
+	let intersectionrajsj1036kllcR1 = refs[0], intersectionrajsj1036kllcR2 = refs[1], intersectionrajsj1036kllcR4 = refs[2], intersectionrajsj1036kllcR5 = refs[3], intersectionrajsj1036kllcR6 = refs[4], intersectionrajsj1036kllcR7 = refs[5], intersectionrajsj1036kllcAllows = (data) => !(!(data instanceof Object || Object(data) === data) || "sync-labels" in data && typeof data["sync-labels"] != "boolean" || !intersection1t1gw9t06rncw0Allows(data.autolabeler)), intersectionrajsj1036kllcApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("sync-labels" in data) || !failsIn(ctx, union1nyvu7913oj9epAllows, data, "sync-labels")) && required1gj73rn1tl60y6Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), required1gj73rn1tl60y6Apply = (data, ctx) => {
 		if ("autolabeler" in data) {
-			if (ctx.path.push("autolabeler"), intersection1s3lja501ubio0R1(ctx) && intersectionikoyex0hj4rtrAllows(data.autolabeler, ctx)) intersection1s3lja501ubio0R2(ctx, intersectionikoyex0hj4rtrTransform(data.autolabeler, ctx));
-			else if (!intersectionikoyex0hj4rtrApply(data.autolabeler, ctx)) return ctx.path.pop(), !1;
+			if (ctx.path.push("autolabeler"), intersectionrajsj1036kllcR1(ctx) && intersection1t1gw9t06rncw0Allows(data.autolabeler, ctx)) intersectionrajsj1036kllcR2(ctx, intersection1t1gw9t06rncw0Transform(data.autolabeler, ctx));
+			else if (!intersection1t1gw9t06rncw0Apply(data.autolabeler, ctx)) return ctx.path.pop(), !1;
 			ctx.path.pop();
 		} else if (failsKeyWith(ctx, data, "autolabeler", "required", "an array")) return !1;
 		return !0;
 	};
 	return [
-		intersection1s3lja501ubio0Allows,
-		intersection1s3lja501ubio0Apply,
+		intersectionrajsj1036kllcAllows,
+		intersectionrajsj1036kllcApply,
 		(data) => {
-			let failed, out = data, value0 = data.autolabeler, transformed0 = intersectionikoyex0hj4rtrTransform(value0);
-			return transformed0 !== value0 && (typeof transformed0 == "function" && transformed0 instanceof intersection1s3lja501ubio0R4 ? failed = transformed0.addTo(failed, "autolabeler") : (out = intersection1s3lja501ubio0R5(data), intersection1s3lja501ubio0R6(out, "autolabeler", transformed0))), failed || ("sync-labels" in data || (out === data && (out = intersection1s3lja501ubio0R5(data)), out["sync-labels"] = !1), failed) ? failed : (out !== data && intersection1s3lja501ubio0R7(out, data, "sync-labels", "autolabeler"), out);
+			let failed, out = data, value0 = data.autolabeler, transformed0 = intersection1t1gw9t06rncw0Transform(value0);
+			return transformed0 !== value0 && (typeof transformed0 == "function" && transformed0 instanceof intersectionrajsj1036kllcR4 ? failed = transformed0.addTo(failed, "autolabeler") : (out = intersectionrajsj1036kllcR5(data), intersectionrajsj1036kllcR6(out, "autolabeler", transformed0))), failed || ("sync-labels" in data || (out === data && (out = intersectionrajsj1036kllcR5(data)), out["sync-labels"] = !1), failed) ? failed : (out !== data && intersectionrajsj1036kllcR7(out, data, "sync-labels", "autolabeler"), out);
 		}
 	];
 }, configSchema = (() => {
-	let shape0 = {}, traversals4 = local1dsw2nl1ny6mu1(localh6qj4b1hmgrbx(local1uajuhp0rh6lbj(local137h9aj0zg814t(intersectionqfrh040nqlhnm, intersectionovbqhc0t5nbks, intersectionzelt4x1uc5mh0, unionmzsp1a11bklze, copyOf, (data, ctx) => default0(data, ctx), (data, ctx) => default1(data, ctx), (data, ctx) => default2(data, ctx), (data, ctx) => default3(data, ctx), keepOwn), localq3nxy30hbo9uy(intersectionqfrh040nqlhnm, intersectionovbqhc0t5nbks, intersectionzelt4x1uc5mh0, unionmzsp1a11bklze, copyOf, (data, ctx) => default0(data, ctx), (data, ctx) => default1(data, ctx), (data, ctx) => default2(data, ctx), (data, ctx) => default3(data, ctx), keepOwn)), transformsValid, transformedInApply, copyOf, TransformErrors), union1nyvu7913oj9ep, transformsValid, transformedInApply, TransformErrors, copyOf, setOwnValue, keepOwn);
+	let shape0 = {}, traversals2 = localwk384f0f0fk7w(localvv929r1xd1u06(local1hl2wf30ayndz4(intersectionqfrh040nqlhnm, intersectionovbqhc0t5nbks, intersectionzelt4x1uc5mh0, unionmzsp1a11bklze, copyOf, (data, ctx) => default0(data, ctx), (data, ctx) => default1(data, ctx), (data, ctx) => default2(data, ctx), (data, ctx) => default3(data, ctx), keepOwn), transformsValid, transformedInApply, copyOf, TransformErrors), union1nyvu7913oj9ep, transformsValid, transformedInApply, TransformErrors, copyOf, setOwnValue, keepOwn);
 	freeze(assign(shape0, {
 		tfs: !0,
-		tApply: traversals4[1],
-		tTransform: traversals4[2],
-		allows: traversals4[0]
+		tApply: traversals2[1],
+		tTransform: traversals2[2],
+		allows: traversals2[0]
 	}));
 	let validator0 = create1qlp00v14uo0jp(apply1v5ctub0djtycx, shape0), validator1 = createg8kf581qpoa61(intersectionovbqhc0t5nbksAllows), default0 = computeDefaultValueMorph("files", validator1, emptyCollectionDefaults["[]"], {}, !0), default1 = computeDefaultValueMorph("branch", validator1, emptyCollectionDefaults["[]"], {}, !0), default2 = computeDefaultValueMorph("title", validator1, emptyCollectionDefaults["[]"], {}, !0), default3 = computeDefaultValueMorph("body", validator1, emptyCollectionDefaults["[]"], {}, !0);
 	return validator0;
 })(), validateConfig = (config) => {
+	for (let rule of config.autolabeler) if (!rule.label && !rule.labels?.length) throw Error("An Autolabeler rule must specify 'labels' or 'label'.");
 	let fallbacks = config.autolabeler.filter((rule) => rule.fallback);
 	if (fallbacks.length > 1) throw Error("Only one Autolabeler fallback rule is supported.");
 	let fallback = fallbacks[0];

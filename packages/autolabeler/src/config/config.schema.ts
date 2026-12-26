@@ -10,7 +10,13 @@ const labelsSchema = type('(string > 0)[] > 0').configure({
   expected: 'a non-empty array of non-empty strings',
 })
 
-const sharedRuleFields = {
+const syncLabelsSchema = type('boolean').configure({
+  description:
+    'Remove configured labels when they are not selected by this run.',
+  expected: 'a boolean',
+})
+
+const autolabelerRuleSchema = type({
   /** Add these labels only when no ordinary rule matches. */
   fallback: 'boolean = false',
   /** Stop evaluating later rules after this rule matches and adds its labels. */
@@ -19,24 +25,15 @@ const sharedRuleFields = {
   branch: '(string > 0)[] = []',
   title: '(string > 0)[] = []',
   body: '(string > 0)[] = []',
-} as const
-
-const syncLabelsSchema = type('boolean').configure({
-  description:
-    'Remove configured labels when they are not selected by this run.',
-  expected: 'a boolean',
-})
-
-const autolabelerRuleSchema = type({
-  ...sharedRuleFields,
-  labels: labelsSchema,
-  'label?': labelSchema,
-}).or({
-  ...sharedRuleFields,
   'labels?': labelsSchema,
-  label: labelSchema,
+  'label?': labelSchema,
 })
 
+/**
+ * Structural schema for autolabeler configs. Callers should pair it with
+ * `validateConfig` (or use `parseConfig` / `parseConfigFile`) to enforce
+ * semantic invariants such as requiring `labels` or `label` on every rule.
+ */
 export const configSchema = type({
   'sync-labels': syncLabelsSchema.default(false),
   /**

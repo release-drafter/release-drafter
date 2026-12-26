@@ -379,6 +379,10 @@
         },
         {
           "type": "boolean"
+        },
+        {
+          "type": "string",
+          "const": "legacy"
         }
       ]
     },
