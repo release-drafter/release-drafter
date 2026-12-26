@@ -13,7 +13,6 @@ type PayloadRepository = {
   }
 }
 
-/** @testonly */
 export type WebhookPayload = {
   [key: string]: unknown
   action?: string
@@ -39,7 +38,6 @@ export type WebhookPayload = {
   }
 }
 
-/** @testonly */
 export type ActionRepo = {
   owner: string
   repo: string
@@ -55,11 +53,7 @@ const readEventPayload = (env: NodeJS.ProcessEnv): WebhookPayload => {
   return {}
 }
 
-/**
- * GitHub Actions runtime context hydrated from `GITHUB_*` environment variables.
- *
- * @testonly
- */
+/** GitHub Actions runtime context hydrated from `GITHUB_*` environment variables. */
 export class ActionContext {
   payload: WebhookPayload = {}
   eventName!: string

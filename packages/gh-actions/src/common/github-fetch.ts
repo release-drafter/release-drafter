@@ -35,11 +35,7 @@ export const warnIfEnvProxyDisabled = (
   )
 }
 
-/**
- * Reset the one-time proxy warning guard between test cases.
- *
- * @testonly
- */
+/** Reset the one-time proxy warning guard between test cases. */
 export const resetEnvProxyWarning = (): void => {
   hasWarnedAboutProxy = false
 }
