@@ -88,38 +88,8 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-// packages/gh-actions/src/common/context.ts
-var readEventPayload = (env) => {
-	let eventPath = env.GITHUB_EVENT_PATH;
-	return eventPath ? existsSync(eventPath) ? JSON.parse(readFileSync(eventPath, "utf8")) : (warning(`GITHUB_EVENT_PATH ${eventPath} does not exist`), {}) : {};
-}, context = new class {
-	payload = {};
-	eventName;
-	ref;
-	env = process$1.env;
-	constructor(env = process$1.env) {
-		this.hydrate(env);
-	}
-	hydrate(env = process$1.env) {
-		this.env = env, this.payload = readEventPayload(env), this.eventName = env.GITHUB_EVENT_NAME, this.ref = env.GITHUB_REF;
-	}
-	get repo() {
-		let repository = this.env.GITHUB_REPOSITORY;
-		if (repository) {
-			let [owner, repo, ...rest] = repository.split("/");
-			if (!owner || !repo || rest.length > 0) throw Error("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'");
-			return {
-				owner,
-				repo
-			};
-		}
-		if (this.payload.repository?.owner?.login && this.payload.repository.name) return {
-			owner: this.payload.repository.owner.login,
-			repo: this.payload.repository.name
-		};
-		throw Error("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'");
-	}
-}(), NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), parseRetryAfterMs = (value, now = Date.now()) => {
+// packages/core/src/adapter-utils.ts
+var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), parseRetryAfterMs = (value, now = Date.now()) => {
 	let trimmed = value?.trim();
 	if (!trimmed) return;
 	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
@@ -4468,7 +4438,76 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 	info() {},
 	warning() {},
 	error() {}
-}, fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
+}, intersectionva77sf1b4nkweAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty", "Unable to find a token. Please see input 'token'.") : !failsWith(ctx, data, "domain", "a string", "Unable to find a token. Please see input 'token'."), expression1gjisfn1fy0h5o = () => "string >= 1", jsonl5dixm0iqn8g0 = deepFreeze({ message: "Unable to find a token. Please see input 'token'." }), json1gpdfuj02z1crc = deepFreeze({
+	domain: {
+		domain: "string",
+		meta: jsonl5dixm0iqn8g0
+	},
+	minLength: {
+		rule: 1,
+		meta: jsonl5dixm0iqn8g0
+	},
+	meta: jsonl5dixm0iqn8g0
+}), created0 = ((allows, attributes) => {
+	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = allows, validator;
+})(intersectionva77sf1b4nkweAllows, {
+	expression: expression1gjisfn1fy0h5o(),
+	description: "a string and non-empty",
+	json: json1gpdfuj02z1crc,
+	toJSON: () => json1gpdfuj02z1crc
+}), resolveActionToken = (inputs) => {
+	let token = inputs.token || process$1.env.GITHUB_TOKEN || "";
+	return token && !process$1.env.GITHUB_TOKEN && (process$1.env.GITHUB_TOKEN = token), {
+		...inputs,
+		token
+	};
+}, sharedActionInputDefinition = {
+	"config-name": "string = 'release-drafter.yml'",
+	token: created0
+}, defineActionInputNames = () => (names, ..._missing) => names, readActionInputs = (names) => {
+	let inputs = {};
+	for (let name of names) {
+		let value = getInput(name);
+		value && (inputs[name] = value);
+	}
+	return inputs;
+}, parseActionInputs = (names, schema, ..._missing) => schema.assert(resolveActionToken(readActionInputs(names))), writeActionOutputs = (names, values) => {
+	for (let name of names) {
+		let value = values[name];
+		value !== void 0 && setOutput(name, value);
+	}
+}, readEventPayload = (env) => {
+	let eventPath = env.GITHUB_EVENT_PATH;
+	return eventPath ? existsSync(eventPath) ? JSON.parse(readFileSync(eventPath, "utf8")) : (warning(`GITHUB_EVENT_PATH ${eventPath} does not exist`), {}) : {};
+}, context = new class {
+	payload = {};
+	eventName;
+	ref;
+	env = process$1.env;
+	constructor(env = process$1.env) {
+		this.hydrate(env);
+	}
+	hydrate(env = process$1.env) {
+		this.env = env, this.payload = readEventPayload(env), this.eventName = env.GITHUB_EVENT_NAME, this.ref = env.GITHUB_REF;
+	}
+	get repo() {
+		let repository = this.env.GITHUB_REPOSITORY;
+		if (repository) {
+			let [owner, repo, ...rest] = repository.split("/");
+			if (!owner || !repo || rest.length > 0) throw Error("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'");
+			return {
+				owner,
+				repo
+			};
+		}
+		if (this.payload.repository?.owner?.login && this.payload.repository.name) return {
+			owner: this.payload.repository.owner.login,
+			repo: this.payload.repository.name
+		};
+		throw Error("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'");
+	}
+}(), fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
 	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref ? stripBranchRefPrefix(ref) : void 0, fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {
 		owner: repository.owner,
 		repo: repository.name,
@@ -5352,46 +5391,7 @@ var DEFAULT_DO_NOT_RETRY = [
 		};
 	}
 	return defaultClient;
-}, getGitHubOctokit = (token, factory = createGitHubOctokit) => factory === createGitHubOctokit ? getDefaultGitHubClient(token).octokit : factory(getGitHubAdapterOptions(token)), getGitHubGraphql = (token) => getDefaultGitHubClient(token).graphql, defineActionInputNames = () => (names, ..._missing) => names, readActionInputs = (names) => {
-	let inputs = {};
-	for (let name of names) {
-		let value = getInput(name);
-		value && (inputs[name] = value);
-	}
-	return inputs;
-}, writeActionOutputs = (names, values) => {
-	for (let name of names) {
-		let value = values[name];
-		value !== void 0 && setOutput(name, value);
-	}
-}, intersectionva77sf1b4nkweAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty", "Unable to find a token. Please see input 'token'.") : !failsWith(ctx, data, "domain", "a string", "Unable to find a token. Please see input 'token'."), expression1gjisfn1fy0h5o = () => "string >= 1", jsonl5dixm0iqn8g0 = deepFreeze({ message: "Unable to find a token. Please see input 'token'." }), json1gpdfuj02z1crc = deepFreeze({
-	domain: {
-		domain: "string",
-		meta: jsonl5dixm0iqn8g0
-	},
-	minLength: {
-		rule: 1,
-		meta: jsonl5dixm0iqn8g0
-	},
-	meta: jsonl5dixm0iqn8g0
-}), created0 = ((allows, attributes) => {
-	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = allows, validator;
-})(intersectionva77sf1b4nkweAllows, {
-	expression: expression1gjisfn1fy0h5o(),
-	description: "a string and non-empty",
-	json: json1gpdfuj02z1crc,
-	toJSON: () => json1gpdfuj02z1crc
-}), resolveActionToken = (inputs) => {
-	let token = inputs.token || process$1.env.GITHUB_TOKEN || "";
-	return token && !process$1.env.GITHUB_TOKEN && (process$1.env.GITHUB_TOKEN = token), {
-		...inputs,
-		token
-	};
-}, sharedActionInputDefinition = {
-	"config-name": "string = 'release-drafter.yml'",
-	token: created0
-}, describeConfigTarget = (target) => `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ""})` : ""}`, ConfigError = class extends Error {
+}, getGitHubOctokit = (token, factory = createGitHubOctokit) => factory === createGitHubOctokit ? getDefaultGitHubClient(token).octokit : factory(getGitHubAdapterOptions(token)), getGitHubGraphql = (token) => getDefaultGitHubClient(token).graphql, describeConfigTarget = (target) => `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ""})` : ""}`, ConfigError = class extends Error {
 	targets;
 	position;
 	constructor(message, targets, position, options) {
@@ -5482,4 +5482,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsAt as $, plainObject as A, extractLabelNames as At, union70lvwf156dqqyApply as B, apply1v5ctub0djtycx as C, setOwnValue as Ct, intersection5et56k08qt8isAllows as D, transformedInApply as Dt, intersection5et56k08qt8is as E, throwOnDefault as Et, union1k1fv9g0ordwelAllows as F, error as Ft, applyNodeErrors as G, union70lvwf156dqqyTransform as H, union1k1fv9g0ordwelApply as I, info as It, checkFacts as J, assign as K, union1k1fv9g0ordwelTransform as L, setFailed as Lt, create1qlp00v14uo0jp as M, mapConcurrent as Mt, hole1rmk9hu1qbyv9h as N, stripBranchRefPrefix as Nt, booleanOrStringBoolSchema as O, transformsValid as Ot, union1k1fv9g0ordwel as P, context as Pt, describeShape as Q, union70lvwf156dqqy as R, createg8kf581qpoa61 as S, runtimeConfig as St, intersectionovbqhc0t5nbksAllows as T, silentCtx as Tt, unionmzsp1a11bklze as U, union70lvwf156dqqyNode as V, emptyCollectionDefaults as W, checkInput as X, checkHeld as Y, contextualValidatorPrototype as Z, createGitHubOctokit as _, describePredicate as _t, sharedActionInputDefinition as a, internIn as at, noopLogger as b, listedIssue as bt, readActionInputs as c, unfrozenMeta as ct, getGitHubAdapterOptions as d, ThrownIssues as dt, failsBranches as et, getGitHubClientCacheKey as f, TransformErrors as ft, createGitHubGraphql as g, copyOf as gt, getRepository as h, computeDefaultValueMorph as ht, resolveActionToken as i, freeze as it, held as j, formatErrorMessage as jt, commonConfigDefinition as k, createPathMatcher as kt, writeActionOutputs as l, unreadErrors as lt, getGitHubOctokit as m, addMorphErrs as mt, ConfigError as n, failsKeyWith as nt, intersectionva77sf1b4nkweAllows as o, siteOf as ot, getGitHubGraphql as p, Traversal as pt, checkDigest as q, describeConfigTarget as r, failsWith as rt, defineActionInputNames as s, type as st, composeConfigGet as t, failsIn as tt, actionLogger as u, Issues as ut, deriveEndpoints as v, failsVal as vt, intersectionovbqhc0t5nbks as w, setPrototypeOf as wt, stringToRegex as x, missingTextOf as xt, fetchGitHubRepositoryConfig as y, keepOwn as yt, union70lvwf156dqqyAllows as z };
+export { failsAt as $, plainObject as A, extractLabelNames as At, union70lvwf156dqqyApply as B, apply1v5ctub0djtycx as C, setOwnValue as Ct, intersection5et56k08qt8isAllows as D, transformedInApply as Dt, intersection5et56k08qt8is as E, throwOnDefault as Et, union1k1fv9g0ordwelAllows as F, info as Ft, applyNodeErrors as G, union70lvwf156dqqyTransform as H, union1k1fv9g0ordwelApply as I, setFailed as It, checkFacts as J, assign as K, union1k1fv9g0ordwelTransform as L, create1qlp00v14uo0jp as M, mapConcurrent as Mt, hole1rmk9hu1qbyv9h as N, stripBranchRefPrefix as Nt, booleanOrStringBoolSchema as O, transformsValid as Ot, union1k1fv9g0ordwel as P, error as Pt, describeShape as Q, union70lvwf156dqqy as R, createg8kf581qpoa61 as S, runtimeConfig as St, intersectionovbqhc0t5nbksAllows as T, silentCtx as Tt, unionmzsp1a11bklze as U, union70lvwf156dqqyNode as V, emptyCollectionDefaults as W, checkInput as X, checkHeld as Y, contextualValidatorPrototype as Z, writeActionOutputs as _, describePredicate as _t, getGitHubAdapterOptions as a, internIn as at, noopLogger as b, listedIssue as bt, getGitHubOctokit as c, unfrozenMeta as ct, createGitHubOctokit as d, ThrownIssues as dt, failsBranches as et, deriveEndpoints as f, TransformErrors as ft, parseActionInputs as g, copyOf as gt, defineActionInputNames as h, computeDefaultValueMorph as ht, actionLogger as i, freeze as it, held as j, formatErrorMessage as jt, commonConfigDefinition as k, createPathMatcher as kt, getRepository as l, unreadErrors as lt, context as m, addMorphErrs as mt, ConfigError as n, failsKeyWith as nt, getGitHubClientCacheKey as o, siteOf as ot, fetchGitHubRepositoryConfig as p, Traversal as pt, checkDigest as q, describeConfigTarget as r, failsWith as rt, getGitHubGraphql as s, type as st, composeConfigGet as t, failsIn as tt, createGitHubGraphql as u, Issues as ut, sharedActionInputDefinition as v, failsVal as vt, intersectionovbqhc0t5nbks as w, setPrototypeOf as wt, stringToRegex as x, missingTextOf as xt, intersectionva77sf1b4nkweAllows as y, keepOwn as yt, union70lvwf156dqqyAllows as z };

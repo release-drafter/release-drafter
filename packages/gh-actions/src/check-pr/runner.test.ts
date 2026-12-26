@@ -84,7 +84,7 @@ describe('check PR runner', () => {
     async (eventName) => {
       const value = dependencies('feat: title', [], { eventName })
       await expect(checkPullRequest(value)).rejects.toThrow(
-        `Unsupported event \`${eventName}\`. Expected \`pull_request\` or \`pull_request_target\`.`,
+        `Unsupported event '${eventName}'. Expected 'pull_request' or 'pull_request_target'.`,
       )
     },
   )

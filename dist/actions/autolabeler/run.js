@@ -1,5 +1,4 @@
-import process from "node:process";
-import { B as union70lvwf156dqqyApply, C as apply1v5ctub0djtycx, Ct as setOwnValue, D as intersection5et56k08qt8isAllows, Dt as transformedInApply, G as applyNodeErrors, H as union70lvwf156dqqyTransform, It as info, J as checkFacts, K as assign, Lt as setFailed, M as create1qlp00v14uo0jp, O as booleanOrStringBoolSchema, Ot as transformsValid, Pt as context, Q as describeShape, S as createg8kf581qpoa61, St as runtimeConfig, T as intersectionovbqhc0t5nbksAllows, U as unionmzsp1a11bklze, W as emptyCollectionDefaults, X as checkInput, a as sharedActionInputDefinition, c as readActionInputs, ft as TransformErrors, gt as copyOf, ht as computeDefaultValueMorph, i as resolveActionToken, it as freeze, kt as createPathMatcher, l as writeActionOutputs, m as getGitHubOctokit, nt as failsKeyWith, o as intersectionva77sf1b4nkweAllows, ot as siteOf, p as getGitHubGraphql, pt as Traversal, rt as failsWith, s as defineActionInputNames, t as composeConfigGet, tt as failsIn, u as actionLogger, vt as failsVal, w as intersectionovbqhc0t5nbks, x as stringToRegex, xt as missingTextOf, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
+import { B as union70lvwf156dqqyApply, C as apply1v5ctub0djtycx, Ct as setOwnValue, D as intersection5et56k08qt8isAllows, Dt as transformedInApply, Ft as info, G as applyNodeErrors, H as union70lvwf156dqqyTransform, It as setFailed, J as checkFacts, K as assign, M as create1qlp00v14uo0jp, O as booleanOrStringBoolSchema, Ot as transformsValid, Q as describeShape, S as createg8kf581qpoa61, St as runtimeConfig, T as intersectionovbqhc0t5nbksAllows, U as unionmzsp1a11bklze, W as emptyCollectionDefaults, X as checkInput, _ as writeActionOutputs, c as getGitHubOctokit, ft as TransformErrors, g as parseActionInputs, gt as copyOf, h as defineActionInputNames, ht as computeDefaultValueMorph, i as actionLogger, it as freeze, jt as formatErrorMessage, kt as createPathMatcher, l as getRepository, m as context, nt as failsKeyWith, ot as siteOf, pt as Traversal, rt as failsWith, s as getGitHubGraphql, t as composeConfigGet, tt as failsIn, v as sharedActionInputDefinition, vt as failsVal, w as intersectionovbqhc0t5nbks, x as stringToRegex, xt as missingTextOf, y as intersectionva77sf1b4nkweAllows, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
 import { t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 // \0~arktype/intersectionqfrh040nqlhnm-1x2exqy1bzazsj
 var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "a non-empty string") : !failsWith(ctx, data, "domain", "a non-empty string")], intersectionzelt4x1uc5mh0 = [(data, ctx) => {
@@ -155,11 +154,7 @@ var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.l
 		labels: [...labels],
 		matches
 	};
-}, actionInputNames = defineActionInputNames()([
-	"token",
-	"config-name",
-	"dry-run"
-]), actionOutputNames = ["number", "labels"], intersection14wtwqx0u9zzlqR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersection14wtwqx0u9zzlqApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection14wtwqx0u9zzlqR2.m)) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optional1fwzlle1rytr73Apply = (data, ctx) => {
+}, intersection14wtwqx0u9zzlqR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersection14wtwqx0u9zzlqApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection14wtwqx0u9zzlqR2.m)) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optional1fwzlle1rytr73Apply = (data, ctx) => {
 	if ("dry-run" in data) {
 		if (ctx.path.push("dry-run"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
 		else if (!union70lvwf156dqqyApply(data["dry-run"], ctx)) return ctx.path.pop(), !1;
@@ -182,7 +177,11 @@ var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.l
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersection14wtwqx0u9zzlqNode), actionInputSchema = ((p0, p1) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition, booleanOrStringBoolSchema), getActionInput = () => actionInputSchema.assert(resolveActionToken(readActionInputs(actionInputNames))), getConfig = async (configName, token) => {
+}, intersection14wtwqx0u9zzlqNode), actionInputSchema = ((p0, p1) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition, booleanOrStringBoolSchema), actionInputNames = defineActionInputNames()([
+	"token",
+	"config-name",
+	"dry-run"
+]), actionOutputNames = ["number", "labels"], getConfig = async (configName, token) => {
 	let { config, contexts } = await composeConfigGet(configName, context, token);
 	if (contexts.length > 1) info(`Config was fetched from ${contexts.length} different contexts.`);
 	else if (contexts.length === 1) {
@@ -197,17 +196,13 @@ var intersectionqfrh040nqlhnm = [(data, ctx) => typeof data == "string" ? data.l
 // packages/gh-actions/src/autolabeler/run.ts
 await async function() {
 	try {
-		let input = getActionInput(), config = await getConfig(input["config-name"], input.token);
+		let input = parseActionInputs(actionInputNames, actionInputSchema), config = await getConfig(input["config-name"], input.token);
 		if (info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`), context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
 		let octokit = getGitHubOctokit(input.token), payload = context.payload, result = matchLabels({
 			config,
 			pullRequest: {
 				files: await findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
-					repository: {
-						owner: context.repo.owner,
-						name: context.repo.repo,
-						serverUrl: process.env.GITHUB_SERVER_URL ?? "https://github.com"
-					},
+					repository: getRepository(),
 					number: payload.number
 				}),
 				branch: payload.pull_request.head.ref,
@@ -240,7 +235,7 @@ await async function() {
 			labels: result.labels.length > 0 ? result.labels.join(",") : void 0
 		});
 	} catch (error) {
-		error instanceof Error && setFailed(error.message);
+		setFailed(formatErrorMessage(error));
 	}
 }();
 export {};

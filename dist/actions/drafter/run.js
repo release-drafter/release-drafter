@@ -1,4 +1,4 @@
-import { At as extractLabelNames, B as union70lvwf156dqqyApply, Ct as setOwnValue, Dt as transformedInApply, F as union1k1fv9g0ordwelAllows, G as applyNodeErrors, H as union70lvwf156dqqyTransform, I as union1k1fv9g0ordwelApply, It as info, J as checkFacts, L as union1k1fv9g0ordwelTransform, Lt as setFailed, M as create1qlp00v14uo0jp, Mt as mapConcurrent, Nt as stripBranchRefPrefix, O as booleanOrStringBoolSchema, Ot as transformsValid, Pt as context, Q as describeShape, St as runtimeConfig, V as union70lvwf156dqqyNode, X as checkInput, _ as createGitHubOctokit, a as sharedActionInputDefinition, b as noopLogger, c as readActionInputs, d as getGitHubAdapterOptions, f as getGitHubClientCacheKey, g as createGitHubGraphql, gt as copyOf, h as getRepository, ht as computeDefaultValueMorph, i as resolveActionToken, it as freeze, jt as formatErrorMessage, k as commonConfigDefinition, l as writeActionOutputs, m as getGitHubOctokit, mt as addMorphErrs, o as intersectionva77sf1b4nkweAllows, ot as siteOf, pt as Traversal, rt as failsWith, s as defineActionInputNames, tt as failsIn, u as actionLogger, v as deriveEndpoints, vt as failsVal, xt as missingTextOf, y as fetchGitHubRepositoryConfig, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
+import { At as extractLabelNames, B as union70lvwf156dqqyApply, Ct as setOwnValue, Dt as transformedInApply, F as union1k1fv9g0ordwelAllows, Ft as info, G as applyNodeErrors, H as union70lvwf156dqqyTransform, I as union1k1fv9g0ordwelApply, It as setFailed, J as checkFacts, L as union1k1fv9g0ordwelTransform, M as create1qlp00v14uo0jp, Mt as mapConcurrent, Nt as stripBranchRefPrefix, O as booleanOrStringBoolSchema, Ot as transformsValid, Q as describeShape, St as runtimeConfig, V as union70lvwf156dqqyNode, X as checkInput, _ as writeActionOutputs, a as getGitHubAdapterOptions, b as noopLogger, c as getGitHubOctokit, d as createGitHubOctokit, f as deriveEndpoints, g as parseActionInputs, gt as copyOf, h as defineActionInputNames, ht as computeDefaultValueMorph, i as actionLogger, it as freeze, jt as formatErrorMessage, k as commonConfigDefinition, l as getRepository, m as context, mt as addMorphErrs, o as getGitHubClientCacheKey, ot as siteOf, p as fetchGitHubRepositoryConfig, pt as Traversal, rt as failsWith, tt as failsIn, u as createGitHubGraphql, v as sharedActionInputDefinition, vt as failsVal, xt as missingTextOf, y as intersectionva77sf1b4nkweAllows, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
 import { C as changeDate, D as commitAuthors, E as commitAuthorKey, O as splitCommitMessage, S as needsPullRequestChangedFiles, T as changeTitle, _ as evaluateCategories, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as create1qjpmal167q2ol, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as changeForCategory, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { a as ResolveCommitishDocument, i as PollCommitAssociationsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolvePullRequestCommitishDocument, r as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
@@ -1556,14 +1556,7 @@ ${renderTemplate({
 	async getRepositoryConfig(request) {
 		return fetchGitHubRepositoryConfig(this.octokit, request);
 	}
-}, createGitHubAdapter = (options) => new GitHubAdapter(options), defaultAdapter, getGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => {
-	if (octokit || factory !== createGitHubAdapter) return factory(getGitHubAdapterOptions(token, octokit));
-	let sharedOctokit = getGitHubOctokit(token), options = getGitHubAdapterOptions(token, sharedOctokit), key = getGitHubClientCacheKey(options);
-	return defaultAdapter?.key !== key && (defaultAdapter = {
-		key,
-		adapter: factory(options)
-	}), defaultAdapter.adapter;
-}, default1ndmbq80u6izbo = computeDefaultValueMorph("publish", create1qjpmal167q2ol((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+}, createGitHubAdapter = (options) => new GitHubAdapter(options), default1ndmbq80u6izbo = computeDefaultValueMorph("publish", create1qjpmal167q2ol((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
@@ -1665,7 +1658,14 @@ ${renderTemplate({
 	"patch_version",
 	"body",
 	"labels"
-], getActionInput = () => actionInputSchema.assert(resolveActionToken(readActionInputs(actionInputNames))), getConfig = async (configName, token) => getReleaseDrafterConfig(configName, context, token), setActionOutput = ({ release, releasePayload, labels }) => {
+], getConfig = async (configName, token) => getReleaseDrafterConfig(configName, context, token), defaultAdapter, getGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => {
+	if (octokit || factory !== createGitHubAdapter) return factory(getGitHubAdapterOptions(token, octokit));
+	let sharedOctokit = getGitHubOctokit(token), options = getGitHubAdapterOptions(token, sharedOctokit), key = getGitHubClientCacheKey(options);
+	return defaultAdapter?.key !== key && (defaultAdapter = {
+		key,
+		adapter: factory(options)
+	}), defaultAdapter.adapter;
+}, setActionOutput = ({ release, releasePayload, labels }) => {
 	info("Set action outputs...");
 	let outputName = release?.name ?? releasePayload.name, outputTagName = release?.tagName ?? releasePayload.tag;
 	writeActionOutputs(actionOutputNames, {
@@ -1693,7 +1693,7 @@ ${renderTemplate({
 await async function() {
 	try {
 		info("Parsing inputs and configuration...");
-		let input = getActionInput(), config = mergeInputAndConfig({
+		let input = parseActionInputs(actionInputNames, actionInputSchema), config = mergeInputAndConfig({
 			config: await getConfig(input["config-name"], input.token),
 			input,
 			defaultCommitish: context.ref || context.payload.ref,
@@ -1707,7 +1707,7 @@ await async function() {
 			repository: getRepository()
 		}));
 	} catch (error) {
-		error instanceof Error && setFailed(error.message);
+		setFailed(formatErrorMessage(error));
 	}
 }();
 export {};
