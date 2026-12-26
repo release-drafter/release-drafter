@@ -229,10 +229,11 @@ export default defineConfig({
       },
       output: {
         format: 'es',
-        // Keep dependency Unicode literals visible to repository scanners while
-        // preserving their runtime values and readable, unminified output.
+        comments: false,
+        // Keep dependency Unicode literals ASCII-safe and preserve line breaks
+        // and symbol names for readable git diffs and stack traces.
         minify: {
-          compress: false,
+          compress: true,
           mangle: false,
           codegen: { asciiOnly: true, removeWhitespace: false },
         },

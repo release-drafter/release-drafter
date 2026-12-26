@@ -79,7 +79,7 @@ describe('replacer configuration', () => {
     })
 
     expect(config.replacers).toEqual([
-      { search: /literal\.\*/g, replace: '' },
+      { search: new RegExp(RegExp.escape('literal.*'), 'g'), replace: '' },
       { target: 'global', search: /value/g, replace: 'new' },
       {
         target: 'change-body',
@@ -144,7 +144,11 @@ describe('replacer configuration', () => {
       "Bad replacer regex: '/[/g'",
     )
     expect(config.replacers).toEqual([
-      { target: 'change-body', search: /value/g, replace: 'new' },
+      {
+        target: 'change-body',
+        search: new RegExp(RegExp.escape('value'), 'g'),
+        replace: 'new',
+      },
     ])
   })
 })
