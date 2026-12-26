@@ -74,6 +74,7 @@ describe('change sorting', () => {
       expect(numbers(result)).toEqual(
         direction === 'ascending' ? [2, 3, 1, 6] : [1, 2, 3, 6],
       )
+      expect(warning).toHaveBeenCalledTimes(1)
       expect(warning).toHaveBeenCalledWith(
         'Failed to parse change date "invalid". Sorting it last.',
       )

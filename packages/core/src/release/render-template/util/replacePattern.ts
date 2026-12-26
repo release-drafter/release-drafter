@@ -6,7 +6,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CharCode } from './charCode.ts'
-import { buildReplaceStringWithCasePreserved } from './search.ts'
 
 enum ReplacePatternKind {
   StaticValue = 0,
@@ -30,17 +29,9 @@ class DynamicPiecesReplacePattern {
 }
 
 export class ReplacePattern {
-  public static fromStaticValue(value: string): ReplacePattern {
-    return new ReplacePattern([ReplacePiece.staticValue(value)])
-  }
-
   private readonly _state:
     | StaticValueReplacePattern
     | DynamicPiecesReplacePattern
-
-  public get hasReplacementPatterns(): boolean {
-    return this._state.kind === ReplacePatternKind.DynamicPieces
-  }
 
   constructor(pieces: ReplacePiece[] | null) {
     if (!pieces || pieces.length === 0) {
@@ -52,19 +43,9 @@ export class ReplacePattern {
     }
   }
 
-  public buildReplaceString(
-    matches: string[] | null,
-    preserveCase?: boolean,
-  ): string {
+  public buildReplaceString(matches: string[] | null): string {
     if (this._state.kind === ReplacePatternKind.StaticValue) {
-      if (preserveCase) {
-        return buildReplaceStringWithCasePreserved(
-          matches,
-          this._state.staticValue,
-        )
-      } else {
-        return this._state.staticValue
-      }
+      return this._state.staticValue
     }
 
     let result = ''
@@ -153,10 +134,6 @@ export class ReplacePattern {
 export class ReplacePiece {
   public static staticValue(value: string): ReplacePiece {
     return new ReplacePiece(value, -1, null)
-  }
-
-  public static matchIndex(index: number): ReplacePiece {
-    return new ReplacePiece(null, index, null)
   }
 
   public static caseOps(index: number, caseOps: string[]): ReplacePiece {

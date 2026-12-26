@@ -1,12 +1,9 @@
 import { compareVersions } from 'compare-versions'
 import { coerce, normalizeRange, satisfies } from 'verkit'
 import { stripBranchRefPrefix, stripTagPrefix } from './adapter-utils.ts'
-import {
-  evaluateCategories,
-  needsPullRequestChangedFiles,
-} from './category-matching.ts'
+import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
-import { buildReleasePayload } from './release/build-release-payload.ts'
+import { buildReleasePayloadWithLabels } from './release/build-release-payload.ts'
 import type {
   DraftReleaseResult,
   ParsedConfig,
@@ -253,7 +250,7 @@ export const draftRelease = async (params: {
       )
     }
   }
-  const releasePayload = await buildReleasePayload({
+  const { releasePayload, labels } = await buildReleasePayloadWithLabels({
     adapter,
     commits,
     config,
@@ -280,13 +277,5 @@ export const draftRelease = async (params: {
     plan,
     repository,
   })
-  const labels = [
-    ...new Set(
-      pullRequests.flatMap((pullRequest) => {
-        const evaluation = evaluateCategories(pullRequest, config.categories)
-        return evaluation.included ? evaluation.matchedLabels : []
-      }),
-    ),
-  ].sort()
   return { plan, release, releasePayload, labels }
 }

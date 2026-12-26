@@ -14,26 +14,17 @@ export const sortChanges = (params: {
     config: { 'sort-by': sortBy, 'sort-direction': sortDirection },
   } = params
 
-  const getSortField = sortBy === 'title' ? changeTitle : changeDate
-
   const sort = sortDirection === 'ascending' ? sortAscending : sortDescending
 
-  return structuredClone(changes).sort((a, b) => {
-    try {
-      const left = getSortField(a)
-      const right = getSortField(b)
-      return sort(
-        sortBy === 'date' ? parseDate(left, logger) : left,
-        sortBy === 'date' ? parseDate(right, logger) : right,
-      )
-    } catch (error) {
-      logger.warning(
-        `Failed to sort changes by ${sortBy} in ${sortDirection} order. Returning unsorted.`,
-      )
-      logger.error(error as Error)
-      return 0
+  const keyed = structuredClone(changes).map((change) => {
+    const raw = sortBy === 'title' ? changeTitle(change) : changeDate(change)
+    return {
+      change,
+      key: sortBy === 'date' ? parseDate(raw, logger) : raw,
     }
   })
+
+  return keyed.sort((a, b) => sort(a.key, b.key)).map(({ change }) => change)
 }
 
 type TData = string | number | null | undefined

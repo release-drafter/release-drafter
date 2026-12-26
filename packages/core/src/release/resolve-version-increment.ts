@@ -1,7 +1,11 @@
 import type { IncrementType } from 'verkit'
 import {
+  type CategoryEvaluation,
   evaluateCategories,
   getVersionResolverCategories,
+  highestSemverIncrement,
+  type SemverIncrement,
+  semverIncrementPriority,
 } from '../category-matching.ts'
 import { changeForCategory } from '../change.ts'
 import type { Logger } from '../ports.ts'
@@ -9,43 +13,32 @@ import type { Change, ParsedConfig } from '../types.ts'
 
 type ReleaseType = Exclude<IncrementType, 'release'>
 
-const priority = { patch: 1, minor: 2, major: 3 } as const
-const highestIncrement = (
-  increments: Array<keyof typeof priority>,
-  fallback: keyof typeof priority = 'patch',
-) =>
-  increments.reduce(
-    (current, increment) =>
-      priority[increment] > priority[current] ? increment : current,
-    fallback,
-  )
-
 export const resolveVersionKeyIncrement = (params: {
   changes: Change[]
   config: Pick<
     ParsedConfig,
     'categories' | 'prerelease' | 'prerelease-identifier'
   >
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation>
   logger: Logger
 }): ReleaseType => {
-  const { changes, config, logger } = params
-  const changelogIncrements: Array<keyof typeof priority> = []
-  const explicitResolverIncrements: Array<keyof typeof priority> = []
+  const { changes, config, evaluations, logger } = params
+  const changelogIncrements: SemverIncrement[] = []
+  const explicitResolverIncrements: SemverIncrement[] = []
 
   for (const change of changes) {
-    const evaluation = evaluateCategories(
-      changeForCategory(change),
-      config.categories,
-    )
+    const evaluation =
+      evaluations?.get(change) ??
+      evaluateCategories(changeForCategory(change), config.categories)
     if (!evaluation.included) continue
     for (const category of evaluation.changelogCategories) {
-      if (category['semver-increment'] in priority) {
+      if (category['semver-increment'] in semverIncrementPriority) {
         changelogIncrements.push(category['semver-increment'])
       }
     }
     if (!evaluation.usedVersionFallback) {
       for (const category of evaluation.versionResolverCategories) {
-        if (category['semver-increment'] in priority) {
+        if (category['semver-increment'] in semverIncrementPriority) {
           explicitResolverIncrements.push(category['semver-increment'])
         }
       }
@@ -57,14 +50,17 @@ export const resolveVersionKeyIncrement = (params: {
   const resolverFallback = getVersionResolverCategories(config.categories).find(
     (category) => category.when.length === 0,
   )?.['semver-increment']
-  const resolverIncrement = highestIncrement(
-    explicitResolverIncrements.length > 0
-      ? explicitResolverIncrements
-      : resolverFallback && resolverFallback in priority
-        ? [resolverFallback]
-        : ['patch'],
-  )
-  const resolved = highestIncrement([...changelogIncrements, resolverIncrement])
+  const resolverIncrement =
+    highestSemverIncrement(
+      explicitResolverIncrements.length > 0
+        ? explicitResolverIncrements
+        : resolverFallback && resolverFallback in semverIncrementPriority
+          ? [resolverFallback]
+          : ['patch'],
+    ) ?? 'patch'
+  const resolved =
+    highestSemverIncrement([...changelogIncrements, resolverIncrement]) ??
+    'patch'
 
   logger.debug(`versionKey: ${resolved}`)
   let versionKeyIncrement: ReleaseType = resolved

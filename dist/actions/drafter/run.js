@@ -1,5 +1,5 @@
 import { $ as siteOf, B as checkDigest, C as union1k1fv9g0ordwelApply, Ct as mapConcurrent, D as union70lvwf156dqqyNode, E as union70lvwf156dqqyApply, Et as trimTrailingSlashes, G as describeShape, J as failsIn, O as union70lvwf156dqqyTransform, Ot as info, Q as freeze, S as union1k1fv9g0ordwelAllows, St as formatErrorMessage, T as union70lvwf156dqqyAllows, Tt as stripTagPrefix, U as checkInput, V as checkFacts, W as contextualValidatorPrototype, Z as failsWith, _ as writeActionOutputs, _t as throwOnDefault, a as getGitHubAdapterOptions, at as addMorphErrs, b as sharedActionInputDefinition, c as getGitHubOctokit, d as createGitHubOctokit, et as unfrozenMeta, f as deriveEndpoints, ft as missingTextOf, g as parseActionInputs, h as defineActionInputNames, ht as setPrototypeOf, i as actionLogger, it as Traversal, j as create1qlp00v14uo0jp, k as noopLogger, kt as setFailed, l as getRepository, lt as failsVal, m as context, mt as setOwnValue, o as getGitHubClientCacheKey, ot as computeDefaultValueMorph, p as fetchGitHubRepositoryConfig, pt as runtimeConfig, st as copyOf, u as createGitHubGraphql, ut as keepOwn, v as actionBooleanSchema, vt as transformedInApply, w as union1k1fv9g0ordwelTransform, wt as stripBranchRefPrefix, x as intersectionva77sf1b4nkweAllows, xt as extractLabelNames, y as actionLatestSchema, yt as transformsValid, z as applyNodeErrors } from "../../chunks/config.js";
-import { C as changeDate, D as commitAuthorKey, E as changeTitle, O as commitAuthors, S as needsPullRequestChangedFiles, T as changeReference, _ as evaluateCategories, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, k as splitCommitMessage, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as changeForCategory, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
+import { A as changeTitle, C as isIncludedByPreCategories, D as changeDate, E as semverIncrementPriority, M as commitAuthors, N as pullRequestKey$1, O as changeForCategory, P as splitCommitMessage, S as highestSemverIncrement, T as needsPullRequestChangedFiles, _ as evaluateCategories, a as COERCE, b as getChangelogCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeReference, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as evaluateChanges, x as getVersionResolverCategories, y as filterChangesByPreCategories } from "../../chunks/get-release-drafter-config.js";
 import { a as ResolveCommitishDocument, i as PollCommitAssociationsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolvePullRequestCommitishDocument, r as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
@@ -114,21 +114,18 @@ function getPrerelease(version, options = {}) {
 }
 // packages/core/src/release/categorize-changes.ts
 var categorizeChanges = (params) => {
-	let { changes, config } = params, changelogCategories = getChangelogCategories(config.categories), categorizedChanges = changelogCategories.map((category) => ({
+	let { changes, config, evaluations } = params, changelogCategories = getChangelogCategories(config.categories), categorizedByCategory = new Map(changelogCategories.map((category) => [category, {
 		...category,
 		changes: []
-	})), uncategorizedChanges = [];
+	}])), uncategorizedChanges = [];
 	for (let change of changes) {
-		let evaluation = evaluateCategories(changeForCategory(change), config.categories);
+		let evaluation = evaluations?.get(change) ?? evaluateCategories(changeForCategory(change), config.categories);
 		if (evaluation.included) {
 			if (evaluation.changelogCategories.length === 0) uncategorizedChanges.push(change);
-			else for (let matchedCategory of evaluation.changelogCategories) {
-				let index = changelogCategories.indexOf(matchedCategory);
-				index !== -1 && categorizedChanges[index].changes.push(change);
-			}
+			else for (let matchedCategory of evaluation.changelogCategories) categorizedByCategory.get(matchedCategory)?.changes.push(change);
 		}
 	}
-	return [uncategorizedChanges, categorizedChanges];
+	return [uncategorizedChanges, [...categorizedByCategory.values()]];
 }, parseHeading = (line) => {
 	let match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line);
 	if (match) return {
@@ -170,27 +167,7 @@ var categorizeChanges = (params) => {
 	return start === void 0 ? void 0 : input.slice(start);
 }, CharCode = function(CharCode) {
 	return CharCode[CharCode.Backslash = 92] = "Backslash", CharCode[CharCode.Ampersand = 38] = "Ampersand", CharCode[CharCode.DollarSign = 36] = "DollarSign", CharCode[CharCode.Digit0 = 48] = "Digit0", CharCode[CharCode.Digit1 = 49] = "Digit1", CharCode[CharCode.Digit9 = 57] = "Digit9", CharCode[CharCode.E = 69] = "E", CharCode[CharCode.L = 76] = "L", CharCode[CharCode.U = 85] = "U", CharCode[CharCode.l = 108] = "l", CharCode[CharCode.n = 110] = "n", CharCode[CharCode.t = 116] = "t", CharCode[CharCode.u = 117] = "u", CharCode;
-}({});
-function buildReplaceStringWithCasePreserved(matches, pattern) {
-	if (matches && matches[0] !== "") {
-		let containsHyphens = validateSpecificSpecialCharacter(matches, pattern, "-"), containsUnderscores = validateSpecificSpecialCharacter(matches, pattern, "_");
-		return containsHyphens && !containsUnderscores ? buildReplaceStringForSpecificSpecialCharacter(matches, pattern, "-") : !containsHyphens && containsUnderscores ? buildReplaceStringForSpecificSpecialCharacter(matches, pattern, "_") : matches[0].toUpperCase() === matches[0] ? pattern.toUpperCase() : matches[0].toLowerCase() === matches[0] ? pattern.toLowerCase() : function(target) {
-			return target ? target.toLowerCase() !== target : !1;
-		}(matches[0][0]) && pattern.length > 0 ? pattern[0].toUpperCase() + pattern.substring(1) : matches[0][0].toUpperCase() !== matches[0][0] && pattern.length > 0 ? pattern[0].toLowerCase() + pattern.substring(1) : pattern;
-	}
-	return pattern;
-}
-function validateSpecificSpecialCharacter(matches, pattern, specialCharacter) {
-	return matches[0].indexOf(specialCharacter) !== -1 && pattern.indexOf(specialCharacter) !== -1 && matches[0].split(specialCharacter).length === pattern.split(specialCharacter).length;
-}
-function buildReplaceStringForSpecificSpecialCharacter(matches, pattern, specialCharacter) {
-	let splitPatternAtSpecialCharacter = pattern.split(specialCharacter), splitMatchAtSpecialCharacter = matches[0].split(specialCharacter), replaceString = "";
-	return splitPatternAtSpecialCharacter.forEach((splitValue, index) => {
-		replaceString += buildReplaceStringWithCasePreserved([splitMatchAtSpecialCharacter[index]], splitValue) + specialCharacter;
-	}), replaceString.slice(0, -1);
-}
-// packages/core/src/release/render-template/util/replacePattern.ts
-var StaticValueReplacePattern = class {
+}({}), StaticValueReplacePattern = class {
 	staticValue;
 	kind = 0;
 	constructor(staticValue) {
@@ -203,18 +180,12 @@ var StaticValueReplacePattern = class {
 		this.pieces = pieces;
 	}
 }, ReplacePattern = class ReplacePattern {
-	static fromStaticValue(value) {
-		return new ReplacePattern([ReplacePiece.staticValue(value)]);
-	}
 	_state;
-	get hasReplacementPatterns() {
-		return this._state.kind === 1;
-	}
 	constructor(pieces) {
 		this._state = !pieces || pieces.length === 0 ? new StaticValueReplacePattern("") : pieces.length === 1 && pieces[0].staticValue !== null ? new StaticValueReplacePattern(pieces[0].staticValue) : new DynamicPiecesReplacePattern(pieces);
 	}
-	buildReplaceString(matches, preserveCase) {
-		if (this._state.kind === 0) return preserveCase ? buildReplaceStringWithCasePreserved(matches, this._state.staticValue) : this._state.staticValue;
+	buildReplaceString(matches) {
+		if (this._state.kind === 0) return this._state.staticValue;
 		let result = "";
 		for (let i = 0, len = this._state.pieces.length; i < len; i++) {
 			let piece = this._state.pieces[i];
@@ -268,9 +239,6 @@ var StaticValueReplacePattern = class {
 }, ReplacePiece = class ReplacePiece {
 	static staticValue(value) {
 		return new ReplacePiece(value, -1, null);
-	}
-	static matchIndex(index) {
-		return new ReplacePiece(null, index, null);
 	}
 	static caseOps(index, caseOps) {
 		return new ReplacePiece(null, index, caseOps);
@@ -357,7 +325,12 @@ function parseReplaceString(replaceString) {
 	return result.finalize();
 }
 // packages/core/src/release/render-template/apply-replacers.ts
-var searchCache = new WeakMap(), getSearch = (search) => {
+var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePatternCache = new Map(), getReplacePattern = (replace) => {
+	let cached = replacePatternCache.get(replace);
+	if (cached) return cached;
+	let parsed = parseReplaceString(replace);
+	return replacePatternCache.size >= MAX_REPLACE_PATTERN_CACHE_SIZE && replacePatternCache.clear(), replacePatternCache.set(replace, parsed), parsed;
+}, getSearch = (search) => {
 	let cached = searchCache.get(search);
 	if (cached?.source === search.source && cached.flags === search.flags) return cached;
 	let compiled = new RegExp(search);
@@ -372,7 +345,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 			input = selectSection(input, replacer.section) ?? (replacer["not-found"] === "empty" ? "" : input);
 			continue;
 		}
-		let replacePattern = parseReplaceString(replacer.replace), search = getSearch(replacer.search);
+		let replacePattern = getReplacePattern(replacer.replace), search = getSearch(replacer.search);
 		search.lastIndex = 0;
 		let matched = !1;
 		input = input.replace(search, (...args) => {
@@ -384,24 +357,17 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 	return input;
 }, renderTemplate = (params) => {
 	let { template, object, replacers } = params;
-	return applyReplacers(template.replace(/(\$[A-Z_]*[A-Z])/g, (_, k) => {
-		let result;
-		if (!((key) => key in object && object[key] !== void 0 && object[key] !== null)(k)) result = k;
-		else if (typeof object[k] == "object") {
-			let nested = object[k];
-			result = renderTemplate({
-				template: nested.template,
-				object: nested
-			});
-		} else result = `${object[k]}`;
-		return result;
+	return applyReplacers(template.replace(/(\$[A-Z_]*[A-Z])/g, (_, key) => {
+		if (!Object.hasOwn(object, key)) return key;
+		let value = object[key];
+		return value == null ? key : `${value}`;
 	}), replacers);
-}, botSuffix = "[bot]", pullRequestKey$1 = (pullRequest) => `${pullRequest.baseRepository}#${pullRequest.number}`, normalizeLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
+}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => evaluations ? changes.filter((change) => evaluations.get(change)?.included ?? isIncludedByPreCategories(changeForCategory(change), categories)) : filterChangesByPreCategories(changes, categories), normalizeLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
 	if ("name" in contributor) return contributor.name;
 	let botUrl = contributor.login.endsWith(botSuffix) ? contributor.url ?? `${trimTrailingSlashes(serverUrl)}/apps/${contributor.login.slice(0, -5)}` : void 0;
 	return botUrl ? `[@${contributor.login}](${botUrl})` : `@${contributor.login}`;
 }, generateContributorsSentence = (params) => {
-	let { commits, changes, config, serverUrl } = params, includedChanges = filterChangesByPreCategories(changes, config.categories);
+	let { commits, changes, config, evaluations, serverUrl } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations);
 	return generateAuthorsSentence({
 		commits,
 		pullRequests: includedChanges.flatMap((change) => change.type === "pull-request" ? [change.pullRequest] : []),
@@ -462,7 +428,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 	let mentions = sortedContributors.map((contributor) => renderAuthorMention(contributor, params.serverUrl));
 	return mentions.length > 1 ? `${mentions.slice(0, -1).join(", ")} and ${mentions.slice(-1).join("")}` : mentions[0];
 }, generateNewContributorsList = (params) => {
-	let { changes, newContributorLogins, newCommitContributors = [], config } = params, includedChanges = filterChangesByPreCategories(changes, config.categories), firstChangeByContributor = new Map(), newCommitContributorKeys = new Set(newCommitContributors.flatMap((author) => {
+	let { changes, evaluations, newContributorLogins, newCommitContributors = [], config } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations), firstChangeByContributor = new Map(), newCommitContributorKeys = new Set(newCommitContributors.flatMap((author) => {
 		let key = commitAuthorKey(author);
 		return key ? [key] : [];
 	}));
@@ -496,7 +462,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 			}
 		});
 	}).join("\n");
-}, escapeChangeText = (params) => params.text == null || !params.escapes ? params.text : params.text.replace(RegExp(`[${RegExp.escape(params.escapes)}]|\`.*?\``, params.multiline ? "gs" : "g"), (match, offset, text) => {
+}, createEscapeRegex = (escapes, multiline) => escapes ? RegExp(`[${RegExp.escape(escapes)}]|\`.*?\``, multiline ? "gs" : "g") : void 0, escapeChangeText = (params) => params.text == null || !params.pattern ? params.text : params.text.replace(params.pattern, (match, offset, text) => {
 	if (match.length > 1) return match;
 	if (match === "@" || match === "#") return `${match}<!---->`;
 	if (params.multiline && !params.escapes?.includes("\\")) {
@@ -505,84 +471,119 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		if ((offset - start) % 2 == 1) return match;
 	}
 	return `\\${match}`;
-}), commitAuthorName = (author) => author ? author.login ?? author.name ?? "ghost" : "ghost", changeToString = (params) => params.changes.map((change) => {
-	let authorTemplate = params.config["change-author-template"], authors = generateAuthorsSentence({
-		commits: params.commits,
-		pullRequests: change.type === "pull-request" ? change.group?.pullRequests ?? [change.pullRequest] : [],
-		directCommits: change.type === "commit" ? [change.commit] : [],
-		serverUrl: params.serverUrl,
-		excludeBots: params.config["change-authors-exclude-bots"],
-		noAuthorsTemplate: renderTemplate({
-			template: authorTemplate,
-			object: {
-				$AUTHOR: "ghost",
-				$AUTHOR_MENTION: "@ghost",
-				$AUTHOR_URL: ""
-			}
-		}),
-		authorTemplate,
-		authorsSeparator: params.config["change-authors-separator"],
-		authorsFinalSeparator: params.config["change-authors-final-separator"]
-	}), renderText = (text, target) => escapeChangeText({
-		text: applyReplacers(text, params.config.replacers, target),
-		escapes: params.config[target === "change-title" ? "change-title-escapes" : "change-body-escapes"],
+}), commitAuthorName = (author) => author ? author.login ?? author.name ?? "ghost" : "ghost", indexCommitsForPullRequests = (commits) => {
+	let byOid = new Map(), byPullRequest = new Map();
+	for (let [index, commit] of commits.entries()) {
+		let existingByOid = byOid.get(commit.oid);
+		existingByOid ? existingByOid.push(index) : byOid.set(commit.oid, [index]);
+		for (let pr of commit.associatedPullRequests ?? []) {
+			if (!pr) continue;
+			let key = pullRequestKey$1(pr), existingByPr = byPullRequest.get(key);
+			existingByPr ? existingByPr.push(index) : byPullRequest.set(key, [index]);
+		}
+	}
+	return (pullRequests) => {
+		let matchedIndices = new Set();
+		for (let pullRequest of pullRequests) {
+			if (pullRequest.mergeCommitOid) for (let index of byOid.get(pullRequest.mergeCommitOid) ?? []) matchedIndices.add(index);
+			for (let index of byPullRequest.get(pullRequestKey$1(pullRequest)) ?? []) matchedIndices.add(index);
+		}
+		if (matchedIndices.size <= 1) {
+			for (let index of matchedIndices) return [commits[index]];
+			return [];
+		}
+		return [...matchedIndices].sort((a, b) => a - b).map((index) => commits[index]);
+	};
+}, changeToString = (params) => {
+	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors ? renderTemplate({
+		template: authorTemplate,
+		object: {
+			$AUTHOR: "ghost",
+			$AUTHOR_MENTION: "@ghost",
+			$AUTHOR_URL: ""
+		}
+	}) : "", titleEscapes = config["change-title-escapes"], bodyEscapes = config["change-body-escapes"], titleEscapePattern = createEscapeRegex(titleEscapes, !1), bodyEscapePattern = createEscapeRegex(bodyEscapes, !0), hasSectionRule = config.replacers.some((rule) => rule.target === "change-body" && rule.section !== void 0), getPullRequestCommits = prNeedsAuthors && params.commits.length > 0 ? indexCommitsForPullRequests(params.commits) : void 0, renderText = (text, target) => escapeChangeText({
+		text: applyReplacers(text, config.replacers, target),
+		escapes: target === "change-title" ? titleEscapes : bodyEscapes,
+		pattern: target === "change-title" ? titleEscapePattern : bodyEscapePattern,
 		multiline: target === "change-body"
 	});
-	if (change.type === "pull-request") {
-		let { pullRequest } = change, author = pullRequest.author ? pullRequest.author.type === "Bot" ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})` : pullRequest.author.login : "ghost", authorUrl = pullRequest.author?.url ?? "", title = renderText(change.group?.title ?? pullRequest.title, "change-title"), hasSectionRule = params.config.replacers.some((rule) => rule.target === "change-body" && rule.section !== void 0), body = pullRequest.body == null && !hasSectionRule ? "" : renderText(pullRequest.body ?? "", "change-body");
+	return params.changes.map((change) => {
+		if (change.type === "pull-request") {
+			let { pullRequest } = change, groupPullRequests = change.group?.pullRequests ?? [pullRequest], authors = prNeedsAuthors ? generateAuthorsSentence({
+				commits: getPullRequestCommits?.(groupPullRequests) ?? [],
+				pullRequests: groupPullRequests,
+				serverUrl: params.serverUrl,
+				excludeBots: config["change-authors-exclude-bots"],
+				noAuthorsTemplate,
+				authorTemplate,
+				authorsSeparator: config["change-authors-separator"],
+				authorsFinalSeparator: config["change-authors-final-separator"]
+			}) : "", author = pullRequest.author ? pullRequest.author.type === "Bot" ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})` : pullRequest.author.login : "ghost", authorUrl = pullRequest.author?.url ?? "", title = renderText(change.group?.title ?? pullRequest.title, "change-title"), body = pullRequest.body == null && !hasSectionRule ? "" : renderText(pullRequest.body ?? "", "change-body");
+			return renderTemplate({
+				template: prTemplate,
+				object: {
+					$CHANGE_TYPE: "pull-request",
+					$CHANGE_CATEGORY: params.categoryTitle ?? "",
+					$CHANGE_TITLE: title,
+					$CHANGE_BODY: body,
+					$CHANGE_URL: pullRequest.url ?? "",
+					$CHANGE_REFERENCE: `#${pullRequest.number}`,
+					$CHANGE_AUTHOR: author,
+					$CHANGE_AUTHOR_URL: authorUrl,
+					$CHANGE_AUTHORS: authors,
+					$CHANGE_DATE: pullRequest.mergedAt ?? "",
+					$PR_NUMBER: pullRequest.number,
+					$PR_NUMBERS: groupPullRequests.map(({ number }) => `#${number}`).join(", "),
+					$PR_TITLE: title,
+					$PR_BODY: body,
+					$PR_URL: pullRequest.url ?? "",
+					$PR_AUTHOR: author,
+					$PR_AUTHOR_URL: authorUrl,
+					$PR_BASE_REF_NAME: pullRequest.baseRefName ?? "",
+					$PR_HEAD_REF_NAME: pullRequest.headRefName ?? "",
+					$PR_MERGED_DATE: pullRequest.mergedAt ?? ""
+				}
+			});
+		}
+		let { commit } = change, authors = commitNeedsAuthors ? generateAuthorsSentence({
+			commits: [],
+			pullRequests: [],
+			directCommits: [commit],
+			serverUrl: params.serverUrl,
+			excludeBots: config["change-authors-exclude-bots"],
+			noAuthorsTemplate,
+			authorTemplate,
+			authorsSeparator: config["change-authors-separator"],
+			authorsFinalSeparator: config["change-authors-final-separator"]
+		}) : "", message = splitCommitMessage(commit.message), author = commitAuthorName(commit.author), authorUrl = commit.author?.url ?? "", title = renderText(message.title || commit.oid, "change-title"), body = renderText(message.body, "change-body"), reference = changeReference(change);
 		return renderTemplate({
-			template: params.config["pr-template"] ?? params.config["change-template"],
+			template: commitTemplate,
 			object: {
-				$CHANGE_TYPE: "pull-request",
+				$CHANGE_TYPE: "commit",
 				$CHANGE_CATEGORY: params.categoryTitle ?? "",
 				$CHANGE_TITLE: title,
 				$CHANGE_BODY: body,
-				$CHANGE_URL: pullRequest.url ?? "",
-				$CHANGE_REFERENCE: `#${pullRequest.number}`,
+				$CHANGE_URL: commit.url ?? "",
+				$CHANGE_REFERENCE: reference,
 				$CHANGE_AUTHOR: author,
 				$CHANGE_AUTHOR_URL: authorUrl,
 				$CHANGE_AUTHORS: authors,
-				$CHANGE_DATE: pullRequest.mergedAt ?? "",
-				$PR_NUMBER: pullRequest.number,
-				$PR_NUMBERS: (change.group?.pullRequests ?? [pullRequest]).map(({ number }) => `#${number}`).join(", "),
-				$PR_TITLE: title,
-				$PR_BODY: body,
-				$PR_URL: pullRequest.url ?? "",
-				$PR_AUTHOR: author,
-				$PR_AUTHOR_URL: authorUrl,
-				$PR_BASE_REF_NAME: pullRequest.baseRefName ?? "",
-				$PR_HEAD_REF_NAME: pullRequest.headRefName ?? "",
-				$PR_MERGED_DATE: pullRequest.mergedAt ?? ""
+				$CHANGE_DATE: commit.committedAt ?? "",
+				$COMMIT_SHA: commit.oid,
+				$COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
+				$COMMIT_TITLE: title,
+				$COMMIT_BODY: body,
+				$COMMIT_MESSAGE: commit.message ?? "",
+				$COMMIT_URL: commit.url ?? "",
+				$COMMIT_AUTHOR: author,
+				$COMMIT_AUTHOR_URL: authorUrl,
+				$COMMIT_AUTHORED_DATE: commit.authoredAt ?? "",
+				$COMMIT_COMMITTED_DATE: commit.committedAt ?? ""
 			}
 		});
-	}
-	let { commit } = change, message = splitCommitMessage(commit.message), author = commitAuthorName(commit.author), authorUrl = commit.author?.url ?? "", title = renderText(message.title || commit.oid, "change-title"), body = renderText(message.body, "change-body"), reference = changeReference(change);
-	return renderTemplate({
-		template: params.config["commit-template"] ?? params.config["change-template"],
-		object: {
-			$CHANGE_TYPE: "commit",
-			$CHANGE_CATEGORY: params.categoryTitle ?? "",
-			$CHANGE_TITLE: title,
-			$CHANGE_BODY: body,
-			$CHANGE_URL: commit.url ?? "",
-			$CHANGE_REFERENCE: reference,
-			$CHANGE_AUTHOR: author,
-			$CHANGE_AUTHOR_URL: authorUrl,
-			$CHANGE_AUTHORS: authors,
-			$CHANGE_DATE: commit.committedAt ?? "",
-			$COMMIT_SHA: commit.oid,
-			$COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
-			$COMMIT_TITLE: title,
-			$COMMIT_BODY: body,
-			$COMMIT_MESSAGE: commit.message ?? "",
-			$COMMIT_URL: commit.url ?? "",
-			$COMMIT_AUTHOR: author,
-			$COMMIT_AUTHOR_URL: authorUrl,
-			$COMMIT_AUTHORED_DATE: commit.authoredAt ?? "",
-			$COMMIT_COMMITTED_DATE: commit.committedAt ?? ""
-		}
-	});
-}).join("\n"), groupChanges = (params) => {
+	}).join("\n");
+}, groupChanges = (params) => {
 	let { pullRequests, rules = [], logger } = params;
 	if (rules.length === 0) return pullRequests.map((pullRequest) => ({
 		pullRequests: [pullRequest],
@@ -594,20 +595,28 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		let match = matchRule(pullRequest, rules);
 		if (!match) {
 			let key = `ungrouped ${index}`;
-			keys.push(key), members.set(key, [pullRequest]);
+			keys.push(key), members.set(key, [{ pullRequest }]);
 			continue;
 		}
 		let key = `rule ${match.index} ${JSON.stringify(match.values)}`, existing = members.get(key);
-		existing ? existing.push(pullRequest) : (keys.push(key), members.set(key, [pullRequest]), ruleOf.set(key, match.rule));
+		existing ? existing.push({
+			pullRequest,
+			groups: match.groups
+		}) : (keys.push(key), members.set(key, [{
+			pullRequest,
+			groups: match.groups
+		}]), ruleOf.set(key, match.rule));
 	}
 	let positions = new Map(pullRequests.map((pullRequest, index) => [pullRequest, index]));
 	return keys.map((key) => {
-		let grouped = [...members.get(key) ?? []].sort(byMergeOrder), representative = grouped[grouped.length - 1], rule = ruleOf.get(key);
+		let grouped = [...members.get(key) ?? []].sort((a, b) => byMergeOrder(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
 		return {
-			pullRequests: grouped,
+			pullRequests: groupedPullRequests,
 			representative,
 			title: grouped.length > 1 && rule ? groupTitle({
-				pullRequests: grouped,
+				pullRequests: groupedPullRequests,
+				oldestGroups: grouped[0].groups ?? {},
+				newestGroups: grouped[grouped.length - 1].groups ?? {},
 				rule,
 				logger
 			}) : representative.title
@@ -620,23 +629,25 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		let values = rule.groupNames.map((name) => groups[name] ?? "");
 		if (values.some((value) => value.trim())) return {
 			values,
+			groups,
 			index,
 			rule
 		};
 	}
 }, byMergeOrder = (a, b) => a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt ? a.mergedAt < b.mergedAt ? -1 : 1 : a.number - b.number, groupTitle = (params) => {
-	let { pullRequests, rule, logger } = params, oldest = rule.pattern.exec(pullRequests[0].title)?.groups ?? {}, newest = rule.pattern.exec(pullRequests[pullRequests.length - 1].title)?.groups ?? {}, object = {};
-	for (let name of rule.groupNames) object[`$${name.toUpperCase()}`] = newest[name] ?? "";
-	for (let name of rule.captureNames) object[`$FIRST_${name.toUpperCase()}`] = oldest[name] ?? "", object[`$LAST_${name.toUpperCase()}`] = newest[name] ?? "";
+	let { pullRequests, oldestGroups, newestGroups, rule, logger } = params, object = {};
+	for (let name of rule.groupNames) object[`$${name.toUpperCase()}`] = newestGroups[name] ?? "";
+	for (let name of rule.captureNames) object[`$FIRST_${name.toUpperCase()}`] = oldestGroups[name] ?? "", object[`$LAST_${name.toUpperCase()}`] = newestGroups[name] ?? "";
 	let title = renderTemplate({
 		template: rule["title-template"],
 		object
 	});
 	return logger?.debug(`Grouped ${pullRequests.map(({ number }) => `#${number}`).join(", ")} into '${title}'`), title;
 }, generateChangeLog = (params) => {
-	let { commits = [], logger = noopLogger, changes, serverUrl, config } = params, [uncategorizedChanges, categorizedChanges] = categorizeChanges({
+	let { commits = [], evaluations, logger = noopLogger, changes, serverUrl, config } = params, [uncategorizedChanges, categorizedChanges] = categorizeChanges({
 		changes,
-		config
+		config,
+		evaluations
 	});
 	if (uncategorizedChanges.length + categorizedChanges.reduce((sum, category) => sum + category.changes.length, 0) === 0) return config["no-changes-template"];
 	let changeLog = [], toGroupedChanges = (changes) => {
@@ -732,7 +743,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 }, getVersionInfo = (params) => {
 	let { lastRelease, config, input, logger, versionKeyIncrement: _versionKeyIncrement } = params;
 	logger.info("Resolving version info based on:"), logger.info(`   - last release: ${lastRelease?.tagName || "none"}`), logger.info(`   - version input: ${input.version || input.tag || input.name || "none"}`), logger.info(`   - version key increment: ${_versionKeyIncrement}`);
-	let _localIncrement = structuredClone(_versionKeyIncrement);
+	let localIncrement = _versionKeyIncrement;
 	logger.info("Coerce and parse versions from last release...");
 	let versionFromLastRelease = new VersionDescriptor(lastRelease, {
 		logger,
@@ -745,36 +756,37 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		tagPrefix: config["tag-prefix"],
 		preReleaseIdentifier: config["prerelease-identifier"]
 	}), referenceVersion;
-	if (logger.info(`Parsed version from input: ${normalize(versionFromInput.version ?? "") || "none"}.`), versionFromInput.version) _localIncrement = "no_increment", referenceVersion = versionFromInput;
+	if (logger.info(`Parsed version from input: ${normalize(versionFromInput.version ?? "") || "none"}.`), versionFromInput.version) localIncrement = "no_increment", referenceVersion = versionFromInput;
 	else if (versionFromLastRelease.version) {
 		referenceVersion = versionFromLastRelease;
-		let incrementsToPrerelease = _localIncrement?.startsWith("pre"), lastReleaseIsPrerelease = referenceVersion?.prerelease?.length;
-		incrementsToPrerelease && lastReleaseIsPrerelease && _localIncrement !== "prerelease" && (logger.info(`versionKeyIncrement is set to "${_localIncrement}", but the last release is already a prerelease (${normalize(referenceVersion.version ?? "") || "none"}). The version will be incremented as a prerelease instead.`), _localIncrement = "prerelease");
+		let incrementsToPrerelease = localIncrement.startsWith("pre"), lastReleaseIsPrerelease = referenceVersion.prerelease?.length;
+		incrementsToPrerelease && lastReleaseIsPrerelease && localIncrement !== "prerelease" && (logger.info(`versionKeyIncrement is set to "${localIncrement}", but the last release is already a prerelease (${normalize(referenceVersion.version ?? "") || "none"}). The version will be incremented as a prerelease instead.`), localIncrement = "prerelease");
 	} else referenceVersion = new VersionDescriptor("0.0.0", {
 		logger,
 		preReleaseIdentifier: config["prerelease-identifier"],
 		tagPrefix: config["tag-prefix"]
 	});
+	let versionTemplate = config["version-template"], nextMajor = referenceVersion.incremented("major"), nextMinor = referenceVersion.incremented("minor"), nextPatch = referenceVersion.incremented("patch"), nextPrerelease = referenceVersion.incremented("prerelease"), resolved = referenceVersion.incremented(localIncrement);
 	return {
-		$NEXT_MAJOR_VERSION: referenceVersion.incremented("major").rendered(config["version-template"]),
-		$NEXT_MAJOR_VERSION_MAJOR: referenceVersion.incremented("major").major,
-		$NEXT_MAJOR_VERSION_MINOR: referenceVersion.incremented("major").minor,
-		$NEXT_MAJOR_VERSION_PATCH: referenceVersion.incremented("major").patch,
-		$NEXT_MINOR_VERSION: referenceVersion.incremented("minor").rendered(config["version-template"]),
-		$NEXT_MINOR_VERSION_MAJOR: referenceVersion.incremented("minor").major,
-		$NEXT_MINOR_VERSION_MINOR: referenceVersion.incremented("minor").minor,
-		$NEXT_MINOR_VERSION_PATCH: referenceVersion.incremented("minor").patch,
-		$NEXT_PATCH_VERSION: referenceVersion.incremented("patch").rendered(config["version-template"]),
-		$NEXT_PATCH_VERSION_MAJOR: referenceVersion.incremented("patch").major,
-		$NEXT_PATCH_VERSION_MINOR: referenceVersion.incremented("patch").minor,
-		$NEXT_PATCH_VERSION_PATCH: referenceVersion.incremented("patch").patch,
-		$NEXT_PRERELEASE_VERSION: referenceVersion.incremented("prerelease").rendered(config["version-template"]),
-		$NEXT_PRERELEASE_VERSION_PRERELEASE: referenceVersion.incremented("prerelease").prerelease,
-		$RESOLVED_VERSION: referenceVersion.incremented(_localIncrement).rendered(config["version-template"]),
-		$RESOLVED_VERSION_MAJOR: referenceVersion.incremented(_localIncrement).major,
-		$RESOLVED_VERSION_MINOR: referenceVersion.incremented(_localIncrement).minor,
-		$RESOLVED_VERSION_PATCH: referenceVersion.incremented(_localIncrement).patch,
-		$RESOLVED_VERSION_PRERELEASE: referenceVersion.incremented(_localIncrement).prerelease
+		$NEXT_MAJOR_VERSION: nextMajor.rendered(versionTemplate),
+		$NEXT_MAJOR_VERSION_MAJOR: nextMajor.major,
+		$NEXT_MAJOR_VERSION_MINOR: nextMajor.minor,
+		$NEXT_MAJOR_VERSION_PATCH: nextMajor.patch,
+		$NEXT_MINOR_VERSION: nextMinor.rendered(versionTemplate),
+		$NEXT_MINOR_VERSION_MAJOR: nextMinor.major,
+		$NEXT_MINOR_VERSION_MINOR: nextMinor.minor,
+		$NEXT_MINOR_VERSION_PATCH: nextMinor.patch,
+		$NEXT_PATCH_VERSION: nextPatch.rendered(versionTemplate),
+		$NEXT_PATCH_VERSION_MAJOR: nextPatch.major,
+		$NEXT_PATCH_VERSION_MINOR: nextPatch.minor,
+		$NEXT_PATCH_VERSION_PATCH: nextPatch.patch,
+		$NEXT_PRERELEASE_VERSION: nextPrerelease.rendered(versionTemplate),
+		$NEXT_PRERELEASE_VERSION_PRERELEASE: nextPrerelease.prerelease,
+		$RESOLVED_VERSION: resolved.rendered(versionTemplate),
+		$RESOLVED_VERSION_MAJOR: resolved.major,
+		$RESOLVED_VERSION_MINOR: resolved.minor,
+		$RESOLVED_VERSION_PATCH: resolved.patch,
+		$RESOLVED_VERSION_PRERELEASE: resolved.prerelease
 	};
 }, lastReleaseNotFoundTemplate = "> [!WARNING]\n> Release Drafter could not find a previous **published release** for `$OWNER/$REPOSITORY`. This draft was created **without a comparison baseline**.\n\n> [!IMPORTANT]\n> Treat this draft as a manual starting point.\n> Review the proposed version, tag, and notes before publishing.\n\nIf you did not expect this to happen, [open an issue](https://github.com/release-drafter/release-drafter/issues/new?template=previous-published-release-not-found.yml).\n", renderVersionedTemplate = (params) => {
 	let { input, fallbackTemplate, versionInfo } = params;
@@ -799,20 +811,16 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		versionInfo: params.versionInfo
 	});
 	return params.logger.debug(`tag: ${tagName}`), tagName;
-}, priority = {
-	patch: 1,
-	minor: 2,
-	major: 3
-}, highestIncrement = (increments, fallback = "patch") => increments.reduce((current, increment) => priority[increment] > priority[current] ? increment : current, fallback), resolveVersionKeyIncrement = (params) => {
-	let { changes, config, logger } = params, changelogIncrements = [], explicitResolverIncrements = [];
+}, resolveVersionKeyIncrement = (params) => {
+	let { changes, config, evaluations, logger } = params, changelogIncrements = [], explicitResolverIncrements = [];
 	for (let change of changes) {
-		let evaluation = evaluateCategories(changeForCategory(change), config.categories);
+		let evaluation = evaluations?.get(change) ?? evaluateCategories(changeForCategory(change), config.categories);
 		if (evaluation.included) {
-			for (let category of evaluation.changelogCategories) category["semver-increment"] in priority && changelogIncrements.push(category["semver-increment"]);
-			if (!evaluation.usedVersionFallback) for (let category of evaluation.versionResolverCategories) category["semver-increment"] in priority && explicitResolverIncrements.push(category["semver-increment"]);
+			for (let category of evaluation.changelogCategories) category["semver-increment"] in semverIncrementPriority && changelogIncrements.push(category["semver-increment"]);
+			if (!evaluation.usedVersionFallback) for (let category of evaluation.versionResolverCategories) category["semver-increment"] in semverIncrementPriority && explicitResolverIncrements.push(category["semver-increment"]);
 		}
 	}
-	let resolverFallback = getVersionResolverCategories(config.categories).find((category) => category.when.length === 0)?.["semver-increment"], resolverIncrement = highestIncrement(explicitResolverIncrements.length > 0 ? explicitResolverIncrements : resolverFallback && resolverFallback in priority ? [resolverFallback] : ["patch"]), resolved = highestIncrement([...changelogIncrements, resolverIncrement]);
+	let resolverFallback = getVersionResolverCategories(config.categories).find((category) => category.when.length === 0)?.["semver-increment"], resolverIncrement = highestSemverIncrement(explicitResolverIncrements.length > 0 ? explicitResolverIncrements : resolverFallback && resolverFallback in semverIncrementPriority ? [resolverFallback] : ["patch"]) ?? "patch", resolved = highestSemverIncrement([...changelogIncrements, resolverIncrement]) ?? "patch";
 	logger.debug(`versionKey: ${resolved}`);
 	let versionKeyIncrement = resolved;
 	return config.prerelease && config["prerelease-identifier"] && (versionKeyIncrement = `pre${versionKeyIncrement}`), logger.info(`Resolved version increment: ${versionKeyIncrement}`), versionKeyIncrement;
@@ -823,7 +831,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 }, selectChanges = (params) => {
 	let pullRequests = new Map();
 	for (let pullRequest of params.pullRequests) {
-		let key = `${pullRequest.baseRepository ?? ""}#${pullRequest.number}`;
+		let key = pullRequestKey$1(pullRequest);
 		pullRequests.has(key) || pullRequests.set(key, pullRequest);
 	}
 	let changes = [...pullRequests.values()].map((pullRequest) => ({
@@ -843,21 +851,20 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 	});
 	return unresolvedCount > 0 && params.logger?.warning(unresolvedCount === 1 ? "Skipped 1 commit because the forge could not determine its pull request association. It was omitted to prevent a potential duplicate release entry." : `Skipped ${unresolvedCount} commits because the forge could not determine their pull request associations. They were omitted to prevent potential duplicate release entries.`), changes;
 }, sortChanges = (params) => {
-	let { changes, logger, config: { "sort-by": sortBy, "sort-direction": sortDirection } } = params, getSortField = sortBy === "title" ? changeTitle : changeDate, sort = sortDirection === "ascending" ? sortAscending : sortDescending;
-	return structuredClone(changes).sort((a, b) => {
-		try {
-			let left = getSortField(a), right = getSortField(b);
-			return sort(sortBy === "date" ? parseDate(left, logger) : left, sortBy === "date" ? parseDate(right, logger) : right);
-		} catch (error) {
-			return logger.warning(`Failed to sort changes by ${sortBy} in ${sortDirection} order. Returning unsorted.`), logger.error(error), 0;
-		}
-	});
+	let { changes, logger, config: { "sort-by": sortBy, "sort-direction": sortDirection } } = params, sort = sortDirection === "ascending" ? sortAscending : sortDescending;
+	return structuredClone(changes).map((change) => {
+		let raw = sortBy === "title" ? changeTitle(change) : changeDate(change);
+		return {
+			change,
+			key: sortBy === "date" ? parseDate(raw, logger) : raw
+		};
+	}).sort((a, b) => sort(a.key, b.key)).map(({ change }) => change);
 }, parseDate = (value, logger) => {
 	if (value == null) return value;
 	let timestamp = Date.parse(value);
 	if (Number.isNaN(timestamp)) logger.warning(`Failed to parse change date "${value}". Sorting it last.`);
 	else return timestamp;
-}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayload = async (params) => {
+}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithLabels = async (params) => {
 	let { adapter, commits, config, input, lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
 	let changes = sortChanges({
@@ -869,7 +876,7 @@ var searchCache = new WeakMap(), getSearch = (search) => {
 		}),
 		config,
 		logger
-	}), body = (config.header || "") + config.template + (!lastRelease && !input.from ? `
+	}), evaluations = evaluateChanges(changes, config.categories), body = (config.header || "") + config.template + (!lastRelease && !input.from ? `
 ---
 ${renderTemplate({
 		template: lastReleaseNotFoundTemplate,
@@ -884,25 +891,28 @@ ${renderTemplate({
 		template: body,
 		object: {
 			$PREVIOUS_TAG: lastRelease?.tagName ?? "",
-			$CHANGES: generateChangeLog({
+			$CHANGES: body.includes("$CHANGES") ? generateChangeLog({
 				commits,
+				evaluations,
 				logger,
 				changes,
 				serverUrl: repository.serverUrl,
 				config
-			}),
-			$CONTRIBUTORS: generateContributorsSentence({
+			}) : void 0,
+			$CONTRIBUTORS: body.includes("$CONTRIBUTORS") ? generateContributorsSentence({
 				commits,
 				changes,
+				evaluations,
 				serverUrl: repository.serverUrl,
 				config
-			}),
-			$NEW_CONTRIBUTORS: generateNewContributorsList({
+			}) : void 0,
+			$NEW_CONTRIBUTORS: body.includes("$NEW_CONTRIBUTORS") ? generateNewContributorsList({
 				changes,
+				evaluations,
 				newContributorLogins,
 				newCommitContributors,
 				config
-			}),
+			}) : void 0,
 			$OWNER: repository.owner,
 			$REPOSITORY: repository.name
 		},
@@ -915,6 +925,7 @@ ${renderTemplate({
 		versionKeyIncrement: resolveVersionKeyIncrement({
 			changes,
 			config,
+			evaluations,
 			logger
 		}),
 		logger
@@ -955,7 +966,14 @@ ${renderTemplate({
 		patchVersion: versionInfo?.$RESOLVED_VERSION_PATCH,
 		prereleaseVersion: versionInfo?.$RESOLVED_VERSION_PRERELEASE
 	};
-	return logger.info("Release payload built successfully"), logger.info(`  name:                        ${releasePayload.name}`), logger.info(`  tag:                         ${releasePayload.tag}`), logger.info(`  body:                        ${releasePayload.body.length} characters long`), logger.info(`  targetCommitish:             ${releasePayload.targetCommitish}`), logger.info(`  prerelease:                  ${releasePayload.prerelease}`), logger.info(`  make_latest:                 ${releasePayload.makeLatest}`), logger.info(`  draft:                       ${releasePayload.draft}${releasePayload.draft ? "" : " (will be published !)"}`), logger.info(`  RESOLVED_VERSION:            ${releasePayload.resolvedVersion}`), logger.info(`  RESOLVED_VERSION_MAJOR:      ${releasePayload.majorVersion}`), logger.info(`  RESOLVED_VERSION_MINOR:      ${releasePayload.minorVersion}`), logger.info(`  RESOLVED_VERSION_PATCH:      ${releasePayload.patchVersion}`), logger.info(`  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`), releasePayload;
+	return logger.info("Release payload built successfully"), logger.info(`  name:                        ${releasePayload.name}`), logger.info(`  tag:                         ${releasePayload.tag}`), logger.info(`  body:                        ${releasePayload.body.length} characters long`), logger.info(`  targetCommitish:             ${releasePayload.targetCommitish}`), logger.info(`  prerelease:                  ${releasePayload.prerelease}`), logger.info(`  make_latest:                 ${releasePayload.makeLatest}`), logger.info(`  draft:                       ${releasePayload.draft}${releasePayload.draft ? "" : " (will be published !)"}`), logger.info(`  RESOLVED_VERSION:            ${releasePayload.resolvedVersion}`), logger.info(`  RESOLVED_VERSION_MAJOR:      ${releasePayload.majorVersion}`), logger.info(`  RESOLVED_VERSION_MINOR:      ${releasePayload.minorVersion}`), logger.info(`  RESOLVED_VERSION_PATCH:      ${releasePayload.patchVersion}`), logger.info(`  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`), {
+		releasePayload,
+		labels: [...new Set(changes.flatMap((change) => {
+			if (change.type !== "pull-request") return [];
+			let evaluation = evaluations.get(change);
+			return evaluation?.included ? evaluation.matchedLabels : [];
+		}))].sort()
+	};
 }, semver = /^[v^~<>=]*?(\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+))?(?:-([\da-z\-]+(?:\.[\da-z\-]+)*))?(?:\+[\da-z\-]+(?:\.[\da-z\-]+)*)?)?)?$/i, validateAndParse = (version) => {
 	if (typeof version != "string") throw TypeError("Invalid argument expected string");
 	let match = version.match(semver);
@@ -1090,7 +1108,7 @@ ${renderTemplate({
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
 	}
-	let releasePayload = await buildReleasePayload({
+	let { releasePayload, labels } = await buildReleasePayloadWithLabels({
 		adapter,
 		commits,
 		config,
@@ -1115,10 +1133,7 @@ ${renderTemplate({
 			repository
 		}),
 		releasePayload,
-		labels: [...new Set(pullRequests.flatMap((pullRequest) => {
-			let evaluation = evaluateCategories(pullRequest, config.categories);
-			return evaluation.included ? evaluation.matchedLabels : [];
-		}))].sort()
+		labels
 	};
 }, normalizeRelease = (release) => ({
 	id: release.id,

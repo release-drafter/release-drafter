@@ -1,3 +1,4 @@
+import type { CategoryEvaluation } from '../category-matching.ts'
 import { type Logger, noopLogger } from '../ports.ts'
 import type { Change, Commit, ParsedConfig } from '../types.ts'
 import { categorizeChanges } from './categorize-changes.ts'
@@ -7,6 +8,7 @@ import { renderTemplate } from './render-template/index.ts'
 
 export const generateChangeLog = (params: {
   commits?: Commit[]
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation>
   logger?: Logger
   changes: Change[]
   serverUrl: string
@@ -30,6 +32,7 @@ export const generateChangeLog = (params: {
 }) => {
   const {
     commits = [],
+    evaluations,
     logger = noopLogger,
     changes,
     serverUrl,
@@ -38,6 +41,7 @@ export const generateChangeLog = (params: {
   const [uncategorizedChanges, categorizedChanges] = categorizeChanges({
     changes,
     config,
+    evaluations,
   })
   const totalChangesInChangelog =
     uncategorizedChanges.length +

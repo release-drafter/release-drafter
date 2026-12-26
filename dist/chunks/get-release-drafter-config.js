@@ -231,7 +231,7 @@ var CommitParser = class {
 		for (; this.isLineAvailable();) this.parseMeta(), this.parseNotes() ? isBody = !1 : this.parseBodyAndFooter(isBody) || (isBody = !1);
 		return this.parseBreakingHeader(), this.parseMentions(input), this.parseRevert(input), this.cleanupCommit(), commit;
 	}
-}, splitCommitMessage = (message = "") => {
+}, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository ?? ""}#${pullRequest.number}`, splitCommitMessage = (message = "") => {
 	let [title = "", ...body] = message.replaceAll("\r\n", "\n").split("\n");
 	return {
 		title,
@@ -259,11 +259,19 @@ var CommitParser = class {
 }, conventionalParser = new CommitParser({
 	headerPattern: /^(\w*)(?:\((.*)\))?!?: (.*)$/,
 	breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/
-}), priority = {
+}), semverIncrementPriority = {
 	patch: 1,
 	minor: 2,
 	major: 3
-}, unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), matchesValues = (actualValues, expectedValues, mode) => {
+}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), pathMatcherCache = new WeakMap(), getPathMatchers = (condition) => {
+	let cached = pathMatcherCache.get(condition);
+	if (cached && cached.paths.length === condition.paths.length && cached.paths.every((path, index) => path === condition.paths[index])) return cached.matchers;
+	let paths = [...condition.paths], matchers = unique(paths).map((path) => createPathMatcher([path]));
+	return pathMatcherCache.set(condition, {
+		paths,
+		matchers
+	}), matchers;
+}, matchesValues = (actualValues, expectedValues, mode) => {
 	let actual = unique(actualValues), expected = unique(expectedValues);
 	if (expected.length === 0) return !0;
 	switch (mode) {
@@ -276,11 +284,11 @@ var CommitParser = class {
 	if (condition.paths.length === 0) return !0;
 	let changedFiles = unique(pullRequest.changedFiles ?? []);
 	if (changedFiles.length === 0) return !1;
-	let matchers = unique(condition.paths).map((path) => createPathMatcher([path])), allPatternsMatch = matchers.every((matcher) => changedFiles.some(matcher)), onlyPatternsMatch = changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
+	let matchers = getPathMatchers(condition);
 	switch (condition["paths-mode"]) {
-		case "all": return allPatternsMatch;
-		case "only": return onlyPatternsMatch;
-		case "exactly": return allPatternsMatch && onlyPatternsMatch;
+		case "all": return matchers.every((matcher) => changedFiles.some(matcher));
+		case "only": return changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
+		case "exactly": return matchers.every((matcher) => changedFiles.some(matcher)) && changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
 		default: return changedFiles.some((file) => matchers.some((matcher) => matcher(file)));
 	}
 }, parseConventionalTitle = (title) => {
@@ -297,31 +305,59 @@ var CommitParser = class {
 	if (!parsed) return !1;
 	let { types, scopes, breaking } = condition.conventional;
 	return (types.length === 0 || types.includes(parsed.type)) && (scopes.length === 0 || parsed.scope !== void 0 && scopes.includes(parsed.scope)) && (breaking === void 0 || breaking === parsed.breaking);
-}, matchesCategoryCondition = (condition, pullRequest) => matchesValues(getPullRequestLabels(pullRequest), condition.labels, condition["labels-mode"]) && matchesPullRequestPaths(condition, pullRequest) && matchesConventionalTitle(condition, pullRequest), matchesCategory = (category, pullRequest) => category.when.length === 0 || category.when.some((condition) => matchesCategoryCondition(condition, pullRequest)), selectCategories = (categories, pullRequest) => {
-	let matched = [];
-	for (let category of categories) if (category.when.length !== 0 && matchesCategory(category, pullRequest) && (matched.push(category), category.exclusive)) break;
-	let fallback = categories.find((category) => category.when.length === 0);
+}, matchesCategoryCondition = (condition, pullRequest) => matchesValues(getPullRequestLabels(pullRequest), condition.labels, condition["labels-mode"]) && matchesPullRequestPaths(condition, pullRequest) && matchesConventionalTitle(condition, pullRequest), matchesCategory = (category, pullRequest) => category.when.length === 0 || category.when.some((condition) => matchesCategoryCondition(condition, pullRequest)), matchCategoryConditions = (category, pullRequest) => {
+	if (category.when.length === 0) return {
+		matched: !0,
+		matchedConditions: []
+	};
+	let matchedConditions = category.when.filter((condition) => matchesCategoryCondition(condition, pullRequest));
+	return {
+		matched: matchedConditions.length > 0,
+		matchedConditions
+	};
+}, selectCategories = (categories, pullRequest) => {
+	let matched = [], matchedConditions = [], fallback;
+	for (let category of categories) {
+		if (category.when.length === 0) {
+			fallback ??= category;
+			continue;
+		}
+		let result = matchCategoryConditions(category, pullRequest);
+		if (result.matched && (matched.push(category), matchedConditions.push(...result.matchedConditions), category.exclusive)) break;
+	}
 	return {
 		categories: matched.length > 0 ? matched : fallback ? [fallback] : [],
+		matchedConditions,
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
 }, evaluateCategories = (pullRequest, categories) => {
-	let preIncludes = categories.filter((category) => category.type === "pre-include"), preExcludes = categories.filter((category) => category.type === "pre-exclude"), includedByPrecondition = preIncludes.length === 0 || preIncludes.some((category) => matchesCategory(category, pullRequest)), excluded = includedByPrecondition && preExcludes.some((category) => matchesCategory(category, pullRequest)), included = includedByPrecondition && !excluded, changelog = included ? selectCategories(getChangelogCategories(categories), pullRequest) : {
+	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
+	for (let category of categories) category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
+	let matchedConditions = [], matchedPreIncludeCount = 0;
+	for (let category of preIncludes) {
+		let result = matchCategoryConditions(category, pullRequest);
+		result.matched && (matchedPreIncludeCount += 1, matchedConditions.push(...result.matchedConditions));
+	}
+	let includedByPrecondition = preIncludes.length === 0 || matchedPreIncludeCount > 0, excluded = !1;
+	if (includedByPrecondition) for (let category of preExcludes) {
+		let result = matchCategoryConditions(category, pullRequest);
+		result.matched && (excluded = !0, matchedConditions.push(...result.matchedConditions));
+	}
+	let included = includedByPrecondition && !excluded, changelog = included ? selectCategories(changelogCategories, pullRequest) : {
 		categories: [],
+		matchedConditions: [],
 		usedFallback: !1
-	}, version = included ? selectCategories(getVersionResolverCategories(categories), pullRequest) : {
+	}, version = included ? selectCategories(versionResolverCategories, pullRequest) : {
 		categories: [],
+		matchedConditions: [],
 		usedFallback: !1
-	}, highest = [...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in priority).reduce((current, increment) => !current || priority[increment] > priority[current] ? increment : current, void 0), matchedCategories = [
-		...preIncludes.filter((category) => matchesCategory(category, pullRequest)),
-		...includedByPrecondition ? preExcludes.filter((category) => matchesCategory(category, pullRequest)) : [],
-		...changelog.categories,
-		...version.categories
-	], actualLabels = getPullRequestLabels(pullRequest);
+	};
+	matchedConditions.push(...changelog.matchedConditions, ...version.matchedConditions);
+	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), actualLabels = new Set(getPullRequestLabels(pullRequest)), matchedLabels = unique(matchedConditions.flatMap((condition) => condition.labels.filter((label) => actualLabels.has(label)))).sort();
 	return {
 		included,
 		excluded,
-		matchedLabels: unique(matchedCategories.flatMap((category) => category.when.filter((condition) => matchesCategoryCondition(condition, pullRequest)).flatMap((condition) => condition.labels.filter((label) => actualLabels.includes(label))))).sort(),
+		matchedLabels,
 		changelogCategories: changelog.categories,
 		versionResolverCategories: version.categories,
 		usedChangelogFallback: changelog.usedFallback,
@@ -329,7 +365,13 @@ var CommitParser = class {
 		fallbackOnly: included && (changelog.categories.length > 0 || version.categories.length > 0) && changelog.categories.every((category) => category.when.length === 0) && version.categories.every((category) => category.when.length === 0),
 		versionIncrement: highest
 	};
-}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => evaluateCategories(changeForCategory(change), categories).included), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), unionp8batl0sdnsnhAllows = (data, ctx) => {
+}, evaluateChanges = (changes, categories) => new Map(changes.map((change) => [change, evaluateCategories(changeForCategory(change), categories)])), isIncludedByPreCategories = (pullRequest, categories) => {
+	let hasPreInclude = !1, matchedPreInclude = !1;
+	for (let category of categories) category.type === "pre-include" && (hasPreInclude = !0, !matchedPreInclude && matchesCategory(category, pullRequest) && (matchedPreInclude = !0));
+	if (hasPreInclude && !matchedPreInclude) return !1;
+	for (let category of categories) if (category.type === "pre-exclude" && matchesCategory(category, pullRequest)) return !1;
+	return !0;
+}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => isIncludedByPreCategories(changeForCategory(change), categories)), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
 		case "legacy":
 		case !1:
@@ -904,7 +946,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		return [];
 	}
 }, mergeInputAndConfig = (params) => {
-	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = structuredClone(applyConfigDefaults(originalConfig)), deprecatedCategoryConfig = {
+	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = applyConfigDefaults(originalConfig), deprecatedCategoryConfig = {
 		"exclude-labels": excludeLabels,
 		"include-labels": includeLabels,
 		"include-paths": includePaths,
@@ -983,4 +1025,4 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 ${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
 	return applyConfigDefaults(result);
 };
-export { changeDate as C, commitAuthorKey as D, changeTitle as E, commitAuthors as O, needsPullRequestChangedFiles as S, changeReference as T, evaluateCategories as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, commonConfigDefinition as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, splitCommitMessage as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, changeForCategory as w, matchesCategoryCondition as x, getChangelogCategories as y };
+export { changeTitle as A, isIncludedByPreCategories as C, changeDate as D, semverIncrementPriority as E, commitAuthors as M, pullRequestKey as N, changeForCategory as O, splitCommitMessage as P, highestSemverIncrement as S, needsPullRequestChangedFiles as T, evaluateCategories as _, COERCE as a, getChangelogCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, commonConfigDefinition as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, commitAuthorKey as j, changeReference as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, evaluateChanges as v, matchesCategoryCondition as w, getVersionResolverCategories as x, filterChangesByPreCategories as y };

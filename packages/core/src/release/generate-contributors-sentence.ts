@@ -1,11 +1,17 @@
 import { trimTrailingSlashes } from '../adapter-utils.ts'
-import { filterChangesByPreCategories } from '../category-matching.ts'
+import {
+  type CategoryEvaluation,
+  filterChangesByPreCategories,
+  isIncludedByPreCategories,
+} from '../category-matching.ts'
 import {
   changeDate,
+  changeForCategory,
   changeReference,
   changeTitle,
   commitAuthorKey,
   commitAuthors,
+  pullRequestKey,
 } from '../change.ts'
 import type {
   Change,
@@ -21,9 +27,19 @@ type Contributor =
   | { name: string; url?: string }
 
 const botSuffix = '[bot]'
-const pullRequestKey = (
-  pullRequest: Pick<PullRequest, 'baseRepository' | 'number'>,
-) => `${pullRequest.baseRepository}#${pullRequest.number}`
+
+const getIncludedChanges = (
+  changes: Change[],
+  categories: ParsedConfig['categories'],
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation>,
+) =>
+  evaluations
+    ? changes.filter(
+        (change) =>
+          evaluations.get(change)?.included ??
+          isIncludedByPreCategories(changeForCategory(change), categories),
+      )
+    : filterChangesByPreCategories(changes, categories)
 const normalizeLogin = (login: string, isBot = false) =>
   isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login
 const renderAuthorMention = (contributor: Contributor, serverUrl: string) => {
@@ -41,16 +57,18 @@ const renderAuthorMention = (contributor: Contributor, serverUrl: string) => {
 export const generateContributorsSentence = (params: {
   commits: Commit[]
   changes: Change[]
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation>
   serverUrl: string
   config: Pick<
     ParsedConfig,
     'categories' | 'exclude-contributors' | 'no-contributors-template'
   >
 }) => {
-  const { commits, changes, config, serverUrl } = params
-  const includedChanges = filterChangesByPreCategories(
+  const { commits, changes, config, evaluations, serverUrl } = params
+  const includedChanges = getIncludedChanges(
     changes,
     config.categories,
+    evaluations,
   )
   return generateAuthorsSentence({
     commits,
@@ -217,6 +235,7 @@ export const generateAuthorsSentence = (params: {
 
 export const generateNewContributorsList = (params: {
   changes: Change[]
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation>
   newContributorLogins: ReadonlySet<string>
   newCommitContributors?: readonly CommitAuthor[]
   config: Pick<
@@ -229,15 +248,17 @@ export const generateNewContributorsList = (params: {
 }) => {
   const {
     changes,
+    evaluations,
     newContributorLogins,
     newCommitContributors = [],
     config,
   } = params
   // Selection removes duplicate and associated commits; each release-body
   // renderer still applies pre-categories to decide which changes contribute.
-  const includedChanges = filterChangesByPreCategories(
+  const includedChanges = getIncludedChanges(
     changes,
     config.categories,
+    evaluations,
   )
   const firstChangeByContributor = new Map<
     string,
