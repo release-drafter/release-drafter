@@ -65,7 +65,11 @@ describe('configuration target validation', () => {
     ['https://[invalid', 'The URL is malformed'],
     [
       'https://other.example/acme/widgets/blob/main/config.yml',
-      'The URL host does not match',
+      'The URL origin does not match',
+    ],
+    [
+      'http://github.com/acme/widgets/blob/main/config.yml',
+      'The URL origin does not match',
     ],
     [
       'https://github.com/acme/widgets/tree/main/config.yml',
@@ -292,6 +296,66 @@ describe('configuration parsing and inheritance', () => {
       template: 'safe',
     })
     expect(getRepositoryConfig).toHaveBeenCalledTimes(3)
+    expect(params.logger.warning).toHaveBeenCalledWith(
+      expect.stringContaining('Recursion detected'),
+    )
+  })
+
+  it('normalizes refs/heads/ on context.ref for relative _extends and cycle detection', async () => {
+    const getRepositoryConfig = vi
+      .fn<LoadConfigOptions['reader']['getRepositoryConfig']>()
+      .mockResolvedValueOnce(
+        'template: child\n_extends: base.yml@refs/heads/main\n',
+      )
+      .mockResolvedValueOnce('name-template: base\n_extends: child.yml@main\n')
+    const params = options({
+      target: 'sub/child.yml',
+      ref: 'refs/heads/main',
+      reader: { getRepositoryConfig },
+    })
+    await expect(loadConfig(params)).resolves.toMatchObject({
+      template: 'child',
+      'name-template': 'base',
+    })
+    expect(getRepositoryConfig).toHaveBeenNthCalledWith(1, {
+      repository,
+      path: '.github/sub/child.yml',
+      ref: 'main',
+    })
+    expect(getRepositoryConfig).toHaveBeenNthCalledWith(2, {
+      repository,
+      path: '.github/sub/base.yml',
+      ref: 'main',
+    })
+    expect(getRepositoryConfig).toHaveBeenCalledTimes(2)
+    expect(params.logger.warning).toHaveBeenCalledWith(
+      expect.stringContaining('Recursion detected'),
+    )
+  })
+
+  it('ignores a blob URL alternative that resolves back to an already-loaded local file', async () => {
+    const readLocalFile = vi.fn<
+      NonNullable<LoadConfigOptions['readLocalFile']>
+    >(async () => ({
+      contents:
+        'template: local\n_extends: https://github.com/acme/widgets/blob/feature/foo/.github/config.yml\n',
+      canonicalCwd: '/checkout',
+      canonicalPath: '/checkout/.github/config.yml',
+    }))
+    const getRepositoryConfig = vi.fn<
+      LoadConfigOptions['reader']['getRepositoryConfig']
+    >(async ({ ref }) => {
+      if (ref === 'feature') throw { status: 404 }
+      return 'template: remote\n'
+    })
+    const params = options({
+      target: 'file:.github/config.yml',
+      readLocalFile,
+      reader: { getRepositoryConfig },
+    })
+    await expect(loadConfig(params)).resolves.toMatchObject({
+      template: 'local',
+    })
     expect(params.logger.warning).toHaveBeenCalledWith(
       expect.stringContaining('Recursion detected'),
     )

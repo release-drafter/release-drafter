@@ -1,9 +1,8 @@
 import * as core from '@actions/core'
 import { type Config, configSchema } from '@release-drafter/core'
 import { TraversalError, type } from 'arktype'
-import { ConfigError } from './config-error.ts'
+import { ConfigError, describeConfigTarget } from './config-error.ts'
 import { composeConfigGet } from './index.ts'
-import { describeConfigTarget } from './parse-config-target.ts'
 
 /** Load and validate the standard Release Drafter configuration. */
 export const getReleaseDrafterConfig = async (

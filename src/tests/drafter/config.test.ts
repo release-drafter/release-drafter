@@ -108,7 +108,7 @@ describe('get config file', () => {
       expect(scope.isDone()).toBe(true)
 
       expect(core.info).toHaveBeenCalledWith(
-        'Config not found in octocat/hello-world, falling back to octocat/.github',
+        'Config not found in octocat/hello-world; falling back to octocat/.github.',
       )
 
       expect(res.contexts.length).toBe(1)
@@ -160,7 +160,7 @@ describe('get config file', () => {
       expect(scope.isDone()).toBe(true)
 
       expect(core.info).toHaveBeenCalledWith(
-        'Config not found in octocat/hello-world, falling back to octocat/.github',
+        'Config not found in octocat/hello-world; falling back to octocat/.github.',
       )
 
       expect(res.contexts.length).toBe(1)
@@ -623,7 +623,7 @@ describe('get config file', () => {
         expect(mocks.readFileSync).not.toHaveBeenCalled()
 
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: hello-world:release-drafter.yml@main".',
+          'Recursion detected. Ignoring "_extends: hello-world:release-drafter.yml@main" in github:octocat/.github:configs/common.yml.',
         )
         expect(scope.isDone()).toBe(true)
 
@@ -677,7 +677,7 @@ describe('get config file', () => {
             initialContext,
           ),
         ).rejects.toThrowErrorMatchingInlineSnapshot(
-          `[Error: Maximum extends depth (33) exceeded. Check for circular dependencies or reduce the chain of extended configurations.]`,
+          `[Error: Maximum _extends depth (33) exceeded at github:octocat/hello-world:.github/release-drafter-33.yml@main.]`,
         )
 
         expect(mocks.existsSync).not.toHaveBeenCalled()
@@ -898,7 +898,7 @@ describe('get config file', () => {
         const res = await composeConfigGet(inputConfigName, context)
 
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: file:./release-drafter.yml".',
+          'Recursion detected. Ignoring "_extends: file:./release-drafter.yml" in file:octocat/hello-world:.github/release-drafter.yml@main.',
         )
 
         expect(res.contexts.length).toBe(1)
@@ -940,7 +940,7 @@ describe('get config file', () => {
 
         // lastExtends at detection time is file B's _extends pointing back to file A
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: file:./release-drafter.yml".',
+          'Recursion detected. Ignoring "_extends: file:./release-drafter.yml" in file:octocat/hello-world:.github/common.yml@main.',
         )
 
         expect(res.contexts.length).toBe(2)
@@ -1024,7 +1024,7 @@ describe('get config file', () => {
         expect(scope.isDone()).toBe(true)
 
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: .github:/shared.yml".',
+          'Recursion detected. Ignoring "_extends: .github:/shared.yml" in github:octocat/.github:shared.yml.',
         )
 
         // 2 file: configs + 1 github: config
@@ -1115,7 +1115,7 @@ describe('get config file', () => {
 
         // lastExtends at detection time is github:C's _extends pointing back to github:B
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: .github:/shared.yml".',
+          'Recursion detected. Ignoring "_extends: .github:/shared.yml" in github:octocat/.github:base.yml.',
         )
 
         // 1 file: config + 2 github: configs
@@ -1196,7 +1196,7 @@ describe('get config file', () => {
 
         // lastExtends at detection is github:B's _extends that points to github:A
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: hello-world:release-drafter.yml@main".',
+          'Recursion detected. Ignoring "_extends: hello-world:release-drafter.yml@main" in github:octocat/.github:remote-base.yml.',
         )
 
         // file:A and github:B only — github:A is not added to the chain
@@ -1274,7 +1274,7 @@ describe('get config file', () => {
 
         // lastExtends at detection is github:B's _extends pointing to github:A@v1.0
         expect(core.warning).toHaveBeenCalledWith(
-          'Recursion detected. Ignoring "_extends: hello-world:release-drafter.yml@v1.0".',
+          'Recursion detected. Ignoring "_extends: hello-world:release-drafter.yml@v1.0" in github:octocat/.github:remote-base.yml.',
         )
 
         // file:A and github:B only — github:A@v1.0 is not added despite the ref mismatch
@@ -1365,7 +1365,7 @@ describe('get config file', () => {
         await expect(
           composeConfigGet(inputConfigName, context),
         ).rejects.toThrowErrorMatchingInlineSnapshot(
-          `[Error: The '_extends' import-chain cannot contain github: to file: scheme transitions. Please change '_extends: file:/sould-not-be-imported.yaml' to use the github: scheme. ex: '_extends: octocat/.github:/sould-not-be-imported.yaml']`,
+          `[Error: The _extends chain cannot transition from github to file at file:octocat/.github:/sould-not-be-imported.yaml@v6.]`,
         )
 
         expect(mocks.existsSync).toHaveBeenCalledTimes(

@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { TraversalError, type } from 'arktype'
-import { load as parseYaml } from 'js-yaml'
+import { load as parseYaml, YAMLException } from 'js-yaml'
 import type { Repository } from '../types.ts'
 import { type Config, configSchema } from './config.schema.ts'
 import {
@@ -33,7 +33,43 @@ export interface RepositoryConfigReader {
   }): Promise<string>
 }
 
-export interface LoadConfigOptions {
+export type ConfigScheme = 'file' | 'github'
+
+export type ConfigTarget = {
+  scheme: ConfigScheme
+  repository: Repository
+  path: string
+  ref?: string
+}
+
+export type ConfigSourcePosition = {
+  line: number
+  col: number
+}
+
+export type ConfigLoadErrorKind =
+  | 'read-local'
+  | 'read-repo'
+  | 'syntax'
+  | 'unsafe-key'
+  | 'envelope'
+  | 'schema'
+
+export class ConfigLoadError extends Error {
+  constructor(
+    message: string,
+    readonly kind: ConfigLoadErrorKind,
+    readonly targets: ConfigTarget[],
+    readonly position?: ConfigSourcePosition,
+    readonly detail?: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+    this.name = 'ConfigLoadError'
+  }
+}
+
+export interface LoadConfigChainOptions {
   /**
    * Config target using `[github:][[owner/]repo:]filepath[@ref]`,
    * `file:relative/path`, or a matching GitHub/GHES `/blob/<ref>/<path>` URL.
@@ -42,20 +78,21 @@ export interface LoadConfigOptions {
    */
   target: string
   repository: Repository
-  ref: string
+  ref?: string
   cwd: string
   reader: RepositoryConfigReader
   logger: ConfigLogger
   readLocalFile?: LocalConfigFileReader
+  /**
+   * How `file:` targets resolve paths.
+   * - `'cwd'` (default): relative to `cwd`; rejects leading `/` and escaping `..`.
+   * - `'repository'`: relative to `.github/` with leading `/` at repository root.
+   */
+  localPathMode?: 'cwd' | 'repository'
 }
 
-type Scheme = 'file' | 'github'
-
-type ConfigTarget = {
-  scheme: Scheme
-  repository: Repository
-  path: string
-  ref?: string
+export interface LoadConfigOptions extends LoadConfigChainOptions {
+  ref: string
 }
 
 type ParsedTarget = ConfigTarget & {
@@ -63,9 +100,14 @@ type ParsedTarget = ConfigTarget & {
   alternatives?: ConfigTarget[]
 }
 
-type LoadedConfig = {
+export type LoadedConfig = {
   config: ConfigFile
   target: ConfigTarget
+}
+
+export type LoadedConfigChain = {
+  config: Record<string, unknown>
+  files: LoadedConfig[]
 }
 
 const sameRepository = (left: Repository, right: Repository): boolean =>
@@ -107,10 +149,10 @@ const parseBlobUrl = (
     throw targetError(target, 'The URL is malformed.')
   }
 
-  if (targetUrl.host !== serverUrl.host) {
+  if (targetUrl.origin !== serverUrl.origin) {
     throw targetError(
       target,
-      'The URL host does not match the repository server.',
+      'The URL origin does not match the repository server.',
     )
   }
 
@@ -160,7 +202,7 @@ const parseBlobUrl = (
   }
 }
 
-const parseTarget = (
+export const parseConfigTarget = (
   value: string,
   context: Pick<ConfigTarget, 'repository' | 'ref'>,
 ): ParsedTarget => {
@@ -171,10 +213,12 @@ const parseTarget = (
   const blobTarget = parseBlobUrl(target, context.repository)
   if (blobTarget) return blobTarget
 
-  const scheme: Scheme = target.startsWith('file:') ? 'file' : 'github'
+  const scheme: ConfigScheme = target.startsWith('file:') ? 'file' : 'github'
   let body = target
   if (body.startsWith('file:')) body = body.slice('file:'.length)
   else if (body.startsWith('github:')) body = body.slice('github:'.length)
+
+  const inheritedRef = context.ref?.replace(/^refs\/heads\//, '')
 
   if (scheme === 'file') {
     if (!body) throw targetError(target, 'The local path is missing.')
@@ -188,7 +232,7 @@ const parseTarget = (
       scheme,
       repository: context.repository,
       path: body,
-      ref: context.ref,
+      ref: inheritedRef,
       hasExplicitRepository: false,
     }
   }
@@ -257,7 +301,7 @@ const parseTarget = (
     ref:
       explicitRef?.replace(/^refs\/heads\//, '') ??
       (sameRepository(targetRepository, context.repository)
-        ? context.ref
+        ? inheritedRef
         : undefined),
     hasExplicitRepository: repositorySpecifier !== undefined,
   }
@@ -277,7 +321,7 @@ const ensureSupportedExtension = (target: ConfigTarget): void => {
   }
 }
 
-const normalizeRepositoryPath = (
+export const normalizeRepositoryPath = (
   target: ConfigTarget,
   parent?: ConfigTarget,
 ): string => {
@@ -292,11 +336,12 @@ const normalizeRepositoryPath = (
     target.ref === parent.ref
   ) {
     normalized = posix.normalize(
-      posix.join(posix.dirname(parent.path), rawPath),
+      posix.join(posix.dirname(parent.path.replaceAll('\\', '/')), rawPath),
     )
   } else {
+    const trimmed = rawPath.replace(/^(?:\.\/)+/, '')
     normalized = posix.normalize(
-      rawPath.startsWith('.github/') ? rawPath : posix.join('.github', rawPath),
+      trimmed.startsWith('.github/') ? trimmed : posix.join('.github', rawPath),
     )
   }
 
@@ -332,7 +377,10 @@ const normalizeLocalPathLexically = (
       `Local config path must remain within cwd for ${describeTarget(target)}.`,
     )
   }
-  return { absolutePath: candidate, relativePath }
+  return {
+    absolutePath: candidate,
+    relativePath: relativePath.split(sep).join('/'),
+  }
 }
 
 const isNotFoundError = (error: unknown): boolean => {
@@ -359,6 +407,45 @@ const isNotFoundError = (error: unknown): boolean => {
   )
 }
 
+const assertAllowedSchemeTransition = (
+  target: ConfigTarget,
+  parent?: ConfigTarget,
+): void => {
+  if (parent?.scheme === 'github' && target.scheme === 'file') {
+    throw new Error(
+      `The _extends chain cannot transition from github to file at ${describeTarget(target)}.`,
+    )
+  }
+}
+
+const normalizeTargetPath = (
+  target: ConfigTarget,
+  parent: ConfigTarget | undefined,
+  options: Pick<LoadConfigChainOptions, 'cwd' | 'localPathMode'>,
+): { absolutePath?: string; relativePath: string } => {
+  assertAllowedSchemeTransition(target, parent)
+  if (target.scheme === 'file') {
+    if (options.localPathMode === 'repository') {
+      const relativePath = normalizeRepositoryPath(target, parent)
+      return {
+        absolutePath: options.cwd
+          ? resolve(options.cwd, relativePath)
+          : relativePath,
+        relativePath,
+      }
+    }
+    return normalizeLocalPathLexically(target, parent, options.cwd)
+  }
+  return { relativePath: normalizeRepositoryPath(target, parent) }
+}
+
+const getYamlErrorPosition = (
+  error: unknown,
+): ConfigSourcePosition | undefined => {
+  if (!(error instanceof YAMLException) || !error.mark) return undefined
+  return { line: error.mark.line + 1, col: error.mark.column + 1 }
+}
+
 const DANGEROUS_CONFIG_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 const rejectDangerousConfigKeys = (
@@ -373,8 +460,13 @@ const rejectDangerousConfigKeys = (
   for (const key of Object.keys(value)) {
     const keyPath = `${path}.${key}`
     if (DANGEROUS_CONFIG_KEYS.has(key)) {
-      throw new Error(
+      const detail = `Unsafe config key '${key}' at ${keyPath}.`
+      throw new ConfigLoadError(
         `Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`,
+        'unsafe-key',
+        [target],
+        undefined,
+        detail,
       )
     }
     rejectDangerousConfigKeys(
@@ -397,9 +489,15 @@ const parseConfigFile = (
       extension === 'json'
         ? JSON.parse(contents)
         : parseYaml(contents, { maxAliases: 25 })
-  } catch {
-    throw new Error(
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new ConfigLoadError(
       `Could not parse config syntax in ${describeTarget(target)}.`,
+      'syntax',
+      [target],
+      getYamlErrorPosition(error),
+      detail,
+      { cause: error },
     )
   }
 
@@ -407,8 +505,12 @@ const parseConfigFile = (
 
   const parsed = configFileSchema(rawConfig)
   if (parsed instanceof type.errors) {
-    throw new Error(
+    throw new ConfigLoadError(
       `Invalid config inheritance envelope in ${describeTarget(target)}:\n${parsed.summary}`,
+      'envelope',
+      [target],
+      undefined,
+      parsed.summary,
       { cause: new TraversalError(parsed) },
     )
   }
@@ -417,18 +519,13 @@ const parseConfigFile = (
 
 const loadSingleConfigFile = async (
   target: ConfigTarget,
-  options: LoadConfigOptions,
+  options: LoadConfigChainOptions,
   parent?: ConfigTarget,
 ): Promise<LoadedConfig> => {
-  if (parent?.scheme === 'github' && target.scheme === 'file') {
-    throw new Error(
-      `The _extends chain cannot transition from github to file at ${describeTarget(target)}.`,
-    )
-  }
+  const normalizedPath = normalizeTargetPath(target, parent, options)
 
   if (target.scheme === 'file') {
-    const lexicalPath = normalizeLocalPathLexically(target, parent, options.cwd)
-    const fetchedTarget = { ...target, path: lexicalPath.relativePath }
+    const fetchedTarget = { ...target, path: normalizedPath.relativePath }
     ensureSupportedExtension(fetchedTarget)
     if (!options.readLocalFile) {
       throw new Error(
@@ -438,13 +535,15 @@ const loadSingleConfigFile = async (
     let contents: string
     try {
       const localFile = await options.readLocalFile(
-        lexicalPath.absolutePath,
+        normalizedPath.absolutePath ?? normalizedPath.relativePath,
         options.cwd,
       )
       const relativePath = relative(
         localFile.canonicalCwd,
         localFile.canonicalPath,
       )
+        .split(sep)
+        .join('/')
       fetchedTarget.path = relativePath
       contents = localFile.contents
     } catch (error) {
@@ -455,8 +554,14 @@ const loadSingleConfigFile = async (
             : 'Local config path changed while it was being opened'
         throw new Error(`${detail} for ${describeTarget(fetchedTarget)}.`)
       }
-      throw new Error(
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new ConfigLoadError(
         `Could not read local config ${describeTarget(fetchedTarget)}.`,
+        'read-local',
+        [fetchedTarget],
+        undefined,
+        detail,
+        { cause: error },
       )
     }
     return {
@@ -467,7 +572,7 @@ const loadSingleConfigFile = async (
 
   const fetchedTarget = {
     ...target,
-    path: normalizeRepositoryPath(target, parent),
+    path: normalizedPath.relativePath,
   }
   ensureSupportedExtension(fetchedTarget)
   let contents: string
@@ -478,9 +583,15 @@ const loadSingleConfigFile = async (
       ref: fetchedTarget.ref,
     })
   } catch (error) {
-    const safeError = new Error(
+    const detail = error instanceof Error ? error.message : String(error)
+    const safeError = new ConfigLoadError(
       `Could not read repository config ${describeTarget(fetchedTarget)}.`,
-    ) as Error & { configNotFound?: boolean }
+      'read-repo',
+      [fetchedTarget],
+      undefined,
+      detail,
+      { cause: error },
+    ) as ConfigLoadError & { configNotFound?: boolean }
     safeError.configNotFound = isNotFoundError(error)
     throw safeError
   }
@@ -492,7 +603,7 @@ const loadSingleConfigFile = async (
 
 const loadConfigFile = async (
   target: ParsedTarget | ConfigTarget,
-  options: LoadConfigOptions,
+  options: LoadConfigChainOptions,
   parent?: ConfigTarget,
 ): Promise<LoadedConfig> => {
   const { alternatives = [], ...primary } = target as ParsedTarget
@@ -541,22 +652,24 @@ const toMergeableList = (
   value: unknown,
   strategy: MergeStrategy,
   key: string,
-  target: ConfigTarget,
+  description: string,
 ): unknown[] => {
+  // YAML parses an empty value (`categories:`) to null; treat it like an
+  // absent key so merging to/from it works.
   if (value == null) return []
   if (!Array.isArray(value)) {
     throw new Error(
-      `Cannot ${strategy} '${key}' in ${describeTarget(target)} because the value is not a list.`,
+      `Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`,
     )
   }
   return value
 }
 
-const mergeConfigChain = (
+export const mergeConfigChain = (
   files: LoadedConfig[],
   logger: ConfigLogger,
 ): Record<string, unknown> => {
-  const merged = Object.create(null) as Record<string, unknown>
+  const merged: Record<string, unknown> = {}
   for (const { config, target } of [...files].reverse()) {
     const { _extends, ...ownConfig } = config
     const strategies = _extends?.strategy ?? {}
@@ -574,14 +687,36 @@ const mergeConfigChain = (
         ? strategies[key]
         : 'override'
       if (strategy === 'override') {
-        merged[key] = value
+        Object.defineProperty(merged, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
         continue
       }
 
-      const inherited = toMergeableList(merged[key], strategy, key, target)
-      const own = toMergeableList(value, strategy, key, target)
-      merged[key] =
-        strategy === 'append' ? [...inherited, ...own] : [...own, ...inherited]
+      const inherited = toMergeableList(
+        Object.hasOwn(merged, key) ? merged[key] : undefined,
+        strategy,
+        key,
+        `the value inherited by ${describeTarget(target)}`,
+      )
+      const own = toMergeableList(
+        value,
+        strategy,
+        key,
+        `the value in ${describeTarget(target)}`,
+      )
+      Object.defineProperty(merged, key, {
+        value:
+          strategy === 'append'
+            ? [...inherited, ...own]
+            : [...own, ...inherited],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
       logger.info(
         `_extends strategy ${strategy} merged ${own.length} '${key}' item(s) in ${describeTarget(target)}.`,
       )
@@ -591,13 +726,14 @@ const mergeConfigChain = (
 }
 
 /**
- * Loads, composes, and validates a Release Drafter configuration.
- *
- * All I/O and logging are injected. The loader does not read environment
- * variables, `process`, a global workspace, or the network directly.
+ * Loads and composes a raw configuration chain without running a specific
+ * action schema validator. Used by GitHub Actions (Drafter, Autolabeler,
+ * Check PR) and by `loadConfig`.
  */
-export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
-  const initialTarget = parseTarget(options.target, {
+export async function loadConfigChain(
+  options: LoadConfigChainOptions,
+): Promise<LoadedConfigChain> {
+  const initialTarget = parseConfigTarget(options.target, {
     repository: options.repository,
     ref: options.ref,
   })
@@ -646,25 +782,18 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
     }
 
     const declaration = current.config._extends
-    const parsedParent = parseTarget(declaration.from, current.target)
+    const parsedParent = parseConfigTarget(declaration.from, current.target)
     if (!parsedParent.path) {
-      parsedParent.path = posix.basename(current.target.path)
+      parsedParent.path = posix.basename(
+        current.target.path.replaceAll('\\', '/'),
+      )
     }
 
-    const normalizedParent: ConfigTarget =
-      parsedParent.scheme === 'file'
-        ? {
-            ...parsedParent,
-            path: normalizeLocalPathLexically(
-              parsedParent,
-              current.target,
-              options.cwd,
-            ).relativePath,
-          }
-        : {
-            ...parsedParent,
-            path: normalizeRepositoryPath(parsedParent, current.target),
-          }
+    const normalizedParent: ConfigTarget = {
+      ...parsedParent,
+      path: normalizeTargetPath(parsedParent, current.target, options)
+        .relativePath,
+    }
     const key = recursionKey(normalizedParent)
     if (
       loadedTargets.has(key) ||
@@ -685,7 +814,10 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
       current.target,
     )
     const inheritedKey = recursionKey(inherited.target)
-    if (loadedTargets.has(inheritedKey)) {
+    if (
+      loadedTargets.has(inheritedKey) ||
+      localFileAlreadyLoaded(files, inherited.target)
+    ) {
       options.logger.warning(
         `Recursion detected. Ignoring "_extends: ${safeTargetText(declaration.from)}" in ${describeTarget(current.target)}.`,
       )
@@ -696,11 +828,28 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
     current = inherited
   }
 
-  const merged = mergeConfigChain(files, options.logger)
+  return {
+    config: mergeConfigChain(files, options.logger),
+    files,
+  }
+}
+
+/**
+ * Loads, composes, and validates a Release Drafter configuration.
+ *
+ * All I/O and logging are injected. The loader does not read environment
+ * variables, `process`, a global workspace, or the network directly.
+ */
+export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
+  const { config: merged, files } = await loadConfigChain(options)
   const parsed = configSchema(merged)
   if (parsed instanceof type.errors) {
-    throw new Error(
-      `Invalid merged config rooted at ${describeTarget(initial.target)}:\n${parsed.summary}`,
+    throw new ConfigLoadError(
+      `Invalid merged config rooted at ${describeTarget(files[0].target)}:\n${parsed.summary}`,
+      'schema',
+      files.map((file) => file.target),
+      undefined,
+      parsed.summary,
       { cause: new TraversalError(parsed) },
     )
   }
