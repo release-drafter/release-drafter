@@ -1,4 +1,4 @@
-import { $ as internIn, C as plainObject, Ct as $, D as union1k1fv9g0ordwel, Dt as info, E as hole1rmk9hu1qbyv9h, G as describeShape, H as checkHeld, I as unionmzsp1a11bklze, J as failsIn, K as failsAt, L as emptyCollectionDefaults, Q as freeze, R as applyNodeErrors, S as commonConfigDefinition, St as transformsValid, T as create1qlp00v14uo0jp, U as checkInput, V as checkFacts, W as contextualValidatorPrototype, Y as failsKeyWith, Z as failsWith, _ as intersectionovbqhc0t5nbks, _t as setOwnValue, at as ThrownIssues, b as intersection5et56k08qt8isAllows, bt as throwOnDefault, ct as addMorphErrs, dt as describePredicate, et as siteOf, ft as failsVal, g as apply1v5ctub0djtycx, gt as runtimeConfig, h as createg8kf581qpoa61, it as Issues, j as union70lvwf156dqqy, lt as computeDefaultValueMorph, m as escapeStringRegexp, mt as listedIssue, n as describeConfigTarget, nt as unfrozenMeta, ot as TransformErrors, pt as keepOwn, q as failsBranches, r as ConfigError, st as Traversal, t as composeConfigGet, tt as type, ut as copyOf, v as intersectionovbqhc0t5nbksAllows, vt as setPrototypeOf, w as held, xt as transformedInApply, y as intersection5et56k08qt8is, yt as silentCtx, z as assign } from "./config.js";
+import { $ as freeze, B as assign, C as commonConfigDefinition, Ct as transformsValid, D as hole1rmk9hu1qbyv9h, E as create1qlp00v14uo0jp, G as contextualValidatorPrototype, H as checkFacts, J as failsBranches, K as describeShape, L as unionmzsp1a11bklze, M as union70lvwf156dqqy, O as union1k1fv9g0ordwel, Ot as info, Q as failsWith, R as emptyCollectionDefaults, St as transformedInApply, T as held, U as checkHeld, W as checkInput, X as failsKeyWith, Y as failsIn, _ as apply1v5ctub0djtycx, _t as runtimeConfig, at as Issues, b as intersection5et56k08qt8is, bt as silentCtx, ct as Traversal, dt as copyOf, et as internIn, ft as describePredicate, g as createg8kf581qpoa61, ht as listedIssue, lt as addMorphErrs, m as stringToRegex, mt as keepOwn, n as describeConfigTarget, nt as type, ot as ThrownIssues, pt as failsVal, q as failsAt, r as ConfigError, rt as unfrozenMeta, st as TransformErrors, t as composeConfigGet, tt as siteOf, ut as computeDefaultValueMorph, v as intersectionovbqhc0t5nbks, vt as setOwnValue, w as plainObject, wt as createPathMatcher, x as intersection5et56k08qt8isAllows, xt as throwOnDefault, y as intersectionovbqhc0t5nbksAllows, yt as setPrototypeOf, z as applyNodeErrors } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function escape(string) {
@@ -420,64 +420,6 @@ var commitAuthorKey = (author) => {
 	if (author?.login) return `login:${author.login.toLowerCase()}`;
 	if (author?.email) return `email:${author.email.toLowerCase()}`;
 	if (author?.name) return `name:${author.name}`;
-};
-// packages/core/src/path-matcher.ts
-var trimTrailingUnescapedSpaces = (pattern) => {
-	let end = pattern.length;
-	while (end > 0 && pattern[end - 1] === " ") {
-		let backslashes = 0;
-		for (let index = end - 2; index >= 0 && pattern[index] === "\\"; index--) backslashes++;
-		if (backslashes % 2 === 1) break;
-		end--;
-	}
-	return pattern.slice(0, end);
-};
-var compileRule = (pattern) => {
-	let source = trimTrailingUnescapedSpaces(pattern);
-	if (!source || source.startsWith("#")) return void 0;
-	const negated = source.startsWith("!");
-	if (negated) source = source.slice(1);
-	const directoryOnly = source.endsWith("/") && !source.endsWith("/**/");
-	if (directoryOnly) source = source.slice(0, -1);
-	else if (source.endsWith("/**/")) source = source.slice(0, -1);
-	const anchored = source.startsWith("/");
-	if (anchored) source = source.slice(1);
-	if (!source) return void 0;
-	return {
-		directoryOnly,
-		negated,
-		matcher: new $(source, {
-			dot: true,
-			matchBase: !anchored && !source.includes("/"),
-			nobrace: true,
-			nocomment: true,
-			noext: true,
-			nonegate: true,
-			platform: "linux"
-		})
-	};
-};
-/** Compiles ordered gitignore-style patterns into a path predicate. */
-var createPathMatcher = (patterns) => {
-	const rules = patterns.flatMap((pattern) => {
-		const rule = compileRule(pattern);
-		return rule ? [rule] : [];
-	});
-	return (path) => {
-		const segments = path.split("/").filter(Boolean);
-		for (const [index] of segments.entries()) {
-			const candidate = segments.slice(0, index + 1).join("/");
-			const directory = index < segments.length - 1;
-			let ignored = false;
-			for (const rule of rules) {
-				if (rule.directoryOnly && !directory) continue;
-				if (rule.matcher.match(candidate)) ignored = !rule.negated;
-			}
-			if (directory && ignored) return true;
-			if (!directory) return ignored;
-		}
-		return false;
-	};
 };
 // packages/core/src/category-matching.ts
 var conventionalParser = new CommitParser({
@@ -2245,16 +2187,6 @@ function satisfies(version, range, options = {}) {
 	const parsed = tryParseRange(range, options);
 	return parsed ? testRangeVersion(parsed, version) : false;
 }
-// packages/core/src/string-to-regex.ts
-var regexLiteral = /^\/.+\/[AJUXgimsux]*$/;
-var supportedFlags = /* @__PURE__ */ new Set("gimsuy");
-/** Converts a regex literal or plain text matcher into a regular expression. */
-var stringToRegex = (search) => {
-	if (!regexLiteral.test(search)) return new RegExp(escapeStringRegexp(search), "g");
-	const delimiter = search.lastIndexOf("/");
-	const flags = [...new Set(search.slice(delimiter + 1))].filter((flag) => supportedFlags.has(flag)).join("");
-	return new RegExp(search.slice(1, delimiter), flags);
-};
 // packages/core/src/config/parse-categories.ts
 var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558";
 var withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`;

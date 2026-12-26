@@ -1,5 +1,5 @@
 import process from "node:process";
-import { Ct as $, Dt as info, F as union70lvwf156dqqyTransform, G as describeShape, I as unionmzsp1a11bklze, J as failsIn, L as emptyCollectionDefaults, M as union70lvwf156dqqyAllows, N as union70lvwf156dqqyApply, Ot as setFailed, Q as freeze, R as applyNodeErrors, St as transformsValid, T as create1qlp00v14uo0jp, Tt as core_exports, U as checkInput, V as checkFacts, X as failsListed, Y as failsKeyWith, Z as failsWith, _ as intersectionovbqhc0t5nbks, _t as setOwnValue, a as sharedActionInputDefinition, b as intersection5et56k08qt8isAllows, c as readActionInputs, d as getGitHubAdapter, et as siteOf, ft as failsVal, g as apply1v5ctub0djtycx, gt as runtimeConfig, h as createg8kf581qpoa61, ht as missingTextOf, i as resolveActionToken, l as writeActionOutputs, lt as computeDefaultValueMorph, m as escapeStringRegexp, mt as listedIssue, o as intersectionva77sf1b4nkweAllows, ot as TransformErrors, pt as keepOwn, s as defineActionInputNames, st as Traversal, t as composeConfigGet, ut as copyOf, v as intersectionovbqhc0t5nbksAllows, wt as context, x as booleanOrStringBoolSchema, xt as transformedInApply, z as assign } from "../../chunks/config.js";
+import { $ as freeze, B as assign, Ct as transformsValid, E as create1qlp00v14uo0jp, Et as core_exports, H as checkFacts, I as union70lvwf156dqqyTransform, K as describeShape, L as unionmzsp1a11bklze, N as union70lvwf156dqqyAllows, Ot as info, P as union70lvwf156dqqyApply, Q as failsWith, R as emptyCollectionDefaults, S as booleanOrStringBoolSchema, St as transformedInApply, Tt as context, W as checkInput, X as failsKeyWith, Y as failsIn, Z as failsListed, _ as apply1v5ctub0djtycx, _t as runtimeConfig, a as sharedActionInputDefinition, c as readActionInputs, ct as Traversal, d as getGitHubAdapter, dt as copyOf, g as createg8kf581qpoa61, gt as missingTextOf, ht as listedIssue, i as resolveActionToken, kt as setFailed, l as writeActionOutputs, m as stringToRegex, mt as keepOwn, o as intersectionva77sf1b4nkweAllows, pt as failsVal, s as defineActionInputNames, st as TransformErrors, t as composeConfigGet, tt as siteOf, ut as computeDefaultValueMorph, v as intersectionovbqhc0t5nbks, vt as setOwnValue, wt as createPathMatcher, x as intersection5et56k08qt8isAllows, y as intersectionovbqhc0t5nbksAllows, z as applyNodeErrors } from "../../chunks/config.js";
 // \0~arktype/intersectionqfrh040nqlhnm-1x2exqy1bzazsj
 var intersectionqfrh040nqlhnm = [(data, ctx) => {
 	if (!(typeof data === "string")) return !failsWith(ctx, data, "domain", "a non-empty string");
@@ -329,16 +329,6 @@ var created4 = /* @__PURE__ */ (() => {
 })();
 // packages/autolabeler/src/config/config.schema.ts
 var configSchema = created4;
-// packages/autolabeler/src/util.ts
-var regexLiteral = /^\/.+\/[AJUXgimsux]*$/;
-var supportedFlags = /* @__PURE__ */ new Set("gimsuy");
-/** Converts a regex literal or plain text matcher into a regular expression. */
-var stringToRegex = (search) => {
-	if (!regexLiteral.test(search)) return new RegExp(escapeStringRegexp(search), "g");
-	const delimiter = search.lastIndexOf("/");
-	const flags = [...new Set(search.slice(delimiter + 1))].filter((flag) => supportedFlags.has(flag)).join("");
-	return new RegExp(search.slice(1, delimiter), flags);
-};
 // packages/autolabeler/src/config/validate-config.ts
 /** Validates fallback rules after structural configuration parsing. */
 var validateConfig = (config) => {
@@ -375,64 +365,6 @@ var parseConfig = (params) => {
 	return {
 		...config,
 		autolabeler
-	};
-};
-// packages/autolabeler/src/path-matcher.ts
-var trimTrailingUnescapedSpaces = (pattern) => {
-	let end = pattern.length;
-	while (end > 0 && pattern[end - 1] === " ") {
-		let backslashes = 0;
-		for (let index = end - 2; index >= 0 && pattern[index] === "\\"; index--) backslashes++;
-		if (backslashes % 2 === 1) break;
-		end--;
-	}
-	return pattern.slice(0, end);
-};
-var compileRule = (pattern) => {
-	let source = trimTrailingUnescapedSpaces(pattern);
-	if (!source || source.startsWith("#")) return void 0;
-	const negated = source.startsWith("!");
-	if (negated) source = source.slice(1);
-	const directoryOnly = source.endsWith("/") && !source.endsWith("/**/");
-	if (directoryOnly) source = source.slice(0, -1);
-	else if (source.endsWith("/**/")) source = source.slice(0, -1);
-	const anchored = source.startsWith("/");
-	if (anchored) source = source.slice(1);
-	if (!source) return void 0;
-	return {
-		directoryOnly,
-		negated,
-		matcher: new $(source, {
-			dot: true,
-			matchBase: !anchored && !source.includes("/"),
-			nobrace: true,
-			nocomment: true,
-			noext: true,
-			nonegate: true,
-			platform: "linux"
-		})
-	};
-};
-/** Compiles ordered gitignore-style patterns into a path predicate. */
-var createPathMatcher = (patterns) => {
-	const rules = patterns.flatMap((pattern) => {
-		const rule = compileRule(pattern);
-		return rule ? [rule] : [];
-	});
-	return (path) => {
-		const segments = path.split("/").filter(Boolean);
-		for (const [index] of segments.entries()) {
-			const candidate = segments.slice(0, index + 1).join("/");
-			const directory = index < segments.length - 1;
-			let ignored = false;
-			for (const rule of rules) {
-				if (rule.directoryOnly && !directory) continue;
-				if (rule.matcher.match(candidate)) ignored = !rule.negated;
-			}
-			if (directory && ignored) return true;
-			if (!directory) return ignored;
-		}
-		return false;
 	};
 };
 // packages/autolabeler/src/match-labels.ts

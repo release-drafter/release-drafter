@@ -35305,6 +35305,64 @@ var $ = class {
 	}
 };
 R.Minimatch = $, R.escape = rr, R.unescape = P;
+// packages/core/src/path-matcher.ts
+var trimTrailingUnescapedSpaces = (pattern) => {
+	let end = pattern.length;
+	while (end > 0 && pattern[end - 1] === " ") {
+		let backslashes = 0;
+		for (let index = end - 2; index >= 0 && pattern[index] === "\\"; index--) backslashes++;
+		if (backslashes % 2 === 1) break;
+		end--;
+	}
+	return pattern.slice(0, end);
+};
+var compileRule = (pattern) => {
+	let source = trimTrailingUnescapedSpaces(pattern);
+	if (!source || source.startsWith("#")) return void 0;
+	const negated = source.startsWith("!");
+	if (negated) source = source.slice(1);
+	const directoryOnly = source.endsWith("/") && !source.endsWith("/**/");
+	if (directoryOnly) source = source.slice(0, -1);
+	else if (source.endsWith("/**/")) source = source.slice(0, -1);
+	const anchored = source.startsWith("/");
+	if (anchored) source = source.slice(1);
+	if (!source) return void 0;
+	return {
+		directoryOnly,
+		negated,
+		matcher: new $(source, {
+			dot: true,
+			matchBase: !anchored && !source.includes("/"),
+			nobrace: true,
+			nocomment: true,
+			noext: true,
+			nonegate: true,
+			platform: "linux"
+		})
+	};
+};
+/** Compiles ordered gitignore-style patterns into a path predicate. */
+var createPathMatcher = (patterns) => {
+	const rules = patterns.flatMap((pattern) => {
+		const rule = compileRule(pattern);
+		return rule ? [rule] : [];
+	});
+	return (path) => {
+		const segments = path.split("/").filter(Boolean);
+		for (const [index] of segments.entries()) {
+			const candidate = segments.slice(0, index + 1).join("/");
+			const directory = index < segments.length - 1;
+			let ignored = false;
+			for (const rule of rules) {
+				if (rule.directoryOnly && !directory) continue;
+				if (rule.matcher.match(candidate)) ignored = !rule.negated;
+			}
+			if (directory && ignored) return true;
+			if (!directory) return ignored;
+		}
+		return false;
+	};
+};
 // node_modules/arktype/out/chunk-XMSEXUB7.js
 var hasDomain = (data, kind) => domainOf$1(data) === kind;
 var domainOf$1 = (data) => {
@@ -42895,6 +42953,16 @@ function escapeStringRegexp(string) {
 	if (typeof string !== "string") throw new TypeError("Expected a string");
 	return string.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&").replace(/-/g, "\\x2d");
 }
+// packages/core/src/string-to-regex.ts
+var regexLiteral = /^\/.+\/[AJUXgimsux]*$/;
+var supportedFlags = /* @__PURE__ */ new Set("gimsuy");
+/** Converts a regex literal or plain text matcher into a regular expression. */
+var stringToRegex = (search) => {
+	if (!regexLiteral.test(search)) return new RegExp(escapeStringRegexp(search), "g");
+	const delimiter = search.lastIndexOf("/");
+	const flags = [...new Set(search.slice(delimiter + 1))].filter((flag) => supportedFlags.has(flag)).join("");
+	return new RegExp(search.slice(1, delimiter), flags);
+};
 // packages/core/src/ports.ts
 var noopLogger = {
 	debug() {},
@@ -47079,4 +47147,4 @@ async function composeConfigGet(configFilename, currentContext, token) {
 	debug(`composeConfigGet: Config composition complete with ${Object.keys(result.config).length} keys`);
 	return result;
 }
-export { internIn as $, union1k1fv9g0ordwelTransform as A, checkDigest as B, plainObject as C, $ as Ct, union1k1fv9g0ordwel as D, info as Dt, hole1rmk9hu1qbyv9h as E, error as Et, union70lvwf156dqqyTransform as F, describeShape as G, checkHeld as H, unionmzsp1a11bklze as I, failsIn as J, failsAt as K, emptyCollectionDefaults as L, union70lvwf156dqqyAllows as M, union70lvwf156dqqyApply as N, union1k1fv9g0ordwelAllows as O, setFailed as Ot, union70lvwf156dqqyNode as P, freeze as Q, applyNodeErrors as R, commonConfigDefinition as S, transformsValid as St, create1qlp00v14uo0jp as T, core_exports as Tt, checkInput as U, checkFacts as V, contextualValidatorPrototype as W, failsListed as X, failsKeyWith as Y, failsWith as Z, intersectionovbqhc0t5nbks as _, setOwnValue as _t, sharedActionInputDefinition as a, ThrownIssues as at, intersection5et56k08qt8isAllows as b, throwOnDefault as bt, readActionInputs as c, addMorphErrs as ct, getGitHubAdapter as d, describePredicate as dt, siteOf as et, getRepository as f, failsVal as ft, apply1v5ctub0djtycx as g, runtimeConfig as gt, createg8kf581qpoa61 as h, missingTextOf as ht, resolveActionToken as i, Issues as it, union70lvwf156dqqy as j, union1k1fv9g0ordwelApply as k, writeActionOutputs as l, computeDefaultValueMorph as lt, escapeStringRegexp as m, listedIssue as mt, describeConfigTarget as n, unfrozenMeta as nt, intersectionva77sf1b4nkweAllows as o, TransformErrors as ot, noopLogger as p, keepOwn as pt, failsBranches as q, ConfigError as r, unreadErrors as rt, defineActionInputNames as s, Traversal as st, composeConfigGet as t, type as tt, actionLogger as u, copyOf as ut, intersectionovbqhc0t5nbksAllows as v, setPrototypeOf as vt, held as w, context as wt, booleanOrStringBoolSchema as x, transformedInApply as xt, intersection5et56k08qt8is as y, silentCtx as yt, assign as z };
+export { freeze as $, union1k1fv9g0ordwelApply as A, assign as B, commonConfigDefinition as C, transformsValid as Ct, hole1rmk9hu1qbyv9h as D, error as Dt, create1qlp00v14uo0jp as E, core_exports as Et, union70lvwf156dqqyNode as F, contextualValidatorPrototype as G, checkFacts as H, union70lvwf156dqqyTransform as I, failsBranches as J, describeShape as K, unionmzsp1a11bklze as L, union70lvwf156dqqy as M, union70lvwf156dqqyAllows as N, union1k1fv9g0ordwel as O, info as Ot, union70lvwf156dqqyApply as P, failsWith as Q, emptyCollectionDefaults as R, booleanOrStringBoolSchema as S, transformedInApply as St, held as T, context as Tt, checkHeld as U, checkDigest as V, checkInput as W, failsKeyWith as X, failsIn as Y, failsListed as Z, apply1v5ctub0djtycx as _, runtimeConfig as _t, sharedActionInputDefinition as a, Issues as at, intersection5et56k08qt8is as b, silentCtx as bt, readActionInputs as c, Traversal as ct, getGitHubAdapter as d, copyOf as dt, internIn as et, getRepository as f, describePredicate as ft, createg8kf581qpoa61 as g, missingTextOf as gt, escapeStringRegexp as h, listedIssue as ht, resolveActionToken as i, unreadErrors as it, union1k1fv9g0ordwelTransform as j, union1k1fv9g0ordwelAllows as k, setFailed as kt, writeActionOutputs as l, addMorphErrs as lt, stringToRegex as m, keepOwn as mt, describeConfigTarget as n, type as nt, intersectionva77sf1b4nkweAllows as o, ThrownIssues as ot, noopLogger as p, failsVal as pt, failsAt as q, ConfigError as r, unfrozenMeta as rt, defineActionInputNames as s, TransformErrors as st, composeConfigGet as t, siteOf as tt, actionLogger as u, computeDefaultValueMorph as ut, intersectionovbqhc0t5nbks as v, setOwnValue as vt, plainObject as w, createPathMatcher as wt, intersection5et56k08qt8isAllows as x, throwOnDefault as xt, intersectionovbqhc0t5nbksAllows as y, setPrototypeOf as yt, applyNodeErrors as z };

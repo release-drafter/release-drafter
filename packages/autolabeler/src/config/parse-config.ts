@@ -1,5 +1,5 @@
+import { stringToRegex } from '@release-drafter/core'
 import type { Logger } from '../util.ts'
-import { stringToRegex } from '../util.ts'
 import type { Config } from './config.schema.ts'
 import { validateConfig } from './validate-config.ts'
 
