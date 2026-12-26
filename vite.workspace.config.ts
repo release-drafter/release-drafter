@@ -129,7 +129,6 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
         },
       },
     },
-    plugins: process.env.VITEST ? [precompile.vite()] : [],
     resolve: {
       conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
     },
