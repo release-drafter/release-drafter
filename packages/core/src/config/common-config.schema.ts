@@ -1,35 +1,15 @@
 import { type } from 'arktype'
 import { plainObject } from './plain-object.ts'
 
-export const booleanOrStringBoolSchema = type('boolean')
-  .or(type('string.lower').to('string.boolean.parse'))
-  .configure({
-    jsonSchema: {
-      anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['true', 'false'] }],
-    },
-  })
-
-const latestSchema = type('boolean')
-  .or(type('string.lower').to("string.boolean.parse | 'legacy'"))
-  .configure({
-    jsonSchema: {
-      anyOf: [
-        { type: 'boolean' },
-        { type: 'string', const: 'legacy' },
-        { type: 'string', enum: ['true', 'false'] },
-      ],
-    },
-  })
-
 export const commonConfigDefinition = {
   /**
    * Whether the release should be marked as latest, or `legacy` to let GitHub choose.
    */
-  'latest?': latestSchema,
+  'latest?': "boolean | 'legacy'",
   /**
    * Whether to draft a prerelease, with changes since another prerelease (if applicable). Default `false`.
    */
-  'prerelease?': booleanOrStringBoolSchema,
+  'prerelease?': 'boolean',
   /**
    * A string indicating an identifier (alpha, beta, rc, etc), to increment the prerelease version. This automatically enables `prerelease` when both values come from the same config location; explicit action inputs still take precedence. Default `''`.
    */
@@ -37,7 +17,7 @@ export const commonConfigDefinition = {
   /**
    * When looking for the last published release to scan changes up-to, include pre-releases. Has no effect if using `prerelease: true` (already enabled). Default `false`.
    */
-  'include-pre-releases?': booleanOrStringBoolSchema,
+  'include-pre-releases?': 'boolean',
   /**
    * The release target, i.e. branch, commit SHA, or fully qualified tag or pull request ref it should point to. Tag and pull request refs are resolved to commit SHAs. Defaults to the branch that release-drafter runs for, e.g. `main` when configured to run on pushes to `main`.
    */

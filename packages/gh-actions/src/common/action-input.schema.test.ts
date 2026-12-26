@@ -36,6 +36,50 @@ describe('action input schemas', () => {
     ).toMatchObject({ 'dry-run': false })
   })
 
+  it.each([
+    ['true', true],
+    ['TRUE', true],
+    ['True', true],
+    ['false', false],
+    ['FALSE', false],
+    ['False', false],
+    [true, true],
+    [false, false],
+  ])(
+    'parses boolean or boolean string %j for drafter common boolean inputs',
+    (input, expected) => {
+      const parsed = drafterActionInputSchema.assert({
+        token: 'ghs_test',
+        prerelease: input,
+        'include-pre-releases': input,
+        latest: input,
+      })
+      expect(parsed.prerelease).toBe(expected)
+      expect(parsed['include-pre-releases']).toBe(expected)
+      expect(parsed.latest).toBe(expected)
+    },
+  )
+
+  it('accepts case-insensitive legacy for latest and rejects invalid boolean strings', () => {
+    expect(
+      drafterActionInputSchema.assert({ token: 'ghs_test', latest: 'legacy' })
+        .latest,
+    ).toBe('legacy')
+    expect(
+      drafterActionInputSchema.assert({ token: 'ghs_test', latest: 'LEGACY' })
+        .latest,
+    ).toBe('legacy')
+    expect(() =>
+      drafterActionInputSchema.assert({
+        token: 'ghs_test',
+        prerelease: 'maybe',
+      }),
+    ).toThrow(TraversalError)
+    expect(() =>
+      drafterActionInputSchema.assert({ token: 'ghs_test', latest: 'maybe' }),
+    ).toThrow(TraversalError)
+  })
+
   it('throws TraversalError with guidance when token is empty', () => {
     for (const schema of [
       drafterActionInputSchema,

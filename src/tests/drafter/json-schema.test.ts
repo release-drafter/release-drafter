@@ -25,23 +25,26 @@ describe('JSON schema', () => {
     drafterSchema = generated.drafter
     autolabelerSchema = generated.autolabeler
   })
-  it('should expose exact boolean and legacy choices on boolean-or-string options', () => {
+  it('should expose pure boolean and legacy choices on config options', () => {
     const latest = drafterSchema.properties?.latest as
       | { anyOf?: unknown[] }
       | undefined
     const prerelease = drafterSchema.properties?.prerelease as
-      | { anyOf?: unknown[] }
+      | { type?: unknown }
       | undefined
+    const includePreReleases = drafterSchema.properties?.[
+      'include-pre-releases'
+    ] as { type?: unknown } | undefined
 
-    expect(latest?.anyOf).toEqual([
-      { type: 'boolean' },
-      { type: 'string', const: 'legacy' },
-      { type: 'string', enum: ['true', 'false'] },
-    ])
-    expect(prerelease?.anyOf).toEqual([
-      { type: 'boolean' },
-      { type: 'string', enum: ['true', 'false'] },
-    ])
+    expect(latest?.anyOf).toEqual(
+      expect.arrayContaining([
+        { type: 'boolean' },
+        { type: 'string', const: 'legacy' },
+      ]),
+    )
+    expect(latest?.anyOf).toHaveLength(2)
+    expect(prerelease).toMatchObject({ type: 'boolean' })
+    expect(includePreReleases).toMatchObject({ type: 'boolean' })
   })
 
   it('should not emit a non-standard id keyword on the autolabeler schema', () => {

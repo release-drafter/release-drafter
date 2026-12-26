@@ -2022,7 +2022,7 @@ var inProgress = {
 }, arrayPathKeyOf = (k) => typeof k == "string" && `${k >>> 0}` === k && +k < 0xffffffff ? +k : k, runtimeConfig = {
 	jitless: !0,
 	onFail: null
-}, runtimeScope = Object.freeze({ cfg: runtimeConfig }), assign = Object.assign, is = Object.is, freeze = Object.freeze, isPrototypeOf = Object.prototype.isPrototypeOf, validatorMethods = {
+}, runtimeScope = Object.freeze({ cfg: runtimeConfig }), is = Object.is, freeze = Object.freeze, isPrototypeOf = Object.prototype.isPrototypeOf, validatorMethods = {
 	traverse(data, pipedFromCtx) {
 		return this(data, pipedFromCtx, null);
 	},
@@ -2123,160 +2123,24 @@ var inProgress = {
 }, isValidator = (value) => isPrototypeOf.call(validatorMethods, value) || isPrototypeOf.call(validatorPrototype, value), describeValue = (value) => isValidator(value) ? Reflect.getOwnPropertyDescriptor(value, "expression") ? String(value) : "a Type" : typeof value == "string" ? JSON.stringify(value) : typeof value == "function" ? "a function" : typeof value == "object" && value ? "an object" : String(value), writeCreationMismatchMessage = (label, actual, expected) => `${label} is ${actual}, but was precompiled as ${expected}`, deepFreeze = (value) => {
 	if (value && typeof value == "object" && !Object.isFrozen(value)) for (let k in freeze(value)) deepFreeze(value[k]);
 	return value;
-}, parseBoolean = (s) => s === "true", lowercaseString = (s) => s.toLowerCase(), union1qaerco1phixtqAllows = (data, ctx) => {
-	switch (data) {
-		case "false":
-		case "true": return !0;
-	}
-	return !failsWith(ctx, data, "discriminant", "\"false\" or \"true\"");
-}, morph1e3seui1b6gdlkR1 = type.errors, morph1e3seui1b6gdlkAllows = (data) => union1qaerco1phixtqAllows(data), morph1e3seui1b6gdlkApply = (data, ctx) => union1qaerco1phixtqAllows(data, ctx), morph1e3seui1b6gdlkTransform = (data) => {
-	let morphed1 = parseBoolean(data);
-	return morphed1 instanceof morph1e3seui1b6gdlkR1 ? new TransformErrors(morphed1, data) : morphed1;
-}, morph1e3seui1b6gdlk$1 = [
-	morph1e3seui1b6gdlkAllows,
-	morph1e3seui1b6gdlkApply,
-	morph1e3seui1b6gdlkTransform
-], morph1e3seui1b6gdlk = freeze({
-	tfs: !0,
-	tApply: morph1e3seui1b6gdlk$1[1],
-	tTransform: morph1e3seui1b6gdlk$1[2],
-	allows: morph1e3seui1b6gdlk$1[0]
-}), morphzv3w7k1453mvlR1 = type.errors, morphzv3w7k1453mvlR4 = morph1e3seui1b6gdlk, morphzv3w7k1453mvlAllows = (data) => !0, morphzv3w7k1453mvlApply = (data) => !0, morphzv3w7k1453mvlTransform = (data, ctx) => {
-	let morphed0 = lowercaseString(data);
-	if (morphed0 instanceof morphzv3w7k1453mvlR1) return addErrors(ctx, morphed0), data;
-	let morphed1 = pipeTransformed(ctx, morphzv3w7k1453mvlR4, morphed0);
-	return ctx._errors !== void 0 && morphed1 === ctx._errors ? data : morphed1;
-}, unionmzsp1a11bklzeAllows = (data, ctx) => {
+}, parseBoolean = (s) => s === "true", lowercaseString = (s) => s.toLowerCase(), hole1rmk9hu1qbyv9h, unionmzsp1a11bklzeAllows = (data, ctx) => {
 	switch (data) {
 		case !1:
 		case !0: return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "boolean");
-}, union70lvwf156dqqyAllows = (data) => typeof data == "string" ? morphzv3w7k1453mvlAllows(data) : typeof data == "boolean" && unionmzsp1a11bklzeAllows(data), union70lvwf156dqqyApply = (data, ctx) => typeof data == "string" ? morphzv3w7k1453mvlApply(data, ctx) : typeof data == "boolean" ? unionmzsp1a11bklzeAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or boolean"), union70lvwf156dqqyTransform = (data, ctx) => typeof data == "string" ? morphzv3w7k1453mvlTransform(data, ctx) : data, union70lvwf156dqqy = [
-	union70lvwf156dqqyAllows,
-	union70lvwf156dqqyApply,
-	union70lvwf156dqqyTransform
-], union70lvwf156dqqyNode = freeze({
-	tfs: !0,
-	tApply: union70lvwf156dqqy[1],
-	tTransform: union70lvwf156dqqy[2],
-	allows: union70lvwf156dqqy[0]
-}), expressionijolx61i3zn5y = () => "(In: string) => To<boolean> | false | true", json1a12nd91ej0tjh = deepFreeze({
-	branches: [
-		{ morphs: [
-			"string",
-			"$ark.lowercaseString",
-			{
-				declaredOut: [{ unit: !1 }, { unit: !0 }],
-				morphs: [[{ unit: "false" }, { unit: "true" }], "$ark.parseBoolean"]
-			}
-		] },
-		{ unit: !1 },
-		{ unit: !0 }
-	],
-	meta: { jsonSchema: "$ark.object" }
-}), apply1tv5vp70qflprr = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
-	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, create15u0c561olv4w9 = (make, parts, attributes) => {
-	let rootApply = make(parts), validator = (data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = parts.allows, validator;
-}, union2w3k1q0errr94$1 = [
-	(data) => {
-		switch (data) {
-			case "false":
-			case "true": return morph1e3seui1b6gdlkAllows(data);
-			case "legacy": return !0;
-		}
-		return !1;
-	},
-	(data, ctx) => {
-		switch (data) {
-			case "false":
-			case "true": return morph1e3seui1b6gdlkApply(data, ctx);
-			case "legacy": return !0;
-		}
-		return !failsWith(ctx, data, "discriminant", "\"false\", \"true\" or \"legacy\"");
-	},
-	(data) => {
-		switch (data) {
-			case "false":
-			case "true": return morph1e3seui1b6gdlkTransform(data);
-		}
-		return data;
-	}
-], union2w3k1q0errr94 = freeze({
-	tfs: !0,
-	tApply: union2w3k1q0errr94$1[1],
-	tTransform: union2w3k1q0errr94$1[2],
-	allows: union2w3k1q0errr94$1[0]
-}), morph6n0gt0w10sdcR1 = type.errors, morph6n0gt0w10sdcR4 = union2w3k1q0errr94, morph6n0gt0w10sdcAllows = (data) => !0, morph6n0gt0w10sdcApply = (data) => !0, morph6n0gt0w10sdcTransform = (data, ctx) => {
-	let morphed0 = lowercaseString(data);
-	if (morphed0 instanceof morph6n0gt0w10sdcR1) return addErrors(ctx, morphed0), data;
-	let morphed1 = pipeTransformed(ctx, morph6n0gt0w10sdcR4, morphed0);
-	return ctx._errors !== void 0 && morphed1 === ctx._errors ? data : morphed1;
-}, union1k1fv9g0ordwelAllows = (data) => typeof data == "string" ? morph6n0gt0w10sdcAllows(data) : typeof data == "boolean" && unionmzsp1a11bklzeAllows(data), union1k1fv9g0ordwelApply = (data, ctx) => typeof data == "string" ? morph6n0gt0w10sdcApply(data, ctx) : typeof data == "boolean" ? unionmzsp1a11bklzeAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or boolean"), union1k1fv9g0ordwelTransform = (data, ctx) => typeof data == "string" ? morph6n0gt0w10sdcTransform(data, ctx) : data, union1k1fv9g0ordwel = [
-	union1k1fv9g0ordwelAllows,
-	union1k1fv9g0ordwelApply,
-	union1k1fv9g0ordwelTransform
-], union1k1fv9g0ordwelNode = freeze({
-	tfs: !0,
-	tApply: union1k1fv9g0ordwel[1],
-	tTransform: union1k1fv9g0ordwel[2],
-	allows: union1k1fv9g0ordwel[0]
-}), expression1hytyy81cfpmeo = () => "(In: string) => To<\"legacy\" | false | true> | false | true", jsonj53juz04qmdu2 = deepFreeze({
-	branches: [
-		{ morphs: [
-			"string",
-			"$ark.lowercaseString",
-			[{
-				declaredOut: [{ unit: !1 }, { unit: !0 }],
-				morphs: [[{ unit: "false" }, { unit: "true" }], "$ark.parseBoolean"]
-			}, { unit: "legacy" }]
-		] },
-		{ unit: !1 },
-		{ unit: !0 }
-	],
-	meta: { jsonSchema: "$ark.object" }
-}), apply1qz7ve0zds40j = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
-	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, hole1rmk9hu1qbyv9h, create1qlp00v14uo0jp = (make, parts) => {
-	let rootApply = make(parts), validator = (data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = parts.allows, validator;
-}, created0$1 = create15u0c561olv4w9(apply1tv5vp70qflprr, union70lvwf156dqqyNode, {
-	expression: expressionijolx61i3zn5y(),
-	description: "a morph from a string to boolean, false or true",
-	json: json1a12nd91ej0tjh,
-	toJSON: () => json1a12nd91ej0tjh
-}), created1 = create15u0c561olv4w9(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode, {
-	expression: expression1hytyy81cfpmeo(),
-	description: "a morph from a string to \"legacy\", false or true, false or true",
-	json: jsonj53juz04qmdu2,
-	toJSON: () => jsonj53juz04qmdu2
-}), intersection1rfsk611exfzqaApply = (data, ctx) => data instanceof Object || Object(data) === data ? predicate1vhgqp21v2yfm0Apply$1(data, ctx) : !failsWith(ctx, data, "domain", "an object"), predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
-	let errN = ctx.errN;
-	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
 }, create1vh395w0jelxgl = (allows, apply) => {
 	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : applyErrors(apply, data, runtimeConfig, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail, Traversal);
 	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, validator;
+}, intersection1rfsk611exfzqaApply = (data, ctx) => data instanceof Object || Object(data) === data ? predicate1vhgqp21v2yfm0Apply$1(data, ctx) : !failsWith(ctx, data, "domain", "an object"), predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
 }, held = (validator, ...inputs) => {
 	if (inputs.includes(void 0)) throw Error("A precompiled validator reads a value that isn't set");
 	return validator;
 }, nonArrayObject = (value, ctx) => typeof value == "object" && !Array.isArray(value) || ctx.mustBe("an object"), plainObject = held(create1vh395w0jelxgl((data) => !(!(data instanceof Object || Object(data) === data) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection1rfsk611exfzqaApply), function() {
 	return hole1rmk9hu1qbyv9h = arguments[0], !0;
-}(nonArrayObject)), booleanOrStringBoolSchema = created0$1, commonConfigDefinition = {
-	"latest?": created1,
-	"prerelease?": booleanOrStringBoolSchema,
-	"prerelease-identifier?": "string",
-	"include-pre-releases?": booleanOrStringBoolSchema,
-	"commitish?": "string",
-	"header?": "string",
-	"footer?": "string",
-	"filter-by-range?": "string"
-}, intersection5et56k08qt8isAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty") : !failsWith(ctx, data, "domain", "a string"), intersectionovbqhc0t5nbksAllows = (data, ctx) => {
+}(nonArrayObject)), intersection5et56k08qt8isAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty") : !failsWith(ctx, data, "domain", "a string"), intersectionovbqhc0t5nbksAllows = (data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
 	for (let i = 0; i < data.length; i++) if (!intersection5et56k08qt8isAllows(data[i]) && (typeof data[i] == "string" ? !ctx?._e || failsVal(ctx, data, i, "minLength", "non-empty") : !ctx?._e || failsVal(ctx, data, i, "domain", "a string"))) return !1;
 	return !0;
@@ -2362,6 +2226,9 @@ var inProgress = {
 		return addMorphErrs(ctx, result), ctx.fin(onFail);
 	}
 	return result;
+}, create1qlp00v14uo0jp = (make, parts) => {
+	let rootApply = make(parts), validator = (data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = parts.allows, validator;
 }, hole7c4hlz094a3hv, predicate1mg9z540rlqegvAllows = (data, ctx) => hole7c4hlz094a3hv(data, ctx), intersectionhmwjq90qdh5o6 = [(data, ctx) => !!predicate1mg9z540rlqegvAllows(data, ctx), (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole7c4hlz094a3hv(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole7c4hlz094a3hv })), data) : !ctx.failFast || ctx.errN === errN;
@@ -4449,7 +4316,90 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 	info() {},
 	warning() {},
 	error() {}
-}, intersectionva77sf1b4nkweAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty", "Unable to find a token. Please see input 'token'.") : !failsWith(ctx, data, "domain", "a string", "Unable to find a token. Please see input 'token'."), intersectionva77sf1b4nkwe = [intersectionva77sf1b4nkweAllows], expression1gjisfn1fy0h5o = () => "string >= 1", jsonl5dixm0iqn8g0 = deepFreeze({ message: "Unable to find a token. Please see input 'token'." }), json1gpdfuj02z1crc = deepFreeze({
+}, union1qaerco1phixtqAllows = (data, ctx) => {
+	switch (data) {
+		case "false":
+		case "true": return !0;
+	}
+	return !failsWith(ctx, data, "discriminant", "\"false\" or \"true\"");
+}, morph1e3seui1b6gdlkR1 = type.errors, morph1e3seui1b6gdlkAllows = (data) => union1qaerco1phixtqAllows(data), morph1e3seui1b6gdlkApply = (data, ctx) => union1qaerco1phixtqAllows(data, ctx), morph1e3seui1b6gdlkTransform = (data) => {
+	let morphed1 = parseBoolean(data);
+	return morphed1 instanceof morph1e3seui1b6gdlkR1 ? new TransformErrors(morphed1, data) : morphed1;
+}, morph1e3seui1b6gdlk$1 = [
+	morph1e3seui1b6gdlkAllows,
+	morph1e3seui1b6gdlkApply,
+	morph1e3seui1b6gdlkTransform
+], morph1e3seui1b6gdlk = freeze({
+	tfs: !0,
+	tApply: morph1e3seui1b6gdlk$1[1],
+	tTransform: morph1e3seui1b6gdlk$1[2],
+	allows: morph1e3seui1b6gdlk$1[0]
+}), morphzv3w7k1453mvlR1 = type.errors, morphzv3w7k1453mvlR4 = morph1e3seui1b6gdlk, morphzv3w7k1453mvlAllows = (data) => !0, morphzv3w7k1453mvlApply = (data) => !0, morphzv3w7k1453mvlTransform = (data, ctx) => {
+	let morphed0 = lowercaseString(data);
+	if (morphed0 instanceof morphzv3w7k1453mvlR1) return addErrors(ctx, morphed0), data;
+	let morphed1 = pipeTransformed(ctx, morphzv3w7k1453mvlR4, morphed0);
+	return ctx._errors !== void 0 && morphed1 === ctx._errors ? data : morphed1;
+}, union70lvwf156dqqyAllows = (data) => typeof data == "string" ? morphzv3w7k1453mvlAllows(data) : typeof data == "boolean" && unionmzsp1a11bklzeAllows(data), union70lvwf156dqqyApply = (data, ctx) => typeof data == "string" ? morphzv3w7k1453mvlApply(data, ctx) : typeof data == "boolean" ? unionmzsp1a11bklzeAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or boolean"), union70lvwf156dqqyTransform = (data, ctx) => typeof data == "string" ? morphzv3w7k1453mvlTransform(data, ctx) : data, union70lvwf156dqqy = [
+	union70lvwf156dqqyAllows,
+	union70lvwf156dqqyApply,
+	union70lvwf156dqqyTransform
+], union70lvwf156dqqyNode = freeze({
+	tfs: !0,
+	tApply: union70lvwf156dqqy[1],
+	tTransform: union70lvwf156dqqy[2],
+	allows: union70lvwf156dqqy[0]
+}), apply1tv5vp70qflprr = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
+	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
+	return ctx.hasError() ? ctx.fin(onFail) : result;
+}, union2w3k1q0errr94$1 = [
+	(data) => {
+		switch (data) {
+			case "false":
+			case "true": return morph1e3seui1b6gdlkAllows(data);
+			case "legacy": return !0;
+		}
+		return !1;
+	},
+	(data, ctx) => {
+		switch (data) {
+			case "false":
+			case "true": return morph1e3seui1b6gdlkApply(data, ctx);
+			case "legacy": return !0;
+		}
+		return !failsWith(ctx, data, "discriminant", "\"false\", \"true\" or \"legacy\"");
+	},
+	(data) => {
+		switch (data) {
+			case "false":
+			case "true": return morph1e3seui1b6gdlkTransform(data);
+		}
+		return data;
+	}
+], union2w3k1q0errr94 = freeze({
+	tfs: !0,
+	tApply: union2w3k1q0errr94$1[1],
+	tTransform: union2w3k1q0errr94$1[2],
+	allows: union2w3k1q0errr94$1[0]
+}), morph6n0gt0w10sdcR1 = type.errors, morph6n0gt0w10sdcR4 = union2w3k1q0errr94, morph6n0gt0w10sdcAllows = (data) => !0, morph6n0gt0w10sdcApply = (data) => !0, morph6n0gt0w10sdcTransform = (data, ctx) => {
+	let morphed0 = lowercaseString(data);
+	if (morphed0 instanceof morph6n0gt0w10sdcR1) return addErrors(ctx, morphed0), data;
+	let morphed1 = pipeTransformed(ctx, morph6n0gt0w10sdcR4, morphed0);
+	return ctx._errors !== void 0 && morphed1 === ctx._errors ? data : morphed1;
+}, union1k1fv9g0ordwelAllows = (data) => typeof data == "string" ? morph6n0gt0w10sdcAllows(data) : typeof data == "boolean" && unionmzsp1a11bklzeAllows(data), union1k1fv9g0ordwelApply = (data, ctx) => typeof data == "string" ? morph6n0gt0w10sdcApply(data, ctx) : typeof data == "boolean" ? unionmzsp1a11bklzeAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or boolean"), union1k1fv9g0ordwelTransform = (data, ctx) => typeof data == "string" ? morph6n0gt0w10sdcTransform(data, ctx) : data, union1k1fv9g0ordwel = [
+	union1k1fv9g0ordwelAllows,
+	union1k1fv9g0ordwelApply,
+	union1k1fv9g0ordwelTransform
+], union1k1fv9g0ordwelNode = freeze({
+	tfs: !0,
+	tApply: union1k1fv9g0ordwel[1],
+	tTransform: union1k1fv9g0ordwel[2],
+	allows: union1k1fv9g0ordwel[0]
+}), apply1qz7ve0zds40j = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
+	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
+	return ctx.hasError() ? ctx.fin(onFail) : result;
+}, intersectionva77sf1b4nkweAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty", "Unable to find a token. Please see input 'token'.") : !failsWith(ctx, data, "domain", "a string", "Unable to find a token. Please see input 'token'."), expression1gjisfn1fy0h5o = () => "string >= 1", jsonl5dixm0iqn8g0 = deepFreeze({ message: "Unable to find a token. Please see input 'token'." }), json1gpdfuj02z1crc = deepFreeze({
 	domain: {
 		domain: "string",
 		meta: jsonl5dixm0iqn8g0
@@ -4459,7 +4409,7 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 		meta: jsonl5dixm0iqn8g0
 	},
 	meta: jsonl5dixm0iqn8g0
-}), created0 = ((allows, attributes) => {
+}), created2 = ((allows, attributes) => {
 	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
 	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = allows, validator;
 })(intersectionva77sf1b4nkweAllows, {
@@ -4473,9 +4423,9 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 		...inputs,
 		token
 	};
-}, sharedActionInputDefinition = {
+}, actionBooleanSchema = create1qlp00v14uo0jp(apply1tv5vp70qflprr, union70lvwf156dqqyNode), actionLatestSchema = create1qlp00v14uo0jp(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode), sharedActionInputDefinition = {
 	"config-name": "string = 'release-drafter.yml'",
-	token: created0
+	token: created2
 }, defineActionInputNames = () => (names, ..._missing) => names, readActionInputs = (names) => {
 	let inputs = {};
 	for (let name of names) {
@@ -5492,4 +5442,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsIn as $, create1qlp00v14uo0jp as A, stripTagPrefix as At, union70lvwf156dqqyNode as B, intersectionovbqhc0t5nbksAllows as C, transformedInApply as Ct, plainObject as D, formatErrorMessage as Dt, commonConfigDefinition as E, extractLabelNames as Et, union1k1fv9g0ordwelTransform as F, checkDigest as G, unionmzsp1a11bklzeAllows as H, apply1tv5vp70qflprr as I, checkInput as J, checkFacts as K, union70lvwf156dqqy as L, union1k1fv9g0ordwel as M, error as Mt, union1k1fv9g0ordwelAllows as N, info as Nt, held as O, mapConcurrent as Ot, union1k1fv9g0ordwelApply as P, setFailed as Pt, failsBranches as Q, union70lvwf156dqqyAllows as R, stringToRegex as S, throwOnDefault as St, booleanOrStringBoolSchema as T, createPathMatcher as Tt, applyNodeErrors as U, union70lvwf156dqqyTransform as V, assign as W, describeShape as X, contextualValidatorPrototype as Y, failsAt as Z, writeActionOutputs as _, missingTextOf as _t, getGitHubAdapterOptions as a, unfrozenMeta as at, intersectionva77sf1b4nkweAllows as b, setPrototypeOf as bt, getGitHubOctokit as c, ThrownIssues as ct, createGitHubOctokit as d, computeDefaultValueMorph as dt, failsKeyWith as et, deriveEndpoints as f, copyOf as ft, parseActionInputs as g, listedIssue as gt, defineActionInputNames as h, keepOwn as ht, actionLogger as i, siteOf as it, hole1rmk9hu1qbyv9h as j, trimTrailingSlashes as jt, create1vh395w0jelxgl as k, stripBranchRefPrefix as kt, getRepository as l, Traversal as lt, context as m, failsVal as mt, ConfigError as n, failsWith as nt, getGitHubClientCacheKey as o, unreadErrors as ot, fetchGitHubRepositoryConfig as p, describePredicate as pt, checkHeld as q, describeConfigTarget as r, freeze as rt, getGitHubGraphql as s, Issues as st, composeConfigGet as t, failsListed as tt, createGitHubGraphql as u, addMorphErrs as ut, sharedActionInputDefinition as v, runtimeConfig as vt, intersection5et56k08qt8isAllows as w, transformsValid as wt, noopLogger as x, silentCtx as xt, intersectionva77sf1b4nkwe as y, setOwnValue as yt, union70lvwf156dqqyApply as z };
+export { siteOf as $, stringToRegex as A, checkDigest as B, union1k1fv9g0ordwelApply as C, mapConcurrent as Ct, union70lvwf156dqqyNode as D, error as Dt, union70lvwf156dqqyApply as E, trimTrailingSlashes as Et, held as F, describeShape as G, checkHeld as H, create1vh395w0jelxgl as I, failsIn as J, failsAt as K, unionmzsp1a11bklzeAllows as L, intersectionovbqhc0t5nbksAllows as M, intersection5et56k08qt8isAllows as N, union70lvwf156dqqyTransform as O, info as Ot, plainObject as P, freeze as Q, hole1rmk9hu1qbyv9h as R, union1k1fv9g0ordwelAllows as S, formatErrorMessage as St, union70lvwf156dqqyAllows as T, stripTagPrefix as Tt, checkInput as U, checkFacts as V, contextualValidatorPrototype as W, failsListed as X, failsKeyWith as Y, failsWith as Z, writeActionOutputs as _, throwOnDefault as _t, getGitHubAdapterOptions as a, addMorphErrs as at, sharedActionInputDefinition as b, createPathMatcher as bt, getGitHubOctokit as c, describePredicate as ct, createGitHubOctokit as d, listedIssue as dt, unfrozenMeta as et, deriveEndpoints as f, missingTextOf as ft, parseActionInputs as g, silentCtx as gt, defineActionInputNames as h, setPrototypeOf as ht, actionLogger as i, Traversal as it, create1qlp00v14uo0jp as j, noopLogger as k, setFailed as kt, getRepository as l, failsVal as lt, context as m, setOwnValue as mt, ConfigError as n, Issues as nt, getGitHubClientCacheKey as o, computeDefaultValueMorph as ot, fetchGitHubRepositoryConfig as p, runtimeConfig as pt, failsBranches as q, describeConfigTarget as r, ThrownIssues as rt, getGitHubGraphql as s, copyOf as st, composeConfigGet as t, unreadErrors as tt, createGitHubGraphql as u, keepOwn as ut, actionBooleanSchema as v, transformedInApply as vt, union1k1fv9g0ordwelTransform as w, stripBranchRefPrefix as wt, intersectionva77sf1b4nkweAllows as x, extractLabelNames as xt, actionLatestSchema as y, transformsValid as yt, applyNodeErrors as z };

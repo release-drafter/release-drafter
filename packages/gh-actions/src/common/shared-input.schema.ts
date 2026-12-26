@@ -13,6 +13,22 @@ export const resolveActionToken = <T extends { token?: string }>(
   return { ...inputs, token }
 }
 
+/**
+ * Parses a GitHub Action boolean input (`true`/`false`, case-insensitive) or
+ * native boolean, since `@actions/core` `getInput()` always returns strings.
+ */
+export const actionBooleanSchema = type('boolean').or(
+  type('string.lower').to('string.boolean.parse'),
+)
+
+/**
+ * Parses a GitHub Action `latest` input (`true`/`false`/`legacy`,
+ * case-insensitive) or native boolean.
+ */
+export const actionLatestSchema = type('boolean').or(
+  type('string.lower').to("string.boolean.parse | 'legacy'"),
+)
+
 /** Input fields shared across all GitHub Actions entrypoints. */
 export const sharedActionInputDefinition = {
   'config-name': "string = 'release-drafter.yml'",

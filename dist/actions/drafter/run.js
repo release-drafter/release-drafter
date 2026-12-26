@@ -1,5 +1,5 @@
-import { $ as failsIn, A as create1qlp00v14uo0jp, At as stripTagPrefix, B as union70lvwf156dqqyNode, Ct as transformedInApply, Dt as formatErrorMessage, E as commonConfigDefinition, Et as extractLabelNames, I as apply1tv5vp70qflprr, J as checkInput, K as checkFacts, L as union70lvwf156dqqy, M as union1k1fv9g0ordwel, Nt as info, Ot as mapConcurrent, Pt as setFailed, St as throwOnDefault, T as booleanOrStringBoolSchema, U as applyNodeErrors, W as assign, X as describeShape, Y as contextualValidatorPrototype, _ as writeActionOutputs, _t as missingTextOf, a as getGitHubAdapterOptions, at as unfrozenMeta, bt as setPrototypeOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as computeDefaultValueMorph, f as deriveEndpoints, ft as copyOf, g as parseActionInputs, h as defineActionInputNames, ht as keepOwn, i as actionLogger, it as siteOf, jt as trimTrailingSlashes, kt as stripBranchRefPrefix, l as getRepository, lt as Traversal, m as context, mt as failsVal, nt as failsWith, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, rt as freeze, u as createGitHubGraphql, ut as addMorphErrs, v as sharedActionInputDefinition, vt as runtimeConfig, wt as transformsValid, x as noopLogger, y as intersectionva77sf1b4nkwe, yt as setOwnValue } from "../../chunks/config.js";
-import { C as changeForCategory, D as commitAuthors, E as commitAuthorKey, O as splitCommitMessage, S as changeDate, T as changeTitle, _ as filterChangesByPreCategories, a as COERCE, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as getChangelogCategories, w as changeReference, x as needsPullRequestChangedFiles, y as getVersionResolverCategories } from "../../chunks/get-release-drafter-config.js";
+import { $ as siteOf, B as checkDigest, C as union1k1fv9g0ordwelApply, Ct as mapConcurrent, D as union70lvwf156dqqyNode, E as union70lvwf156dqqyApply, Et as trimTrailingSlashes, G as describeShape, J as failsIn, O as union70lvwf156dqqyTransform, Ot as info, Q as freeze, S as union1k1fv9g0ordwelAllows, St as formatErrorMessage, T as union70lvwf156dqqyAllows, Tt as stripTagPrefix, U as checkInput, V as checkFacts, W as contextualValidatorPrototype, Z as failsWith, _ as writeActionOutputs, _t as throwOnDefault, a as getGitHubAdapterOptions, at as addMorphErrs, b as sharedActionInputDefinition, c as getGitHubOctokit, d as createGitHubOctokit, et as unfrozenMeta, f as deriveEndpoints, ft as missingTextOf, g as parseActionInputs, h as defineActionInputNames, ht as setPrototypeOf, i as actionLogger, it as Traversal, j as create1qlp00v14uo0jp, k as noopLogger, kt as setFailed, l as getRepository, lt as failsVal, m as context, mt as setOwnValue, o as getGitHubClientCacheKey, ot as computeDefaultValueMorph, p as fetchGitHubRepositoryConfig, pt as runtimeConfig, st as copyOf, u as createGitHubGraphql, ut as keepOwn, v as actionBooleanSchema, vt as transformedInApply, w as union1k1fv9g0ordwelTransform, wt as stripBranchRefPrefix, x as intersectionva77sf1b4nkweAllows, xt as extractLabelNames, y as actionLatestSchema, yt as transformsValid, z as applyNodeErrors } from "../../chunks/config.js";
+import { C as changeDate, D as commitAuthorKey, E as changeTitle, O as commitAuthors, S as needsPullRequestChangedFiles, T as changeReference, _ as evaluateCategories, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, k as splitCommitMessage, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as changeForCategory, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { a as ResolveCommitishDocument, i as PollCommitAssociationsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolvePullRequestCommitishDocument, r as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
@@ -1558,90 +1558,83 @@ ${renderTemplate({
 	async getRepositoryConfig(request) {
 		return fetchGitHubRepositoryConfig(this.octokit, request);
 	}
-}, createGitHubAdapter = (options) => new GitHubAdapter(options), localoipiw51tekip8 = ([intersectionva77sf1b4nkweAllows], [union70lvwf156dqqyAllows, union70lvwf156dqqyApply, union70lvwf156dqqyTransform], [union1k1fv9g0ordwelAllows, union1k1fv9g0ordwelApply, union1k1fv9g0ordwelTransform], ...refs) => {
-	let intersection21aqpm0gg9sq1R2 = refs[0], intersection21aqpm0gg9sq1R3 = refs[1], intersection21aqpm0gg9sq1R4 = refs[2], intersection21aqpm0gg9sq1R5 = refs[3], intersection21aqpm0gg9sq1R6 = refs[4], intersection21aqpm0gg9sq1R7 = refs[5], intersection21aqpm0gg9sq1R8 = refs[6], intersection21aqpm0gg9sq1R9 = refs[7], intersection21aqpm0gg9sq1Allows = (data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "from" in data && typeof data.from != "string" || "name" in data && typeof data.name != "string" || "tag" in data && typeof data.tag != "string" || "version" in data && typeof data.version != "string" || "publish" in data && !union70lvwf156dqqyAllows(data.publish) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"]) || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string"), intersection21aqpm0gg9sq1Apply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection21aqpm0gg9sq1R2.m)) && (!("from" in data) || typeof data.from == "string" || !!ctx?._e && !failsVal(ctx, data, "from", "domain", "a string")) && (!("name" in data) || typeof data.name == "string" || !!ctx?._e && !failsVal(ctx, data, "name", "domain", "a string")) && (!("tag" in data) || typeof data.tag == "string" || !!ctx?._e && !failsVal(ctx, data, "tag", "domain", "a string")) && (!("version" in data) || typeof data.version == "string" || !!ctx?._e && !failsVal(ctx, data, "version", "domain", "a string")) && optionalg6j5460at0usjApply(data, ctx) && optional1fwzlle1rytr73Apply(data, ctx) && optionall0rmd407ruvmzApply(data, ctx) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || typeof data["prerelease-identifier"] == "string" || !!ctx?._e && !failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || typeof data.commitish == "string" || !!ctx?._e && !failsVal(ctx, data, "commitish", "domain", "a string")) && (!("header" in data) || typeof data.header == "string" || !!ctx?._e && !failsVal(ctx, data, "header", "domain", "a string")) && (!("footer" in data) || typeof data.footer == "string" || !!ctx?._e && !failsVal(ctx, data, "footer", "domain", "a string")) && (!("filter-by-range" in data) || typeof data["filter-by-range"] == "string" || !!ctx?._e && !failsVal(ctx, data, "filter-by-range", "domain", "a string")) : !failsWith(ctx, data, "domain", "an object"), optionalg6j5460at0usjApply = (data, ctx) => {
-		if ("publish" in data) {
-			if (ctx.path.push("publish"), intersection21aqpm0gg9sq1R3(ctx) && union70lvwf156dqqyAllows(data.publish, ctx)) intersection21aqpm0gg9sq1R4(ctx, union70lvwf156dqqyTransform(data.publish, ctx));
-			else if (!union70lvwf156dqqyApply(data.publish, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optional1fwzlle1rytr73Apply = (data, ctx) => {
-		if ("dry-run" in data) {
-			if (ctx.path.push("dry-run"), intersection21aqpm0gg9sq1R3(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) intersection21aqpm0gg9sq1R4(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
-			else if (!union70lvwf156dqqyApply(data["dry-run"], ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optionall0rmd407ruvmzApply = (data, ctx) => {
-		if ("latest" in data) {
-			if (ctx.path.push("latest"), intersection21aqpm0gg9sq1R3(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) intersection21aqpm0gg9sq1R4(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
-			else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optionalj9fxvx0y3q7gkApply = (data, ctx) => {
-		if ("prerelease" in data) {
-			if (ctx.path.push("prerelease"), intersection21aqpm0gg9sq1R3(ctx) && union70lvwf156dqqyAllows(data.prerelease, ctx)) intersection21aqpm0gg9sq1R4(ctx, union70lvwf156dqqyTransform(data.prerelease, ctx));
-			else if (!union70lvwf156dqqyApply(data.prerelease, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optional1dey0ae06icf19Apply = (data, ctx) => {
-		if ("include-pre-releases" in data) {
-			if (ctx.path.push("include-pre-releases"), intersection21aqpm0gg9sq1R3(ctx) && union70lvwf156dqqyAllows(data["include-pre-releases"], ctx)) intersection21aqpm0gg9sq1R4(ctx, union70lvwf156dqqyTransform(data["include-pre-releases"], ctx));
-			else if (!union70lvwf156dqqyApply(data["include-pre-releases"], ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	};
-	return [
-		intersection21aqpm0gg9sq1Allows,
-		intersection21aqpm0gg9sq1Apply,
-		(data, ctx) => {
-			let errN = ctx.errN, out = data, value0 = data.publish, transformed0 = value0;
-			"publish" in data && (ctx.path.push("publish"), transformed0 = union70lvwf156dqqyTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = intersection21aqpm0gg9sq1R5(data), intersection21aqpm0gg9sq1R6(out, "publish", transformed0));
-			let value1 = data["dry-run"], transformed1 = value1;
-			"dry-run" in data && (ctx.path.push("dry-run"), transformed1 = union70lvwf156dqqyTransform(value1, ctx), ctx.path.pop()), Object.is(transformed1, value1) || (out === data && (out = intersection21aqpm0gg9sq1R5(data)), intersection21aqpm0gg9sq1R6(out, "dry-run", transformed1));
-			let value2 = data.latest, transformed2 = value2;
-			"latest" in data && (ctx.path.push("latest"), transformed2 = union1k1fv9g0ordwelTransform(value2, ctx), ctx.path.pop()), Object.is(transformed2, value2) || (out === data && (out = intersection21aqpm0gg9sq1R5(data)), intersection21aqpm0gg9sq1R6(out, "latest", transformed2));
-			let value3 = data.prerelease, transformed3 = value3;
-			"prerelease" in data && (ctx.path.push("prerelease"), transformed3 = union70lvwf156dqqyTransform(value3, ctx), ctx.path.pop()), Object.is(transformed3, value3) || (out === data && (out = intersection21aqpm0gg9sq1R5(data)), intersection21aqpm0gg9sq1R6(out, "prerelease", transformed3));
-			let value4 = data["include-pre-releases"], transformed4 = value4;
-			if ("include-pre-releases" in data && (ctx.path.push("include-pre-releases"), transformed4 = union70lvwf156dqqyTransform(value4, ctx), ctx.path.pop()), Object.is(transformed4, value4) || (out === data && (out = intersection21aqpm0gg9sq1R5(data)), intersection21aqpm0gg9sq1R6(out, "include-pre-releases", transformed4)), ctx.errN > errN) return data;
-			if ("config-name" in data || (out === data && (out = intersection21aqpm0gg9sq1R5(data)), out["config-name"] = "release-drafter.yml"), !("publish" in data)) {
-				out === data && (out = intersection21aqpm0gg9sq1R5(data));
-				let defaulted = intersection21aqpm0gg9sq1R7(out, ctx);
-				defaulted !== out && intersection21aqpm0gg9sq1R8(ctx, defaulted);
-			}
-			return ctx.errN > errN ? data : (out !== data && intersection21aqpm0gg9sq1R9(out, data, "config-name", "token", "from", "name", "tag", "version", "publish", "dry-run", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range"), out);
-		}
-	];
-}, apply106evgj07p5a3x = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+}, createGitHubAdapter = (options) => new GitHubAdapter(options), default1ndmbq80u6izbo = computeDefaultValueMorph("publish", ((make, parts, meta = unfrozenMeta) => {
+	let rootApply = make(parts), validator = setPrototypeOf((data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail), contextualValidatorPrototype);
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.meta = meta, validator.allows = parts.allows, validator;
+})((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, metayskni61fpli35 = freeze({ jsonSchema: freeze({ anyOf: freeze([freeze({ type: "boolean" }), freeze({
-	type: "string",
-	enum: freeze(["true", "false"])
-})]) }) }), create1qjpmal167q2ol = (make, parts, meta = unfrozenMeta) => {
-	let rootApply = make(parts), validator = setPrototypeOf((data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail), contextualValidatorPrototype);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.meta = meta, validator.allows = parts.allows, validator;
-}, created0 = (() => {
-	let shape0 = {}, traversals0 = localoipiw51tekip8(intersectionva77sf1b4nkwe, union70lvwf156dqqy, union1k1fv9g0ordwel, { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, transformsValid, transformedInApply, copyOf, setOwnValue, (data, ctx) => default0(data, ctx), addMorphErrs, keepOwn);
-	freeze(assign(shape0, {
-		tfs: !0,
-		tApply: traversals0[1],
-		tTransform: traversals0[2],
-		allows: traversals0[0]
-	}));
-	let validator0 = create1qlp00v14uo0jp(apply106evgj07p5a3x, shape0), validator1 = create1qjpmal167q2ol(apply1tv5vp70qflprr, union70lvwf156dqqyNode, metayskni61fpli35), default0 = computeDefaultValueMorph("publish", validator1, !1, {
-		alters: !0,
-		ctxMorph: !0,
-		tfs: !0
-	});
-	return validator0;
-})(), actionInputSchema = ((p0, p1, p2) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), checkFacts(describeShape(p2), "an object with keys latest?, prerelease?, prerelease-identifier?, include-pre-releases?, commitish?, header?, footer?, filter-by-range?"), checkInput(p2["prerelease-identifier?"], "string"), checkInput(p2["commitish?"], "string"), checkInput(p2["header?"], "string"), checkInput(p2["footer?"], "string"), checkInput(p2["filter-by-range?"], "string"), created0))(sharedActionInputDefinition, booleanOrStringBoolSchema, commonConfigDefinition), actionInputNames = defineActionInputNames()([
+}, union70lvwf156dqqyNode), !1, {
+	alters: !0,
+	ctxMorph: !0,
+	tfs: !0
+}), intersection12tlqik1ih1v67R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersection12tlqik1ih1v67R7 = default1ndmbq80u6izbo, intersection12tlqik1ih1v67Apply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection12tlqik1ih1v67R2.m)) && optionall0rmd407ruvmzApply(data, ctx) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || typeof data["prerelease-identifier"] == "string" || !!ctx?._e && !failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || typeof data.commitish == "string" || !!ctx?._e && !failsVal(ctx, data, "commitish", "domain", "a string")) && (!("header" in data) || typeof data.header == "string" || !!ctx?._e && !failsVal(ctx, data, "header", "domain", "a string")) && (!("footer" in data) || typeof data.footer == "string" || !!ctx?._e && !failsVal(ctx, data, "footer", "domain", "a string")) && (!("filter-by-range" in data) || typeof data["filter-by-range"] == "string" || !!ctx?._e && !failsVal(ctx, data, "filter-by-range", "domain", "a string")) && (!("from" in data) || typeof data.from == "string" || !!ctx?._e && !failsVal(ctx, data, "from", "domain", "a string")) && (!("name" in data) || typeof data.name == "string" || !!ctx?._e && !failsVal(ctx, data, "name", "domain", "a string")) && (!("tag" in data) || typeof data.tag == "string" || !!ctx?._e && !failsVal(ctx, data, "tag", "domain", "a string")) && (!("version" in data) || typeof data.version == "string" || !!ctx?._e && !failsVal(ctx, data, "version", "domain", "a string")) && optionalg6j5460at0usjApply(data, ctx) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optionall0rmd407ruvmzApply = (data, ctx) => {
+	if ("latest" in data) {
+		if (ctx.path.push("latest"), transformsValid(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) transformedInApply(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
+		else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, optionalj9fxvx0y3q7gkApply = (data, ctx) => {
+	if ("prerelease" in data) {
+		if (ctx.path.push("prerelease"), transformsValid(ctx) && union70lvwf156dqqyAllows(data.prerelease, ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data.prerelease, ctx));
+		else if (!union70lvwf156dqqyApply(data.prerelease, ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, optional1dey0ae06icf19Apply = (data, ctx) => {
+	if ("include-pre-releases" in data) {
+		if (ctx.path.push("include-pre-releases"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["include-pre-releases"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["include-pre-releases"], ctx));
+		else if (!union70lvwf156dqqyApply(data["include-pre-releases"], ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, optionalg6j5460at0usjApply = (data, ctx) => {
+	if ("publish" in data) {
+		if (ctx.path.push("publish"), transformsValid(ctx) && union70lvwf156dqqyAllows(data.publish, ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data.publish, ctx));
+		else if (!union70lvwf156dqqyApply(data.publish, ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, optional1fwzlle1rytr73Apply = (data, ctx) => {
+	if ("dry-run" in data) {
+		if (ctx.path.push("dry-run"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
+		else if (!union70lvwf156dqqyApply(data["dry-run"], ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, intersection12tlqik1ih1v67 = [
+	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || "from" in data && typeof data.from != "string" || "name" in data && typeof data.name != "string" || "tag" in data && typeof data.tag != "string" || "version" in data && typeof data.version != "string" || "publish" in data && !union70lvwf156dqqyAllows(data.publish) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"])),
+	intersection12tlqik1ih1v67Apply,
+	(data, ctx) => {
+		let errN = ctx.errN, out = data, value0 = data.latest, transformed0 = value0;
+		"latest" in data && (ctx.path.push("latest"), transformed0 = union1k1fv9g0ordwelTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = copyOf(data), setOwnValue(out, "latest", transformed0));
+		let value1 = data.prerelease, transformed1 = value1;
+		"prerelease" in data && (ctx.path.push("prerelease"), transformed1 = union70lvwf156dqqyTransform(value1, ctx), ctx.path.pop()), Object.is(transformed1, value1) || (out === data && (out = copyOf(data)), setOwnValue(out, "prerelease", transformed1));
+		let value2 = data["include-pre-releases"], transformed2 = value2;
+		"include-pre-releases" in data && (ctx.path.push("include-pre-releases"), transformed2 = union70lvwf156dqqyTransform(value2, ctx), ctx.path.pop()), Object.is(transformed2, value2) || (out === data && (out = copyOf(data)), setOwnValue(out, "include-pre-releases", transformed2));
+		let value3 = data.publish, transformed3 = value3;
+		"publish" in data && (ctx.path.push("publish"), transformed3 = union70lvwf156dqqyTransform(value3, ctx), ctx.path.pop()), Object.is(transformed3, value3) || (out === data && (out = copyOf(data)), setOwnValue(out, "publish", transformed3));
+		let value4 = data["dry-run"], transformed4 = value4;
+		if ("dry-run" in data && (ctx.path.push("dry-run"), transformed4 = union70lvwf156dqqyTransform(value4, ctx), ctx.path.pop()), Object.is(transformed4, value4) || (out === data && (out = copyOf(data)), setOwnValue(out, "dry-run", transformed4)), ctx.errN > errN) return data;
+		if ("config-name" in data || (out === data && (out = copyOf(data)), out["config-name"] = "release-drafter.yml"), !("publish" in data)) {
+			out === data && (out = copyOf(data));
+			let defaulted = intersection12tlqik1ih1v67R7(out, ctx);
+			defaulted !== out && addMorphErrs(ctx, defaulted);
+		}
+		return ctx.errN > errN ? data : (out !== data && keepOwn(out, data, "config-name", "token", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range", "from", "name", "tag", "version", "publish", "dry-run"), out);
+	}
+], intersection12tlqik1ih1v67Node = freeze({
+	tfs: !0,
+	tApply: intersection12tlqik1ih1v67[1],
+	tTransform: intersection12tlqik1ih1v67[2],
+	allows: intersection12tlqik1ih1v67[0]
+}), created0 = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
+	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
+	return ctx.hasError() ? ctx.fin(onFail) : result;
+}, intersection12tlqik1ih1v67Node), actionInputSchema = ((p0, p1, p2, p3) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), checkDigest(p1, "207rkv3ffcd"), created0))(sharedActionInputDefinition, commonConfigDefinition, actionBooleanSchema, actionLatestSchema), actionInputNames = defineActionInputNames()([
 	"config-name",
 	"token",
 	"name",

@@ -32,28 +32,27 @@ describe('core config schemas', () => {
     )
   })
 
-  it.each([
-    ['true', true],
-    ['TRUE', true],
-    ['True', true],
-    ['false', false],
-    ['FALSE', false],
-    ['False', false],
-    [true, true],
-    [false, false],
-  ])('parses boolean or boolean string %j as %s', (input, expected) => {
-    const parsed = configSchema.assert({
-      prerelease: input,
-      'include-pre-releases': input,
-      latest: input,
-    })
-    expect(parsed.prerelease).toBe(expected)
-    expect(parsed['include-pre-releases']).toBe(expected)
-    expect(parsed.latest).toBe(expected)
-  })
+  it.each([true, false])(
+    'accepts native boolean %s for prerelease, include-pre-releases, and latest',
+    (input) => {
+      const parsed = configSchema.assert({
+        prerelease: input,
+        'include-pre-releases': input,
+        latest: input,
+      })
+      expect(parsed.prerelease).toBe(input)
+      expect(parsed['include-pre-releases']).toBe(input)
+      expect(parsed.latest).toBe(input)
+    },
+  )
 
-  it('rejects invalid boolean strings', () => {
-    expect(configSchema({ prerelease: 'maybe' })).toBeInstanceOf(type.errors)
+  it('accepts latest: "legacy" and rejects string booleans in config files', () => {
+    expect(configSchema.assert({ latest: 'legacy' }).latest).toBe('legacy')
+    expect(configSchema({ prerelease: 'true' })).toBeInstanceOf(type.errors)
+    expect(configSchema({ 'include-pre-releases': 'false' })).toBeInstanceOf(
+      type.errors,
+    )
+    expect(configSchema({ latest: 'true' })).toBeInstanceOf(type.errors)
     expect(configSchema({ latest: 'maybe' })).toBeInstanceOf(type.errors)
   })
 

@@ -19,8 +19,8 @@ import {
 import type { JsonSchema, ToJsonSchema } from 'arktype'
 
 // Only `plainObject` uses `.narrow()` (to reject JS arrays at runtime, which
-// JSON Schema `type: "object"` already excludes). Morphs are disallowed here
-// unless they declare an explicit `jsonSchema` metadata override.
+// JSON Schema `type: "object"` already excludes). Config schemas carry no
+// morphs, so any unexpected morph fails schema generation loudly.
 const jsonSchemaFallback: ToJsonSchema.FallbackOption = {
   predicate: (ctx: ToJsonSchema.PredicateContext) => ctx.base,
 }
