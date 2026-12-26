@@ -493,7 +493,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       client.project(repository),
       {
         name: payload.name,
-        tagName: payload.tag,
+        tag_name: payload.tag,
         description: payload.body,
         ref: payload.targetCommitish,
       },

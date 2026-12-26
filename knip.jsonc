@@ -15,11 +15,7 @@
       "project": ["src/**/*.{ts,tsx}"],
       // External runtime imports come from bundled private adapters. The isolated
       // package consumer tests verify these dependencies in the published bundle.
-      "ignoreDependencies": [
-        "@gitbeaker/rest",
-        "@octokit/core",
-        "@octokit/plugin-paginate-rest",
-      ],
+      "ignoreDependencies": ["@octokit/core", "@octokit/plugin-paginate-rest"],
     },
   },
 }

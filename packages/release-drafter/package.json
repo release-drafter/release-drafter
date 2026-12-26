@@ -43,7 +43,6 @@
     "test:run": "vp test run"
   },
   "dependencies": {
-    "@gitbeaker/rest": "44.1.10",
     "@octokit/core": "^7.0.8",
     "@octokit/plugin-paginate-rest": "^16.0.0"
   },
