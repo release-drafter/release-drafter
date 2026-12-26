@@ -30,26 +30,31 @@ export const renderTemplate = (params: {
 }) => {
   const { template, object, replacers } = params
 
-  const input = template.replace(/(\$[A-Z_]+)/g, (_, k: string): string => {
-    let result: string
+  const isValidKey = (key: unknown): key is keyof typeof object =>
+    (key as keyof typeof object) in object &&
+    object[key as keyof typeof object] !== undefined &&
+    object[key as keyof typeof object] !== null
 
-    const isValidKey = (key: unknown): key is keyof typeof object =>
-      (key as keyof typeof object) in object &&
-      object[key as keyof typeof object] !== undefined &&
-      object[key as keyof typeof object] !== null
-
-    if (!isValidKey(k)) {
-      result = k
-    } else if (typeof object[k] === 'object') {
-      const nested = object[k] as NestedTemplate
-      result = renderTemplate({
-        template: nested.template,
-        object: nested,
-      })
-    } else {
-      result = `${object[k]}`
+  const input = template.replace(/(\$[A-Z_]+)/g, (_, match: string): string => {
+    // A trailing underscore may be literal text rather than part of the name
+    // (e.g. `$MAJOR_$MINOR`), so drop it when the full name is unknown.
+    const name = match.replace(/_+$/, '')
+    const k = isValidKey(match) ? match : isValidKey(name) ? name : null
+    if (k === null) {
+      return match
     }
-    return result
+
+    const suffix = match.slice(k.length)
+    if (typeof object[k] === 'object') {
+      const nested = object[k] as NestedTemplate
+      return (
+        renderTemplate({
+          template: nested.template,
+          object: nested,
+        }) + suffix
+      )
+    }
+    return `${object[k]}${suffix}`
   })
 
   return applyReplacers(input, replacers)
