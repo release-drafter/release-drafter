@@ -44,20 +44,25 @@ export async function run(): Promise<void> {
     const octokit = getGitHubOctokit(input.token)
     const payload = context.payload as PullRequestPayload
     const needsFiles = config.autolabeler.some((rule) => rule.files.length > 0)
-    const [files, currentLabels] = await Promise.all([
+    const [filesResult, currentLabelsResult] = await Promise.allSettled([
       needsFiles
         ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
             repository: getRepository(),
             number: payload.number,
           })
-        : [],
+        : Promise.resolve<string[]>([]),
       config['sync-labels']
         ? octokit.paginate(
             'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
             { ...context.repo, issue_number: payload.number, per_page: 100 },
           )
-        : [],
+        : Promise.resolve<{ name: string }[]>([]),
     ])
+    if (filesResult.status === 'rejected') throw filesResult.reason
+    if (currentLabelsResult.status === 'rejected')
+      throw currentLabelsResult.reason
+    const files = filesResult.value
+    const currentLabels = currentLabelsResult.value
     const result = matchLabels({
       config,
       pullRequest: {
@@ -113,23 +118,39 @@ export async function run(): Promise<void> {
         )
       }
     } else if (labelsToRemove.length > 0) {
-      await mapConcurrent(
+      let failed = false
+      const removals = await mapConcurrent(
         labelsToRemove,
         LABEL_REMOVAL_CONCURRENCY,
         async (name) => {
-          await octokit.request(
-            'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
-            {
-              ...context.repo,
-              issue_number: payload.number,
-              name,
-            },
-          )
+          if (failed) return { name, status: 'skipped' as const }
+          try {
+            await octokit.request(
+              'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
+              {
+                ...context.repo,
+                issue_number: payload.number,
+                name,
+              },
+            )
+            return { name, status: 'removed' as const }
+          } catch (error) {
+            failed = true
+            return { name, status: 'failed' as const, error }
+          }
         },
       )
-      for (const name of labelsToRemove) {
-        core.info(`Removed label '${name}' from PR #${payload.number}`)
+      for (const removal of removals) {
+        if (removal.status === 'removed') {
+          core.info(
+            `Removed label '${removal.name}' from PR #${payload.number}`,
+          )
+        }
       }
+      const firstFailure = removals.find(
+        (removal) => removal.status === 'failed',
+      )
+      if (firstFailure) throw firstFailure.error
     }
     writeActionOutputs(actionOutputNames, {
       number: payload.number.toString(),

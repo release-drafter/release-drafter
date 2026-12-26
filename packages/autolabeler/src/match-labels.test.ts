@@ -425,4 +425,50 @@ describe('matchLabels', () => {
     ).toEqual([])
     expect(createPathMatcher).toHaveBeenCalledTimes(1)
   })
+
+  it('invalidates the cached path matcher when rule.files is mutated in place', () => {
+    const { config } = compile([{ label: 'docs', files: ['docs/**'] }])
+    vi.mocked(createPathMatcher).mockClear()
+
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['README.md'],
+          branch: 'main',
+          title: 'a',
+          body: null,
+        },
+      }).labels,
+    ).toEqual([])
+    expect(createPathMatcher).toHaveBeenCalledTimes(1)
+
+    config.autolabeler[0]?.files.push('*.md')
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['README.md'],
+          branch: 'main',
+          title: 'b',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['docs'])
+    expect(createPathMatcher).toHaveBeenCalledTimes(2)
+
+    config.autolabeler[0]!.files[1] = '*.txt'
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['README.md'],
+          branch: 'main',
+          title: 'c',
+          body: null,
+        },
+      }).labels,
+    ).toEqual([])
+    expect(createPathMatcher).toHaveBeenCalledTimes(3)
+  })
 })

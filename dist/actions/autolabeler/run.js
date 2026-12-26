@@ -70,8 +70,13 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		autolabeler
 	};
 }, test = (matcher, value) => (matcher.lastIndex = 0, matcher.test(value)), pathMatcherCache = new WeakMap(), getPathMatcher = (patterns) => {
-	let matcher = pathMatcherCache.get(patterns);
-	return matcher || (matcher = createPathMatcher(patterns), pathMatcherCache.set(patterns, matcher)), matcher;
+	let cached = pathMatcherCache.get(patterns);
+	if (cached && cached.patterns.length === patterns.length && cached.patterns.every((pattern, index) => pattern === patterns[index])) return cached.matcher;
+	let snapshot = [...patterns], matcher = createPathMatcher(snapshot);
+	return pathMatcherCache.set(patterns, {
+		patterns: snapshot,
+		matcher
+	}), matcher;
 }, matchesFiles = (patterns, files) => patterns.length === 0 || files.length === 0 ? !1 : files.some(getPathMatcher(patterns)), matchLabels = (params) => {
 	let { config, pullRequest } = params, labels = new Set(), matches = [];
 	for (let rule of config.autolabeler) {
@@ -138,14 +143,17 @@ await async function() {
 	try {
 		let input = parseActionInputs(actionInputNames, actionInputSchema);
 		if (info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`), context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
-		let config = await getConfig(input["config-name"], input.token), octokit = getGitHubOctokit(input.token), payload = context.payload, needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [files, currentLabels] = await Promise.all([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+		let config = await getConfig(input["config-name"], input.token), octokit = getGitHubOctokit(input.token), payload = context.payload, needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
 			repository: getRepository(),
 			number: payload.number
-		}) : [], config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
+		}) : Promise.resolve([]), config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 			...context.repo,
 			issue_number: payload.number,
 			per_page: 100
-		}) : []]), result = matchLabels({
+		}) : Promise.resolve([])]);
+		if (filesResult.status === "rejected") throw filesResult.reason;
+		if (currentLabelsResult.status === "rejected") throw currentLabelsResult.reason;
+		let files = filesResult.value, currentLabels = currentLabelsResult.value, result = matchLabels({
 			config,
 			pullRequest: {
 				files,
@@ -166,14 +174,31 @@ await async function() {
 			labels: result.labels
 		})), input["dry-run"]) for (let name of labelsToRemove) info(`[dry-run] Would remove label '${name}' from PR #${payload.number}`);
 		else if (labelsToRemove.length > 0) {
-			await mapConcurrent(labelsToRemove, LABEL_REMOVAL_CONCURRENCY, async (name) => {
-				await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
-					...context.repo,
-					issue_number: payload.number,
-					name
-				});
+			let failed = !1, removals = await mapConcurrent(labelsToRemove, LABEL_REMOVAL_CONCURRENCY, async (name) => {
+				if (failed) return {
+					name,
+					status: "skipped"
+				};
+				try {
+					return await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
+						...context.repo,
+						issue_number: payload.number,
+						name
+					}), {
+						name,
+						status: "removed"
+					};
+				} catch (error) {
+					return failed = !0, {
+						name,
+						status: "failed",
+						error
+					};
+				}
 			});
-			for (let name of labelsToRemove) info(`Removed label '${name}' from PR #${payload.number}`);
+			for (let removal of removals) removal.status === "removed" && info(`Removed label '${removal.name}' from PR #${payload.number}`);
+			let firstFailure = removals.find((removal) => removal.status === "failed");
+			if (firstFailure) throw firstFailure.error;
 		}
 		writeActionOutputs(actionOutputNames, {
 			number: payload.number.toString(),

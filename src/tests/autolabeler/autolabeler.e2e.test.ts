@@ -540,6 +540,68 @@ describe('autolabeler e2e', async () => {
         true,
       )
     })
+
+    it('logs completed removals, settles in-flight deletes, and skips queued deletes after a failure', async () => {
+      await mockContext('pull_request-synchronize')
+      mocks.config.mockReturnValue('config-autolabeler-sync-no-match')
+      // 6 managed entries exceed LABEL_REMOVAL_CONCURRENCY (5); the 6th must not
+      // be scheduled once an earlier delete fails.
+      const labelsScope = nockCurrentLabels([
+        'patch',
+        'minor',
+        'patch',
+        'minor',
+        'patch',
+        'minor',
+      ])
+      let releaseSlowDelete: (() => void) | undefined
+      const slowDeleteStarted = new Promise<void>((resolve) => {
+        nock('https://api.github.com')
+          .delete(`${labelsPath}/patch`)
+          .reply(200, () => {
+            resolve()
+            return new Promise<string>((done) => {
+              releaseSlowDelete = () => done('{}')
+            })
+          })
+      })
+      const failScope = nock('https://api.github.com')
+        .delete(`${labelsPath}/minor`)
+        .reply(403, { message: 'Cannot remove minor' })
+      const remainingInFlightScope = nock('https://api.github.com')
+        .delete(`${labelsPath}/patch`)
+        .times(2)
+        .reply(200, {})
+        .delete(`${labelsPath}/minor`)
+        .times(1)
+        .reply(200, {})
+
+      let finished = false
+      const runPromise = runAutolabeler().then(() => {
+        finished = true
+      })
+
+      await slowDeleteStarted
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(finished).toBe(false)
+
+      releaseSlowDelete?.()
+      await runPromise
+
+      expect(mocks.core.info).toHaveBeenCalledWith(
+        "Removed label 'patch' from PR #1475",
+      )
+      expect(mocks.core.info).toHaveBeenCalledWith(
+        "Removed label 'minor' from PR #1475",
+      )
+      expect(mocks.core.setFailed).toHaveBeenCalledWith('Cannot remove minor')
+      expect(mocks.core.setOutput).not.toHaveBeenCalled()
+      expect(
+        [labelsScope, failScope, remainingInFlightScope].every((scope) =>
+          scope.isDone(),
+        ),
+      ).toBe(true)
+    })
   })
 
   it('fails without loading config or reading pull request files for unsupported events', async () => {

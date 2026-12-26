@@ -20,15 +20,21 @@ const test = (matcher: RegExp, value: string) => {
 
 const pathMatcherCache = new WeakMap<
   readonly string[],
-  (path: string) => boolean
+  { patterns: readonly string[]; matcher: (path: string) => boolean }
 >()
 
 const getPathMatcher = (patterns: readonly string[]) => {
-  let matcher = pathMatcherCache.get(patterns)
-  if (!matcher) {
-    matcher = createPathMatcher(patterns)
-    pathMatcherCache.set(patterns, matcher)
+  const cached = pathMatcherCache.get(patterns)
+  if (
+    cached &&
+    cached.patterns.length === patterns.length &&
+    cached.patterns.every((pattern, index) => pattern === patterns[index])
+  ) {
+    return cached.matcher
   }
+  const snapshot = [...patterns]
+  const matcher = createPathMatcher(snapshot)
+  pathMatcherCache.set(patterns, { patterns: snapshot, matcher })
   return matcher
 }
 
