@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 import type { components } from '@octokit/openapi-webhooks-types'
 import { matchLabels } from '@release-drafter/autolabeler'
-import { formatErrorMessage } from '@release-drafter/core'
+import { formatErrorMessage, mapConcurrent } from '@release-drafter/core'
 import { findGitHubPullRequestChangedFiles } from '@release-drafter/github-adapter'
 import {
   parseActionInputs,
@@ -22,11 +22,12 @@ type PullRequestPayload = Pick<
   'number' | 'pull_request'
 >
 
+const LABEL_REMOVAL_CONCURRENCY = 5
+
 /** Run the Autolabeler action using package-owned config and matching logic. */
 export async function run(): Promise<void> {
   try {
     const input = parseActionInputs(actionInputNames, actionInputSchema)
-    const config = await getConfig(input['config-name'], input.token)
     core.info(
       `Running for event "${context.eventName || '[undefined]'}.${context.payload.action || '[undefined]'}"`,
     )
@@ -39,15 +40,24 @@ export async function run(): Promise<void> {
       )
     }
 
+    const config = await getConfig(input['config-name'], input.token)
     const octokit = getGitHubOctokit(input.token)
     const payload = context.payload as PullRequestPayload
-    const files = await findGitHubPullRequestChangedFiles(
-      getGitHubGraphql(input.token),
-      {
-        repository: getRepository(),
-        number: payload.number,
-      },
-    )
+    const needsFiles = config.autolabeler.some((rule) => rule.files.length > 0)
+    const [files, currentLabels] = await Promise.all([
+      needsFiles
+        ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+            repository: getRepository(),
+            number: payload.number,
+          })
+        : [],
+      config['sync-labels']
+        ? octokit.paginate(
+            'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
+            { ...context.repo, issue_number: payload.number, per_page: 100 },
+          )
+        : [],
+    ])
     const result = matchLabels({
       config,
       pullRequest: {
@@ -63,10 +73,6 @@ export async function run(): Promise<void> {
 
     const labelsToRemove: string[] = []
     if (config['sync-labels']) {
-      const currentLabels = await octokit.paginate(
-        'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
-        { ...context.repo, issue_number: payload.number, per_page: 100 },
-      )
       const managedLabels = new Set(
         config.autolabeler.flatMap((rule) =>
           rule.labels.map((label) => label.toLowerCase()),
@@ -100,20 +106,28 @@ export async function run(): Promise<void> {
         )
       }
     }
-    for (const name of labelsToRemove) {
-      if (input['dry-run']) {
+    if (input['dry-run']) {
+      for (const name of labelsToRemove) {
         core.info(
           `[dry-run] Would remove label '${name}' from PR #${payload.number}`,
         )
-      } else {
-        await octokit.request(
-          'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
-          {
-            ...context.repo,
-            issue_number: payload.number,
-            name,
-          },
-        )
+      }
+    } else if (labelsToRemove.length > 0) {
+      await mapConcurrent(
+        labelsToRemove,
+        LABEL_REMOVAL_CONCURRENCY,
+        async (name) => {
+          await octokit.request(
+            'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
+            {
+              ...context.repo,
+              issue_number: payload.number,
+              name,
+            },
+          )
+        },
+      )
+      for (const name of labelsToRemove) {
         core.info(`Removed label '${name}' from PR #${payload.number}`)
       }
     }

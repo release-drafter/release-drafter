@@ -1,7 +1,18 @@
+import { createPathMatcher } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { configSchema } from './config/config.schema.ts'
-import { parseConfig } from './config/parse-config.ts'
+import { type ParsedConfig, parseConfig } from './config/parse-config.ts'
 import { matchLabels } from './match-labels.ts'
+
+vi.mock('@release-drafter/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@release-drafter/core')>()
+  return {
+    ...actual,
+    createPathMatcher: vi.fn<typeof actual.createPathMatcher>(
+      actual.createPathMatcher,
+    ),
+  }
+})
 
 const compile = (autolabeler: unknown[], fallback?: string) => {
   const warning = vi.fn<(message: string | Error) => void>()
@@ -305,5 +316,113 @@ describe('matchLabels', () => {
 
     expect(matchLabels({ config, pullRequest }).labels).toEqual(['repeatable'])
     expect(matchLabels({ config, pullRequest }).labels).toEqual(['repeatable'])
+  })
+
+  it('short-circuits file matching without compiling path matchers when files or patterns are empty', () => {
+    const { config } = compile([
+      { label: 'docs', files: ['docs/**'] },
+      { label: 'title-only', title: ['/feat/'] },
+    ])
+    vi.mocked(createPathMatcher).mockClear()
+
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: [],
+          branch: 'main',
+          title: 'feat: no files',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['title-only'])
+    expect(createPathMatcher).not.toHaveBeenCalled()
+  })
+
+  it('caches compiled path matchers per rule across repeated evaluations of a parsed config', () => {
+    const { config } = compile([
+      { label: 'docs', files: ['docs/**', '*.md'] },
+      { label: 'src', files: ['src/**/*.ts'] },
+    ])
+    vi.mocked(createPathMatcher).mockClear()
+
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['README.md'],
+          branch: 'main',
+          title: 'docs: update readme',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['docs'])
+    expect(createPathMatcher).toHaveBeenCalledTimes(2)
+
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['src/index.ts'],
+          branch: 'main',
+          title: 'feat: update index',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['src'])
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['docs/guide.md', 'src/util.ts'],
+          branch: 'main',
+          title: 'feat: both',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['docs', 'src'])
+    expect(createPathMatcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('supports and caches path matchers for manually constructed ParsedConfig objects', () => {
+    const manualConfig: ParsedConfig = {
+      'sync-labels': false,
+      autolabeler: [
+        {
+          labels: ['manual-docs'],
+          fallback: false,
+          'stop-on-match': false,
+          files: ['docs/**'],
+          branch: [],
+          title: [],
+          body: [],
+        },
+      ],
+    }
+    vi.mocked(createPathMatcher).mockClear()
+
+    expect(
+      matchLabels({
+        config: manualConfig,
+        pullRequest: {
+          files: ['docs/a.md'],
+          branch: 'main',
+          title: 'a',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['manual-docs'])
+    expect(
+      matchLabels({
+        config: manualConfig,
+        pullRequest: {
+          files: ['src/a.ts'],
+          branch: 'main',
+          title: 'b',
+          body: null,
+        },
+      }).labels,
+    ).toEqual([])
+    expect(createPathMatcher).toHaveBeenCalledTimes(1)
   })
 })

@@ -18,13 +18,26 @@ const test = (matcher: RegExp, value: string) => {
   return matcher.test(value)
 }
 
+const pathMatcherCache = new WeakMap<
+  readonly string[],
+  (path: string) => boolean
+>()
+
+const getPathMatcher = (patterns: readonly string[]) => {
+  let matcher = pathMatcherCache.get(patterns)
+  if (!matcher) {
+    matcher = createPathMatcher(patterns)
+    pathMatcherCache.set(patterns, matcher)
+  }
+  return matcher
+}
+
 const matchesFiles = (
   patterns: readonly string[],
   files: readonly string[],
 ) => {
-  if (patterns.length === 0) return false
-  const matches = createPathMatcher(patterns)
-  return files.some(matches)
+  if (patterns.length === 0 || files.length === 0) return false
+  return files.some(getPathMatcher(patterns))
 }
 
 /** Evaluates rules in configuration order, stopping on request or adding a fallback. */
