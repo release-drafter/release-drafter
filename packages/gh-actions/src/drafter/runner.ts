@@ -1,5 +1,5 @@
 import * as core from '@actions/core'
-import { context } from '@actions/github'
+import { context } from '../common/context.ts'
 import {
   draftRelease,
   mergeInputAndConfig,

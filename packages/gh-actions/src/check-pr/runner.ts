@@ -1,5 +1,4 @@
 import * as core from '@actions/core'
-import { context } from '@actions/github'
 import {
   evaluatePullRequest,
   matchesCategoryCondition,
@@ -9,6 +8,7 @@ import {
 } from '@release-drafter/core'
 import { writeActionOutputs } from '../common/action-contract.ts'
 import { ConfigError } from '../common/config/config-error.ts'
+import { context } from '../common/context.ts'
 import { actionLogger } from '../common/github.ts'
 import { actionOutputNames } from './action-metadata.ts'
 import { parsePullRequestEvent } from './event.ts'

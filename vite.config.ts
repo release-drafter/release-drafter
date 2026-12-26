@@ -207,10 +207,21 @@ export default defineConfig({
     rolldownOptions: {
       ...(buildReport ? { devtools: { mode: 'report' as const } } : {}),
       // platform: 'node' makes rolldown generate a createRequire-based __require
-      // for CJS modules (e.g. undici via @actions/github) instead of the default
-      // stub that throws in ESM environments without a global `require`.
+      // for any CJS dependencies instead of a browser stub that throws in ESM.
       platform: 'node',
       external: (id) => id.startsWith('node:') || builtinModules.includes(id),
+      // @actions/core omits "sideEffects": false and eagerly imports unused
+      // sub-modules (OIDC -> @actions/http-client -> undici/tunnel, platform ->
+      // @actions/exec/@actions/io, and summary). Mark them side-effect-free so
+      // Rolldown drops them unless an action actually imports those exports.
+      treeshake: {
+        moduleSideEffects: [
+          {
+            test: /[/\\]@actions[/\\](?:core[/\\]lib[/\\](?:oidc-utils|path-utils|platform|summary)\.js|http-client[/\\]|exec[/\\]|io[/\\])/,
+            sideEffects: false,
+          },
+        ],
+      },
       input: {
         'actions/drafter/run': 'packages/gh-actions/src/drafter/run.ts',
         'actions/autolabeler/run': 'packages/gh-actions/src/autolabeler/run.ts',

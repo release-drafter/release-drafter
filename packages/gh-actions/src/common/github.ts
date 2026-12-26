@@ -1,6 +1,5 @@
 import process from 'node:process'
 import * as core from '@actions/core'
-import { context } from '@actions/github'
 import type { Repository } from '@release-drafter/core'
 import {
   createGitHubAdapter,
@@ -9,7 +8,8 @@ import {
   type GitHubOctokit,
 } from '@release-drafter/github-adapter'
 
-import { createProxyAwareFetch } from './github-fetch.ts'
+import { context } from './context.ts'
+import { warnIfEnvProxyDisabled } from './github-fetch.ts'
 
 export const actionLogger = {
   debug: core.debug,
@@ -27,15 +27,17 @@ export const getRepository = (): Repository => ({
 export const getGitHubAdapterOptions = (
   token: string,
   octokit?: GitHubOctokit,
-): GitHubAdapterOptions => ({
-  token,
-  serverUrl: process.env.GITHUB_SERVER_URL,
-  apiUrl: process.env.GITHUB_API_URL,
-  graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
-  logger: actionLogger,
-  octokit,
-  fetch: createProxyAwareFetch(process.env),
-})
+): GitHubAdapterOptions => {
+  if (!octokit) warnIfEnvProxyDisabled(process.env)
+  return {
+    token,
+    serverUrl: process.env.GITHUB_SERVER_URL,
+    apiUrl: process.env.GITHUB_API_URL,
+    graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
+    logger: actionLogger,
+    octokit,
+  }
+}
 
 let defaultAdapter: { token: string; adapter: GitHubAdapter } | undefined
 

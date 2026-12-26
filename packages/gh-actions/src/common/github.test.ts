@@ -1,25 +1,43 @@
+import * as core from '@actions/core'
 import type {
   GitHubAdapter,
   GitHubAdapterOptions,
 } from '@release-drafter/github-adapter'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { getGitHubAdapter, getGitHubAdapterOptions } from './github.ts'
-
-vi.unmock(import('./github-fetch.ts'))
+import { resetEnvProxyWarning } from './github-fetch.ts'
 
 describe('Action GitHub adapter composition', () => {
+  beforeEach(() => {
+    resetEnvProxyWarning()
+    vi.mocked(core.warning).mockClear()
+  })
+
   afterEach(() => vi.unstubAllEnvs())
 
-  it('supplies proxy-aware fetch without changing request defaults', () => {
-    vi.stubEnv('VITEST', 'true')
+  it('uses runtime fetch without a custom proxy wrapper and warns when NODE_USE_ENV_PROXY is unset', () => {
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com:8080')
+    vi.stubEnv('NODE_USE_ENV_PROXY', '')
 
     const options = getGitHubAdapterOptions('action-token')
 
-    expect(options.fetch).toBeTypeOf('function')
-    expect(options.fetch).not.toBe(globalThis.fetch)
+    expect(options.fetch).toBeUndefined()
     expect(options.requestRetries).toBeUndefined()
     expect(options.requestAgent).toBeUndefined()
+    expect(core.warning).toHaveBeenCalledTimes(1)
+    expect(core.warning).toHaveBeenCalledWith(
+      expect.stringContaining('NODE_USE_ENV_PROXY=1'),
+    )
+  })
+
+  it('does not warn when NODE_USE_ENV_PROXY=1 is set', () => {
+    vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com:8080')
+    vi.stubEnv('NODE_USE_ENV_PROXY', '1')
+
+    const options = getGitHubAdapterOptions('action-token')
+
+    expect(options.fetch).toBeUndefined()
+    expect(core.warning).not.toHaveBeenCalled()
   })
 
   it('reuses the adapter for one action token', () => {
