@@ -20,7 +20,6 @@
         "@octokit/core",
         "@octokit/plugin-paginate-graphql",
         "@octokit/plugin-paginate-rest",
-        "@octokit/plugin-retry",
       ],
     },
   },

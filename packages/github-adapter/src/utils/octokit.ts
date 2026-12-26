@@ -1,12 +1,12 @@
 import { Octokit as OctokitCore } from '@octokit/core'
 import { paginateGraphQL } from '@octokit/plugin-paginate-graphql'
 import { paginateRest } from '@octokit/plugin-paginate-rest'
-import { retry } from '@octokit/plugin-retry'
+import { retryPlugin } from './retry.ts'
 
 export const GitHubOctokitClient = OctokitCore.plugin(
   paginateRest,
   paginateGraphQL,
-  retry,
+  retryPlugin,
 )
 
 export type GitHubOctokit = InstanceType<typeof GitHubOctokitClient>

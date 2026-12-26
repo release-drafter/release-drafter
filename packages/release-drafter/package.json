@@ -46,8 +46,7 @@
     "@gitbeaker/rest": "44.1.10",
     "@octokit/core": "^7.0.8",
     "@octokit/plugin-paginate-graphql": "^6.0.0",
-    "@octokit/plugin-paginate-rest": "^16.0.0",
-    "@octokit/plugin-retry": "^8.1.1"
+    "@octokit/plugin-paginate-rest": "^16.0.0"
   },
   "devDependencies": {
     "@release-drafter/cli": "*",
