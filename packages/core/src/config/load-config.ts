@@ -2,7 +2,11 @@ import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { TraversalError, type } from 'arktype'
 import { load as parseYaml, YAMLException } from 'js-yaml'
 import type { Repository } from '../types.ts'
-import { type Config, configSchema } from './config.schema.ts'
+import {
+  applyConfigDefaults,
+  type Config,
+  configSchema,
+} from './config.schema.ts'
 import {
   type ConfigFile,
   configFileSchema,
@@ -853,5 +857,5 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
       { cause: new TraversalError(parsed) },
     )
   }
-  return parsed
+  return applyConfigDefaults(parsed)
 }

@@ -1,13 +1,25 @@
 import { type } from 'arktype'
 import { plainObject } from './plain-object.ts'
 
-export const booleanOrStringBoolSchema = type('boolean').or(
-  type('string.lower').to('string.boolean.parse'),
-)
+export const booleanOrStringBoolSchema = type('boolean')
+  .or(type('string.lower').to('string.boolean.parse'))
+  .configure({
+    jsonSchema: {
+      anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['true', 'false'] }],
+    },
+  })
 
-const latestSchema = type('boolean').or(
-  type('string.lower').to("string.boolean.parse | 'legacy'"),
-)
+const latestSchema = type('boolean')
+  .or(type('string.lower').to("string.boolean.parse | 'legacy'"))
+  .configure({
+    jsonSchema: {
+      anyOf: [
+        { type: 'boolean' },
+        { type: 'string', const: 'legacy' },
+        { type: 'string', enum: ['true', 'false'] },
+      ],
+    },
+  })
 
 export const commonConfigDefinition = {
   /**

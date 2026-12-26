@@ -105,7 +105,7 @@ describe('replacer configuration', () => {
       template: '$CHANGES',
       replacers: [{ search: 'value', replace: '' }],
     })
-    expect(parsed.replacers[0]['not-found']).toBeUndefined()
+    expect(parsed.replacers?.[0]['not-found']).toBeUndefined()
   })
 
   it.each(['full', 'empty'])('accepts not-found %j', (notFound) => {
@@ -113,7 +113,7 @@ describe('replacer configuration', () => {
       template: '$CHANGES',
       replacers: [{ search: 'value', replace: '', 'not-found': notFound }],
     })
-    expect(parsed.replacers[0]['not-found']).toBe(notFound)
+    expect(parsed.replacers?.[0]['not-found']).toBe(notFound)
   })
 
   it.each(['unknown', '', null, 42])('rejects not-found %j', (notFound) => {

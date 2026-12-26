@@ -1,5 +1,9 @@
 import * as core from '@actions/core'
-import { type Config, configSchema } from '@release-drafter/core'
+import {
+  applyConfigDefaults,
+  type Config,
+  configSchema,
+} from '@release-drafter/core'
 import { TraversalError, type } from 'arktype'
 import { ConfigError, describeConfigTarget } from './config-error.ts'
 import { composeConfigGet } from './index.ts'
@@ -35,5 +39,5 @@ export const getReleaseDrafterConfig = async (
       { cause: new TraversalError(result) },
     )
   }
-  return result
+  return applyConfigDefaults(result)
 }

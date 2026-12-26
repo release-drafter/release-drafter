@@ -1,4 +1,4 @@
-import { $ as failsAt, A as plainObject, C as apply1v5ctub0djtycx, Ct as setOwnValue, D as intersection5et56k08qt8isAllows, Dt as transformedInApply, E as intersection5et56k08qt8is, Et as throwOnDefault, Ft as info, G as applyNodeErrors, J as checkFacts, K as assign, M as create1qlp00v14uo0jp, N as hole1rmk9hu1qbyv9h, Ot as transformsValid, P as union1k1fv9g0ordwel, Q as describeShape, R as union70lvwf156dqqy, S as createg8kf581qpoa61, St as runtimeConfig, T as intersectionovbqhc0t5nbksAllows, Tt as silentCtx, U as unionmzsp1a11bklze, W as emptyCollectionDefaults, X as checkInput, Y as checkHeld, Z as contextualValidatorPrototype, _t as describePredicate, at as internIn, bt as listedIssue, ct as unfrozenMeta, dt as ThrownIssues, et as failsBranches, ft as TransformErrors, gt as copyOf, ht as computeDefaultValueMorph, it as freeze, j as held, k as commonConfigDefinition, kt as createPathMatcher, mt as addMorphErrs, n as ConfigError, nt as failsKeyWith, ot as siteOf, pt as Traversal, r as describeConfigTarget, rt as failsWith, st as type, t as composeConfigGet, tt as failsIn, ut as Issues, vt as failsVal, w as intersectionovbqhc0t5nbks, wt as setPrototypeOf, x as stringToRegex, yt as keepOwn } from "./config.js";
+import { $ as failsIn, A as create1qlp00v14uo0jp, C as intersectionovbqhc0t5nbksAllows, Ct as transformedInApply, D as plainObject, E as commonConfigDefinition, F as union1k1fv9g0ordwelTransform, H as unionmzsp1a11bklzeAllows, J as checkInput, K as checkFacts, N as union1k1fv9g0ordwelAllows, O as held, P as union1k1fv9g0ordwelApply, Q as failsBranches, R as union70lvwf156dqqyAllows, S as stringToRegex, Tt as createPathMatcher, U as applyNodeErrors, V as union70lvwf156dqqyTransform, X as describeShape, Z as failsAt, ct as ThrownIssues, et as failsKeyWith, ft as copyOf, gt as listedIssue, ht as keepOwn, it as siteOf, j as hole1rmk9hu1qbyv9h, jt as info, k as create1vh395w0jelxgl, lt as Traversal, mt as failsVal, n as ConfigError, nt as failsWith, pt as describePredicate, q as checkHeld, r as describeConfigTarget, rt as freeze, st as Issues, t as composeConfigGet, tt as failsListed, vt as runtimeConfig, w as intersection5et56k08qt8isAllows, wt as transformsValid, xt as silentCtx, yt as setOwnValue, z as union70lvwf156dqqyApply } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function joinOr(parts) {
@@ -325,43 +325,14 @@ var CommitParser = class {
 		fallbackOnly: included && (changelog.categories.length > 0 || version.categories.length > 0) && changelog.categories.every((category) => category.when.length === 0) && version.categories.every((category) => category.when.length === 0),
 		versionIncrement: highest
 	};
-}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => evaluateCategories(changeForCategory(change), categories).included), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), localplp86m0247trv = ([intersection5et56k08qt8isAllows], [intersectionovbqhc0t5nbksAllows], [unionmzsp1a11bklzeAllows], ...refs) => {
-	let intersectionlkiuc0z1dszxR0 = refs[0], intersectionlkiuc0z1dszxR1 = refs[1], intersectionlkiuc0z1dszxR3 = refs[2], intersectionlkiuc0z1dszxR4 = refs[3], intersectionlkiuc0z1dszxR5 = refs[4], intersectionlkiuc0z1dszxR6 = refs[5], intersectionlkiuc0z1dszxR7 = refs[6], intersectionlkiuc0z1dszxAllows = (data) => !(!(data instanceof Object || Object(data) === data) || "breaking" in data && typeof data.breaking != "boolean" || "type" in data && !intersection5et56k08qt8isAllows(data.type) || "scope" in data && !intersection5et56k08qt8isAllows(data.scope) || "types" in data && !intersectionovbqhc0t5nbksAllows(data.types) || "scopes" in data && !intersectionovbqhc0t5nbksAllows(data.scopes) || !intersectionlkiuc0z1dszxR0(data, intersectionlkiuc0z1dszxR1)), intersectionlkiuc0z1dszxApply = (data, ctx) => {
-		if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
-		let errN = ctx.errN;
-		if (!structured2qvjt0g77ppsAllows(data, ctx)) {
-			if ("type" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "type") || "types" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "types") || "scope" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "scope") || "scopes" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "scopes") || "breaking" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "breaking")) return !1;
-			if (ctx.errN > errN) return !0;
-		}
-		return predicate1vhgqp21v2yfm0Apply(data, ctx);
-	}, structured2qvjt0g77ppsAllows = (data) => !("breaking" in data && typeof data.breaking != "boolean" || "type" in data && !intersection5et56k08qt8isAllows(data.type) || "scope" in data && !intersection5et56k08qt8isAllows(data.scope) || "types" in data && !intersectionovbqhc0t5nbksAllows(data.types) || "scopes" in data && !intersectionovbqhc0t5nbksAllows(data.scopes)), structured2qvjt0g77ppsTransform = (data) => {
-		let failed, out = data;
-		if (failed) return failed;
-		if (!("types" in data)) {
-			out = intersectionlkiuc0z1dszxR3(data);
-			let defaulted = intersectionlkiuc0z1dszxR4(out);
-			defaulted !== out && (failed = defaulted.addTo(failed));
-		}
-		if (!("scopes" in data)) {
-			out === data && (out = intersectionlkiuc0z1dszxR3(data));
-			let defaulted = intersectionlkiuc0z1dszxR5(out);
-			defaulted !== out && (failed = defaulted.addTo(failed));
-		}
-		return failed || (out !== data && intersectionlkiuc0z1dszxR6(out, data, "type", "types", "scope", "scopes", "breaking"), out);
-	}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
-		let errN = ctx.errN;
-		return !intersectionlkiuc0z1dszxR0(data, ctx) && ctx.errN === errN ? !failsAt(ctx, intersectionlkiuc0z1dszxR7, data) : !ctx.failFast || ctx.errN === errN;
-	};
-	return [
-		intersectionlkiuc0z1dszxAllows,
-		intersectionlkiuc0z1dszxApply,
-		structured2qvjt0g77ppsTransform
-	];
-}, unitm6wbtp15ljksq = [(data, ctx) => data === !0 || !failsWith(ctx, data, "unit", "true")], localc2dk8i02vrybz = ([intersectionlkiuc0z1dszxAllows, intersectionlkiuc0z1dszxApply, intersectionlkiuc0z1dszxTransform], [unitm6wbtp15ljksqAllows], ...refs) => [
-	(data) => !!(data === !0 || intersectionlkiuc0z1dszxAllows(data)),
-	(data, ctx) => (typeof data == "object" ? data !== null : typeof data == "function") ? intersectionlkiuc0z1dszxApply(data, ctx) : typeof data == "boolean" ? unitm6wbtp15ljksqAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "an object or boolean"),
-	(data) => (typeof data == "object" ? data !== null : typeof data == "function") ? intersectionlkiuc0z1dszxTransform(data) : data
-], union1pryo3f00kvto7 = [(data, ctx) => {
+}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => evaluateCategories(changeForCategory(change), categories).included), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), intersectiontoefef1mt9ck6Allows = (data) => !(!(data instanceof Object || Object(data) === data) || "breaking" in data && typeof data.breaking != "boolean" || "type" in data && !intersection5et56k08qt8isAllows(data.type) || "scope" in data && !intersection5et56k08qt8isAllows(data.scope) || "types" in data && !intersectionovbqhc0t5nbksAllows(data.types) || "scopes" in data && !intersectionovbqhc0t5nbksAllows(data.scopes) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersectiontoefef1mt9ck6Apply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	let errN = ctx.errN;
+	return "type" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "type") || "types" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "types") || "scope" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "scope") || "scopes" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "scopes") || "breaking" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "breaking") ? !1 : ctx.errN > errN || predicate1vhgqp21v2yfm0Apply$4(data, ctx);
+}, predicate1vhgqp21v2yfm0Apply$4 = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
+}, unitm6wbtp15ljksqAllows = (data, ctx) => data === !0 || !failsWith(ctx, data, "unit", "true"), union1s8rvb008x6dhuAllows = (data) => !!(data === !0 || intersectiontoefef1mt9ck6Allows(data)), union1s8rvb008x6dhuApply = (data, ctx) => (typeof data == "object" ? data !== null : typeof data == "function") ? intersectiontoefef1mt9ck6Apply(data, ctx) : typeof data == "boolean" ? unitm6wbtp15ljksqAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "an object or boolean"), union1pryo3f00kvto7Allows = (data, ctx) => {
 	switch (data) {
 		case "all":
 		case "any":
@@ -369,99 +340,25 @@ var CommitParser = class {
 		case "only": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"all\", \"any\", \"exactly\" or \"only\"");
-}], localnw0tun14iovf8 = ([union1dy3rjj1rhbrznAllows, union1dy3rjj1rhbrznApply, union1dy3rjj1rhbrznTransform], [intersection5et56k08qt8isAllows], [intersectionovbqhc0t5nbksAllows], [union1pryo3f00kvto7Allows], ...refs) => {
-	let intersection1utt56b1b9hrx9R0 = refs[0], intersection1utt56b1b9hrx9R1 = refs[1], intersection1utt56b1b9hrx9R3 = refs[2], intersection1utt56b1b9hrx9R4 = refs[3], intersection1utt56b1b9hrx9R5 = refs[4], intersection1utt56b1b9hrx9R6 = refs[5], intersection1utt56b1b9hrx9R7 = refs[6], intersection1utt56b1b9hrx9R8 = refs[7], intersection1utt56b1b9hrx9R9 = refs[8], intersection1utt56b1b9hrx9R10 = refs[9], intersection1utt56b1b9hrx9R11 = refs[10], intersection1utt56b1b9hrx9Allows = (data) => !(!(data instanceof Object || Object(data) === data) || "conventional" in data && !union1dy3rjj1rhbrznAllows(data.conventional) || "label" in data && !intersection5et56k08qt8isAllows(data.label) || "labels-mode" in data && data["labels-mode"] !== "all" && data["labels-mode"] !== "any" && data["labels-mode"] !== "exactly" && data["labels-mode"] !== "only" || "path" in data && !intersection5et56k08qt8isAllows(data.path) || "paths-mode" in data && data["paths-mode"] !== "all" && data["paths-mode"] !== "any" && data["paths-mode"] !== "exactly" && data["paths-mode"] !== "only" || "labels" in data && !intersectionovbqhc0t5nbksAllows(data.labels) || "paths" in data && !intersectionovbqhc0t5nbksAllows(data.paths) || !intersection1utt56b1b9hrx9R0(data, intersection1utt56b1b9hrx9R1)), intersection1utt56b1b9hrx9Apply = (data, ctx) => {
-		if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
-		let errN = ctx.errN;
-		if (!structure1rufq7n13yint5Allows(data, ctx)) {
-			if (!optional896eua0pwczusApply(data, ctx) || "label" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "label") || "labels" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "labels") || "labels-mode" in data && failsIn(ctx, union1pryo3f00kvto7Allows, data, "labels-mode") || "path" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "path") || "paths" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "paths") || "paths-mode" in data && failsIn(ctx, union1pryo3f00kvto7Allows, data, "paths-mode")) return !1;
-			if (ctx.errN > errN) return !0;
-		}
-		return predicate1vhgqp21v2yfm0Apply(data, ctx);
-	}, structure1rufq7n13yint5Allows = (data) => !("conventional" in data && !union1dy3rjj1rhbrznAllows(data.conventional) || "label" in data && !intersection5et56k08qt8isAllows(data.label) || "labels-mode" in data && data["labels-mode"] !== "all" && data["labels-mode"] !== "any" && data["labels-mode"] !== "exactly" && data["labels-mode"] !== "only" || "path" in data && !intersection5et56k08qt8isAllows(data.path) || "paths-mode" in data && data["paths-mode"] !== "all" && data["paths-mode"] !== "any" && data["paths-mode"] !== "exactly" && data["paths-mode"] !== "only" || "labels" in data && !intersectionovbqhc0t5nbksAllows(data.labels) || "paths" in data && !intersectionovbqhc0t5nbksAllows(data.paths)), structure1rufq7n13yint5Transform = (data) => {
-		let failed, out = data, value0 = data.conventional, transformed0 = value0;
-		if ("conventional" in data && (transformed0 = union1dy3rjj1rhbrznTransform(value0)), Object.is(transformed0, value0) || (typeof transformed0 == "function" && transformed0 instanceof intersection1utt56b1b9hrx9R3 ? failed = transformed0.addTo(failed, "conventional") : (out = intersection1utt56b1b9hrx9R4(data), intersection1utt56b1b9hrx9R5(out, "conventional", transformed0))), failed) return failed;
-		if (!("labels" in data)) {
-			out === data && (out = intersection1utt56b1b9hrx9R4(data));
-			let defaulted = intersection1utt56b1b9hrx9R6(out);
-			defaulted !== out && (failed = defaulted.addTo(failed));
-		}
-		if ("labels-mode" in data || (out === data && (out = intersection1utt56b1b9hrx9R4(data)), out["labels-mode"] = "any"), !("paths" in data)) {
-			out === data && (out = intersection1utt56b1b9hrx9R4(data));
-			let defaulted = intersection1utt56b1b9hrx9R7(out);
-			defaulted !== out && (failed = defaulted.addTo(failed));
-		}
-		return "paths-mode" in data || (out === data && (out = intersection1utt56b1b9hrx9R4(data)), out["paths-mode"] = "any"), failed || (out !== data && intersection1utt56b1b9hrx9R8(out, data, "conventional", "label", "labels", "labels-mode", "path", "paths", "paths-mode"), out);
-	}, optional896eua0pwczusApply = (data, ctx) => {
-		if ("conventional" in data) {
-			if (ctx.path.push("conventional"), intersection1utt56b1b9hrx9R9(ctx) && union1dy3rjj1rhbrznAllows(data.conventional, ctx)) intersection1utt56b1b9hrx9R10(ctx, union1dy3rjj1rhbrznTransform(data.conventional, ctx));
-			else if (!union1dy3rjj1rhbrznApply(data.conventional, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
-		let errN = ctx.errN;
-		return !intersection1utt56b1b9hrx9R0(data, ctx) && ctx.errN === errN ? !failsAt(ctx, intersection1utt56b1b9hrx9R11, data) : !ctx.failFast || ctx.errN === errN;
-	};
-	return [
-		intersection1utt56b1b9hrx9Allows,
-		intersection1utt56b1b9hrx9Apply,
-		structure1rufq7n13yint5Transform
-	];
-}, local2nhopt0f9egf2 = ([intersection1utt56b1b9hrx9Allows, intersection1utt56b1b9hrx9Apply, intersection1utt56b1b9hrx9Transform], ...refs) => {
-	let intersectiona25knd1domgj5R1 = refs[0], intersectiona25knd1domgj5R2 = refs[1], intersectiona25knd1domgj5R3 = refs[2], intersectiona25knd1domgj5R4 = refs[3], intersectiona25knd1domgj5Allows = (data) => !(!Array.isArray(data) || !sequence1jx7aw50n5qrk2Allows(data)), intersectiona25knd1domgj5Apply = (data, ctx) => Array.isArray(data) ? sequence1jx7aw50n5qrk2Apply(data, ctx) : !failsWith(ctx, data, "proto", "an array"), intersectiona25knd1domgj5Transform = (data) => structurekngqj197u3j2Transform(data), sequence1jx7aw50n5qrk2Allows = (data) => {
-		for (let i = 0; i < data.length; i++) if (!intersection1utt56b1b9hrx9Allows(data[i])) return !1;
-		return !0;
-	}, sequence1jx7aw50n5qrk2Apply = (data, ctx) => {
-		for (let i = 0; i < data.length; i++) {
-			if (ctx.path.push(i), intersectiona25knd1domgj5R1(ctx) && intersection1utt56b1b9hrx9Allows(data[i], ctx)) intersectiona25knd1domgj5R2(ctx, intersection1utt56b1b9hrx9Transform(data[i], ctx));
-			else if (!intersection1utt56b1b9hrx9Apply(data[i], ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, sequence1jx7aw50n5qrk2Transform = (data) => {
-		let failed, out = data;
-		for (let i = 0; i < data.length; i++) {
-			let element0 = data[i], elementTf0 = intersection1utt56b1b9hrx9Transform(element0);
-			elementTf0 !== element0 && (typeof elementTf0 == "function" && elementTf0 instanceof intersectiona25knd1domgj5R4 ? failed = elementTf0.addTo(failed, i) : (out === data && (out = intersectiona25knd1domgj5R3(data)), out[i] = elementTf0));
-		}
-		return failed || out;
-	}, structurekngqj197u3j2Transform = (data) => {
-		let failed, out = data, transformedSequence = sequence1jx7aw50n5qrk2Transform(data);
-		return transformedSequence !== data && (typeof transformedSequence == "function" && transformedSequence instanceof intersectiona25knd1domgj5R4 ? failed = transformedSequence.addTo(failed) : out = transformedSequence), failed || out;
-	};
-	return [
-		intersectiona25knd1domgj5Allows,
-		intersectiona25knd1domgj5Apply,
-		intersectiona25knd1domgj5Transform
-	];
-}, hole1ge47oz0d9dxrx, domainxcql2w1i59qhaAllows = (data, ctx) => data instanceof Object || Object(data) === data || !failsWith(ctx, data, "domain", "an object"), morphen7ku20ozzyr5R1 = type.errors, morphen7ku20ozzyr5 = [
-	(data) => domainxcql2w1i59qhaAllows(data),
-	(data, ctx) => domainxcql2w1i59qhaAllows(data, ctx),
-	(data) => {
-		let morphed1 = hole1ge47oz0d9dxrx(data);
-		return morphed1 instanceof morphen7ku20ozzyr5R1 ? new TransformErrors(morphed1, data) : morphed1;
-	}
-], morphen7ku20ozzyr5Node = freeze({
-	tfs: !0,
-	tApply: morphen7ku20ozzyr5[1],
-	tTransform: morphen7ku20ozzyr5[2],
-	allows: morphen7ku20ozzyr5[0]
-}), apply1jmcrs71xe019e = (node, allows = node.allows, tTransform = node.tTransform, TransformErrors$5 = TransformErrors) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let result = tTransform(data);
-	if (result !== data && typeof result == "function" && result instanceof TransformErrors$5) {
-		let ctx = new Traversal(data, runtimeConfig);
-		return addMorphErrs(ctx, result), ctx.fin(onFail);
-	}
-	return result;
-}, create1qjpmal167q2ol = (make, parts, meta = unfrozenMeta) => {
-	let rootApply = make(parts), validator = setPrototypeOf((data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail), contextualValidatorPrototype);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.meta = meta, validator.allows = parts.allows, validator;
-}, holepak33s1q8cc7f, default1c6bku812p9s93 = computeDefaultValueMorph("when", create1qjpmal167q2ol(apply1jmcrs71xe019e, morphen7ku20ozzyr5Node), () => holepak33s1q8cc7f(), {
-	alters: !0,
-	tfs: !0
-}, !0), intersectionwve2cq1v1laqo = [(data, ctx) => Number.isFinite(data) ? !(data % 1 != 0 && failsWith(ctx, data, "divisor", "an integer") || !(data >= -1) && failsWith(ctx, data, "min", "at least -1")) : !failsWith(ctx, data, "domain", "a number")], union1e85a5u0imqz4s = [(data, ctx) => {
+}, intersectionvn4mr51w0945bAllows = (data) => !(!(data instanceof Object || Object(data) === data) || "conventional" in data && !union1s8rvb008x6dhuAllows(data.conventional) || "label" in data && !intersection5et56k08qt8isAllows(data.label) || "labels-mode" in data && data["labels-mode"] !== "all" && data["labels-mode"] !== "any" && data["labels-mode"] !== "exactly" && data["labels-mode"] !== "only" || "path" in data && !intersection5et56k08qt8isAllows(data.path) || "paths-mode" in data && data["paths-mode"] !== "all" && data["paths-mode"] !== "any" && data["paths-mode"] !== "exactly" && data["paths-mode"] !== "only" || "labels" in data && !intersectionovbqhc0t5nbksAllows(data.labels) || "paths" in data && !intersectionovbqhc0t5nbksAllows(data.paths) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersectionvn4mr51w0945bApply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	let errN = ctx.errN;
+	return "conventional" in data && (ctx?._e ? ctx._k(union1s8rvb008x6dhuApply, data, "conventional") : !union1s8rvb008x6dhuAllows(data.conventional, ctx)) || "label" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "label") || "labels" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "labels") || "labels-mode" in data && failsIn(ctx, union1pryo3f00kvto7Allows, data, "labels-mode") || "path" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "path") || "paths" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "paths") || "paths-mode" in data && failsIn(ctx, union1pryo3f00kvto7Allows, data, "paths-mode") ? !1 : ctx.errN > errN || predicate1vhgqp21v2yfm0Apply$3(data, ctx);
+}, predicate1vhgqp21v2yfm0Apply$3 = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
+}, intersectionwve2cq1v1laqoAllows = (data, ctx) => Number.isFinite(data) ? !(data % 1 != 0 && failsWith(ctx, data, "divisor", "an integer") || !(data >= -1) && failsWith(ctx, data, "min", "at least -1")) : !failsWith(ctx, data, "domain", "a number"), intersection7mldqo01grbwiAllows = (data) => {
+	if (!Array.isArray(data)) return !1;
+	for (let i = 0; i < data.length; i++) if (!intersectionvn4mr51w0945bAllows(data[i])) return !1;
+	return !0;
+}, intersection7mldqo01grbwiApply = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (ctx?._e ? ctx._k(intersectionvn4mr51w0945bApply, data, i) : !intersectionvn4mr51w0945bAllows(data[i], ctx)) return !1;
+	return !0;
+}, union986qub1jqrgv4Allows = (data) => !!(intersectionvn4mr51w0945bAllows(data) || intersection7mldqo01grbwiAllows(data)), union986qub1jqrgv4Apply = (data, ctx) => {
+	let errors = [];
+	return ctx.pushBr(), intersectionvn4mr51w0945bApply(data, ctx), !ctx.hasError() || (errors.push(ctx.popBr().error), ctx.pushBr(), intersection7mldqo01grbwiApply(data, ctx), !ctx.hasError()) ? (ctx.popBr(), !0) : (errors.push(ctx.popBr().error), !failsListed(ctx, errors, data, listedIssue));
+}, union1e85a5u0imqz4sAllows = (data, ctx) => {
 	switch (data) {
 		case "changelog":
 		case "pre-exclude":
@@ -469,88 +366,21 @@ var CommitParser = class {
 		case "version-resolver": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"changelog\", \"pre-exclude\", \"pre-include\" or \"version-resolver\"");
-}], union1pgndel0gv93rhAllows = (data, ctx) => {
+}, union1pgndel0gv93rhAllows = (data, ctx) => {
 	switch (data) {
 		case "major":
 		case "minor":
 		case "patch": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"major\", \"minor\" or \"patch\"");
-}, union1pgndel0gv93rh = [union1pgndel0gv93rhAllows], local141coj408bidnr = ([intersectionwve2cq1v1laqoAllows], [intersection5et56k08qt8isAllows], [intersectionovbqhc0t5nbksAllows], [morphen7ku20ozzyr5Allows, morphen7ku20ozzyr5Apply, morphen7ku20ozzyr5Transform], [union1e85a5u0imqz4sAllows], [unionmzsp1a11bklzeAllows], [union1pgndel0gv93rhAllows], ...refs) => {
-	let intersectioniz85171iox0yjR0 = refs[0], intersectioniz85171iox0yjR1 = refs[1], intersectioniz85171iox0yjR3 = refs[2], intersectioniz85171iox0yjR4 = refs[3], intersectioniz85171iox0yjR5 = refs[4], intersectioniz85171iox0yjR6 = refs[5], intersectioniz85171iox0yjR7 = refs[6], intersectioniz85171iox0yjR8 = refs[7], intersectioniz85171iox0yjR9 = refs[8], intersectioniz85171iox0yjR10 = refs[9], intersectioniz85171iox0yjR11 = refs[10], intersectioniz85171iox0yjAllows = (data) => !(!(data instanceof Object || Object(data) === data) || "exclusive" in data && typeof data.exclusive != "boolean" || "collapse-after" in data && !intersectionwve2cq1v1laqoAllows(data["collapse-after"]) || "title" in data && !intersection5et56k08qt8isAllows(data.title) || "type" in data && data.type !== "changelog" && data.type !== "pre-exclude" && data.type !== "pre-include" && data.type !== "version-resolver" || "semver-increment" in data && data["semver-increment"] !== "major" && data["semver-increment"] !== "minor" && data["semver-increment"] !== "patch" || "label" in data && !intersection5et56k08qt8isAllows(data.label) || "labels" in data && !intersectionovbqhc0t5nbksAllows(data.labels) || "when" in data && !morphen7ku20ozzyr5Allows(data.when) || !intersectioniz85171iox0yjR0(data, intersectioniz85171iox0yjR1)), intersectioniz85171iox0yjApply = (data, ctx) => {
-		if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
-		let errN = ctx.errN;
-		if (!structure3g1ag810a19ydAllows(data, ctx)) {
-			if ("title" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "title") || "type" in data && failsIn(ctx, union1e85a5u0imqz4sAllows, data, "type") || "exclusive" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "exclusive") || "collapse-after" in data && failsIn(ctx, intersectionwve2cq1v1laqoAllows, data, "collapse-after") || "semver-increment" in data && failsIn(ctx, union1pgndel0gv93rhAllows, data, "semver-increment") || "labels" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "labels") || "label" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "label") || !optional1jjfjey1dk1015Apply(data, ctx)) return !1;
-			if (ctx.errN > errN) return !0;
-		}
-		return predicate1vhgqp21v2yfm0Apply(data, ctx);
-	}, structure3g1ag810a19ydAllows = (data) => !("exclusive" in data && typeof data.exclusive != "boolean" || "collapse-after" in data && !intersectionwve2cq1v1laqoAllows(data["collapse-after"]) || "title" in data && !intersection5et56k08qt8isAllows(data.title) || "type" in data && data.type !== "changelog" && data.type !== "pre-exclude" && data.type !== "pre-include" && data.type !== "version-resolver" || "semver-increment" in data && data["semver-increment"] !== "major" && data["semver-increment"] !== "minor" && data["semver-increment"] !== "patch" || "label" in data && !intersection5et56k08qt8isAllows(data.label) || "labels" in data && !intersectionovbqhc0t5nbksAllows(data.labels) || "when" in data && !morphen7ku20ozzyr5Allows(data.when)), structure3g1ag810a19ydTransform = (data) => {
-		let failed, out = data, value0 = data.when, transformed0 = value0;
-		if ("when" in data && (transformed0 = morphen7ku20ozzyr5Transform(value0)), Object.is(transformed0, value0) || (typeof transformed0 == "function" && transformed0 instanceof intersectioniz85171iox0yjR3 ? failed = transformed0.addTo(failed, "when") : (out = intersectioniz85171iox0yjR4(data), intersectioniz85171iox0yjR5(out, "when", transformed0))), failed) return failed;
-		if ("type" in data || (out === data && (out = intersectioniz85171iox0yjR4(data)), out.type = "changelog"), "exclusive" in data || (out === data && (out = intersectioniz85171iox0yjR4(data)), out.exclusive = !1), "collapse-after" in data || (out === data && (out = intersectioniz85171iox0yjR4(data)), out["collapse-after"] = -1), "semver-increment" in data || (out === data && (out = intersectioniz85171iox0yjR4(data)), out["semver-increment"] = "patch"), !("labels" in data)) {
-			out === data && (out = intersectioniz85171iox0yjR4(data));
-			let defaulted = intersectioniz85171iox0yjR6(out);
-			defaulted !== out && (failed = defaulted.addTo(failed));
-		}
-		if (!("when" in data)) {
-			out === data && (out = intersectioniz85171iox0yjR4(data));
-			let defaulted = intersectioniz85171iox0yjR7(out);
-			defaulted !== out && (failed = defaulted.addTo(failed));
-		}
-		return failed || (out !== data && intersectioniz85171iox0yjR8(out, data, "title", "type", "exclusive", "collapse-after", "semver-increment", "labels", "label", "when"), out);
-	}, optional1jjfjey1dk1015Apply = (data, ctx) => {
-		if ("when" in data) {
-			if (ctx.path.push("when"), intersectioniz85171iox0yjR9(ctx) && morphen7ku20ozzyr5Allows(data.when, ctx)) intersectioniz85171iox0yjR10(ctx, morphen7ku20ozzyr5Transform(data.when, ctx));
-			else if (!morphen7ku20ozzyr5Apply(data.when, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
-		let errN = ctx.errN;
-		return !intersectioniz85171iox0yjR0(data, ctx) && ctx.errN === errN ? !failsAt(ctx, intersectioniz85171iox0yjR11, data) : !ctx.failFast || ctx.errN === errN;
-	};
-	return [
-		intersectioniz85171iox0yjAllows,
-		intersectioniz85171iox0yjApply,
-		structure3g1ag810a19ydTransform
-	];
-}, apply12ytkfv06fruvj = (node, allows = node.allows, tTransform = node.tTransform, TransformErrors$4 = TransformErrors) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let result = tTransform(data);
-	if (result !== data && typeof result == "function" && result instanceof TransformErrors$4) {
-		let ctx = new Traversal(data, runtimeConfig);
-		return addMorphErrs(ctx, result), ctx.fin(onFail);
-	}
-	return result;
-}, local16ofy8z0bj9p6l = ([intersectioniz85171iox0yjAllows, intersectioniz85171iox0yjApply, intersectioniz85171iox0yjTransform], ...refs) => {
-	let intersection1buz7j0jkw6q4R1 = refs[0], intersection1buz7j0jkw6q4R2 = refs[1], intersection1buz7j0jkw6q4R3 = refs[2], intersection1buz7j0jkw6q4R4 = refs[3], intersection1buz7j0jkw6q4Allows = (data) => !(!Array.isArray(data) || !sequence1laq3b0rmddqnAllows(data)), intersection1buz7j0jkw6q4Apply = (data, ctx) => Array.isArray(data) ? sequence1laq3b0rmddqnApply(data, ctx) : !failsWith(ctx, data, "proto", "an array"), intersection1buz7j0jkw6q4Transform = (data) => structurefcrt6k0llx38eTransform(data), sequence1laq3b0rmddqnAllows = (data) => {
-		for (let i = 0; i < data.length; i++) if (!intersectioniz85171iox0yjAllows(data[i])) return !1;
-		return !0;
-	}, sequence1laq3b0rmddqnApply = (data, ctx) => {
-		for (let i = 0; i < data.length; i++) {
-			if (ctx.path.push(i), intersection1buz7j0jkw6q4R1(ctx) && intersectioniz85171iox0yjAllows(data[i], ctx)) intersection1buz7j0jkw6q4R2(ctx, intersectioniz85171iox0yjTransform(data[i], ctx));
-			else if (!intersectioniz85171iox0yjApply(data[i], ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, sequence1laq3b0rmddqnTransform = (data) => {
-		let failed, out = data;
-		for (let i = 0; i < data.length; i++) {
-			let element0 = data[i], elementTf0 = intersectioniz85171iox0yjTransform(element0);
-			elementTf0 !== element0 && (typeof elementTf0 == "function" && elementTf0 instanceof intersection1buz7j0jkw6q4R4 ? failed = elementTf0.addTo(failed, i) : (out === data && (out = intersection1buz7j0jkw6q4R3(data)), out[i] = elementTf0));
-		}
-		return failed || out;
-	}, structurefcrt6k0llx38eTransform = (data) => {
-		let failed, out = data, transformedSequence = sequence1laq3b0rmddqnTransform(data);
-		return transformedSequence !== data && (typeof transformedSequence == "function" && transformedSequence instanceof intersection1buz7j0jkw6q4R4 ? failed = transformedSequence.addTo(failed) : out = transformedSequence), failed || out;
-	};
-	return [
-		intersection1buz7j0jkw6q4Allows,
-		intersection1buz7j0jkw6q4Apply,
-		intersection1buz7j0jkw6q4Transform
-	];
-}, union4l1g7x1n1ktm4Allows = (data, ctx) => !failsWith(ctx, data, "union", "never"), union1q4sc5402zeon2Allows = (data, ctx) => {
+}, intersection1dbf70r1pby2f2Allows = (data) => !(!(data instanceof Object || Object(data) === data) || "exclusive" in data && typeof data.exclusive != "boolean" || "collapse-after" in data && !intersectionwve2cq1v1laqoAllows(data["collapse-after"]) || "title" in data && !intersection5et56k08qt8isAllows(data.title) || "type" in data && data.type !== "changelog" && data.type !== "pre-exclude" && data.type !== "pre-include" && data.type !== "version-resolver" || "semver-increment" in data && data["semver-increment"] !== "major" && data["semver-increment"] !== "minor" && data["semver-increment"] !== "patch" || "label" in data && !intersection5et56k08qt8isAllows(data.label) || "labels" in data && !intersectionovbqhc0t5nbksAllows(data.labels) || "when" in data && !union986qub1jqrgv4Allows(data.when) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection1dbf70r1pby2f2Apply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	let errN = ctx.errN;
+	return "title" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "title") || "type" in data && failsIn(ctx, union1e85a5u0imqz4sAllows, data, "type") || "exclusive" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "exclusive") || "collapse-after" in data && failsIn(ctx, intersectionwve2cq1v1laqoAllows, data, "collapse-after") || "semver-increment" in data && failsIn(ctx, union1pgndel0gv93rhAllows, data, "semver-increment") || "labels" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "labels") || "label" in data && failsIn(ctx, intersection5et56k08qt8isAllows, data, "label") || "when" in data && (ctx?._e ? ctx._k(union986qub1jqrgv4Apply, data, "when") : !union986qub1jqrgv4Allows(data.when, ctx)) ? !1 : ctx.errN > errN || predicate1vhgqp21v2yfm0Apply$2(data, ctx);
+}, predicate1vhgqp21v2yfm0Apply$2 = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
+}, intersection9vnb5803vfke5Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "pattern", "a string") && !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title-template", "a string") : !failsWith(ctx, data, "domain", "an object"), union4l1g7x1n1ktm4Allows = (data, ctx) => !failsWith(ctx, data, "union", "never"), union1q4sc5402zeon2Allows = (data, ctx) => {
 	switch (data) {
 		case "change-body":
 		case "change-title":
@@ -563,311 +393,207 @@ var CommitParser = class {
 		case "full": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"empty\" or \"full\"");
-}, intersection1vjsj8o1bji5p1Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "search", "a string") && (typeof data.replace == "string" || !failsKeyWith(ctx, data, "replace", "domain", "a string")) && (!("section" in data) || !(!ctx?._e || ctx._k(union4l1g7x1n1ktm4Allows, data, "section"))) && (!("target" in data) || !failsIn(ctx, union1q4sc5402zeon2Allows, data, "target")) && (!("not-found" in data) || !failsIn(ctx, union1yfuuqd1e56wtqAllows, data, "not-found")) : !failsWith(ctx, data, "domain", "an object"), intersection1zim5t1qg2ec5R0 = /^#{1,6}[ \t]+(?=[^\r\n]*[^# \t\r\n])\S[^\r\n]*$/, intersection1zim5t1qg2ec5Allows = (data, ctx) => typeof data == "string" ? intersection1zim5t1qg2ec5R0.test(data) || !failsWith(ctx, data, "pattern", "a nonempty ATX heading, such as ## Release information") : !failsWith(ctx, data, "domain", "a nonempty ATX heading, such as ## Release information"), intersection62i3p01yszmt8Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection1zim5t1qg2ec5Allows, data, "section", "a string") && (data.target === "change-body" || !failsKeyWith(ctx, data, "target", "unit", "\"change-body\"")) && (!("search" in data) || !(!ctx?._e || ctx._k(union4l1g7x1n1ktm4Allows, data, "search"))) && (!("replace" in data) || !(!ctx?._e || ctx._k(union4l1g7x1n1ktm4Allows, data, "replace"))) && (!("not-found" in data) || !failsIn(ctx, union1yfuuqd1e56wtqAllows, data, "not-found")) : !failsWith(ctx, data, "domain", "an object"), unionbfe50c159oce1Allows = (data, ctx) => intersection1vjsj8o1bji5p1Allows(data) || intersection62i3p01yszmt8Allows(data) ? !0 : !failsBranches(ctx, [intersection1vjsj8o1bji5p1Allows, intersection62i3p01yszmt8Allows], data, listedIssue), intersection1mzp2wk1ku2rhvAllows = (data, ctx) => {
-	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
-	for (let i = 0; i < data.length; i++) if (failsIn(ctx, unionbfe50c159oce1Allows, data, i)) return !1;
-	return !0;
-}, intersection1mzp2wk1ku2rhv = [intersection1mzp2wk1ku2rhvAllows], hole1bvjce31ffwro5, default17bewnx1wsbzt6 = computeDefaultValueMorph("replacers", createg8kf581qpoa61(intersection1mzp2wk1ku2rhvAllows), () => hole1bvjce31ffwro5(), {}, !0), intersection9vnb5803vfke5Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "pattern", "a string") && !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title-template", "a string") : !failsWith(ctx, data, "domain", "an object"), intersection1orb00o0wqud35Allows = (data, ctx) => {
-	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
-	for (let i = 0; i < data.length; i++) if (failsIn(ctx, intersection9vnb5803vfke5Allows, data, i)) return !1;
-	return !0;
-}, intersection1orb00o0wqud35 = [intersection1orb00o0wqud35Allows], hole163497k0ifc9d1, defaultsp7jf10ml5zv5 = computeDefaultValueMorph("group-changes", createg8kf581qpoa61(intersection1orb00o0wqud35Allows), () => hole163497k0ifc9d1(), {}, !0), holemy4wbl1lytj4a, intersectionutie9v07e2x60Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "labels", "an array") : !failsWith(ctx, data, "domain", "an object"), hole13hi14i0se3l62, default1xtl8hj1xhz47t = computeDefaultValueMorph("major", createg8kf581qpoa61(intersectionutie9v07e2x60Allows), () => hole13hi14i0se3l62(), {}, !0), holen69ooq1k2cfhu, default1qj6phw1wjryre = computeDefaultValueMorph("minor", createg8kf581qpoa61(intersectionutie9v07e2x60Allows), () => holen69ooq1k2cfhu(), {}, !0), hole105k54p1lhm7oa, default19z3ow91jqtvt7 = computeDefaultValueMorph("patch", createg8kf581qpoa61(intersectionutie9v07e2x60Allows), () => hole105k54p1lhm7oa(), {}, !0), intersection9jcrzl0tg3atzR4 = default1xtl8hj1xhz47t, intersection9jcrzl0tg3atzR5 = default1qj6phw1wjryre, intersection9jcrzl0tg3atzR6 = default19z3ow91jqtvt7, intersection9jcrzl0tg3atzApply = (data, ctx) => {
+}, intersection1vjsj8o1bji5p1Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "search", "a string") && (typeof data.replace == "string" || !failsKeyWith(ctx, data, "replace", "domain", "a string")) && (!("section" in data) || !(!ctx?._e || ctx._k(union4l1g7x1n1ktm4Allows, data, "section"))) && (!("target" in data) || !failsIn(ctx, union1q4sc5402zeon2Allows, data, "target")) && (!("not-found" in data) || !failsIn(ctx, union1yfuuqd1e56wtqAllows, data, "not-found")) : !failsWith(ctx, data, "domain", "an object"), intersection1zim5t1qg2ec5R0 = /^#{1,6}[ \t]+(?=[^\r\n]*[^# \t\r\n])\S[^\r\n]*$/, intersection1zim5t1qg2ec5Allows = (data, ctx) => typeof data == "string" ? intersection1zim5t1qg2ec5R0.test(data) || !failsWith(ctx, data, "pattern", "a nonempty ATX heading, such as ## Release information") : !failsWith(ctx, data, "domain", "a nonempty ATX heading, such as ## Release information"), intersection62i3p01yszmt8Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection1zim5t1qg2ec5Allows, data, "section", "a string") && (data.target === "change-body" || !failsKeyWith(ctx, data, "target", "unit", "\"change-body\"")) && (!("search" in data) || !(!ctx?._e || ctx._k(union4l1g7x1n1ktm4Allows, data, "search"))) && (!("replace" in data) || !(!ctx?._e || ctx._k(union4l1g7x1n1ktm4Allows, data, "replace"))) && (!("not-found" in data) || !failsIn(ctx, union1yfuuqd1e56wtqAllows, data, "not-found")) : !failsWith(ctx, data, "domain", "an object"), unionbfe50c159oce1Allows = (data, ctx) => intersection1vjsj8o1bji5p1Allows(data) || intersection62i3p01yszmt8Allows(data) ? !0 : !failsBranches(ctx, [intersection1vjsj8o1bji5p1Allows, intersection62i3p01yszmt8Allows], data, listedIssue), intersectionutie9v07e2x60Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "labels", "an array") : !failsWith(ctx, data, "domain", "an object"), intersection1acieqv0ntbzruAllows = (data) => !(!(data instanceof Object || Object(data) === data) || "default" in data && data.default !== "major" && data.default !== "minor" && data.default !== "patch" || "major" in data && !intersectionutie9v07e2x60Allows(data.major) || "minor" in data && !intersectionutie9v07e2x60Allows(data.minor) || "patch" in data && !intersectionutie9v07e2x60Allows(data.patch) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection1acieqv0ntbzruApply = (data, ctx) => {
 	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
 	let errN = ctx.errN;
-	if (!structureh6nagt17oqbe0Allows(data, ctx)) {
-		if ("major" in data && failsIn(ctx, intersectionutie9v07e2x60Allows, data, "major") || "minor" in data && failsIn(ctx, intersectionutie9v07e2x60Allows, data, "minor") || "patch" in data && failsIn(ctx, intersectionutie9v07e2x60Allows, data, "patch") || "default" in data && failsIn(ctx, union1pgndel0gv93rhAllows, data, "default")) return !1;
-		if (ctx.errN > errN) return !0;
-	}
-	return predicate1vhgqp21v2yfm0Apply(data, ctx);
-}, structureh6nagt17oqbe0Allows = (data) => !("default" in data && data.default !== "major" && data.default !== "minor" && data.default !== "patch" || "major" in data && !intersectionutie9v07e2x60Allows(data.major) || "minor" in data && !intersectionutie9v07e2x60Allows(data.minor) || "patch" in data && !intersectionutie9v07e2x60Allows(data.patch)), structureh6nagt17oqbe0Transform = (data) => {
-	let failed, out = data;
-	if (failed) return failed;
-	if (!("major" in data)) {
-		out = copyOf(data);
-		let defaulted = intersection9jcrzl0tg3atzR4(out);
-		defaulted !== out && (failed = defaulted.addTo(failed));
-	}
-	if (!("minor" in data)) {
-		out === data && (out = copyOf(data));
-		let defaulted = intersection9jcrzl0tg3atzR5(out);
-		defaulted !== out && (failed = defaulted.addTo(failed));
-	}
-	if (!("patch" in data)) {
-		out === data && (out = copyOf(data));
-		let defaulted = intersection9jcrzl0tg3atzR6(out);
-		defaulted !== out && (failed = defaulted.addTo(failed));
-	}
-	return "default" in data || (out === data && (out = copyOf(data)), out.default = "patch"), failed || (out !== data && keepOwn(out, data, "major", "minor", "patch", "default"), out);
-}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
+	return "major" in data && failsIn(ctx, intersectionutie9v07e2x60Allows, data, "major") || "minor" in data && failsIn(ctx, intersectionutie9v07e2x60Allows, data, "minor") || "patch" in data && failsIn(ctx, intersectionutie9v07e2x60Allows, data, "patch") || "default" in data && failsIn(ctx, union1pgndel0gv93rhAllows, data, "default") ? !1 : ctx.errN > errN || predicate1vhgqp21v2yfm0Apply$1(data, ctx);
+}, predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
-}, intersection9jcrzl0tg3atz = [
-	(data) => !(!(data instanceof Object || Object(data) === data) || "default" in data && data.default !== "major" && data.default !== "minor" && data.default !== "patch" || "major" in data && !intersectionutie9v07e2x60Allows(data.major) || "minor" in data && !intersectionutie9v07e2x60Allows(data.minor) || "patch" in data && !intersectionutie9v07e2x60Allows(data.patch) || !hole1rmk9hu1qbyv9h(data, silentCtx)),
-	intersection9jcrzl0tg3atzApply,
-	structureh6nagt17oqbe0Transform
-], intersection9jcrzl0tg3atzNode = freeze({
-	tfs: !0,
-	reportsPred: !0,
-	tApply: intersection9jcrzl0tg3atz[1],
-	tTransform: intersection9jcrzl0tg3atz[2],
-	allows: intersection9jcrzl0tg3atz[0]
-}), applyrwh7c90ex0tgv = (node, allows = node.allows, tTransform = node.tTransform, TransformErrors$3 = TransformErrors) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let result = tTransform(data);
-	if (result !== data && typeof result == "function" && result instanceof TransformErrors$3) {
-		let ctx = new Traversal(data, runtimeConfig);
-		return addMorphErrs(ctx, result), ctx.fin(onFail);
-	}
-	return result;
-}, holerimbjp0hlx5p3, default1kmxvrc1e04pit = computeDefaultValueMorph("version-resolver", create1qjpmal167q2ol(applyrwh7c90ex0tgv, intersection9jcrzl0tg3atzNode), () => holerimbjp0hlx5p3(), {
-	alters: !0,
-	tfs: !0
-}, !0), intersectionjwoce80uu70f1Allows = (data, ctx) => Number.isFinite(data) ? !(data % 1 != 0 && failsWith(ctx, data, "divisor", "an integer") || !(data > 0) && failsWith(ctx, data, "min", "positive")) : !failsWith(ctx, data, "domain", "a number"), intersectionjwoce80uu70f1 = [intersectionjwoce80uu70f1Allows], intersectionrha7g01v95v9iAllows = (data, ctx) => {
+}, intersectionjwoce80uu70f1Allows = (data, ctx) => Number.isFinite(data) ? !(data % 1 != 0 && failsWith(ctx, data, "divisor", "an integer") || !(data > 0) && failsWith(ctx, data, "min", "positive")) : !failsWith(ctx, data, "domain", "a number"), intersectionrha7g01v95v9iAllows = (data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
 	for (let i = 0; i < data.length; i++) if (typeof data[i] != "string" && (!ctx?._e || failsVal(ctx, data, i, "domain", "a string"))) return !1;
 	return !0;
-}, intersectionrha7g01v95v9i = [intersectionrha7g01v95v9iAllows], unionfefm5c1qr4l32 = [(data, ctx) => {
+}, intersection1mzp2wk1ku2rhvAllows = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (failsIn(ctx, unionbfe50c159oce1Allows, data, i)) return !1;
+	return !0;
+}, intersection1orb00o0wqud35Allows = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (failsIn(ctx, intersection9vnb5803vfke5Allows, data, i)) return !1;
+	return !0;
+}, intersection13gxlx319px86iAllows = (data) => {
+	if (!Array.isArray(data)) return !1;
+	for (let i = 0; i < data.length; i++) if (!intersection1dbf70r1pby2f2Allows(data[i])) return !1;
+	return !0;
+}, intersection13gxlx319px86iApply = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (ctx?._e ? ctx._k(intersection1dbf70r1pby2f2Apply, data, i) : !intersection1dbf70r1pby2f2Allows(data[i], ctx)) return !1;
+	return !0;
+}, unionfefm5c1qr4l32Allows = (data, ctx) => {
 	switch (data) {
 		case "date":
 		case "title": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"date\" or \"title\"");
-}], union2an7911ydl9nm = [(data, ctx) => {
+}, union2an7911ydl9nmAllows = (data, ctx) => {
 	switch (data) {
 		case "ascending":
 		case "descending": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"ascending\" or \"descending\"");
-}], local17r7ivu02k2ekl = ([intersectionjwoce80uu70f1Allows], [intersectionrha7g01v95v9iAllows], [intersection1mzp2wk1ku2rhvAllows], [intersection1orb00o0wqud35Allows], [intersection1buz7j0jkw6q4Allows, intersection1buz7j0jkw6q4Apply, intersection1buz7j0jkw6q4Transform], [intersection9jcrzl0tg3atzAllows, intersection9jcrzl0tg3atzApply, intersection9jcrzl0tg3atzTransform], [union1k1fv9g0ordwelAllows, union1k1fv9g0ordwelApply, union1k1fv9g0ordwelTransform], [union70lvwf156dqqyAllows, union70lvwf156dqqyApply, union70lvwf156dqqyTransform], [unionmzsp1a11bklzeAllows], [unionfefm5c1qr4l32Allows], [union2an7911ydl9nmAllows], ...refs) => {
-	let intersection1l1qkpj1mj98laR0 = refs[0], intersection1l1qkpj1mj98laR1 = refs[1], intersection1l1qkpj1mj98laR4 = refs[2], intersection1l1qkpj1mj98laR5 = refs[3], intersection1l1qkpj1mj98laR6 = refs[4], intersection1l1qkpj1mj98laR7 = refs[5], intersection1l1qkpj1mj98laR8 = refs[6], intersection1l1qkpj1mj98laR9 = refs[7], intersection1l1qkpj1mj98laR10 = refs[8], intersection1l1qkpj1mj98laR11 = refs[9], intersection1l1qkpj1mj98laR12 = refs[10], intersection1l1qkpj1mj98laR13 = refs[11], intersection1l1qkpj1mj98laR14 = refs[12], intersection1l1qkpj1mj98laR15 = refs[13], intersection1l1qkpj1mj98laR16 = refs[14], intersection1l1qkpj1mj98laR17 = refs[15], intersection1l1qkpj1mj98laR18 = refs[16], intersection1l1qkpj1mj98laR19 = refs[17], intersection1l1qkpj1mj98laR20 = refs[18], intersection1l1qkpj1mj98laAllows = (data) => !(!(data instanceof Object || Object(data) === data) || "include-commits" in data && typeof data["include-commits"] != "boolean" || "change-authors-exclude-bots" in data && typeof data["change-authors-exclude-bots"] != "boolean" || "filter-by-commitish" in data && typeof data["filter-by-commitish"] != "boolean" || "pull-request-limit" in data && !intersectionjwoce80uu70f1Allows(data["pull-request-limit"]) || "history-limit" in data && !intersectionjwoce80uu70f1Allows(data["history-limit"]) || "change-template" in data && typeof data["change-template"] != "string" || "pr-template" in data && typeof data["pr-template"] != "string" || "commit-template" in data && typeof data["commit-template"] != "string" || "change-author-template" in data && typeof data["change-author-template"] != "string" || "change-authors-separator" in data && typeof data["change-authors-separator"] != "string" || "change-authors-final-separator" in data && typeof data["change-authors-final-separator"] != "string" || "change-title-escapes" in data && typeof data["change-title-escapes"] != "string" || "change-body-escapes" in data && typeof data["change-body-escapes"] != "string" || "no-changes-template" in data && typeof data["no-changes-template"] != "string" || "version-template" in data && typeof data["version-template"] != "string" || "name-template" in data && typeof data["name-template"] != "string" || "tag-prefix" in data && typeof data["tag-prefix"] != "string" || "tag-template" in data && typeof data["tag-template"] != "string" || "new-contributor-template" in data && typeof data["new-contributor-template"] != "string" || "no-new-contributor-template" in data && typeof data["no-new-contributor-template"] != "string" || "no-contributors-template" in data && typeof data["no-contributors-template"] != "string" || "sort-by" in data && data["sort-by"] !== "date" && data["sort-by"] !== "title" || "sort-direction" in data && data["sort-direction"] !== "ascending" && data["sort-direction"] !== "descending" || "exclude-labels" in data && !intersectionrha7g01v95v9iAllows(data["exclude-labels"]) || "include-labels" in data && !intersectionrha7g01v95v9iAllows(data["include-labels"]) || "include-paths" in data && !intersectionrha7g01v95v9iAllows(data["include-paths"]) || "exclude-paths" in data && !intersectionrha7g01v95v9iAllows(data["exclude-paths"]) || "exclude-contributors" in data && !intersectionrha7g01v95v9iAllows(data["exclude-contributors"]) || "replacers" in data && !intersection1mzp2wk1ku2rhvAllows(data.replacers) || "group-changes" in data && !intersection1orb00o0wqud35Allows(data["group-changes"]) || "categories" in data && !intersection1buz7j0jkw6q4Allows(data.categories) || "version-resolver" in data && !intersection9jcrzl0tg3atzAllows(data["version-resolver"]) || "category-template" in data && typeof data["category-template"] != "string" || "template" in data && typeof data.template != "string" || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || !intersection1l1qkpj1mj98laR0(data, intersection1l1qkpj1mj98laR1)), intersection1l1qkpj1mj98laApply = (data, ctx) => {
-		if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
-		let errN = ctx.errN;
-		if (!structure15dggfs1l2jsdnAllows(data, ctx)) {
-			if ("include-commits" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "include-commits") || "change-template" in data && typeof data["change-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-template", "domain", "a string")) || "pr-template" in data && typeof data["pr-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "pr-template", "domain", "a string")) || "commit-template" in data && typeof data["commit-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "commit-template", "domain", "a string")) || "change-author-template" in data && typeof data["change-author-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-author-template", "domain", "a string")) || "change-authors-exclude-bots" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "change-authors-exclude-bots") || "change-authors-separator" in data && typeof data["change-authors-separator"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-authors-separator", "domain", "a string")) || "change-authors-final-separator" in data && typeof data["change-authors-final-separator"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-authors-final-separator", "domain", "a string")) || "change-title-escapes" in data && typeof data["change-title-escapes"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-title-escapes", "domain", "a string")) || "change-body-escapes" in data && typeof data["change-body-escapes"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-body-escapes", "domain", "a string")) || "no-changes-template" in data && typeof data["no-changes-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "no-changes-template", "domain", "a string")) || "version-template" in data && typeof data["version-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "version-template", "domain", "a string")) || "name-template" in data && typeof data["name-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "name-template", "domain", "a string")) || "tag-prefix" in data && typeof data["tag-prefix"] != "string" && (!ctx?._e || failsVal(ctx, data, "tag-prefix", "domain", "a string")) || "tag-template" in data && typeof data["tag-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "tag-template", "domain", "a string")) || "exclude-labels" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "exclude-labels") || "include-labels" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "include-labels") || "include-paths" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "include-paths") || "exclude-paths" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "exclude-paths") || "exclude-contributors" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "exclude-contributors") || "new-contributor-template" in data && typeof data["new-contributor-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "new-contributor-template", "domain", "a string")) || "no-new-contributor-template" in data && typeof data["no-new-contributor-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "no-new-contributor-template", "domain", "a string")) || "no-contributors-template" in data && typeof data["no-contributors-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "no-contributors-template", "domain", "a string")) || "sort-by" in data && failsIn(ctx, unionfefm5c1qr4l32Allows, data, "sort-by") || "sort-direction" in data && failsIn(ctx, union2an7911ydl9nmAllows, data, "sort-direction") || "filter-by-commitish" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "filter-by-commitish") || "pull-request-limit" in data && failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "pull-request-limit") || "history-limit" in data && failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "history-limit") || "replacers" in data && failsIn(ctx, intersection1mzp2wk1ku2rhvAllows, data, "replacers") || "group-changes" in data && failsIn(ctx, intersection1orb00o0wqud35Allows, data, "group-changes") || !optional1kw0fjp1xbkcu9Apply(data, ctx) || !optional1c03o8h0mk3044Apply(data, ctx) || "category-template" in data && typeof data["category-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "category-template", "domain", "a string")) || "template" in data && typeof data.template != "string" && (!ctx?._e || failsVal(ctx, data, "template", "domain", "a string")) || !optionall0rmd407ruvmzApply(data, ctx) || !optionalj9fxvx0y3q7gkApply(data, ctx) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" && (!ctx?._e || failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) || !optional1dey0ae06icf19Apply(data, ctx) || "commitish" in data && typeof data.commitish != "string" && (!ctx?._e || failsVal(ctx, data, "commitish", "domain", "a string")) || "header" in data && typeof data.header != "string" && (!ctx?._e || failsVal(ctx, data, "header", "domain", "a string")) || "footer" in data && typeof data.footer != "string" && (!ctx?._e || failsVal(ctx, data, "footer", "domain", "a string")) || "filter-by-range" in data && typeof data["filter-by-range"] != "string" && (!ctx?._e || failsVal(ctx, data, "filter-by-range", "domain", "a string"))) return !1;
-			if (ctx.errN > errN) return !0;
-		}
-		return predicate1vhgqp21v2yfm0Apply(data, ctx);
-	}, structure15dggfs1l2jsdnAllows = (data) => !("include-commits" in data && typeof data["include-commits"] != "boolean" || "change-authors-exclude-bots" in data && typeof data["change-authors-exclude-bots"] != "boolean" || "filter-by-commitish" in data && typeof data["filter-by-commitish"] != "boolean" || "pull-request-limit" in data && !intersectionjwoce80uu70f1Allows(data["pull-request-limit"]) || "history-limit" in data && !intersectionjwoce80uu70f1Allows(data["history-limit"]) || "change-template" in data && typeof data["change-template"] != "string" || "pr-template" in data && typeof data["pr-template"] != "string" || "commit-template" in data && typeof data["commit-template"] != "string" || "change-author-template" in data && typeof data["change-author-template"] != "string" || "change-authors-separator" in data && typeof data["change-authors-separator"] != "string" || "change-authors-final-separator" in data && typeof data["change-authors-final-separator"] != "string" || "change-title-escapes" in data && typeof data["change-title-escapes"] != "string" || "change-body-escapes" in data && typeof data["change-body-escapes"] != "string" || "no-changes-template" in data && typeof data["no-changes-template"] != "string" || "version-template" in data && typeof data["version-template"] != "string" || "name-template" in data && typeof data["name-template"] != "string" || "tag-prefix" in data && typeof data["tag-prefix"] != "string" || "tag-template" in data && typeof data["tag-template"] != "string" || "new-contributor-template" in data && typeof data["new-contributor-template"] != "string" || "no-new-contributor-template" in data && typeof data["no-new-contributor-template"] != "string" || "no-contributors-template" in data && typeof data["no-contributors-template"] != "string" || "sort-by" in data && data["sort-by"] !== "date" && data["sort-by"] !== "title" || "sort-direction" in data && data["sort-direction"] !== "ascending" && data["sort-direction"] !== "descending" || "exclude-labels" in data && !intersectionrha7g01v95v9iAllows(data["exclude-labels"]) || "include-labels" in data && !intersectionrha7g01v95v9iAllows(data["include-labels"]) || "include-paths" in data && !intersectionrha7g01v95v9iAllows(data["include-paths"]) || "exclude-paths" in data && !intersectionrha7g01v95v9iAllows(data["exclude-paths"]) || "exclude-contributors" in data && !intersectionrha7g01v95v9iAllows(data["exclude-contributors"]) || "replacers" in data && !intersection1mzp2wk1ku2rhvAllows(data.replacers) || "group-changes" in data && !intersection1orb00o0wqud35Allows(data["group-changes"]) || "categories" in data && !intersection1buz7j0jkw6q4Allows(data.categories) || "version-resolver" in data && !intersection9jcrzl0tg3atzAllows(data["version-resolver"]) || "category-template" in data && typeof data["category-template"] != "string" || "template" in data && typeof data.template != "string" || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string"), structure15dggfs1l2jsdnTransform = (data, ctx) => {
-		let errN = ctx.errN, out = data, value0 = data.categories, transformed0 = value0;
-		"categories" in data && (transformed0 = intersection1buz7j0jkw6q4Transform(value0)), transformed0 !== value0 && (typeof transformed0 == "function" && transformed0 instanceof intersection1l1qkpj1mj98laR4 ? intersection1l1qkpj1mj98laR5(ctx, transformed0, "categories") : (out = intersection1l1qkpj1mj98laR6(data), intersection1l1qkpj1mj98laR7(out, "categories", transformed0)));
-		let value1 = data["version-resolver"], transformed1 = value1;
-		"version-resolver" in data && (transformed1 = intersection9jcrzl0tg3atzTransform(value1)), transformed1 !== value1 && (typeof transformed1 == "function" && transformed1 instanceof intersection1l1qkpj1mj98laR4 ? intersection1l1qkpj1mj98laR5(ctx, transformed1, "version-resolver") : (out === data && (out = intersection1l1qkpj1mj98laR6(data)), intersection1l1qkpj1mj98laR7(out, "version-resolver", transformed1)));
-		let value2 = data.latest, transformed2 = value2;
-		"latest" in data && (ctx.path.push("latest"), transformed2 = union1k1fv9g0ordwelTransform(value2, ctx), ctx.path.pop()), Object.is(transformed2, value2) || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), intersection1l1qkpj1mj98laR7(out, "latest", transformed2));
-		let value3 = data.prerelease, transformed3 = value3;
-		"prerelease" in data && (ctx.path.push("prerelease"), transformed3 = union70lvwf156dqqyTransform(value3, ctx), ctx.path.pop()), Object.is(transformed3, value3) || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), intersection1l1qkpj1mj98laR7(out, "prerelease", transformed3));
-		let value4 = data["include-pre-releases"], transformed4 = value4;
-		if ("include-pre-releases" in data && (ctx.path.push("include-pre-releases"), transformed4 = union70lvwf156dqqyTransform(value4, ctx), ctx.path.pop()), Object.is(transformed4, value4) || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), intersection1l1qkpj1mj98laR7(out, "include-pre-releases", transformed4)), ctx.errN > errN) return data;
-		if ("include-commits" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["include-commits"] = !1), "change-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["change-template"] = "* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"), "change-author-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["change-author-template"] = "$AUTHOR_MENTION"), "change-authors-exclude-bots" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["change-authors-exclude-bots"] = !1), "change-authors-separator" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["change-authors-separator"] = ", "), "no-changes-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["no-changes-template"] = "* No changes"), "version-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["version-template"] = "$MAJOR.$MINOR.$PATCH$PRERELEASE"), !("exclude-labels" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR8(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("include-labels" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR9(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("include-paths" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR10(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("exclude-paths" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR11(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("exclude-contributors" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR12(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if ("new-contributor-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["new-contributor-template"] = "* $AUTHOR_MENTION made their first contribution in $CHANGE_REFERENCE"), "no-new-contributor-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["no-new-contributor-template"] = "* No new contributors"), "no-contributors-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["no-contributors-template"] = "No contributors"), "sort-by" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["sort-by"] = "date"), "sort-direction" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["sort-direction"] = "descending"), "filter-by-commitish" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["filter-by-commitish"] = !1), "pull-request-limit" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["pull-request-limit"] = 5), "history-limit" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["history-limit"] = 15), !("replacers" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR13(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("group-changes" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR14(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("categories" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR15(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		if (!("version-resolver" in data)) {
-			out === data && (out = intersection1l1qkpj1mj98laR6(data));
-			let defaulted = intersection1l1qkpj1mj98laR16(out);
-			defaulted !== out && intersection1l1qkpj1mj98laR5(ctx, defaulted);
-		}
-		return "category-template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out["category-template"] = "## $TITLE"), "template" in data || (out === data && (out = intersection1l1qkpj1mj98laR6(data)), out.template = ""), ctx.errN > errN ? data : (out !== data && intersection1l1qkpj1mj98laR17(out, data, "include-commits", "change-template", "pr-template", "commit-template", "change-author-template", "change-authors-exclude-bots", "change-authors-separator", "change-authors-final-separator", "change-title-escapes", "change-body-escapes", "no-changes-template", "version-template", "name-template", "tag-prefix", "tag-template", "exclude-labels", "include-labels", "include-paths", "exclude-paths", "exclude-contributors", "new-contributor-template", "no-new-contributor-template", "no-contributors-template", "sort-by", "sort-direction", "filter-by-commitish", "pull-request-limit", "history-limit", "replacers", "group-changes", "categories", "version-resolver", "category-template", "template", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range"), out);
-	}, optional1kw0fjp1xbkcu9Apply = (data, ctx) => {
-		if ("categories" in data) {
-			if (ctx.path.push("categories"), intersection1l1qkpj1mj98laR18(ctx) && intersection1buz7j0jkw6q4Allows(data.categories, ctx)) intersection1l1qkpj1mj98laR19(ctx, intersection1buz7j0jkw6q4Transform(data.categories, ctx));
-			else if (!intersection1buz7j0jkw6q4Apply(data.categories, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optional1c03o8h0mk3044Apply = (data, ctx) => {
-		if ("version-resolver" in data) {
-			if (ctx.path.push("version-resolver"), intersection1l1qkpj1mj98laR18(ctx) && intersection9jcrzl0tg3atzAllows(data["version-resolver"], ctx)) intersection1l1qkpj1mj98laR19(ctx, intersection9jcrzl0tg3atzTransform(data["version-resolver"], ctx));
-			else if (!intersection9jcrzl0tg3atzApply(data["version-resolver"], ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optionall0rmd407ruvmzApply = (data, ctx) => {
-		if ("latest" in data) {
-			if (ctx.path.push("latest"), intersection1l1qkpj1mj98laR18(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) intersection1l1qkpj1mj98laR19(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
-			else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optionalj9fxvx0y3q7gkApply = (data, ctx) => {
-		if ("prerelease" in data) {
-			if (ctx.path.push("prerelease"), intersection1l1qkpj1mj98laR18(ctx) && union70lvwf156dqqyAllows(data.prerelease, ctx)) intersection1l1qkpj1mj98laR19(ctx, union70lvwf156dqqyTransform(data.prerelease, ctx));
-			else if (!union70lvwf156dqqyApply(data.prerelease, ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, optional1dey0ae06icf19Apply = (data, ctx) => {
-		if ("include-pre-releases" in data) {
-			if (ctx.path.push("include-pre-releases"), intersection1l1qkpj1mj98laR18(ctx) && union70lvwf156dqqyAllows(data["include-pre-releases"], ctx)) intersection1l1qkpj1mj98laR19(ctx, union70lvwf156dqqyTransform(data["include-pre-releases"], ctx));
-			else if (!union70lvwf156dqqyApply(data["include-pre-releases"], ctx)) return ctx.path.pop(), !1;
-			ctx.path.pop();
-		}
-		return !0;
-	}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
-		let errN = ctx.errN;
-		return !intersection1l1qkpj1mj98laR0(data, ctx) && ctx.errN === errN ? !failsAt(ctx, intersection1l1qkpj1mj98laR20, data) : !ctx.failFast || ctx.errN === errN;
-	};
-	return [
-		intersection1l1qkpj1mj98laAllows,
-		intersection1l1qkpj1mj98laApply,
-		structure15dggfs1l2jsdnTransform
-	];
-}, apply106evgj07p5a3x = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+}, intersectionhjbjnc1516or4Apply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	let errN = ctx.errN;
+	if (!structure1hm6y9b1wjub43Allows(data, ctx)) {
+		if ("include-commits" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "include-commits") || "change-template" in data && typeof data["change-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-template", "domain", "a string")) || "pr-template" in data && typeof data["pr-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "pr-template", "domain", "a string")) || "commit-template" in data && typeof data["commit-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "commit-template", "domain", "a string")) || "change-author-template" in data && typeof data["change-author-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-author-template", "domain", "a string")) || "change-authors-exclude-bots" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "change-authors-exclude-bots") || "change-authors-separator" in data && typeof data["change-authors-separator"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-authors-separator", "domain", "a string")) || "change-authors-final-separator" in data && typeof data["change-authors-final-separator"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-authors-final-separator", "domain", "a string")) || "change-title-escapes" in data && typeof data["change-title-escapes"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-title-escapes", "domain", "a string")) || "change-body-escapes" in data && typeof data["change-body-escapes"] != "string" && (!ctx?._e || failsVal(ctx, data, "change-body-escapes", "domain", "a string")) || "no-changes-template" in data && typeof data["no-changes-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "no-changes-template", "domain", "a string")) || "version-template" in data && typeof data["version-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "version-template", "domain", "a string")) || "name-template" in data && typeof data["name-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "name-template", "domain", "a string")) || "tag-prefix" in data && typeof data["tag-prefix"] != "string" && (!ctx?._e || failsVal(ctx, data, "tag-prefix", "domain", "a string")) || "tag-template" in data && typeof data["tag-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "tag-template", "domain", "a string")) || "exclude-labels" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "exclude-labels") || "include-labels" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "include-labels") || "include-paths" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "include-paths") || "exclude-paths" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "exclude-paths") || "exclude-contributors" in data && failsIn(ctx, intersectionrha7g01v95v9iAllows, data, "exclude-contributors") || "new-contributor-template" in data && typeof data["new-contributor-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "new-contributor-template", "domain", "a string")) || "no-new-contributor-template" in data && typeof data["no-new-contributor-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "no-new-contributor-template", "domain", "a string")) || "no-contributors-template" in data && typeof data["no-contributors-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "no-contributors-template", "domain", "a string")) || "sort-by" in data && failsIn(ctx, unionfefm5c1qr4l32Allows, data, "sort-by") || "sort-direction" in data && failsIn(ctx, union2an7911ydl9nmAllows, data, "sort-direction") || "filter-by-commitish" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "filter-by-commitish") || "pull-request-limit" in data && failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "pull-request-limit") || "history-limit" in data && failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "history-limit") || "replacers" in data && failsIn(ctx, intersection1mzp2wk1ku2rhvAllows, data, "replacers") || "group-changes" in data && failsIn(ctx, intersection1orb00o0wqud35Allows, data, "group-changes") || "categories" in data && (ctx?._e ? ctx._k(intersection13gxlx319px86iApply, data, "categories") : !intersection13gxlx319px86iAllows(data.categories, ctx)) || "version-resolver" in data && (ctx?._e ? ctx._k(intersection1acieqv0ntbzruApply, data, "version-resolver") : !intersection1acieqv0ntbzruAllows(data["version-resolver"], ctx)) || "category-template" in data && typeof data["category-template"] != "string" && (!ctx?._e || failsVal(ctx, data, "category-template", "domain", "a string")) || "template" in data && typeof data.template != "string" && (!ctx?._e || failsVal(ctx, data, "template", "domain", "a string")) || !optionall0rmd407ruvmzApply(data, ctx) || !optionalj9fxvx0y3q7gkApply(data, ctx) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" && (!ctx?._e || failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) || !optional1dey0ae06icf19Apply(data, ctx) || "commitish" in data && typeof data.commitish != "string" && (!ctx?._e || failsVal(ctx, data, "commitish", "domain", "a string")) || "header" in data && typeof data.header != "string" && (!ctx?._e || failsVal(ctx, data, "header", "domain", "a string")) || "footer" in data && typeof data.footer != "string" && (!ctx?._e || failsVal(ctx, data, "footer", "domain", "a string")) || "filter-by-range" in data && typeof data["filter-by-range"] != "string" && (!ctx?._e || failsVal(ctx, data, "filter-by-range", "domain", "a string"))) return !1;
+		if (ctx.errN > errN) return !0;
+	}
+	return predicate1vhgqp21v2yfm0Apply(data, ctx);
+}, structure1hm6y9b1wjub43Allows = (data) => !("include-commits" in data && typeof data["include-commits"] != "boolean" || "change-authors-exclude-bots" in data && typeof data["change-authors-exclude-bots"] != "boolean" || "filter-by-commitish" in data && typeof data["filter-by-commitish"] != "boolean" || "pull-request-limit" in data && !intersectionjwoce80uu70f1Allows(data["pull-request-limit"]) || "history-limit" in data && !intersectionjwoce80uu70f1Allows(data["history-limit"]) || "change-template" in data && typeof data["change-template"] != "string" || "pr-template" in data && typeof data["pr-template"] != "string" || "commit-template" in data && typeof data["commit-template"] != "string" || "change-author-template" in data && typeof data["change-author-template"] != "string" || "change-authors-separator" in data && typeof data["change-authors-separator"] != "string" || "change-authors-final-separator" in data && typeof data["change-authors-final-separator"] != "string" || "change-title-escapes" in data && typeof data["change-title-escapes"] != "string" || "change-body-escapes" in data && typeof data["change-body-escapes"] != "string" || "no-changes-template" in data && typeof data["no-changes-template"] != "string" || "version-template" in data && typeof data["version-template"] != "string" || "name-template" in data && typeof data["name-template"] != "string" || "tag-prefix" in data && typeof data["tag-prefix"] != "string" || "tag-template" in data && typeof data["tag-template"] != "string" || "new-contributor-template" in data && typeof data["new-contributor-template"] != "string" || "no-new-contributor-template" in data && typeof data["no-new-contributor-template"] != "string" || "no-contributors-template" in data && typeof data["no-contributors-template"] != "string" || "sort-by" in data && data["sort-by"] !== "date" && data["sort-by"] !== "title" || "sort-direction" in data && data["sort-direction"] !== "ascending" && data["sort-direction"] !== "descending" || "exclude-labels" in data && !intersectionrha7g01v95v9iAllows(data["exclude-labels"]) || "include-labels" in data && !intersectionrha7g01v95v9iAllows(data["include-labels"]) || "include-paths" in data && !intersectionrha7g01v95v9iAllows(data["include-paths"]) || "exclude-paths" in data && !intersectionrha7g01v95v9iAllows(data["exclude-paths"]) || "exclude-contributors" in data && !intersectionrha7g01v95v9iAllows(data["exclude-contributors"]) || "replacers" in data && !intersection1mzp2wk1ku2rhvAllows(data.replacers) || "group-changes" in data && !intersection1orb00o0wqud35Allows(data["group-changes"]) || "categories" in data && !intersection13gxlx319px86iAllows(data.categories) || "version-resolver" in data && !intersection1acieqv0ntbzruAllows(data["version-resolver"]) || "category-template" in data && typeof data["category-template"] != "string" || "template" in data && typeof data.template != "string" || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string"), structure1hm6y9b1wjub43Transform = (data, ctx) => {
+	let errN = ctx.errN, out = data, value0 = data.latest, transformed0 = value0;
+	"latest" in data && (ctx.path.push("latest"), transformed0 = union1k1fv9g0ordwelTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = copyOf(data), setOwnValue(out, "latest", transformed0));
+	let value1 = data.prerelease, transformed1 = value1;
+	"prerelease" in data && (ctx.path.push("prerelease"), transformed1 = union70lvwf156dqqyTransform(value1, ctx), ctx.path.pop()), Object.is(transformed1, value1) || (out === data && (out = copyOf(data)), setOwnValue(out, "prerelease", transformed1));
+	let value2 = data["include-pre-releases"], transformed2 = value2;
+	return "include-pre-releases" in data && (ctx.path.push("include-pre-releases"), transformed2 = union70lvwf156dqqyTransform(value2, ctx), ctx.path.pop()), Object.is(transformed2, value2) || (out === data && (out = copyOf(data)), setOwnValue(out, "include-pre-releases", transformed2)), ctx.errN > errN ? data : (out !== data && keepOwn(out, data, "include-commits", "change-template", "pr-template", "commit-template", "change-author-template", "change-authors-exclude-bots", "change-authors-separator", "change-authors-final-separator", "change-title-escapes", "change-body-escapes", "no-changes-template", "version-template", "name-template", "tag-prefix", "tag-template", "exclude-labels", "include-labels", "include-paths", "exclude-paths", "exclude-contributors", "new-contributor-template", "no-new-contributor-template", "no-contributors-template", "sort-by", "sort-direction", "filter-by-commitish", "pull-request-limit", "history-limit", "replacers", "group-changes", "categories", "version-resolver", "category-template", "template", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range"), out);
+}, optionall0rmd407ruvmzApply = (data, ctx) => {
+	if ("latest" in data) {
+		if (ctx.path.push("latest"), transformsValid(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) transformedInApply(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
+		else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, optionalj9fxvx0y3q7gkApply = (data, ctx) => {
+	if ("prerelease" in data) {
+		if (ctx.path.push("prerelease"), transformsValid(ctx) && union70lvwf156dqqyAllows(data.prerelease, ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data.prerelease, ctx));
+		else if (!union70lvwf156dqqyApply(data.prerelease, ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, optional1dey0ae06icf19Apply = (data, ctx) => {
+	if ("include-pre-releases" in data) {
+		if (ctx.path.push("include-pre-releases"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["include-pre-releases"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["include-pre-releases"], ctx));
+		else if (!union70lvwf156dqqyApply(data["include-pre-releases"], ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
+}, intersectionhjbjnc1516or4 = [
+	(data) => !(!(data instanceof Object || Object(data) === data) || "include-commits" in data && typeof data["include-commits"] != "boolean" || "change-authors-exclude-bots" in data && typeof data["change-authors-exclude-bots"] != "boolean" || "filter-by-commitish" in data && typeof data["filter-by-commitish"] != "boolean" || "pull-request-limit" in data && !intersectionjwoce80uu70f1Allows(data["pull-request-limit"]) || "history-limit" in data && !intersectionjwoce80uu70f1Allows(data["history-limit"]) || "change-template" in data && typeof data["change-template"] != "string" || "pr-template" in data && typeof data["pr-template"] != "string" || "commit-template" in data && typeof data["commit-template"] != "string" || "change-author-template" in data && typeof data["change-author-template"] != "string" || "change-authors-separator" in data && typeof data["change-authors-separator"] != "string" || "change-authors-final-separator" in data && typeof data["change-authors-final-separator"] != "string" || "change-title-escapes" in data && typeof data["change-title-escapes"] != "string" || "change-body-escapes" in data && typeof data["change-body-escapes"] != "string" || "no-changes-template" in data && typeof data["no-changes-template"] != "string" || "version-template" in data && typeof data["version-template"] != "string" || "name-template" in data && typeof data["name-template"] != "string" || "tag-prefix" in data && typeof data["tag-prefix"] != "string" || "tag-template" in data && typeof data["tag-template"] != "string" || "new-contributor-template" in data && typeof data["new-contributor-template"] != "string" || "no-new-contributor-template" in data && typeof data["no-new-contributor-template"] != "string" || "no-contributors-template" in data && typeof data["no-contributors-template"] != "string" || "sort-by" in data && data["sort-by"] !== "date" && data["sort-by"] !== "title" || "sort-direction" in data && data["sort-direction"] !== "ascending" && data["sort-direction"] !== "descending" || "exclude-labels" in data && !intersectionrha7g01v95v9iAllows(data["exclude-labels"]) || "include-labels" in data && !intersectionrha7g01v95v9iAllows(data["include-labels"]) || "include-paths" in data && !intersectionrha7g01v95v9iAllows(data["include-paths"]) || "exclude-paths" in data && !intersectionrha7g01v95v9iAllows(data["exclude-paths"]) || "exclude-contributors" in data && !intersectionrha7g01v95v9iAllows(data["exclude-contributors"]) || "replacers" in data && !intersection1mzp2wk1ku2rhvAllows(data.replacers) || "group-changes" in data && !intersection1orb00o0wqud35Allows(data["group-changes"]) || "categories" in data && !intersection13gxlx319px86iAllows(data.categories) || "version-resolver" in data && !intersection1acieqv0ntbzruAllows(data["version-resolver"]) || "category-template" in data && typeof data["category-template"] != "string" || "template" in data && typeof data.template != "string" || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || !hole1rmk9hu1qbyv9h(data, silentCtx)),
+	intersectionhjbjnc1516or4Apply,
+	structure1hm6y9b1wjub43Transform
+], intersectionhjbjnc1516or4Node = freeze({
+	tfs: !0,
+	reportsPred: !0,
+	tApply: intersectionhjbjnc1516or4[1],
+	tTransform: intersectionhjbjnc1516or4[2],
+	allows: intersectionhjbjnc1516or4[0]
+}), created9 = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, applyq6q0ur0nl1sss = (node, allows = node.allows, tTransform = node.tTransform, TransformErrors$2 = TransformErrors) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let result = tTransform(data);
-	if (result !== data && typeof result == "function" && result instanceof TransformErrors$2) {
-		let ctx = new Traversal(data, runtimeConfig);
-		return addMorphErrs(ctx, result), ctx.fin(onFail);
-	}
-	return result;
-}, applyo3lozd0epudhm = (node, allows = node.allows, tTransform = node.tTransform, TransformErrors$1 = TransformErrors) => function(data, onFail) {
-	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
-	let result = tTransform(data);
-	if (result !== data && typeof result == "function" && result instanceof TransformErrors$1) {
-		let ctx = new Traversal(data, runtimeConfig);
-		return addMorphErrs(ctx, result), ctx.fin(onFail);
-	}
-	return result;
-}, interned0 = {}, interned1 = {}, interned2 = {}, interned4 = {}, interned6 = {}, factory0 = (p0) => (checkHeld(p0), internIn(interned0, [], () => {
-	let shape0 = {}, traversals0 = localplp86m0247trv(intersection5et56k08qt8is, intersectionovbqhc0t5nbks, unionmzsp1a11bklze, hole1rmk9hu1qbyv9h, silentCtx, copyOf, (data, ctx) => default0(data, ctx), (data, ctx) => default1(data, ctx), keepOwn, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })));
-	freeze(assign(shape0, {
-		tfs: !0,
-		reportsPred: !0,
-		tApply: traversals0[1],
-		tTransform: traversals0[2],
-		allows: traversals0[0]
-	}));
-	let validator0 = create1qlp00v14uo0jp(apply1v5ctub0djtycx, shape0), validator1 = createg8kf581qpoa61(intersectionovbqhc0t5nbksAllows), default0 = computeDefaultValueMorph("types", validator1, emptyCollectionDefaults["[]"], {}, !0), default1 = computeDefaultValueMorph("scopes", validator1, emptyCollectionDefaults["[]"], {}, !0);
-	return validator0;
-})), factory1 = (p0, p1) => (checkHeld(p0), checkHeld(p1), internIn(interned1, [], () => {
-	let shape0 = {}, traversals2 = localnw0tun14iovf8(localc2dk8i02vrybz(localplp86m0247trv(intersection5et56k08qt8is, intersectionovbqhc0t5nbks, unionmzsp1a11bklze, hole1rmk9hu1qbyv9h, silentCtx, copyOf, (data, ctx) => default0(data, ctx), (data, ctx) => default1(data, ctx), keepOwn, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h }))), unitm6wbtp15ljksq), intersection5et56k08qt8is, intersectionovbqhc0t5nbks, union1pryo3f00kvto7, hole1rmk9hu1qbyv9h, silentCtx, TransformErrors, copyOf, setOwnValue, (data, ctx) => default2(data, ctx), (data, ctx) => default3(data, ctx), keepOwn, transformsValid, transformedInApply, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })));
-	freeze(assign(shape0, {
-		tfs: !0,
-		reportsPred: !0,
-		tApply: traversals2[1],
-		tTransform: traversals2[2],
-		allows: traversals2[0]
-	}));
-	let validator0 = create1qlp00v14uo0jp(apply1v5ctub0djtycx, shape0), validator1 = createg8kf581qpoa61(intersectionovbqhc0t5nbksAllows), default0 = computeDefaultValueMorph("types", validator1, emptyCollectionDefaults["[]"], {}, !0), default1 = computeDefaultValueMorph("scopes", validator1, emptyCollectionDefaults["[]"], {}, !0), default2 = computeDefaultValueMorph("labels", validator1, emptyCollectionDefaults["[]"], {}, !0), default3 = computeDefaultValueMorph("paths", validator1, emptyCollectionDefaults["[]"], {}, !0);
-	return validator0;
-})), factory2 = (p0, p1) => (checkHeld(p0), checkHeld(p1), internIn(interned2, [], () => {
-	let shape0 = {}, traversals3 = local2nhopt0f9egf2(localnw0tun14iovf8(localc2dk8i02vrybz(localplp86m0247trv(intersection5et56k08qt8is, intersectionovbqhc0t5nbks, unionmzsp1a11bklze, hole1rmk9hu1qbyv9h, silentCtx, copyOf, (data, ctx) => default0(data, ctx), (data, ctx) => default1(data, ctx), keepOwn, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h }))), unitm6wbtp15ljksq), intersection5et56k08qt8is, intersectionovbqhc0t5nbks, union1pryo3f00kvto7, hole1rmk9hu1qbyv9h, silentCtx, TransformErrors, copyOf, setOwnValue, (data, ctx) => default2(data, ctx), (data, ctx) => default3(data, ctx), keepOwn, transformsValid, transformedInApply, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h }))), transformsValid, transformedInApply, copyOf, TransformErrors);
-	freeze(assign(shape0, {
-		tfs: !0,
-		reportsPred: !0,
-		tApply: traversals3[1],
-		tTransform: traversals3[2],
-		allows: traversals3[0]
-	}));
-	let validator0 = create1qlp00v14uo0jp(apply1v5ctub0djtycx, shape0), validator1 = createg8kf581qpoa61(intersectionovbqhc0t5nbksAllows), default0 = computeDefaultValueMorph("types", validator1, emptyCollectionDefaults["[]"], {}, !0), default1 = computeDefaultValueMorph("scopes", validator1, emptyCollectionDefaults["[]"], {}, !0), default2 = computeDefaultValueMorph("labels", validator1, emptyCollectionDefaults["[]"], {}, !0), default3 = computeDefaultValueMorph("paths", validator1, emptyCollectionDefaults["[]"], {}, !0);
-	return validator0;
-})), factory4 = (p0, p1, p2) => (function() {
-	return holepak33s1q8cc7f = arguments[0], !0;
-}(p2), checkHeld(p0), checkHeld(p1), internIn(interned4, [], () => {
-	let shape0 = {}, traversals0 = local141coj408bidnr(intersectionwve2cq1v1laqo, intersection5et56k08qt8is, intersectionovbqhc0t5nbks, morphen7ku20ozzyr5, union1e85a5u0imqz4s, unionmzsp1a11bklze, union1pgndel0gv93rh, hole1rmk9hu1qbyv9h, silentCtx, TransformErrors, copyOf, setOwnValue, (data, ctx) => default0(data, ctx), default1c6bku812p9s93, keepOwn, transformsValid, transformedInApply, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })));
-	freeze(assign(shape0, {
-		tfs: !0,
-		reportsPred: !0,
-		tApply: traversals0[1],
-		tTransform: traversals0[2],
-		allows: traversals0[0]
-	}));
-	let validator0 = create1qlp00v14uo0jp(apply1v5ctub0djtycx, shape0), validator4 = createg8kf581qpoa61(intersectionovbqhc0t5nbksAllows), default0 = computeDefaultValueMorph("labels", validator4, emptyCollectionDefaults["[]"], {}, !0);
-	return validator0;
-})), factory6 = (p0, p1, p2, p3, p4, p5, p6, p7) => (function() {
-	return hole1bvjce31ffwro5 = arguments[0], !0;
-}(p1), function() {
-	return hole163497k0ifc9d1 = arguments[0], !0;
-}(p2), function() {
-	return holemy4wbl1lytj4a = arguments[0], !0;
-}(p4), function() {
-	return holerimbjp0hlx5p3 = arguments[0], !0;
-}(p6), checkHeld(p0), checkHeld(p3), checkHeld(p5), checkFacts(describeShape(p7), "an object with keys latest?, prerelease?, prerelease-identifier?, include-pre-releases?, commitish?, header?, footer?, filter-by-range?"), checkInput(p7["prerelease-identifier?"], "string"), checkInput(p7["commitish?"], "string"), checkInput(p7["header?"], "string"), checkInput(p7["footer?"], "string"), checkInput(p7["filter-by-range?"], "string"), internIn(interned6, [], () => {
-	let shape0 = {}, shape1 = {}, traversals1 = local16ofy8z0bj9p6l(local141coj408bidnr(intersectionwve2cq1v1laqo, intersection5et56k08qt8is, intersectionovbqhc0t5nbks, morphen7ku20ozzyr5, union1e85a5u0imqz4s, unionmzsp1a11bklze, union1pgndel0gv93rh, hole1rmk9hu1qbyv9h, silentCtx, TransformErrors, copyOf, setOwnValue, (data, ctx) => default0(data, ctx), default1c6bku812p9s93, keepOwn, transformsValid, transformedInApply, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h }))), transformsValid, transformedInApply, copyOf, TransformErrors), traversals2 = local17r7ivu02k2ekl(intersectionjwoce80uu70f1, intersectionrha7g01v95v9i, intersection1mzp2wk1ku2rhv, intersection1orb00o0wqud35, traversals1, intersection9jcrzl0tg3atz, union1k1fv9g0ordwel, union70lvwf156dqqy, unionmzsp1a11bklze, unionfefm5c1qr4l32, union2an7911ydl9nm, hole1rmk9hu1qbyv9h, silentCtx, TransformErrors, addMorphErrs, copyOf, setOwnValue, (data, ctx) => default1(data, ctx), (data, ctx) => default2(data, ctx), (data, ctx) => default3(data, ctx), (data, ctx) => default4(data, ctx), (data, ctx) => default5(data, ctx), default17bewnx1wsbzt6, defaultsp7jf10ml5zv5, (data, ctx) => default6(data, ctx), default1kmxvrc1e04pit, keepOwn, transformsValid, transformedInApply, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })));
-	local16ofy8z0bj9p6l(local141coj408bidnr(intersectionwve2cq1v1laqo, intersection5et56k08qt8is, intersectionovbqhc0t5nbks, morphen7ku20ozzyr5, union1e85a5u0imqz4s, unionmzsp1a11bklze, union1pgndel0gv93rh, hole1rmk9hu1qbyv9h, silentCtx, TransformErrors, copyOf, setOwnValue, (data, ctx) => default0(data, ctx), default1c6bku812p9s93, keepOwn, transformsValid, transformedInApply, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h }))), transformsValid, transformedInApply, copyOf, TransformErrors), freeze(assign(shape0, {
-		tfs: !0,
-		reportsPred: !0,
-		tApply: traversals2[1],
-		tTransform: traversals2[2],
-		allows: traversals2[0]
-	})), freeze(assign(shape1, {
-		tfs: !0,
-		reportsPred: !0,
-		tApply: traversals1[1],
-		tTransform: traversals1[2],
-		allows: traversals1[0]
-	}));
-	let validator0 = create1qlp00v14uo0jp(apply106evgj07p5a3x, shape0), validator4 = createg8kf581qpoa61(intersectionovbqhc0t5nbksAllows), validator8 = create1qjpmal167q2ol(applyq6q0ur0nl1sss, shape1), validator11 = createg8kf581qpoa61(intersectionrha7g01v95v9iAllows), default0 = computeDefaultValueMorph("labels", validator4, emptyCollectionDefaults["[]"], {}, !0), default1 = computeDefaultValueMorph("exclude-labels", validator11, emptyCollectionDefaults["[]"], {}, !0), default2 = computeDefaultValueMorph("include-labels", validator11, emptyCollectionDefaults["[]"], {}, !0), default3 = computeDefaultValueMorph("include-paths", validator11, emptyCollectionDefaults["[]"], {}, !0), default4 = computeDefaultValueMorph("exclude-paths", validator11, emptyCollectionDefaults["[]"], {}, !0), default5 = computeDefaultValueMorph("exclude-contributors", validator11, emptyCollectionDefaults["[]"], {}, !0), default6 = computeDefaultValueMorph("categories", validator8, holemy4wbl1lytj4a, {
-		alters: !0,
-		tfs: !0
-	}, !0);
-	return validator0;
-})), changeConditionSchema = factory1(plainObject, factory0(plainObject)), changeConditionArraySchema = factory2(changeConditionSchema, plainObject), whenSchema = held(create1qlp00v14uo0jp(apply12ytkfv06fruvj, morphen7ku20ozzyr5Node), function() {
-	return hole1ge47oz0d9dxrx = arguments[0], !0;
-}((value) => Array.isArray(value) ? changeConditionArraySchema(value) : changeConditionSchema(value))), changeConditionSchemaDefaults = {
+}, intersectionhjbjnc1516or4Node), factory4 = (p0, p1, p2, p3) => (checkHeld(p0), checkHeld(p1), checkHeld(p2), checkFacts(describeShape(p3), "an object with keys latest?, prerelease?, prerelease-identifier?, include-pre-releases?, commitish?, header?, footer?, filter-by-range?"), checkInput(p3["prerelease-identifier?"], "string"), checkInput(p3["commitish?"], "string"), checkInput(p3["header?"], "string"), checkInput(p3["footer?"], "string"), checkInput(p3["filter-by-range?"], "string"), created9), conventionalObjectSchema = held(create1vh395w0jelxgl(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), plainObject), conventionalObjectDefaults = {
+	types: [],
+	scopes: []
+}, changeConditionSchema = held(create1vh395w0jelxgl(intersectionvn4mr51w0945bAllows, intersectionvn4mr51w0945bApply), plainObject, conventionalObjectSchema), changeConditionSchemaDefaults = {
 	labels: [],
 	"labels-mode": "any",
 	paths: [],
 	"paths-mode": "any"
-}, categorySchema = factory4(plainObject, whenSchema, () => []), categorySchemaDefaults = {
+}, categorySchema = held(create1vh395w0jelxgl(intersection1dbf70r1pby2f2Allows, intersection1dbf70r1pby2f2Apply), plainObject, changeConditionSchema), categorySchemaDefaults = {
 	type: "changelog",
 	exclusive: !1,
 	"collapse-after": -1,
 	"semver-increment": "patch",
 	labels: [],
 	when: []
-}, versionResolverSchema = held(create1qlp00v14uo0jp(applyo3lozd0epudhm, intersection9jcrzl0tg3atzNode), plainObject, function() {
-	return hole13hi14i0se3l62 = arguments[0], !0;
-}(() => ({ labels: [] })), function() {
-	return holen69ooq1k2cfhu = arguments[0], !0;
-}(() => ({ labels: [] })), function() {
-	return hole105k54p1lhm7oa = arguments[0], !0;
-}(() => ({ labels: [] }))), defaultVersionResolver = () => ({
+}, versionResolverSchema = held(create1vh395w0jelxgl(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), plainObject), versionResolverDefaults = {
 	major: { labels: [] },
 	minor: { labels: [] },
 	patch: { labels: [] },
 	default: "patch"
-}), versionResolverDefaults = defaultVersionResolver(), configSchema = factory6(plainObject, () => [], () => [], categorySchema, () => [], versionResolverSchema, defaultVersionResolver, commonConfigDefinition), LETTER_DASH_NUMBER = "[a-zA-Z0-9-]", NUMERIC_IDENTIFIER = String.raw`0|[1-9]\d*`, NUMERIC_IDENTIFIER_LOOSE = String.raw`\d+`, NON_NUMERIC_IDENTIFIER = String.raw`\d*[a-zA-Z-]${LETTER_DASH_NUMBER}*`, MAIN_VERSION = String.raw`(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})`, MAIN_VERSION_LOOSE = String.raw`(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE_IDENTIFIER = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER})`, PRERELEASE_IDENTIFIER_LOOSE = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE = String.raw`(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))`, PRERELEASE_LOOSE = String.raw`(?:-?(${PRERELEASE_IDENTIFIER_LOOSE}(?:\.${PRERELEASE_IDENTIFIER_LOOSE})*))`, BUILD_IDENTIFIER = `${LETTER_DASH_NUMBER}+`, BUILD = String.raw`(?:\+(${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*))`, FULL_PLAIN = `v?${MAIN_VERSION}${PRERELEASE}?${BUILD}?`, LOOSE_PLAIN = String.raw`[v=\s]*${MAIN_VERSION_LOOSE}${PRERELEASE_LOOSE}?${BUILD}?`, GREATER_LESS_THAN = "((?:<|>)?=?)", XRANGE_IDENTIFIER = String.raw`${NUMERIC_IDENTIFIER}|x|X|\*`, XRANGE_IDENTIFIER_LOOSE = String.raw`${NUMERIC_IDENTIFIER_LOOSE}|x|X|\*`, XRANGE_PLAIN = String.raw`[v=\s]*(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:${PRERELEASE})?${BUILD}?)?)?`, XRANGE_PLAIN_LOOSE = String.raw`[v=\s]*(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:${PRERELEASE_LOOSE})?${BUILD}?)?)?`, LONE_TILDE = "(?:~>?)", LONE_CARET = String.raw`(?:\^)`, COERCE_PLAIN = String.raw`(^|[^\d])(\d{1,${16}})(?:\.(\d{1,${16}}))?(?:\.(\d{1,${16}}))?`, COERCE = String.raw`${COERCE_PLAIN}(?:$|[^\d])`, COERCE_FULL = String.raw`${COERCE_PLAIN}(?:${PRERELEASE})?(?:${BUILD})?(?:$|[^\d])`;
+}, configSchema = factory4(plainObject, categorySchema, versionResolverSchema, commonConfigDefinition), configSchemaDefaults = {
+	"include-commits": !1,
+	"change-template": "* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS",
+	"change-author-template": "$AUTHOR_MENTION",
+	"change-authors-exclude-bots": !1,
+	"change-authors-separator": ", ",
+	"no-changes-template": "* No changes",
+	"version-template": "$MAJOR.$MINOR.$PATCH$PRERELEASE",
+	"exclude-labels": [],
+	"include-labels": [],
+	"include-paths": [],
+	"exclude-paths": [],
+	"exclude-contributors": [],
+	"new-contributor-template": "* $AUTHOR_MENTION made their first contribution in $CHANGE_REFERENCE",
+	"no-new-contributor-template": "* No new contributors",
+	"no-contributors-template": "No contributors",
+	"sort-by": "date",
+	"sort-direction": "descending",
+	"filter-by-commitish": !1,
+	"pull-request-limit": 5,
+	"history-limit": 15,
+	replacers: [],
+	"group-changes": [],
+	categories: [],
+	"version-resolver": versionResolverDefaults,
+	"category-template": "## $TITLE",
+	template: ""
+}, applyConditionDefaults = (condition) => {
+	let { conventional, ...rest } = condition;
+	return {
+		...rest,
+		...conventional === void 0 ? {} : { conventional: conventional === !0 || {
+			...conventional,
+			types: [...conventional.types ?? conventionalObjectDefaults.types],
+			scopes: [...conventional.scopes ?? conventionalObjectDefaults.scopes]
+		} },
+		labels: [...condition.labels ?? changeConditionSchemaDefaults.labels],
+		"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
+		paths: [...condition.paths ?? changeConditionSchemaDefaults.paths],
+		"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"]
+	};
+}, applyCategoryDefaults = (category) => {
+	let rawWhen = category.when, when = rawWhen === void 0 ? [] : (Array.isArray(rawWhen) ? rawWhen : [rawWhen]).map(applyConditionDefaults);
+	return {
+		...category,
+		type: category.type ?? categorySchemaDefaults.type,
+		exclusive: category.exclusive ?? categorySchemaDefaults.exclusive,
+		"collapse-after": category["collapse-after"] ?? categorySchemaDefaults["collapse-after"],
+		"semver-increment": category["semver-increment"] ?? categorySchemaDefaults["semver-increment"],
+		labels: [...category.labels ?? categorySchemaDefaults.labels],
+		when
+	};
+}, applyConfigDefaults = (raw) => {
+	let versionResolver = raw["version-resolver"];
+	return {
+		...raw,
+		"include-commits": raw["include-commits"] ?? configSchemaDefaults["include-commits"],
+		"change-template": raw["change-template"] ?? configSchemaDefaults["change-template"],
+		"change-author-template": raw["change-author-template"] ?? configSchemaDefaults["change-author-template"],
+		"change-authors-exclude-bots": raw["change-authors-exclude-bots"] ?? configSchemaDefaults["change-authors-exclude-bots"],
+		"change-authors-separator": raw["change-authors-separator"] ?? configSchemaDefaults["change-authors-separator"],
+		"no-changes-template": raw["no-changes-template"] ?? configSchemaDefaults["no-changes-template"],
+		"version-template": raw["version-template"] ?? configSchemaDefaults["version-template"],
+		"exclude-labels": [...raw["exclude-labels"] ?? configSchemaDefaults["exclude-labels"]],
+		"include-labels": [...raw["include-labels"] ?? configSchemaDefaults["include-labels"]],
+		"include-paths": [...raw["include-paths"] ?? configSchemaDefaults["include-paths"]],
+		"exclude-paths": [...raw["exclude-paths"] ?? configSchemaDefaults["exclude-paths"]],
+		"exclude-contributors": [...raw["exclude-contributors"] ?? configSchemaDefaults["exclude-contributors"]],
+		"new-contributor-template": raw["new-contributor-template"] ?? configSchemaDefaults["new-contributor-template"],
+		"no-new-contributor-template": raw["no-new-contributor-template"] ?? configSchemaDefaults["no-new-contributor-template"],
+		"no-contributors-template": raw["no-contributors-template"] ?? configSchemaDefaults["no-contributors-template"],
+		"sort-by": raw["sort-by"] ?? configSchemaDefaults["sort-by"],
+		"sort-direction": raw["sort-direction"] ?? configSchemaDefaults["sort-direction"],
+		"filter-by-commitish": raw["filter-by-commitish"] ?? configSchemaDefaults["filter-by-commitish"],
+		"pull-request-limit": raw["pull-request-limit"] ?? configSchemaDefaults["pull-request-limit"],
+		"history-limit": raw["history-limit"] ?? configSchemaDefaults["history-limit"],
+		replacers: (raw.replacers ?? configSchemaDefaults.replacers).map((replacer) => ({ ...replacer })),
+		"group-changes": (raw["group-changes"] ?? configSchemaDefaults["group-changes"]).map((group) => ({ ...group })),
+		categories: (raw.categories ?? []).map(applyCategoryDefaults),
+		"version-resolver": {
+			major: { labels: [...versionResolver?.major?.labels ?? versionResolverDefaults.major.labels] },
+			minor: { labels: [...versionResolver?.minor?.labels ?? versionResolverDefaults.minor.labels] },
+			patch: { labels: [...versionResolver?.patch?.labels ?? versionResolverDefaults.patch.labels] },
+			default: versionResolver?.default ?? versionResolverDefaults.default
+		},
+		"category-template": raw["category-template"] ?? configSchemaDefaults["category-template"],
+		template: raw.template ?? configSchemaDefaults.template
+	};
+}, LETTER_DASH_NUMBER = "[a-zA-Z0-9-]", NUMERIC_IDENTIFIER = String.raw`0|[1-9]\d*`, NUMERIC_IDENTIFIER_LOOSE = String.raw`\d+`, NON_NUMERIC_IDENTIFIER = String.raw`\d*[a-zA-Z-]${LETTER_DASH_NUMBER}*`, MAIN_VERSION = String.raw`(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})`, MAIN_VERSION_LOOSE = String.raw`(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE_IDENTIFIER = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER})`, PRERELEASE_IDENTIFIER_LOOSE = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE = String.raw`(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))`, PRERELEASE_LOOSE = String.raw`(?:-?(${PRERELEASE_IDENTIFIER_LOOSE}(?:\.${PRERELEASE_IDENTIFIER_LOOSE})*))`, BUILD_IDENTIFIER = `${LETTER_DASH_NUMBER}+`, BUILD = String.raw`(?:\+(${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*))`, FULL_PLAIN = `v?${MAIN_VERSION}${PRERELEASE}?${BUILD}?`, LOOSE_PLAIN = String.raw`[v=\s]*${MAIN_VERSION_LOOSE}${PRERELEASE_LOOSE}?${BUILD}?`, GREATER_LESS_THAN = "((?:<|>)?=?)", XRANGE_IDENTIFIER = String.raw`${NUMERIC_IDENTIFIER}|x|X|\*`, XRANGE_IDENTIFIER_LOOSE = String.raw`${NUMERIC_IDENTIFIER_LOOSE}|x|X|\*`, XRANGE_PLAIN = String.raw`[v=\s]*(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:${PRERELEASE})?${BUILD}?)?)?`, XRANGE_PLAIN_LOOSE = String.raw`[v=\s]*(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:${PRERELEASE_LOOSE})?${BUILD}?)?)?`, LONE_TILDE = "(?:~>?)", LONE_CARET = String.raw`(?:\^)`, COERCE_PLAIN = String.raw`(^|[^\d])(\d{1,${16}})(?:\.(\d{1,${16}}))?(?:\.(\d{1,${16}}))?`, COERCE = String.raw`${COERCE_PLAIN}(?:$|[^\d])`, COERCE_FULL = String.raw`${COERCE_PLAIN}(?:${PRERELEASE})?(?:${BUILD})?(?:$|[^\d])`;
 function makeSafeRegexSource(source) {
 	let replacements = [
 		[String.raw`\s`, 1],
@@ -1079,7 +805,7 @@ var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/rele
 	});
 };
 function parseCategories(categories, deprecatedConfig, logger) {
-	let parsedCategories = structuredClone(categories.categories).map((cat) => {
+	let parsedCategories = structuredClone(categories.categories ?? []).map((cat) => {
 		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = [...labels || [], ...label ? [label] : []];
 		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
 		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
@@ -1146,40 +872,46 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			}]
 		});
 	}
-	if (deprecatedConfig["version-resolver"].default !== versionResolverDefaults.default) {
-		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${deprecatedConfig["version-resolver"].default}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${deprecatedConfig["version-resolver"].default}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
+	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
+	if (versionResolverDefault !== versionResolverDefaults.default) {
+		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
 		parsedCategories.push({
 			type: "version-resolver",
-			"semver-increment": deprecatedConfig["version-resolver"].default,
+			"semver-increment": versionResolverDefault,
 			when: [],
 			exclusive: !1
 		});
 	}
-	return deprecatedConfig["version-resolver"].major.labels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.major.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"major\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.major.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'major'.")), parsedCategories.push({
+	let majorLabels = deprecatedConfig["version-resolver"]?.major?.labels ?? [];
+	majorLabels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.major.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"major\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.major.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'major'.")), parsedCategories.push({
 		type: "version-resolver",
 		"semver-increment": "major",
 		when: [{
-			labels: deprecatedConfig["version-resolver"].major.labels || [],
+			labels: majorLabels,
 			"labels-mode": "any",
 			paths: [],
 			"paths-mode": "any"
 		}],
 		exclusive: !1
-	})), deprecatedConfig["version-resolver"].minor.labels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.minor.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"minor\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.minor.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'minor'.")), parsedCategories.push({
+	}));
+	let minorLabels = deprecatedConfig["version-resolver"]?.minor?.labels ?? [];
+	minorLabels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.minor.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"minor\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.minor.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'minor'.")), parsedCategories.push({
 		type: "version-resolver",
 		"semver-increment": "minor",
 		when: [{
-			labels: deprecatedConfig["version-resolver"].minor.labels || [],
+			labels: minorLabels,
 			"labels-mode": "any",
 			paths: [],
 			"paths-mode": "any"
 		}],
 		exclusive: !1
-	})), deprecatedConfig["version-resolver"].patch.labels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.patch.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"patch\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.patch.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'patch'.")), parsedCategories.push({
+	}));
+	let patchLabels = deprecatedConfig["version-resolver"]?.patch?.labels ?? [];
+	return patchLabels.length > 0 && (logger.warning(withMigrationDocumentationLink("Use of deprecated 'version-resolver.patch.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: \"patch\"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.patch.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'patch'.")), parsedCategories.push({
 		type: "version-resolver",
 		"semver-increment": "patch",
 		when: [{
-			labels: deprecatedConfig["version-resolver"].patch.labels || [],
+			labels: patchLabels,
 			"labels-mode": "any",
 			paths: [],
 			"paths-mode": "any"
@@ -1216,7 +948,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		return [];
 	}
 }, mergeInputAndConfig = (params) => {
-	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = structuredClone(originalConfig), deprecatedCategoryConfig = {
+	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = structuredClone(applyConfigDefaults(originalConfig)), deprecatedCategoryConfig = {
 		"exclude-labels": excludeLabels,
 		"include-labels": includeLabels,
 		"include-paths": includePaths,
@@ -1293,6 +1025,6 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	let result = configSchema(config);
 	if (result instanceof Issues) throw new ConfigError(`Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(", ")}:
 ${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
-	return result;
+	return applyConfigDefaults(result);
 };
-export { changeDate as C, commitAuthors as D, commitAuthorKey as E, splitCommitMessage as O, needsPullRequestChangedFiles as S, changeTitle as T, evaluateCategories as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, create1qjpmal167q2ol as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, changeForCategory as w, matchesCategoryCondition as x, getChangelogCategories as y };
+export { changeForCategory as C, splitCommitMessage as D, commitAuthors as E, changeDate as S, commitAuthorKey as T, filterChangesByPreCategories as _, COERCE as a, matchesCategoryCondition as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, getChangelogCategories as v, changeTitle as w, needsPullRequestChangedFiles as x, getVersionResolverCategories as y };
