@@ -27,7 +27,6 @@
   "dependencies": {
     "@graphql-typed-document-node/core": "^3.3.0",
     "@octokit/core": "^7.0.8",
-    "@octokit/plugin-paginate-graphql": "^6.0.0",
     "@octokit/plugin-paginate-rest": "^16.0.0",
     "@release-drafter/core": "*"
   },

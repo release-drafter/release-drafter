@@ -6,7 +6,7 @@
     "declarationMap": false,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "lib": ["ES2024"],
+    "lib": ["ES2025"],
     "types": ["node", "vite-plus/client"],
     "newLine": "lf",
     "noImplicitAny": true,

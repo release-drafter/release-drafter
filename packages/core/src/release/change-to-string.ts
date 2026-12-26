@@ -1,4 +1,3 @@
-import regexEscape from 'escape-string-regexp'
 import { splitCommitMessage } from '../change.ts'
 import type { Change, Commit, CommitAuthor, ParsedConfig } from '../types.ts'
 import { generateAuthorsSentence } from './generate-contributors-sentence.ts'
@@ -28,7 +27,7 @@ const escapeChangeText = (params: {
   if (params.text == null || !params.escapes) return params.text
   return params.text.replace(
     new RegExp(
-      `[${regexEscape(params.escapes)}]|\`.*?\``,
+      `[${RegExp.escape(params.escapes)}]|\`.*?\``,
       params.multiline ? 'gs' : 'g',
     ),
     (match: string, offset: number, text: string) => {

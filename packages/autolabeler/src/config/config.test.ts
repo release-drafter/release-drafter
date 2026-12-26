@@ -264,7 +264,9 @@ autolabeler:
     expect(parsed.autolabeler[0]?.['stop-on-match']).toBe(true)
     expect(parsed.autolabeler[0]?.files).toEqual(['src/**'])
     expect(parsed.autolabeler[0]?.branch[0]).toEqual(/feature\/.+/i)
-    expect(parsed.autolabeler[0]?.title[0]).toEqual(/feat\(core\)/g)
+    expect(parsed.autolabeler[0]?.title[0]).toEqual(
+      new RegExp(RegExp.escape('feat(core)'), 'g'),
+    )
     expect(parsed.autolabeler[0]?.body[0]).toEqual(/breaking/i)
   })
 

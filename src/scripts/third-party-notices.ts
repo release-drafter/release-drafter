@@ -22,7 +22,6 @@ export const bundledDependencies = [
   'brace-expansion',
   'compare-versions',
   'conventional-commits-parser',
-  'escape-string-regexp',
   'js-yaml',
   'minimatch',
   'verkit',
