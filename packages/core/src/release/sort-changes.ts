@@ -16,7 +16,7 @@ export const sortChanges = (params: {
 
   const sort = sortDirection === 'ascending' ? sortAscending : sortDescending
 
-  const keyed = structuredClone(changes).map((change) => {
+  const keyed = changes.map((change) => {
     const raw = sortBy === 'title' ? changeTitle(change) : changeDate(change)
     return {
       change,

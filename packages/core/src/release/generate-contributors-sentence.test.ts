@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { commitAuthors } from '../change.ts'
 import type { PullRequest } from '../types.ts'
 import {
   generateAuthorsSentence,
@@ -120,5 +121,28 @@ describe('contributor rendering', () => {
     ).toBe(
       '@alice: abcdef1234567890 ([`abcdef1`](https://github.com/acme/widgets/commit/abcdef1234567890))',
     )
+  })
+
+  it('extracts co-authors consistently across repeated commitAuthors calls', () => {
+    const commit = {
+      oid: 'abc1234',
+      associationStatus: 'unassociated' as const,
+      author: { name: 'Alice', email: 'alice@example.com' },
+      message: [
+        'feat: add thing',
+        '',
+        'Co-authored-by: Bob <bob@example.com>',
+        'co-authored-by: Alice Duplicate <ALICE@EXAMPLE.COM>',
+        'Co-authored-by: Carol <carol@example.com>',
+      ].join('\n'),
+    }
+
+    const expected = [
+      { name: 'Alice', email: 'alice@example.com' },
+      { name: 'Bob', email: 'bob@example.com' },
+      { name: 'Carol', email: 'carol@example.com' },
+    ]
+    expect(commitAuthors(commit)).toEqual(expected)
+    expect(commitAuthors(commit)).toEqual(expected)
   })
 })

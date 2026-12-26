@@ -376,8 +376,8 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		excludeContributors: config["exclude-contributors"],
 		noAuthorsTemplate: config["no-contributors-template"]
 	});
-}, generateAuthorsSentence = (params) => {
-	let { commits, pullRequests, directCommits = [] } = params, includedPullRequestKeys = new Set(pullRequests.map(pullRequestKey$1)), includedMergeCommitOids = new Set(pullRequests.flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), contributors = new Map(), pullRequestAuthorLogins = new Set(), addAuthor = (author) => {
+}, renderAuthorsSentence = (params) => {
+	let { commits, pullRequests, directCommits = [], commitsPreFiltered = !1 } = params, includedPullRequestKeys = commitsPreFiltered ? void 0 : new Set(pullRequests.map(pullRequestKey$1)), includedMergeCommitOids = commitsPreFiltered ? void 0 : new Set(pullRequests.flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), contributors = new Map(), pullRequestAuthorLogins = new Set(), addAuthor = (author) => {
 		if (!params.excludeBots || author?.type !== "Bot" && !author?.login?.endsWith(botSuffix)) {
 			if (author?.login) {
 				let isBot = author.type === "Bot", login = normalizeLogin(author.login, isBot);
@@ -392,7 +392,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			});
 		}
 	};
-	for (let commit of commits) if (includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey$1(pullRequest)))) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
+	for (let commit of commits) if (commitsPreFiltered || includedMergeCommitOids?.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys?.has(pullRequestKey$1(pullRequest)))) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
 	for (let commit of directCommits) for (let author of commitAuthors(commit)) addAuthor(author);
 	for (let pullRequest of pullRequests) if (pullRequest.author) {
 		let isBot = pullRequest.author.type === "Bot", login = normalizeLogin(pullRequest.author.login, isBot);
@@ -427,7 +427,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	}
 	let mentions = sortedContributors.map((contributor) => renderAuthorMention(contributor, params.serverUrl));
 	return mentions.length > 1 ? `${mentions.slice(0, -1).join(", ")} and ${mentions.slice(-1).join("")}` : mentions[0];
-}, generateNewContributorsList = (params) => {
+}, generateAuthorsSentence = (params) => renderAuthorsSentence(params), generateNewContributorsList = (params) => {
 	let { changes, evaluations, newContributorLogins, newCommitContributors = [], config } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations), firstChangeByContributor = new Map(), newCommitContributorKeys = new Set(newCommitContributors.flatMap((author) => {
 		let key = commitAuthorKey(author);
 		return key ? [key] : [];
@@ -494,8 +494,8 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		}
 		return [...matchedIndices].sort((a, b) => a - b).map((index) => commits[index]);
 	};
-}, changeToString = (params) => {
-	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors ? renderTemplate({
+}, createChangeRenderer = (params) => {
+	let { config, serverUrl } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors ? renderTemplate({
 		template: authorTemplate,
 		object: {
 			$AUTHOR: "ghost",
@@ -508,12 +508,13 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		pattern: target === "change-title" ? titleEscapePattern : bodyEscapePattern,
 		multiline: target === "change-body"
 	});
-	return params.changes.map((change) => {
+	return (renderParams) => renderParams.changes.map((change) => {
 		if (change.type === "pull-request") {
-			let { pullRequest } = change, groupPullRequests = change.group?.pullRequests ?? [pullRequest], authors = prNeedsAuthors ? generateAuthorsSentence({
+			let { pullRequest } = change, groupPullRequests = change.group?.pullRequests ?? [pullRequest], authors = prNeedsAuthors ? renderAuthorsSentence({
 				commits: getPullRequestCommits?.(groupPullRequests) ?? [],
+				commitsPreFiltered: !0,
 				pullRequests: groupPullRequests,
-				serverUrl: params.serverUrl,
+				serverUrl,
 				excludeBots: config["change-authors-exclude-bots"],
 				noAuthorsTemplate,
 				authorTemplate,
@@ -524,7 +525,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 				template: prTemplate,
 				object: {
 					$CHANGE_TYPE: "pull-request",
-					$CHANGE_CATEGORY: params.categoryTitle ?? "",
+					$CHANGE_CATEGORY: renderParams.categoryTitle ?? "",
 					$CHANGE_TITLE: title,
 					$CHANGE_BODY: body,
 					$CHANGE_URL: pullRequest.url ?? "",
@@ -546,11 +547,12 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 				}
 			});
 		}
-		let { commit } = change, authors = commitNeedsAuthors ? generateAuthorsSentence({
+		let { commit } = change, authors = commitNeedsAuthors ? renderAuthorsSentence({
 			commits: [],
+			commitsPreFiltered: !0,
 			pullRequests: [],
 			directCommits: [commit],
-			serverUrl: params.serverUrl,
+			serverUrl,
 			excludeBots: config["change-authors-exclude-bots"],
 			noAuthorsTemplate,
 			authorTemplate,
@@ -561,7 +563,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			template: commitTemplate,
 			object: {
 				$CHANGE_TYPE: "commit",
-				$CHANGE_CATEGORY: params.categoryTitle ?? "",
+				$CHANGE_CATEGORY: renderParams.categoryTitle ?? "",
 				$CHANGE_TITLE: title,
 				$CHANGE_BODY: body,
 				$CHANGE_URL: commit.url ?? "",
@@ -650,7 +652,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		evaluations
 	});
 	if (uncategorizedChanges.length + categorizedChanges.reduce((sum, category) => sum + category.changes.length, 0) === 0) return config["no-changes-template"];
-	let changeLog = [], toGroupedChanges = (changes) => {
+	let changeLog = [], renderChanges = createChangeRenderer({
+		commits,
+		serverUrl,
+		config
+	}), toGroupedChanges = (changes) => {
 		let groups = groupChanges({
 			pullRequests: changes.flatMap((change) => change.type === "pull-request" ? [change.pullRequest] : []),
 			rules: config["group-changes"],
@@ -665,12 +671,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			}] : [];
 		});
 	};
-	uncategorizedChanges.length > 0 && changeLog.push(changeToString({
-		commits,
-		changes: toGroupedChanges(uncategorizedChanges),
-		serverUrl,
-		config
-	}), "\n\n");
+	uncategorizedChanges.length > 0 && changeLog.push(renderChanges({ changes: toGroupedChanges(uncategorizedChanges) }), "\n\n");
 	let nonEmptyCategories = categorizedChanges.filter((category) => category.changes.length > 0);
 	for (let [index, category] of nonEmptyCategories.entries()) {
 		let categoryTitle = renderTemplate({
@@ -678,12 +679,9 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			object: { $TITLE: category.title }
 		});
 		categoryTitle && changeLog.push(categoryTitle, "\n\n");
-		let groupedChanges = toGroupedChanges(category.changes), changeString = changeToString({
+		let groupedChanges = toGroupedChanges(category.changes), changeString = renderChanges({
 			categoryTitle: category.title,
-			changes: groupedChanges,
-			commits,
-			serverUrl,
-			config
+			changes: groupedChanges
 		});
 		category["collapse-after"] !== -1 && groupedChanges.length > category["collapse-after"] ? changeLog.push("<details>", "\n", `<summary>${groupedChanges.length} change${groupedChanges.length > 1 ? "s" : ""}</summary>`, "\n\n", changeString, "\n", "</details>") : changeLog.push(changeString), index + 1 !== nonEmptyCategories.length && changeLog.push("\n\n");
 	}
@@ -852,7 +850,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	return unresolvedCount > 0 && params.logger?.warning(unresolvedCount === 1 ? "Skipped 1 commit because the forge could not determine its pull request association. It was omitted to prevent a potential duplicate release entry." : `Skipped ${unresolvedCount} commits because the forge could not determine their pull request associations. They were omitted to prevent potential duplicate release entries.`), changes;
 }, sortChanges = (params) => {
 	let { changes, logger, config: { "sort-by": sortBy, "sort-direction": sortDirection } } = params, sort = sortDirection === "ascending" ? sortAscending : sortDescending;
-	return structuredClone(changes).map((change) => {
+	return changes.map((change) => {
 		let raw = sortBy === "title" ? changeTitle(change) : changeDate(change);
 		return {
 			change,
@@ -867,6 +865,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 }, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithLabels = async (params) => {
 	let { adapter, commits, config, input, lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
+	let targetCommitishPromise = params.targetCommitish === void 0 ? adapter.resolveCommitish({
+		repository,
+		commitish: config.commitish
+	}) : Promise.resolve(params.targetCommitish);
+	targetCommitishPromise.catch(() => {});
 	let changes = sortChanges({
 		changes: selectChanges({
 			commits,
@@ -953,10 +956,7 @@ ${renderTemplate({
 		}),
 		tag,
 		body,
-		targetCommitish: await adapter.resolveCommitish({
-			repository,
-			commitish: config.commitish
-		}),
+		targetCommitish: await targetCommitishPromise,
 		prerelease: config.prerelease,
 		makeLatest: config.latest,
 		draft: !input.publish,
@@ -995,31 +995,32 @@ ${renderTemplate({
 }, compareVersions = (v1, v2) => {
 	let n1 = validateAndParse(v1), n2 = validateAndParse(v2), p1 = n1.pop(), p2 = n2.pop(), r = compareSegments(n1, n2);
 	return r === 0 ? p1 && p2 ? compareSegments(p1.split("."), p2.split(".")) : p1 || p2 ? p1 ? -1 : 1 : 0 : r;
-}, sortReleases = (params) => [...params.releases].sort((first, second) => {
+}, compareReleases = (first, second, tagPrefix) => {
 	try {
-		let semverOrder = compareVersions(stripTagPrefix(first.tagName, params.tagPrefix), stripTagPrefix(second.tagName, params.tagPrefix));
+		let semverOrder = compareVersions(stripTagPrefix(first.tagName, tagPrefix), stripTagPrefix(second.tagName, tagPrefix));
 		if (semverOrder !== 0) return semverOrder;
 	} catch {
-		let firstCreatedAt = new Date(first.createdAt ?? "").getTime(), secondCreatedAt = new Date(second.createdAt ?? "").getTime();
+		let firstCreatedAt = Date.parse(first.createdAt ?? ""), secondCreatedAt = Date.parse(second.createdAt ?? "");
 		if (Number.isFinite(firstCreatedAt) && Number.isFinite(secondCreatedAt) && firstCreatedAt !== secondCreatedAt) return firstCreatedAt - secondCreatedAt;
 	}
 	return first.tagName.localeCompare(second.tagName) || String(first.id).localeCompare(String(second.id));
-}), selectPreviousReleases = (params) => {
-	let { config, logger } = params, targetCommitish = stripBranchRefPrefix(config.commitish ?? ""), filterByRange = config["filter-by-range"], shouldFilterByRange = !!filterByRange && filterByRange !== "*", parsedRange = shouldFilterByRange && filterByRange ? normalizeRange(filterByRange) : null, releases = params.releases.filter((release) => {
-		if (config["filter-by-commitish"] && targetCommitish !== stripBranchRefPrefix(release.targetCommitish ?? "") || config["tag-prefix"] && !release.tagName.startsWith(config["tag-prefix"])) return !1;
+}, selectPreviousReleases = (params) => {
+	let { config, logger } = params, targetCommitish = stripBranchRefPrefix(config.commitish ?? ""), filterByRange = config["filter-by-range"], shouldFilterByRange = !!filterByRange && filterByRange !== "*", parsedRange = shouldFilterByRange && filterByRange ? normalizeRange(filterByRange) : null, tagPrefix = config["tag-prefix"], draftRelease, lastRelease;
+	for (let release of params.releases) if (!(config["filter-by-commitish"] && targetCommitish !== stripBranchRefPrefix(release.targetCommitish ?? "")) && (!tagPrefix || release.tagName.startsWith(tagPrefix))) {
 		if (shouldFilterByRange) {
-			if (!parsedRange) return !1;
+			if (!parsedRange) continue;
 			let coercedVersion = coerce(release.tagName, { loose: !0 });
-			return coercedVersion ? satisfies(coercedVersion, parsedRange, { loose: !0 }) : (logger.warning(`Failed to coerce semver version for "${release.tagName}" : will be excluded from releases considered for drafting.`), !1);
+			if (!coercedVersion) {
+				logger.warning(`Failed to coerce semver version for "${release.tagName}" : will be excluded from releases considered for drafting.`);
+				continue;
+			}
+			if (!satisfies(coercedVersion, parsedRange, { loose: !0 })) continue;
 		}
-		return !0;
-	}), draftReleases = releases.filter((release) => config.prerelease ? release.prerelease : !release.prerelease), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease));
+		release.draft ? draftRelease === void 0 && (config.prerelease ? release.prerelease : !release.prerelease) && (draftRelease = release) : (config.prerelease || config["include-pre-releases"] || !release.prerelease) && (lastRelease === void 0 || compareReleases(lastRelease, release, tagPrefix) <= 0) && (lastRelease = release);
+	}
 	return {
-		draftRelease: draftReleases.find((release) => release.draft),
-		lastRelease: sortReleases({
-			releases: publishedReleases,
-			tagPrefix: config["tag-prefix"]
-		}).at(-1)
+		draftRelease,
+		lastRelease
 	};
 }, protectReleaseInput = (params) => {
 	let { commitish, input, logger } = params;
@@ -1073,14 +1074,10 @@ ${renderTemplate({
 		...input,
 		dryRun: !0
 	});
-	let releases = await adapter.listReleases({ repository }), { draftRelease, lastRelease } = selectPreviousReleases({
-		config,
-		logger,
-		releases
-	}), comparisonBase = input.from ?? (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0), pullRequestTemplate = config["pr-template"] ?? config["change-template"], { commits, newContributorLogins, newCommitContributors = [], pullRequests } = comparisonBase ? await adapter.findChanges({
+	let pullRequestTemplate = config["pr-template"] ?? config["change-template"], findChangesForBase = (baseRef) => adapter.findChanges({
 		repository,
 		comparison: {
-			baseRef: comparisonBase,
+			baseRef,
 			headRef: config.commitish
 		},
 		pullRequestFields: {
@@ -1098,12 +1095,37 @@ ${renderTemplate({
 			config.footer
 		].some((template) => template?.includes("$NEW_CONTRIBUTORS")),
 		includeCommits: config["include-commits"]
-	}) : (logger.warning("A previous (published) release is required to find changes"), {
-		commits: [],
-		newContributorLogins: new Set(),
-		newCommitContributors: [],
-		pullRequests: []
+	}), releases, draftRelease, lastRelease, changeSet, targetCommitish;
+	if (input.from) [releases, changeSet, targetCommitish] = await Promise.all([
+		adapter.listReleases({ repository }),
+		findChangesForBase(input.from),
+		adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		})
+	]), {draftRelease, lastRelease} = selectPreviousReleases({
+		config,
+		logger,
+		releases
 	});
+	else {
+		releases = await adapter.listReleases({ repository }), {draftRelease, lastRelease} = selectPreviousReleases({
+			config,
+			logger,
+			releases
+		});
+		let comparisonBase = input.from ?? (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0);
+		comparisonBase ? [changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase), adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		})]) : (logger.warning("A previous (published) release is required to find changes"), changeSet = {
+			commits: [],
+			newContributorLogins: new Set(),
+			newCommitContributors: [],
+			pullRequests: []
+		});
+	}
+	let { commits, newContributorLogins, newCommitContributors = [], pullRequests } = changeSet;
 	if (pullRequests.length > 0 && logger.info(`Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(", ")}`), config["include-commits"]) {
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
@@ -1118,7 +1140,8 @@ ${renderTemplate({
 		newContributorLogins,
 		newCommitContributors,
 		pullRequests,
-		repository
+		repository,
+		targetCommitish
 	}), plan = buildReleasePlan({
 		draftRelease: adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === releasePayload.tag),
 		input,

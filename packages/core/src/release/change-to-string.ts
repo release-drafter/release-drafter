@@ -10,7 +10,7 @@ import type {
   ParsedConfig,
   PullRequest,
 } from '../types.ts'
-import { generateAuthorsSentence } from './generate-contributors-sentence.ts'
+import { renderAuthorsSentence } from './generate-contributors-sentence.ts'
 import type { ChangeGroup } from './group-changes.ts'
 import { applyReplacers, renderTemplate } from './render-template/index.ts'
 
@@ -107,14 +107,12 @@ const indexCommitsForPullRequests = (commits: readonly Commit[]) => {
   }
 }
 
-export const changeToString = (params: {
-  categoryTitle?: string
-  changes: ChangelogChange[]
+export const createChangeRenderer = (params: {
   commits: Commit[]
   serverUrl: string
   config: ChangeConfig
 }) => {
-  const { config } = params
+  const { config, serverUrl } = params
   const prTemplate = config['pr-template'] ?? config['change-template']
   const commitTemplate = config['commit-template'] ?? config['change-template']
   const prNeedsAuthors = prTemplate.includes('$CHANGE_AUTHORS')
@@ -152,16 +150,79 @@ export const changeToString = (params: {
       multiline: target === 'change-body',
     })
 
-  return params.changes
-    .map((change) => {
-      if (change.type === 'pull-request') {
-        const { pullRequest } = change
-        const groupPullRequests = change.group?.pullRequests ?? [pullRequest]
-        const authors = prNeedsAuthors
-          ? generateAuthorsSentence({
-              commits: getPullRequestCommits?.(groupPullRequests) ?? [],
-              pullRequests: groupPullRequests,
-              serverUrl: params.serverUrl,
+  return (renderParams: {
+    categoryTitle?: string
+    changes: ChangelogChange[]
+  }) =>
+    renderParams.changes
+      .map((change) => {
+        if (change.type === 'pull-request') {
+          const { pullRequest } = change
+          const groupPullRequests = change.group?.pullRequests ?? [pullRequest]
+          const authors = prNeedsAuthors
+            ? renderAuthorsSentence({
+                commits: getPullRequestCommits?.(groupPullRequests) ?? [],
+                commitsPreFiltered: true,
+                pullRequests: groupPullRequests,
+                serverUrl,
+                excludeBots: config['change-authors-exclude-bots'],
+                noAuthorsTemplate,
+                authorTemplate,
+                authorsSeparator: config['change-authors-separator'],
+                authorsFinalSeparator: config['change-authors-final-separator'],
+              })
+            : ''
+          const author = pullRequest.author
+            ? pullRequest.author.type === 'Bot'
+              ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})`
+              : pullRequest.author.login
+            : 'ghost'
+          const authorUrl = pullRequest.author?.url ?? ''
+          const title = renderText(
+            change.group?.title ?? pullRequest.title,
+            'change-title',
+          )
+          const body =
+            pullRequest.body == null && !hasSectionRule
+              ? ''
+              : renderText(pullRequest.body ?? '', 'change-body')
+          return renderTemplate({
+            template: prTemplate,
+            object: {
+              $CHANGE_TYPE: 'pull-request',
+              $CHANGE_CATEGORY: renderParams.categoryTitle ?? '',
+              $CHANGE_TITLE: title,
+              $CHANGE_BODY: body,
+              $CHANGE_URL: pullRequest.url ?? '',
+              $CHANGE_REFERENCE: `#${pullRequest.number}`,
+              $CHANGE_AUTHOR: author,
+              $CHANGE_AUTHOR_URL: authorUrl,
+              $CHANGE_AUTHORS: authors,
+              $CHANGE_DATE: pullRequest.mergedAt ?? '',
+              $PR_NUMBER: pullRequest.number,
+              $PR_NUMBERS: groupPullRequests
+                .map(({ number }) => `#${number}`)
+                .join(', '),
+              $PR_TITLE: title,
+              $PR_BODY: body,
+              $PR_URL: pullRequest.url ?? '',
+              $PR_AUTHOR: author,
+              $PR_AUTHOR_URL: authorUrl,
+              $PR_BASE_REF_NAME: pullRequest.baseRefName ?? '',
+              $PR_HEAD_REF_NAME: pullRequest.headRefName ?? '',
+              $PR_MERGED_DATE: pullRequest.mergedAt ?? '',
+            },
+          })
+        }
+
+        const { commit } = change
+        const authors = commitNeedsAuthors
+          ? renderAuthorsSentence({
+              commits: [],
+              commitsPreFiltered: true,
+              pullRequests: [],
+              directCommits: [commit],
+              serverUrl,
               excludeBots: config['change-authors-exclude-bots'],
               noAuthorsTemplate,
               authorTemplate,
@@ -169,94 +230,53 @@ export const changeToString = (params: {
               authorsFinalSeparator: config['change-authors-final-separator'],
             })
           : ''
-        const author = pullRequest.author
-          ? pullRequest.author.type === 'Bot'
-            ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})`
-            : pullRequest.author.login
-          : 'ghost'
-        const authorUrl = pullRequest.author?.url ?? ''
-        const title = renderText(
-          change.group?.title ?? pullRequest.title,
-          'change-title',
-        )
-        const body =
-          pullRequest.body == null && !hasSectionRule
-            ? ''
-            : renderText(pullRequest.body ?? '', 'change-body')
+        const message = splitCommitMessage(commit.message)
+        const author = commitAuthorName(commit.author)
+        const authorUrl = commit.author?.url ?? ''
+        const title = renderText(message.title || commit.oid, 'change-title')
+        const body = renderText(message.body, 'change-body')
+        const reference = changeReference(change)
         return renderTemplate({
-          template: prTemplate,
+          template: commitTemplate,
           object: {
-            $CHANGE_TYPE: 'pull-request',
-            $CHANGE_CATEGORY: params.categoryTitle ?? '',
+            $CHANGE_TYPE: 'commit',
+            $CHANGE_CATEGORY: renderParams.categoryTitle ?? '',
             $CHANGE_TITLE: title,
             $CHANGE_BODY: body,
-            $CHANGE_URL: pullRequest.url ?? '',
-            $CHANGE_REFERENCE: `#${pullRequest.number}`,
+            $CHANGE_URL: commit.url ?? '',
+            $CHANGE_REFERENCE: reference,
             $CHANGE_AUTHOR: author,
             $CHANGE_AUTHOR_URL: authorUrl,
             $CHANGE_AUTHORS: authors,
-            $CHANGE_DATE: pullRequest.mergedAt ?? '',
-            $PR_NUMBER: pullRequest.number,
-            $PR_NUMBERS: groupPullRequests
-              .map(({ number }) => `#${number}`)
-              .join(', '),
-            $PR_TITLE: title,
-            $PR_BODY: body,
-            $PR_URL: pullRequest.url ?? '',
-            $PR_AUTHOR: author,
-            $PR_AUTHOR_URL: authorUrl,
-            $PR_BASE_REF_NAME: pullRequest.baseRefName ?? '',
-            $PR_HEAD_REF_NAME: pullRequest.headRefName ?? '',
-            $PR_MERGED_DATE: pullRequest.mergedAt ?? '',
+            $CHANGE_DATE: commit.committedAt ?? '',
+            $COMMIT_SHA: commit.oid,
+            $COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
+            $COMMIT_TITLE: title,
+            $COMMIT_BODY: body,
+            $COMMIT_MESSAGE: commit.message ?? '',
+            $COMMIT_URL: commit.url ?? '',
+            $COMMIT_AUTHOR: author,
+            $COMMIT_AUTHOR_URL: authorUrl,
+            $COMMIT_AUTHORED_DATE: commit.authoredAt ?? '',
+            $COMMIT_COMMITTED_DATE: commit.committedAt ?? '',
           },
         })
-      }
-
-      const { commit } = change
-      const authors = commitNeedsAuthors
-        ? generateAuthorsSentence({
-            commits: [],
-            pullRequests: [],
-            directCommits: [commit],
-            serverUrl: params.serverUrl,
-            excludeBots: config['change-authors-exclude-bots'],
-            noAuthorsTemplate,
-            authorTemplate,
-            authorsSeparator: config['change-authors-separator'],
-            authorsFinalSeparator: config['change-authors-final-separator'],
-          })
-        : ''
-      const message = splitCommitMessage(commit.message)
-      const author = commitAuthorName(commit.author)
-      const authorUrl = commit.author?.url ?? ''
-      const title = renderText(message.title || commit.oid, 'change-title')
-      const body = renderText(message.body, 'change-body')
-      const reference = changeReference(change)
-      return renderTemplate({
-        template: commitTemplate,
-        object: {
-          $CHANGE_TYPE: 'commit',
-          $CHANGE_CATEGORY: params.categoryTitle ?? '',
-          $CHANGE_TITLE: title,
-          $CHANGE_BODY: body,
-          $CHANGE_URL: commit.url ?? '',
-          $CHANGE_REFERENCE: reference,
-          $CHANGE_AUTHOR: author,
-          $CHANGE_AUTHOR_URL: authorUrl,
-          $CHANGE_AUTHORS: authors,
-          $CHANGE_DATE: commit.committedAt ?? '',
-          $COMMIT_SHA: commit.oid,
-          $COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
-          $COMMIT_TITLE: title,
-          $COMMIT_BODY: body,
-          $COMMIT_MESSAGE: commit.message ?? '',
-          $COMMIT_URL: commit.url ?? '',
-          $COMMIT_AUTHOR: author,
-          $COMMIT_AUTHOR_URL: authorUrl,
-          $COMMIT_AUTHORED_DATE: commit.authoredAt ?? '',
-          $COMMIT_COMMITTED_DATE: commit.committedAt ?? '',
-        },
       })
-    })
-    .join('\n')
+      .join('\n')
 }
+
+export const changeToString = (params: {
+  categoryTitle?: string
+  changes: ChangelogChange[]
+  commits: Commit[]
+  serverUrl: string
+  config: ChangeConfig
+}) =>
+  createChangeRenderer({
+    commits: params.commits,
+    serverUrl: params.serverUrl,
+    config: params.config,
+  })({
+    categoryTitle: params.categoryTitle,
+    changes: params.changes,
+  })

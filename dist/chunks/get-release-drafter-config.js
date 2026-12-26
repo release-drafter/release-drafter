@@ -241,9 +241,9 @@ var CommitParser = class {
 	if (change.type === "pull-request") return `#${change.pullRequest.number}`;
 	let shortSha = change.commit.oid.slice(0, 7);
 	return change.commit.url ? `[\`${shortSha}\`](${change.commit.url})` : `\`${shortSha}\``;
-}, changeDate = (change) => change.type === "pull-request" ? change.pullRequest.mergedAt : change.commit.committedAt, changeForCategory = (change) => change.type === "pull-request" ? change.pullRequest : { title: change.commit.message }, commitAuthors = (commit) => {
+}, changeDate = (change) => change.type === "pull-request" ? change.pullRequest.mergedAt : change.commit.committedAt, changeForCategory = (change) => change.type === "pull-request" ? change.pullRequest : { title: change.commit.message }, coauthorPattern = new RegExp(["^Co-authored-by:", String.raw`\s*(.+?)\s*<([^>]+)>\s*$`].join(""), "gim"), commitAuthors = (commit) => {
 	if (commit.authors) return commit.authors.filter((author) => author != null);
-	let authors = commit.author ? [commit.author] : [], coauthorPattern = new RegExp(["^Co-authored-by:", String.raw`\s*(.+?)\s*<([^>]+)>\s*$`].join(""), "gim");
+	let authors = commit.author ? [commit.author] : [];
 	for (let match of (commit.message ?? "").matchAll(coauthorPattern)) {
 		let [, name, email] = match;
 		authors.some((author) => email && author.email?.toLowerCase() === email.toLowerCase() || name && author.name === name) || authors.push({
@@ -263,7 +263,29 @@ var CommitParser = class {
 	patch: 1,
 	minor: 2,
 	major: 3
-}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), pathMatcherCache = new WeakMap(), getPathMatchers = (condition) => {
+}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], partitionCategories = (categories) => {
+	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
+	for (let category of categories) category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
+	return {
+		preIncludes,
+		preExcludes,
+		changelogCategories,
+		versionResolverCategories
+	};
+}, createEvaluationContext = (pullRequest) => {
+	let labelSet, parsedTitleLoaded = !1, parsedTitle, uniqueChangedFiles;
+	return {
+		get labelSet() {
+			if (labelSet === void 0) {
+				labelSet = new Set();
+				for (let label of pullRequest.labels ?? []) label.length > 0 && labelSet.add(label);
+			}
+			return labelSet;
+		},
+		getParsedTitle: () => (parsedTitleLoaded || (parsedTitleLoaded = !0, parsedTitle = parseConventionalTitle(pullRequest.title)), parsedTitle),
+		getUniqueChangedFiles: () => (uniqueChangedFiles === void 0 && (uniqueChangedFiles = unique(pullRequest.changedFiles ?? [])), uniqueChangedFiles)
+	};
+}, pathMatcherCache = new WeakMap(), getPathMatchers = (condition) => {
 	let cached = pathMatcherCache.get(condition);
 	if (cached && cached.paths.length === condition.paths.length && cached.paths.every((path, index) => path === condition.paths[index])) return cached.matchers;
 	let paths = [...condition.paths], matchers = unique(paths).map((path) => createPathMatcher([path]));
@@ -271,24 +293,42 @@ var CommitParser = class {
 		paths,
 		matchers
 	}), matchers;
-}, matchesValues = (actualValues, expectedValues, mode) => {
-	let actual = unique(actualValues), expected = unique(expectedValues);
-	if (expected.length === 0) return !0;
+}, matchesValues = (context, expectedValues, mode) => {
+	if (expectedValues.length === 0) return !0;
+	let actual = context.labelSet;
 	switch (mode) {
-		case "all": return expected.every((value) => actual.includes(value));
-		case "only": return actual.length > 0 && actual.every((value) => expected.includes(value));
-		case "exactly": return actual.length === expected.length && actual.every((value) => expected.includes(value));
-		default: return expected.some((value) => actual.includes(value));
+		case "all": return expectedValues.every((value) => actual.has(value));
+		case "only": {
+			if (actual.size === 0) return !1;
+			let expected = new Set(expectedValues);
+			for (let value of actual) if (!expected.has(value)) return !1;
+			return !0;
+		}
+		case "exactly": {
+			let expected = new Set(expectedValues);
+			if (actual.size !== expected.size) return !1;
+			for (let value of actual) if (!expected.has(value)) return !1;
+			return !0;
+		}
+		default: return expectedValues.some((value) => actual.has(value));
 	}
-}, matchesPullRequestPaths = (condition, pullRequest) => {
+}, matchesPullRequestPaths = (condition, context) => {
 	if (condition.paths.length === 0) return !0;
-	let changedFiles = unique(pullRequest.changedFiles ?? []);
+	let changedFiles = context.getUniqueChangedFiles();
 	if (changedFiles.length === 0) return !1;
 	let matchers = getPathMatchers(condition);
 	switch (condition["paths-mode"]) {
 		case "all": return matchers.every((matcher) => changedFiles.some(matcher));
 		case "only": return changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
-		case "exactly": return matchers.every((matcher) => changedFiles.some(matcher)) && changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
+		case "exactly": {
+			let matchedMatchers = new Uint8Array(matchers.length), matchedMatcherCount = 0;
+			for (let file of changedFiles) {
+				let fileMatched = !1;
+				for (let index = 0; index < matchers.length; index++) fileMatched && matchedMatchers[index] || matchers[index](file) && (fileMatched = !0, matchedMatchers[index] || (matchedMatchers[index] = 1, matchedMatcherCount++));
+				if (!fileMatched) return !1;
+			}
+			return matchedMatcherCount === matchers.length;
+		}
 		default: return changedFiles.some((file) => matchers.some((matcher) => matcher(file)));
 	}
 }, parseConventionalTitle = (title) => {
@@ -299,30 +339,30 @@ var CommitParser = class {
 		scope: typeof parsed.scope == "string" ? parsed.scope : void 0,
 		breaking: parsed.notes.length > 0
 	};
-}, matchesConventionalTitle = (condition, pullRequest) => {
+}, matchesConventionalTitle = (condition, context) => {
 	if (!condition.conventional) return !0;
-	let parsed = parseConventionalTitle(pullRequest.title);
+	let parsed = context.getParsedTitle();
 	if (!parsed) return !1;
 	let { types, scopes, breaking } = condition.conventional;
 	return (types.length === 0 || types.includes(parsed.type)) && (scopes.length === 0 || parsed.scope !== void 0 && scopes.includes(parsed.scope)) && (breaking === void 0 || breaking === parsed.breaking);
-}, matchesCategoryCondition = (condition, pullRequest) => matchesValues(getPullRequestLabels(pullRequest), condition.labels, condition["labels-mode"]) && matchesPullRequestPaths(condition, pullRequest) && matchesConventionalTitle(condition, pullRequest), matchesCategory = (category, pullRequest) => category.when.length === 0 || category.when.some((condition) => matchesCategoryCondition(condition, pullRequest)), matchCategoryConditions = (category, pullRequest) => {
+}, matchesCategoryConditionWithContext = (condition, context) => matchesValues(context, condition.labels, condition["labels-mode"]) && matchesPullRequestPaths(condition, context) && matchesConventionalTitle(condition, context), matchesCategoryCondition = (condition, pullRequest) => matchesCategoryConditionWithContext(condition, createEvaluationContext(pullRequest)), matchesCategoryWithContext = (category, context) => category.when.length === 0 || category.when.some((condition) => matchesCategoryConditionWithContext(condition, context)), matchCategoryConditions = (category, context) => {
 	if (category.when.length === 0) return {
 		matched: !0,
 		matchedConditions: []
 	};
-	let matchedConditions = category.when.filter((condition) => matchesCategoryCondition(condition, pullRequest));
+	let matchedConditions = category.when.filter((condition) => matchesCategoryConditionWithContext(condition, context));
 	return {
 		matched: matchedConditions.length > 0,
 		matchedConditions
 	};
-}, selectCategories = (categories, pullRequest) => {
+}, selectCategories = (categories, context) => {
 	let matched = [], matchedConditions = [], fallback;
 	for (let category of categories) {
 		if (category.when.length === 0) {
 			fallback ??= category;
 			continue;
 		}
-		let result = matchCategoryConditions(category, pullRequest);
+		let result = matchCategoryConditions(category, context);
 		if (result.matched && (matched.push(category), matchedConditions.push(...result.matchedConditions), category.exclusive)) break;
 	}
 	return {
@@ -330,30 +370,34 @@ var CommitParser = class {
 		matchedConditions,
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
-}, evaluateCategories = (pullRequest, categories) => {
-	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
-	for (let category of categories) category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
-	let matchedConditions = [], matchedPreIncludeCount = 0;
+}, evaluateCategoriesWithPartition = (pullRequest, partitioned) => {
+	let { preIncludes, preExcludes, changelogCategories, versionResolverCategories } = partitioned, context = createEvaluationContext(pullRequest), matchedConditions = [], matchedPreIncludeCount = 0;
 	for (let category of preIncludes) {
-		let result = matchCategoryConditions(category, pullRequest);
+		let result = matchCategoryConditions(category, context);
 		result.matched && (matchedPreIncludeCount += 1, matchedConditions.push(...result.matchedConditions));
 	}
 	let includedByPrecondition = preIncludes.length === 0 || matchedPreIncludeCount > 0, excluded = !1;
 	if (includedByPrecondition) for (let category of preExcludes) {
-		let result = matchCategoryConditions(category, pullRequest);
+		let result = matchCategoryConditions(category, context);
 		result.matched && (excluded = !0, matchedConditions.push(...result.matchedConditions));
 	}
-	let included = includedByPrecondition && !excluded, changelog = included ? selectCategories(changelogCategories, pullRequest) : {
+	let included = includedByPrecondition && !excluded, changelog = included ? selectCategories(changelogCategories, context) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
-	}, version = included ? selectCategories(versionResolverCategories, pullRequest) : {
+	}, version = included ? selectCategories(versionResolverCategories, context) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
 	};
 	matchedConditions.push(...changelog.matchedConditions, ...version.matchedConditions);
-	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), actualLabels = new Set(getPullRequestLabels(pullRequest)), matchedLabels = unique(matchedConditions.flatMap((condition) => condition.labels.filter((label) => actualLabels.has(label)))).sort();
+	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), matchedLabelSet = new Set();
+	for (let condition of matchedConditions) {
+		if (condition.labels.length === 0) continue;
+		let actualLabels = context.labelSet;
+		for (let label of condition.labels) actualLabels.has(label) && matchedLabelSet.add(label);
+	}
+	let matchedLabels = [...matchedLabelSet].sort();
 	return {
 		included,
 		excluded,
@@ -365,13 +409,17 @@ var CommitParser = class {
 		fallbackOnly: included && (changelog.categories.length > 0 || version.categories.length > 0) && changelog.categories.every((category) => category.when.length === 0) && version.categories.every((category) => category.when.length === 0),
 		versionIncrement: highest
 	};
-}, evaluateChanges = (changes, categories) => new Map(changes.map((change) => [change, evaluateCategories(changeForCategory(change), categories)])), isIncludedByPreCategories = (pullRequest, categories) => {
-	let hasPreInclude = !1, matchedPreInclude = !1;
-	for (let category of categories) category.type === "pre-include" && (hasPreInclude = !0, !matchedPreInclude && matchesCategory(category, pullRequest) && (matchedPreInclude = !0));
-	if (hasPreInclude && !matchedPreInclude) return !1;
-	for (let category of categories) if (category.type === "pre-exclude" && matchesCategory(category, pullRequest)) return !1;
-	return !0;
-}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => isIncludedByPreCategories(changeForCategory(change), categories)), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), unionp8batl0sdnsnhAllows = (data, ctx) => {
+}, evaluateCategories = (pullRequest, categories) => evaluateCategoriesWithPartition(pullRequest, partitionCategories(categories)), evaluateChanges = (changes, categories) => {
+	let partitioned = partitionCategories(categories);
+	return new Map(changes.map((change) => [change, evaluateCategoriesWithPartition(changeForCategory(change), partitioned)]));
+}, isIncludedByPartitionedPreCategories = (pullRequest, partitioned) => {
+	if (partitioned.preIncludes.length === 0 && partitioned.preExcludes.length === 0) return !0;
+	let context = createEvaluationContext(pullRequest);
+	return partitioned.preIncludes.length > 0 && !partitioned.preIncludes.some((category) => matchesCategoryWithContext(category, context)) ? !1 : !partitioned.preExcludes.some((category) => matchesCategoryWithContext(category, context));
+}, isIncludedByPreCategories = (pullRequest, categories) => isIncludedByPartitionedPreCategories(pullRequest, partitionCategories(categories)), filterChangesByPreCategories = (changes, categories) => {
+	let partitioned = partitionCategories(categories);
+	return changes.filter((change) => isIncludedByPartitionedPreCategories(changeForCategory(change), partitioned));
+}, needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
 		case "legacy":
 		case !1:
@@ -573,30 +621,34 @@ var CommitParser = class {
 		labels: [...category.labels ?? categorySchemaDefaults.labels],
 		when
 	};
-}, applyConfigDefaults = (raw) => {
+}, applyScalarConfigDefaults = (raw) => ({
+	...raw,
+	"include-commits": raw["include-commits"] ?? configSchemaDefaults["include-commits"],
+	"change-template": raw["change-template"] ?? configSchemaDefaults["change-template"],
+	"change-author-template": raw["change-author-template"] ?? configSchemaDefaults["change-author-template"],
+	"change-authors-exclude-bots": raw["change-authors-exclude-bots"] ?? configSchemaDefaults["change-authors-exclude-bots"],
+	"change-authors-separator": raw["change-authors-separator"] ?? configSchemaDefaults["change-authors-separator"],
+	"no-changes-template": raw["no-changes-template"] ?? configSchemaDefaults["no-changes-template"],
+	"version-template": raw["version-template"] ?? configSchemaDefaults["version-template"],
+	"exclude-contributors": [...raw["exclude-contributors"] ?? configSchemaDefaults["exclude-contributors"]],
+	"new-contributor-template": raw["new-contributor-template"] ?? configSchemaDefaults["new-contributor-template"],
+	"no-new-contributor-template": raw["no-new-contributor-template"] ?? configSchemaDefaults["no-new-contributor-template"],
+	"no-contributors-template": raw["no-contributors-template"] ?? configSchemaDefaults["no-contributors-template"],
+	"sort-by": raw["sort-by"] ?? configSchemaDefaults["sort-by"],
+	"sort-direction": raw["sort-direction"] ?? configSchemaDefaults["sort-direction"],
+	"filter-by-commitish": raw["filter-by-commitish"] ?? configSchemaDefaults["filter-by-commitish"],
+	"pull-request-limit": raw["pull-request-limit"] ?? configSchemaDefaults["pull-request-limit"],
+	"history-limit": raw["history-limit"] ?? configSchemaDefaults["history-limit"],
+	"category-template": raw["category-template"] ?? configSchemaDefaults["category-template"],
+	template: raw.template ?? configSchemaDefaults.template
+}), applyConfigDefaults = (raw) => {
 	let versionResolver = raw["version-resolver"];
 	return {
-		...raw,
-		"include-commits": raw["include-commits"] ?? configSchemaDefaults["include-commits"],
-		"change-template": raw["change-template"] ?? configSchemaDefaults["change-template"],
-		"change-author-template": raw["change-author-template"] ?? configSchemaDefaults["change-author-template"],
-		"change-authors-exclude-bots": raw["change-authors-exclude-bots"] ?? configSchemaDefaults["change-authors-exclude-bots"],
-		"change-authors-separator": raw["change-authors-separator"] ?? configSchemaDefaults["change-authors-separator"],
-		"no-changes-template": raw["no-changes-template"] ?? configSchemaDefaults["no-changes-template"],
-		"version-template": raw["version-template"] ?? configSchemaDefaults["version-template"],
+		...applyScalarConfigDefaults(raw),
 		"exclude-labels": [...raw["exclude-labels"] ?? configSchemaDefaults["exclude-labels"]],
 		"include-labels": [...raw["include-labels"] ?? configSchemaDefaults["include-labels"]],
 		"include-paths": [...raw["include-paths"] ?? configSchemaDefaults["include-paths"]],
 		"exclude-paths": [...raw["exclude-paths"] ?? configSchemaDefaults["exclude-paths"]],
-		"exclude-contributors": [...raw["exclude-contributors"] ?? configSchemaDefaults["exclude-contributors"]],
-		"new-contributor-template": raw["new-contributor-template"] ?? configSchemaDefaults["new-contributor-template"],
-		"no-new-contributor-template": raw["no-new-contributor-template"] ?? configSchemaDefaults["no-new-contributor-template"],
-		"no-contributors-template": raw["no-contributors-template"] ?? configSchemaDefaults["no-contributors-template"],
-		"sort-by": raw["sort-by"] ?? configSchemaDefaults["sort-by"],
-		"sort-direction": raw["sort-direction"] ?? configSchemaDefaults["sort-direction"],
-		"filter-by-commitish": raw["filter-by-commitish"] ?? configSchemaDefaults["filter-by-commitish"],
-		"pull-request-limit": raw["pull-request-limit"] ?? configSchemaDefaults["pull-request-limit"],
-		"history-limit": raw["history-limit"] ?? configSchemaDefaults["history-limit"],
 		replacers: (raw.replacers ?? configSchemaDefaults.replacers).map((replacer) => ({ ...replacer })),
 		"group-changes": (raw["group-changes"] ?? configSchemaDefaults["group-changes"]).map((group) => ({ ...group })),
 		categories: (raw.categories ?? []).map(applyCategoryDefaults),
@@ -605,9 +657,7 @@ var CommitParser = class {
 			minor: { labels: [...versionResolver?.minor?.labels ?? versionResolverDefaults.minor.labels] },
 			patch: { labels: [...versionResolver?.patch?.labels ?? versionResolverDefaults.patch.labels] },
 			default: versionResolver?.default ?? versionResolverDefaults.default
-		},
-		"category-template": raw["category-template"] ?? configSchemaDefaults["category-template"],
-		template: raw.template ?? configSchemaDefaults.template
+		}
 	};
 }, LETTER_DASH_NUMBER = "[a-zA-Z0-9-]", NUMERIC_IDENTIFIER = String.raw`0|[1-9]\d*`, NUMERIC_IDENTIFIER_LOOSE = String.raw`\d+`, NON_NUMERIC_IDENTIFIER = String.raw`\d*[a-zA-Z-]${LETTER_DASH_NUMBER}*`, MAIN_VERSION = String.raw`(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})`, MAIN_VERSION_LOOSE = String.raw`(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE_IDENTIFIER = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER})`, PRERELEASE_IDENTIFIER_LOOSE = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE = String.raw`(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))`, PRERELEASE_LOOSE = String.raw`(?:-?(${PRERELEASE_IDENTIFIER_LOOSE}(?:\.${PRERELEASE_IDENTIFIER_LOOSE})*))`, BUILD_IDENTIFIER = `${LETTER_DASH_NUMBER}+`, BUILD = String.raw`(?:\+(${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*))`, FULL_PLAIN = `v?${MAIN_VERSION}${PRERELEASE}?${BUILD}?`, LOOSE_PLAIN = String.raw`[v=\s]*${MAIN_VERSION_LOOSE}${PRERELEASE_LOOSE}?${BUILD}?`, GREATER_LESS_THAN = "((?:<|>)?=?)", XRANGE_IDENTIFIER = String.raw`${NUMERIC_IDENTIFIER}|x|X|\*`, XRANGE_IDENTIFIER_LOOSE = String.raw`${NUMERIC_IDENTIFIER_LOOSE}|x|X|\*`, XRANGE_PLAIN = String.raw`[v=\s]*(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:${PRERELEASE})?${BUILD}?)?)?`, XRANGE_PLAIN_LOOSE = String.raw`[v=\s]*(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:${PRERELEASE_LOOSE})?${BUILD}?)?)?`, LONE_TILDE = "(?:~>?)", LONE_CARET = String.raw`(?:\^)`, COERCE_PLAIN = String.raw`(^|[^\d])(\d{1,${16}})(?:\.(\d{1,${16}}))?(?:\.(\d{1,${16}}))?`, COERCE = String.raw`${COERCE_PLAIN}(?:$|[^\d])`, COERCE_FULL = String.raw`${COERCE_PLAIN}(?:${PRERELEASE})?(?:${BUILD})?(?:$|[^\d])`;
 function makeSafeRegexSource(source) {
@@ -810,18 +860,21 @@ function satisfies(version, range, options = {}) {
 }
 // packages/core/src/config/parse-categories.ts
 var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558", withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`, normalizeConventional = (conventional, logger) => {
-	if (conventional) return conventional === !0 ? {
+	if (!conventional) return;
+	if (conventional === !0) return {
 		types: [],
 		scopes: [],
 		breaking: void 0
-	} : (Object.keys(conventional).length === 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
-		types: [...conventional.types || [], ...conventional.type ? [conventional.type] : []],
-		scopes: [...conventional.scopes || [], ...conventional.scope ? [conventional.scope] : []],
-		breaking: conventional.breaking
-	});
+	};
+	let types = [...conventional.types || [], ...conventional.type ? [conventional.type] : []], scopes = [...conventional.scopes || [], ...conventional.scope ? [conventional.scope] : []], breaking = conventional.breaking;
+	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
+		types,
+		scopes,
+		breaking
+	};
 };
 function parseCategories(categories, deprecatedConfig, logger) {
-	let parsedCategories = structuredClone(categories.categories ?? []).map((cat) => {
+	let parsedCategories = (categories.categories ?? []).map((cat) => {
 		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = [...labels || [], ...label ? [label] : []];
 		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
 		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
@@ -879,9 +932,9 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			parsedCategories.push({
 				type,
 				when: [{
-					labels,
+					labels: [...labels],
 					"labels-mode": "any",
-					paths,
+					paths: [...paths],
 					"paths-mode": "any"
 				}]
 			});
@@ -907,7 +960,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			type: "version-resolver",
 			"semver-increment": increment,
 			when: [{
-				labels,
+				labels: [...labels],
 				"labels-mode": "any",
 				paths: [],
 				"paths-mode": "any"
@@ -946,7 +999,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		return [];
 	}
 }, mergeInputAndConfig = (params) => {
-	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = applyConfigDefaults(originalConfig), deprecatedCategoryConfig = {
+	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, replacers: rawReplacers, categories: rawCategories, "group-changes": rawGroupChanges, ...config } = applyScalarConfigDefaults(originalConfig), deprecatedCategoryConfig = {
 		"exclude-labels": excludeLabels,
 		"include-labels": includeLabels,
 		"include-paths": includePaths,
@@ -954,8 +1007,8 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		"version-resolver": versionResolver
 	};
 	applyOverrides(config, input, logger);
-	let commitish = config.commitish || defaultCommitish || "", latest = config.latest ?? !0, prerelease = typeof config.prerelease == "boolean" && config.prerelease, replacers = config.replacers.map((replacer) => {
-		if (replacer.section !== void 0) return replacer;
+	let commitish = config.commitish || defaultCommitish || "", latest = config.latest ?? !0, prerelease = typeof config.prerelease == "boolean" && config.prerelease, replacers = (rawReplacers ?? configSchemaDefaults.replacers).map((replacer) => {
+		if (replacer.section !== void 0) return { ...replacer };
 		try {
 			return {
 				...replacer,
@@ -964,8 +1017,8 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		} catch {
 			return logger.warning(`Bad replacer regex: '${replacer.search}'`), !1;
 		}
-	}).filter((replacer) => !!replacer), categories = parseCategories(config, deprecatedCategoryConfig, logger), groupChanges = parseGroupChanges({
-		groupChanges: config["group-changes"],
+	}).filter((replacer) => !!replacer), categories = parseCategories({ categories: rawCategories }, deprecatedCategoryConfig, logger), groupChanges = parseGroupChanges({
+		groupChanges: rawGroupChanges ?? configSchemaDefaults["group-changes"],
 		logger
 	}), parsedConfig = {
 		...config,

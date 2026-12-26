@@ -55,8 +55,9 @@ export const createPathMatcher = (patterns: readonly string[]) => {
 
   return (path: string) => {
     const segments = path.split('/').filter(Boolean)
-    for (const [index] of segments.entries()) {
-      const candidate = segments.slice(0, index + 1).join('/')
+    let candidate = ''
+    for (let index = 0; index < segments.length; index++) {
+      candidate = index === 0 ? segments[0] : `${candidate}/${segments[index]}`
       const directory = index < segments.length - 1
       let ignored = false
       for (const rule of rules) {

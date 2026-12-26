@@ -189,4 +189,76 @@ describe('generateChangeLog', () => {
       * Bump njord.version from 0.9.1 to 0.9.5 (#308, #310, #316)"
     `)
   })
+
+  it('preserves $CHANGE_AUTHORS ordering and escaping across uncategorized and multiple categories', () => {
+    const pr1: PullRequest = {
+      number: 10,
+      title: 'Add *feature* @all',
+      labels: ['feat', 'highlight'],
+      author: { login: 'alice', url: 'https://github.com/alice' },
+      mergeCommitOid: 'merge-10',
+      mergedAt: '2025-09-02T00:00:00Z',
+    }
+    const pr2: PullRequest = {
+      number: 11,
+      title: 'Uncategorized *change*',
+      labels: [],
+      author: { login: 'carol', url: 'https://github.com/carol' },
+      mergeCommitOid: 'merge-11',
+      mergedAt: '2025-09-01T00:00:00Z',
+    }
+
+    const result = generateChangeLog({
+      logger,
+      commits: [
+        {
+          oid: 'merge-10',
+          associationStatus: 'associated',
+          authors: [
+            { login: 'zoe', url: 'https://github.com/zoe' },
+            { login: 'worker', type: 'Bot' },
+            { login: 'bob', url: 'https://github.com/bob' },
+          ],
+        },
+        {
+          oid: 'merge-11',
+          associationStatus: 'associated',
+          authors: [{ name: 'Named Coauthor' }],
+        },
+        {
+          oid: 'unrelated',
+          associationStatus: 'unassociated',
+          authors: [{ login: 'stranger' }],
+        },
+      ],
+      changes: [
+        { type: 'pull-request', pullRequest: pr1 },
+        { type: 'pull-request', pullRequest: pr2 },
+      ],
+      serverUrl: 'https://github.com',
+      config: parsedConfig({
+        'change-template':
+          '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
+        'change-title-escapes': '*@',
+        categories: [
+          { title: 'Features', when: { label: 'feat' } },
+          { title: 'Highlights', when: { label: 'highlight' } },
+        ],
+      }),
+    })
+
+    expect(result).toBe(
+      [
+        '* Uncategorized \\*change\\* (#11) @carol, Named Coauthor',
+        '',
+        '## Features',
+        '',
+        '* Add \\*feature\\* @<!---->all (#10) @alice, @bob, @zoe, [@worker[bot]](https://github.com/apps/worker)',
+        '',
+        '## Highlights',
+        '',
+        '* Add \\*feature\\* @<!---->all (#10) @alice, @bob, @zoe, [@worker[bot]](https://github.com/apps/worker)',
+      ].join('\n'),
+    )
+  })
 })

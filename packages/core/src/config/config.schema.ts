@@ -578,28 +578,58 @@ const applyCategoryDefaults = (category: CategoryConfig): ResolvedCategory => {
   }
 }
 
+/** Applies defaults for top-level scalar fields and `exclude-contributors`. */
+export const applyScalarConfigDefaults = (raw: RawConfig) => ({
+  ...raw,
+  'include-commits':
+    raw['include-commits'] ?? configSchemaDefaults['include-commits'],
+  'change-template':
+    raw['change-template'] ?? configSchemaDefaults['change-template'],
+  'change-author-template':
+    raw['change-author-template'] ??
+    configSchemaDefaults['change-author-template'],
+  'change-authors-exclude-bots':
+    raw['change-authors-exclude-bots'] ??
+    configSchemaDefaults['change-authors-exclude-bots'],
+  'change-authors-separator':
+    raw['change-authors-separator'] ??
+    configSchemaDefaults['change-authors-separator'],
+  'no-changes-template':
+    raw['no-changes-template'] ?? configSchemaDefaults['no-changes-template'],
+  'version-template':
+    raw['version-template'] ?? configSchemaDefaults['version-template'],
+  'exclude-contributors': [
+    ...(raw['exclude-contributors'] ??
+      configSchemaDefaults['exclude-contributors']),
+  ],
+  'new-contributor-template':
+    raw['new-contributor-template'] ??
+    configSchemaDefaults['new-contributor-template'],
+  'no-new-contributor-template':
+    raw['no-new-contributor-template'] ??
+    configSchemaDefaults['no-new-contributor-template'],
+  'no-contributors-template':
+    raw['no-contributors-template'] ??
+    configSchemaDefaults['no-contributors-template'],
+  'sort-by': raw['sort-by'] ?? configSchemaDefaults['sort-by'],
+  'sort-direction':
+    raw['sort-direction'] ?? configSchemaDefaults['sort-direction'],
+  'filter-by-commitish':
+    raw['filter-by-commitish'] ?? configSchemaDefaults['filter-by-commitish'],
+  'pull-request-limit':
+    raw['pull-request-limit'] ?? configSchemaDefaults['pull-request-limit'],
+  'history-limit':
+    raw['history-limit'] ?? configSchemaDefaults['history-limit'],
+  'category-template':
+    raw['category-template'] ?? configSchemaDefaults['category-template'],
+  template: raw.template ?? configSchemaDefaults.template,
+})
+
 /** Applies default values to a validated Release Drafter configuration. */
 export const applyConfigDefaults = (raw: RawConfig) => {
   const versionResolver = raw['version-resolver']
   return {
-    ...raw,
-    'include-commits':
-      raw['include-commits'] ?? configSchemaDefaults['include-commits'],
-    'change-template':
-      raw['change-template'] ?? configSchemaDefaults['change-template'],
-    'change-author-template':
-      raw['change-author-template'] ??
-      configSchemaDefaults['change-author-template'],
-    'change-authors-exclude-bots':
-      raw['change-authors-exclude-bots'] ??
-      configSchemaDefaults['change-authors-exclude-bots'],
-    'change-authors-separator':
-      raw['change-authors-separator'] ??
-      configSchemaDefaults['change-authors-separator'],
-    'no-changes-template':
-      raw['no-changes-template'] ?? configSchemaDefaults['no-changes-template'],
-    'version-template':
-      raw['version-template'] ?? configSchemaDefaults['version-template'],
+    ...applyScalarConfigDefaults(raw),
     'exclude-labels': [
       ...(raw['exclude-labels'] ?? configSchemaDefaults['exclude-labels']),
     ],
@@ -612,28 +642,6 @@ export const applyConfigDefaults = (raw: RawConfig) => {
     'exclude-paths': [
       ...(raw['exclude-paths'] ?? configSchemaDefaults['exclude-paths']),
     ],
-    'exclude-contributors': [
-      ...(raw['exclude-contributors'] ??
-        configSchemaDefaults['exclude-contributors']),
-    ],
-    'new-contributor-template':
-      raw['new-contributor-template'] ??
-      configSchemaDefaults['new-contributor-template'],
-    'no-new-contributor-template':
-      raw['no-new-contributor-template'] ??
-      configSchemaDefaults['no-new-contributor-template'],
-    'no-contributors-template':
-      raw['no-contributors-template'] ??
-      configSchemaDefaults['no-contributors-template'],
-    'sort-by': raw['sort-by'] ?? configSchemaDefaults['sort-by'],
-    'sort-direction':
-      raw['sort-direction'] ?? configSchemaDefaults['sort-direction'],
-    'filter-by-commitish':
-      raw['filter-by-commitish'] ?? configSchemaDefaults['filter-by-commitish'],
-    'pull-request-limit':
-      raw['pull-request-limit'] ?? configSchemaDefaults['pull-request-limit'],
-    'history-limit':
-      raw['history-limit'] ?? configSchemaDefaults['history-limit'],
     replacers: (raw.replacers ?? configSchemaDefaults.replacers).map(
       (replacer) => ({ ...replacer }),
     ),
@@ -662,9 +670,6 @@ export const applyConfigDefaults = (raw: RawConfig) => {
       },
       default: versionResolver?.default ?? versionResolverDefaults.default,
     },
-    'category-template':
-      raw['category-template'] ?? configSchemaDefaults['category-template'],
-    template: raw.template ?? configSchemaDefaults.template,
   }
 }
 

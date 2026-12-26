@@ -206,4 +206,52 @@ describe('parsed configuration validation', () => {
       }).commitish,
     ).toBe('trunk')
   })
+
+  it('does not mutate caller config arrays or nested objects', () => {
+    const original = configSchema.assert({
+      commitish: 'main',
+      'exclude-contributors': ['bot-a'],
+      'exclude-labels': ['skip'],
+      replacers: [
+        { search: 'foo', replace: 'bar' },
+        { section: '## Notes', target: 'change-body' },
+      ],
+      'group-changes': [
+        { pattern: '/^Bump (?<group>.+)$/', 'title-template': '$GROUP' },
+      ],
+      categories: [
+        {
+          title: 'Features',
+          when: {
+            labels: ['feature'],
+            paths: ['src/**'],
+            conventional: { types: ['feat'], scopes: ['core'] },
+          },
+        },
+      ],
+    })
+    const snapshot = structuredClone(original)
+
+    const parsed = mergeInputAndConfig({
+      config: original,
+      input: commonConfigSchema.assert({ header: 'Header' }),
+      logger,
+    })
+
+    parsed['exclude-contributors'].push('bot-b')
+    parsed.replacers[1] = { section: '## Changed', target: 'change-body' }
+    if ('section' in parsed.replacers[0]!) {
+      throw new Error('Expected search replacer')
+    }
+    parsed.replacers[0].replace = 'mutated'
+    if (parsed['group-changes']?.[0]) {
+      parsed['group-changes'][0]['title-template'] = 'MUTATED'
+    }
+    parsed.categories[0]?.when[0]?.labels.push('mutated')
+    parsed.categories[0]?.when[0]?.paths.push('mutated/**')
+    parsed.categories[0]?.when[0]?.conventional?.types.push('fix')
+    parsed.categories[1]?.when[0]?.labels.push('mutated-skip')
+
+    expect(original).toEqual(snapshot)
+  })
 })

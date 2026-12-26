@@ -84,7 +84,7 @@ export const generateContributorsSentence = (params: {
   })
 }
 
-export const generateAuthorsSentence = (params: {
+type GenerateAuthorsSentenceParams = {
   commits: Commit[]
   pullRequests: PullRequest[]
   directCommits?: Commit[]
@@ -95,14 +95,27 @@ export const generateAuthorsSentence = (params: {
   authorTemplate?: string
   authorsSeparator?: string
   authorsFinalSeparator?: string
-}) => {
-  const { commits, pullRequests, directCommits = [] } = params
-  const includedPullRequestKeys = new Set(pullRequests.map(pullRequestKey))
-  const includedMergeCommitOids = new Set(
-    pullRequests.flatMap((pullRequest) =>
-      pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [],
-    ),
-  )
+}
+
+export const renderAuthorsSentence = (
+  params: GenerateAuthorsSentenceParams & { commitsPreFiltered?: boolean },
+) => {
+  const {
+    commits,
+    pullRequests,
+    directCommits = [],
+    commitsPreFiltered = false,
+  } = params
+  const includedPullRequestKeys = commitsPreFiltered
+    ? undefined
+    : new Set(pullRequests.map(pullRequestKey))
+  const includedMergeCommitOids = commitsPreFiltered
+    ? undefined
+    : new Set(
+        pullRequests.flatMap((pullRequest) =>
+          pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [],
+        ),
+      )
   const contributors = new Map<string, Contributor>()
   const pullRequestAuthorLogins = new Set<string>()
 
@@ -136,11 +149,12 @@ export const generateAuthorsSentence = (params: {
   // Add from commits belonging to included pull requests
   for (const commit of commits) {
     if (
-      !includedMergeCommitOids.has(commit.oid) &&
+      !commitsPreFiltered &&
+      !includedMergeCommitOids?.has(commit.oid) &&
       !commit.associatedPullRequests?.some(
         (pullRequest) =>
           pullRequest &&
-          includedPullRequestKeys.has(pullRequestKey(pullRequest)),
+          includedPullRequestKeys?.has(pullRequestKey(pullRequest)),
       )
     ) {
       continue
@@ -232,6 +246,10 @@ export const generateAuthorsSentence = (params: {
   }
   return mentions[0]
 }
+
+export const generateAuthorsSentence = (
+  params: GenerateAuthorsSentenceParams,
+) => renderAuthorsSentence(params)
 
 export const generateNewContributorsList = (params: {
   changes: Change[]

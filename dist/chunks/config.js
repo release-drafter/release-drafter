@@ -1562,9 +1562,10 @@ var trimTrailingUnescapedSpaces = (pattern) => {
 		return rule ? [rule] : [];
 	});
 	return (path) => {
-		let segments = path.split("/").filter(Boolean);
-		for (let [index] of segments.entries()) {
-			let candidate = segments.slice(0, index + 1).join("/"), directory = index < segments.length - 1, ignored = !1;
+		let segments = path.split("/").filter(Boolean), candidate = "";
+		for (let index = 0; index < segments.length; index++) {
+			candidate = index === 0 ? segments[0] : `${candidate}/${segments[index]}`;
+			let directory = index < segments.length - 1, ignored = !1;
 			for (let rule of rules) (!rule.directoryOnly || directory) && rule.matcher.match(candidate) && (ignored = !rule.negated);
 			if (directory && ignored) return !0;
 			if (!directory) return ignored;

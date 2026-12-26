@@ -2,7 +2,10 @@ import type { CategoryEvaluation } from '../category-matching.ts'
 import { type Logger, noopLogger } from '../ports.ts'
 import type { Change, Commit, ParsedConfig } from '../types.ts'
 import { categorizeChanges } from './categorize-changes.ts'
-import { type ChangelogChange, changeToString } from './change-to-string.ts'
+import {
+  type ChangelogChange,
+  createChangeRenderer,
+} from './change-to-string.ts'
 import { groupChanges } from './group-changes.ts'
 import { renderTemplate } from './render-template/index.ts'
 
@@ -52,6 +55,11 @@ export const generateChangeLog = (params: {
 
   if (totalChangesInChangelog === 0) return config['no-changes-template']
   const changeLog: string[] = []
+  const renderChanges = createChangeRenderer({
+    commits,
+    serverUrl,
+    config,
+  })
   // Grouping is applied per bucket so that a pull request matching several
   // categories is grouped with the other changes of each category separately.
   const toGroupedChanges = (changes: Change[]): ChangelogChange[] => {
@@ -74,11 +82,8 @@ export const generateChangeLog = (params: {
 
   if (uncategorizedChanges.length > 0) {
     changeLog.push(
-      changeToString({
-        commits,
+      renderChanges({
         changes: toGroupedChanges(uncategorizedChanges),
-        serverUrl,
-        config,
       }),
       '\n\n',
     )
@@ -94,12 +99,9 @@ export const generateChangeLog = (params: {
     })
     if (categoryTitle) changeLog.push(categoryTitle, '\n\n')
     const groupedChanges = toGroupedChanges(category.changes)
-    const changeString = changeToString({
+    const changeString = renderChanges({
       categoryTitle: category.title,
       changes: groupedChanges,
-      commits,
-      serverUrl,
-      config,
     })
     const shouldCollapse =
       category['collapse-after'] !== -1 &&

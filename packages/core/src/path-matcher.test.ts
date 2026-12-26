@@ -57,4 +57,24 @@ describe('createPathMatcher', () => {
     expect(matches('')).toBe(false)
     expect(createPathMatcher(['docs/'])('docs')).toBe(false)
   })
+
+  it('accumulates deeply nested path segments and ignores repeated slashes', () => {
+    const nested = createPathMatcher(['a/b/c/*.ts'])
+    expect(nested('a/b/c/file.ts')).toBe(true)
+    expect(nested('/a//b/c/file.ts')).toBe(true)
+    expect(nested('a/b/d/file.ts')).toBe(false)
+
+    const negatedNested = createPathMatcher([
+      'packages/core/src/**/*.ts',
+      '!packages/core/src/generated/file.ts',
+    ])
+    expect(negatedNested('packages/core/src/deep/nested/index.ts')).toBe(true)
+    expect(negatedNested('packages/core/src/generated/file.ts')).toBe(false)
+
+    const parentShortCircuit = createPathMatcher([
+      'packages/core/src/**',
+      '!packages/core/src/generated/file.ts',
+    ])
+    expect(parentShortCircuit('packages/core/src/generated/file.ts')).toBe(true)
+  })
 })

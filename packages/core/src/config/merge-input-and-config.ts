@@ -4,22 +4,25 @@ import { stringToRegex } from '../string-to-regex.ts'
 import type { ParsedConfig } from '../types.ts'
 import type { CommonConfig } from './common-config.schema.ts'
 import {
-  applyConfigDefaults,
-  type Config,
+  applyScalarConfigDefaults,
+  configSchemaDefaults,
   type RawConfig,
 } from './config.schema.ts'
 import { parseCategories } from './parse-categories.ts'
 import { parseGroupChanges } from './parse-group-changes.ts'
 
 type DeprecatedCategoryConfig = Pick<
-  Config,
+  RawConfig,
   | 'exclude-labels'
   | 'include-labels'
   | 'include-paths'
   | 'exclude-paths'
   | 'version-resolver'
 >
-type MutableConfig = Omit<Config, keyof DeprecatedCategoryConfig>
+type MutableConfig = Omit<
+  ReturnType<typeof applyScalarConfigDefaults>,
+  keyof DeprecatedCategoryConfig | 'replacers' | 'categories' | 'group-changes'
+>
 type SharedConfigKey = keyof CommonConfig & keyof MutableConfig
 type SharedKeysByValue<Value> = {
   [Key in SharedConfigKey]: Exclude<CommonConfig[Key], undefined> extends Value
@@ -44,8 +47,11 @@ export const mergeInputAndConfig = (params: {
     'include-paths': includePaths,
     'exclude-paths': excludePaths,
     'version-resolver': versionResolver,
+    replacers: rawReplacers,
+    categories: rawCategories,
+    'group-changes': rawGroupChanges,
     ...config
-  } = applyConfigDefaults(originalConfig)
+  } = applyScalarConfigDefaults(originalConfig)
   const deprecatedCategoryConfig: DeprecatedCategoryConfig = {
     'exclude-labels': excludeLabels,
     'include-labels': includeLabels,
@@ -59,9 +65,9 @@ export const mergeInputAndConfig = (params: {
   const latest = config.latest ?? true
   const prerelease =
     typeof config.prerelease !== 'boolean' ? false : config.prerelease
-  const replacers = config.replacers
+  const replacers = (rawReplacers ?? configSchemaDefaults.replacers)
     .map((replacer) => {
-      if (replacer.section !== undefined) return replacer
+      if (replacer.section !== undefined) return { ...replacer }
       try {
         return { ...replacer, search: stringToRegex(replacer.search) }
       } catch {
@@ -70,9 +76,13 @@ export const mergeInputAndConfig = (params: {
       }
     })
     .filter((replacer) => !!replacer)
-  const categories = parseCategories(config, deprecatedCategoryConfig, logger)
+  const categories = parseCategories(
+    { categories: rawCategories },
+    deprecatedCategoryConfig,
+    logger,
+  )
   const groupChanges = parseGroupChanges({
-    groupChanges: config['group-changes'],
+    groupChanges: rawGroupChanges ?? configSchemaDefaults['group-changes'],
     logger,
   })
   const parsedConfig = {

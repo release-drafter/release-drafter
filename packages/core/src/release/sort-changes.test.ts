@@ -1,4 +1,4 @@
-import { assert, describe, expect, it, vi } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { type Logger, noopLogger } from '../ports.ts'
 import type { Change, PullRequest } from '../types.ts'
 import { sortChanges } from './sort-changes.ts'
@@ -35,9 +35,9 @@ describe('change sorting', () => {
         config: { 'sort-by': sortBy, 'sort-direction': direction },
       })
       expect(numbers(result)).toEqual(expected)
+      expect(result).not.toBe(changes)
       expect(changes).toEqual(original)
-      assert(result[0].type === 'pull-request')
-      result[0].pullRequest.labels = ['changed']
+      result.reverse()
       expect(changes).toEqual(original)
     },
   )

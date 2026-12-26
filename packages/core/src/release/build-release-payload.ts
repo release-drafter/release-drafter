@@ -37,7 +37,7 @@ export type BuildReleasePayloadParams = {
 }
 
 export const buildReleasePayloadWithLabels = async (
-  params: BuildReleasePayloadParams,
+  params: BuildReleasePayloadParams & { targetCommitish?: string },
 ): Promise<{ releasePayload: ReleasePayload; labels: string[] }> => {
   const {
     adapter,
@@ -52,6 +52,14 @@ export const buildReleasePayloadWithLabels = async (
     repository,
   } = params
   logger.info('Building release payload and body...')
+  const targetCommitishPromise =
+    params.targetCommitish !== undefined
+      ? Promise.resolve(params.targetCommitish)
+      : adapter.resolveCommitish({
+          repository,
+          commitish: config.commitish,
+        })
+  targetCommitishPromise.catch(() => {})
   const changes = sortChanges({
     changes: selectChanges({ commits, pullRequests, config, logger }),
     config,
@@ -139,10 +147,7 @@ export const buildReleasePayloadWithLabels = async (
     }),
     tag,
     body,
-    targetCommitish: await adapter.resolveCommitish({
-      repository,
-      commitish: config.commitish,
-    }),
+    targetCommitish: await targetCommitishPromise,
     prerelease: config.prerelease,
     makeLatest: config.latest,
     draft: !input.publish,

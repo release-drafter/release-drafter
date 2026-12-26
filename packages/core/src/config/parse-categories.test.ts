@@ -4,6 +4,7 @@ import {
   applyConfigDefaults,
   commonConfigSchema,
   configSchema,
+  loadConfig,
   mergeInputAndConfig,
   parseCategories,
   versionResolverDefaults,
@@ -656,6 +657,98 @@ describe('parseCategories', () => {
     expect(logger.warning).toHaveBeenCalledWith(
       "Use 'conventional: true' instead of 'conventional: {}' to match any conventional title.",
     )
+  })
+
+  it('warns on conventional empty object through loadConfig and mergeInputAndConfig', async () => {
+    const loaded = await loadConfig({
+      target: 'release-drafter.yml',
+      repository: {
+        owner: 'acme',
+        name: 'widgets',
+        serverUrl: 'https://github.com',
+      },
+      ref: 'main',
+      cwd: '/checkout',
+      reader: {
+        getRepositoryConfig: async () =>
+          [
+            'commitish: main',
+            'template: $CHANGES',
+            'categories:',
+            '  - title: Conventional',
+            '    when:',
+            '      conventional: {}',
+            '  - title: Non-breaking',
+            '    when:',
+            '      conventional:',
+            '        breaking: false',
+            '  - title: Any conventional',
+            '    when:',
+            '      conventional: true',
+          ].join('\n'),
+      },
+      logger,
+    })
+
+    const parsed = mergeInputAndConfig({
+      config: loaded,
+      input: commonConfigSchema.assert({}),
+      logger,
+    })
+
+    expect(parsed.categories[0]?.when[0]?.conventional).toEqual({
+      types: [],
+      scopes: [],
+      breaking: undefined,
+    })
+    expect(parsed.categories[1]?.when[0]?.conventional).toEqual({
+      types: [],
+      scopes: [],
+      breaking: false,
+    })
+    expect(parsed.categories[2]?.when[0]?.conventional).toEqual({
+      types: [],
+      scopes: [],
+      breaking: undefined,
+    })
+    expect(logger.warning).toHaveBeenCalledTimes(1)
+    expect(logger.warning).toHaveBeenCalledWith(
+      "Use 'conventional: true' instead of 'conventional: {}' to match any conventional title.",
+    )
+  })
+
+  it('does not mutate caller category or deprecated arrays in parseCategories', () => {
+    const inputCategories = [
+      {
+        title: 'Features',
+        when: { labels: ['feat'], paths: ['src/**'] },
+      },
+    ]
+    const deprecated = {
+      'exclude-labels': ['skip'],
+      'exclude-paths': ['docs/**'],
+      'version-resolver': {
+        major: { labels: ['breaking'] },
+      },
+    }
+
+    const parsed = parseCategories(
+      { categories: inputCategories },
+      deprecated,
+      logger,
+    )
+
+    parsed[0]?.when[0]?.labels.push('mutated')
+    parsed[0]?.when[0]?.paths.push('mutated/**')
+    parsed[1]?.when[0]?.labels.push('mutated-skip')
+    parsed[1]?.when[0]?.paths.push('mutated-docs/**')
+    parsed[2]?.when[0]?.labels.push('mutated-major')
+
+    expect(inputCategories[0]?.when.labels).toEqual(['feat'])
+    expect(inputCategories[0]?.when.paths).toEqual(['src/**'])
+    expect(deprecated['exclude-labels']).toEqual(['skip'])
+    expect(deprecated['exclude-paths']).toEqual(['docs/**'])
+    expect(deprecated['version-resolver'].major.labels).toEqual(['breaking'])
   })
 
   it('drops conditions that only set labels-mode without configuring labels or paths', () => {

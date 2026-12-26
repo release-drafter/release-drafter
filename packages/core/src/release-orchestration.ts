@@ -5,6 +5,7 @@ import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import { buildReleasePayloadWithLabels } from './release/build-release-payload.ts'
 import type {
+  ChangeSet,
   DraftReleaseResult,
   ParsedConfig,
   PreviousReleaseConfig,
@@ -16,29 +17,31 @@ import type {
   Repository,
 } from './types.ts'
 
-const sortReleases = (params: { releases: Release[]; tagPrefix?: string }) => {
-  return [...params.releases].sort((first, second) => {
-    try {
-      const semverOrder = compareVersions(
-        stripTagPrefix(first.tagName, params.tagPrefix),
-        stripTagPrefix(second.tagName, params.tagPrefix),
-      )
-      if (semverOrder !== 0) return semverOrder
-    } catch {
-      const firstCreatedAt = new Date(first.createdAt ?? '').getTime()
-      const secondCreatedAt = new Date(second.createdAt ?? '').getTime()
-      if (
-        Number.isFinite(firstCreatedAt) &&
-        Number.isFinite(secondCreatedAt) &&
-        firstCreatedAt !== secondCreatedAt
-      ) {
-        return firstCreatedAt - secondCreatedAt
-      }
+const compareReleases = (
+  first: Release,
+  second: Release,
+  tagPrefix?: string,
+) => {
+  try {
+    const semverOrder = compareVersions(
+      stripTagPrefix(first.tagName, tagPrefix),
+      stripTagPrefix(second.tagName, tagPrefix),
+    )
+    if (semverOrder !== 0) return semverOrder
+  } catch {
+    const firstCreatedAt = Date.parse(first.createdAt ?? '')
+    const secondCreatedAt = Date.parse(second.createdAt ?? '')
+    if (
+      Number.isFinite(firstCreatedAt) &&
+      Number.isFinite(secondCreatedAt) &&
+      firstCreatedAt !== secondCreatedAt
+    ) {
+      return firstCreatedAt - secondCreatedAt
     }
+  }
 
-    const tagOrder = first.tagName.localeCompare(second.tagName)
-    return tagOrder || String(first.id).localeCompare(String(second.id))
-  })
+  const tagOrder = first.tagName.localeCompare(second.tagName)
+  return tagOrder || String(first.id).localeCompare(String(second.id))
 }
 
 export const selectPreviousReleases = (params: {
@@ -52,49 +55,59 @@ export const selectPreviousReleases = (params: {
   const shouldFilterByRange = Boolean(filterByRange) && filterByRange !== '*'
   const parsedRange =
     shouldFilterByRange && filterByRange ? normalizeRange(filterByRange) : null
-  const releases = params.releases.filter((release) => {
+  const tagPrefix = config['tag-prefix']
+
+  let draftRelease: Release | undefined
+  let lastRelease: Release | undefined
+
+  for (const release of params.releases) {
     if (
       config['filter-by-commitish'] &&
       targetCommitish !== stripBranchRefPrefix(release.targetCommitish ?? '')
     ) {
-      return false
+      continue
     }
-    if (
-      config['tag-prefix'] &&
-      !release.tagName.startsWith(config['tag-prefix'])
-    ) {
-      return false
+    if (tagPrefix && !release.tagName.startsWith(tagPrefix)) {
+      continue
     }
     if (shouldFilterByRange) {
-      if (!parsedRange) return false
+      if (!parsedRange) continue
       const coercedVersion = coerce(release.tagName, { loose: true })
       if (!coercedVersion) {
         logger.warning(
           `Failed to coerce semver version for "${release.tagName}" : will be excluded from releases considered for drafting.`,
         )
-        return false
+        continue
       }
-      return satisfies(coercedVersion, parsedRange, { loose: true })
+      if (!satisfies(coercedVersion, parsedRange, { loose: true })) {
+        continue
+      }
     }
-    return true
-  })
-  const draftReleases = releases.filter((release) =>
-    config.prerelease ? release.prerelease : !release.prerelease,
-  )
-  const publishedReleases = releases.filter(
-    (release) =>
-      !release.draft &&
-      (config.prerelease ||
-        config['include-pre-releases'] ||
-        !release.prerelease),
-  )
+
+    if (release.draft) {
+      if (
+        draftRelease === undefined &&
+        (config.prerelease ? release.prerelease : !release.prerelease)
+      ) {
+        draftRelease = release
+      }
+    } else if (
+      config.prerelease ||
+      config['include-pre-releases'] ||
+      !release.prerelease
+    ) {
+      if (
+        lastRelease === undefined ||
+        compareReleases(lastRelease, release, tagPrefix) <= 0
+      ) {
+        lastRelease = release
+      }
+    }
+  }
 
   return {
-    draftRelease: draftReleases.find((release) => release.draft),
-    lastRelease: sortReleases({
-      releases: publishedReleases,
-      tagPrefix: config['tag-prefix'],
-    }).at(-1),
+    draftRelease,
+    lastRelease,
   }
 }
 
@@ -182,59 +195,87 @@ export const draftRelease = async (params: {
     }
     input = { ...input, dryRun: true }
   }
-  const releases = await adapter.listReleases({ repository })
-  const { draftRelease, lastRelease } = selectPreviousReleases({
-    config,
-    logger,
-    releases,
-  })
-  const comparisonBase =
-    input.from ?? (lastRelease ? `refs/tags/${lastRelease.tagName}` : undefined)
   const pullRequestTemplate = config['pr-template'] ?? config['change-template']
+  const findChangesForBase = (baseRef: string) =>
+    adapter.findChanges({
+      repository,
+      comparison: {
+        baseRef,
+        headRef: config.commitish,
+      },
+      pullRequestFields: {
+        body:
+          pullRequestTemplate.includes('$CHANGE_BODY') ||
+          pullRequestTemplate.includes('$PR_BODY'),
+        url:
+          pullRequestTemplate.includes('$CHANGE_URL') ||
+          pullRequestTemplate.includes('$PR_URL') ||
+          config['new-contributor-template'].includes('$CHANGE_URL'),
+        baseRefName: pullRequestTemplate.includes('$PR_BASE_REF_NAME'),
+        headRefName: pullRequestTemplate.includes('$PR_HEAD_REF_NAME'),
+      },
+      pullRequestLimit: config['pull-request-limit'],
+      historyLimit: config['history-limit'],
+      includeChangedFiles: needsPullRequestChangedFiles(config.categories),
+      includeNewContributors: [
+        config.header,
+        config.template,
+        config.footer,
+      ].some((template) => template?.includes('$NEW_CONTRIBUTORS')),
+      includeCommits: config['include-commits'],
+    })
+
+  let releases: Release[]
+  let draftRelease: Release | undefined
+  let lastRelease: Release | undefined
+  let changeSet: ChangeSet
+  let targetCommitish: string | undefined
+
+  if (input.from) {
+    ;[releases, changeSet, targetCommitish] = await Promise.all([
+      adapter.listReleases({ repository }),
+      findChangesForBase(input.from),
+      adapter.resolveCommitish({ repository, commitish: config.commitish }),
+    ])
+    ;({ draftRelease, lastRelease } = selectPreviousReleases({
+      config,
+      logger,
+      releases,
+    }))
+  } else {
+    releases = await adapter.listReleases({ repository })
+    ;({ draftRelease, lastRelease } = selectPreviousReleases({
+      config,
+      logger,
+      releases,
+    }))
+    const comparisonBase =
+      input.from ??
+      (lastRelease ? `refs/tags/${lastRelease.tagName}` : undefined)
+    if (comparisonBase) {
+      ;[changeSet, targetCommitish] = await Promise.all([
+        findChangesForBase(comparisonBase),
+        adapter.resolveCommitish({ repository, commitish: config.commitish }),
+      ])
+    } else {
+      logger.warning(
+        'A previous (published) release is required to find changes',
+      )
+      changeSet = {
+        commits: [],
+        newContributorLogins: new Set<string>(),
+        newCommitContributors: [],
+        pullRequests: [],
+      }
+    }
+  }
+
   const {
     commits,
     newContributorLogins,
     newCommitContributors = [],
     pullRequests,
-  } = comparisonBase
-    ? await adapter.findChanges({
-        repository,
-        comparison: {
-          baseRef: comparisonBase,
-          headRef: config.commitish,
-        },
-        pullRequestFields: {
-          body:
-            pullRequestTemplate.includes('$CHANGE_BODY') ||
-            pullRequestTemplate.includes('$PR_BODY'),
-          url:
-            pullRequestTemplate.includes('$CHANGE_URL') ||
-            pullRequestTemplate.includes('$PR_URL') ||
-            config['new-contributor-template'].includes('$CHANGE_URL'),
-          baseRefName: pullRequestTemplate.includes('$PR_BASE_REF_NAME'),
-          headRefName: pullRequestTemplate.includes('$PR_HEAD_REF_NAME'),
-        },
-        pullRequestLimit: config['pull-request-limit'],
-        historyLimit: config['history-limit'],
-        includeChangedFiles: needsPullRequestChangedFiles(config.categories),
-        includeNewContributors: [
-          config.header,
-          config.template,
-          config.footer,
-        ].some((template) => template?.includes('$NEW_CONTRIBUTORS')),
-        includeCommits: config['include-commits'],
-      })
-    : (() => {
-        logger.warning(
-          'A previous (published) release is required to find changes',
-        )
-        return {
-          commits: [],
-          newContributorLogins: new Set<string>(),
-          newCommitContributors: [],
-          pullRequests: [],
-        }
-      })()
+  } = changeSet
   if (pullRequests.length > 0) {
     logger.info(
       `Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(', ')}`,
@@ -261,6 +302,7 @@ export const draftRelease = async (params: {
     newCommitContributors,
     pullRequests,
     repository,
+    targetCommitish,
   })
   const plan = buildReleasePlan({
     draftRelease: adapter.capabilities.draftReleases
