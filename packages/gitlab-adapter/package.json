@@ -27,7 +27,7 @@
     "@release-drafter/core": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.11.0"
+    "vite-plus": "1.11.1"
   },
   "license": "ISC",
   "private": true

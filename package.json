@@ -70,7 +70,7 @@
     "nock": "^15.0.7",
     "testcontainers": "12.2.3",
     "typescript": "^7.1.2",
-    "vite-plus": "1.11.0",
+    "vite-plus": "1.11.1",
     "vitest": "5.1.2"
   },
   "workspaces": [
@@ -78,7 +78,7 @@
   ],
   "overrides": {
     "undici": "^8.14.1",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
     "vitest": "5.1.2"
   },
   "packageManager": "npm@12.2.3"
