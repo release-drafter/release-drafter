@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import * as core from '@actions/core'
 
-export type PayloadRepository = {
+type PayloadRepository = {
   full_name?: string
   id?: number
   name: string
@@ -13,6 +13,7 @@ export type PayloadRepository = {
   }
 }
 
+/** @testonly */
 export type WebhookPayload = {
   [key: string]: unknown
   action?: string
@@ -38,6 +39,7 @@ export type WebhookPayload = {
   }
 }
 
+/** @testonly */
 export type ActionRepo = {
   owner: string
   repo: string
@@ -53,7 +55,11 @@ const readEventPayload = (env: NodeJS.ProcessEnv): WebhookPayload => {
   return {}
 }
 
-/** GitHub Actions runtime context hydrated from `GITHUB_*` environment variables. */
+/**
+ * GitHub Actions runtime context hydrated from `GITHUB_*` environment variables.
+ *
+ * @testonly
+ */
 export class ActionContext {
   payload: WebhookPayload = {}
   eventName!: string

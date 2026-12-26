@@ -58,7 +58,7 @@ export type GitLabMergeRequest = {
   changes_count?: string
   first_contribution?: boolean
 }
-export type GitLabDiff = { old_path?: string; new_path?: string }
+type GitLabDiff = { old_path?: string; new_path?: string }
 export type GitLabRelease = {
   name?: string | null
   tag_name?: string

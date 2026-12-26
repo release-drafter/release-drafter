@@ -1,9 +1,7 @@
 import type { Octokit, OctokitOptions } from '@octokit/core'
 import { parseRetryAfterMs } from '@release-drafter/core'
 
-export { parseRetryAfterMs }
-
-export type RetryPluginOptions = {
+type RetryPluginOptions = {
   enabled?: boolean
   retries?: number
   doNotRetry?: readonly number[]
@@ -11,7 +9,8 @@ export type RetryPluginOptions = {
   maxRetryDelayMs?: number
 }
 
-export const DEFAULT_REQUEST_RETRIES = 3
+const DEFAULT_REQUEST_RETRIES = 3
+/** @testonly */
 export const DEFAULT_DO_NOT_RETRY = [400, 401, 403, 404, 410, 422, 451] as const
 const DEFAULT_RETRY_AFTER_BASE_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 60_000

@@ -9,7 +9,7 @@ import {
   prestartedContainerName,
 } from './containers.ts'
 
-export type ExecResult = { exitCode: number; output: string }
+type ExecResult = { exitCode: number; output: string }
 
 /** A running forge container, started here or before the suite. */
 export type ForgeInstance = {

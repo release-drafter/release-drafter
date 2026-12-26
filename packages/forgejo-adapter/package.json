@@ -26,7 +26,6 @@
   "license": "ISC",
   "private": true,
   "dependencies": {
-    "@release-drafter/core": "*",
     "@release-drafter/rest-adapter": "*"
   },
   "devDependencies": {

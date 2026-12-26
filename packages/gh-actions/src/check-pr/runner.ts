@@ -19,6 +19,7 @@ import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import { parsePullRequestEvent } from './event.ts'
 import { getConfig } from './get-config.ts'
 
+/** @testonly */
 export type RunnerDependencies = {
   eventName: string
   payload: unknown

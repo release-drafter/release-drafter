@@ -25,7 +25,11 @@ import {
 const SUPPORTED_EXTENSIONS = ['json', 'yml', 'yaml'] as const
 const MAX_EXTENDS_DEPTH = 33
 
-/** Side-effect boundary for config-loader diagnostics. */
+/**
+ * Side-effect boundary for config-loader diagnostics.
+ *
+ * @testonly
+ */
 export interface ConfigLogger {
   debug(message: string): void
   info(message: string): void
@@ -33,7 +37,11 @@ export interface ConfigLogger {
   error(message: string): void
 }
 
-/** Injected repository-content reader used instead of a global forge adapter. */
+/**
+ * Injected repository-content reader used instead of a global forge adapter.
+ *
+ * @testonly
+ */
 export interface RepositoryConfigReader {
   getRepositoryConfig(options: {
     repository: Repository
@@ -42,7 +50,7 @@ export interface RepositoryConfigReader {
   }): Promise<string>
 }
 
-export type ConfigScheme = 'file' | 'github'
+type ConfigScheme = 'file' | 'github'
 
 export type ConfigTarget = {
   scheme: ConfigScheme
@@ -109,6 +117,7 @@ type ParsedTarget = ConfigTarget & {
   alternatives?: ConfigTarget[]
 }
 
+/** @testonly */
 export type LoadedConfig = {
   config: ConfigFile
   target: ConfigTarget
@@ -205,6 +214,7 @@ const parseBlobUrl = (
   }
 }
 
+/** @testonly */
 export const parseConfigTarget = (
   value: string,
   context: Pick<ConfigTarget, 'repository' | 'ref'>,
@@ -327,6 +337,7 @@ const ensureSupportedExtension = (target: ConfigTarget): void => {
   }
 }
 
+/** @testonly */
 export const normalizeRepositoryPath = (
   target: ConfigTarget,
   parent?: ConfigTarget,
@@ -673,6 +684,7 @@ const toMergeableList = (
   return value
 }
 
+/** @testonly */
 export const mergeConfigChain = (
   files: LoadedConfig[],
   logger: ConfigLogger,
