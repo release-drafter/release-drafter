@@ -60,7 +60,7 @@ export const uploadReleaseAssets = async (params: {
   const owner = repository.owner
   const repo = repository.name
   const existingAssets = await octokit.paginate(
-    octokit.rest.repos.listReleaseAssets,
+    'GET /repos/{owner}/{repo}/releases/{release_id}/assets',
     { owner, repo, release_id: Number(release.id), per_page: 100 },
   )
   for (const [name, file] of assets) {
@@ -69,11 +69,10 @@ export const uploadReleaseAssets = async (params: {
     const existing = existingAssets.find((asset) => asset.name === name)
     if (existing) {
       core.info(`Replacing release asset ${name}...`)
-      await octokit.rest.repos.deleteReleaseAsset({
-        owner,
-        repo,
-        asset_id: existing.id,
-      })
+      await octokit.request(
+        'DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}',
+        { owner, repo, asset_id: existing.id },
+      )
     }
     core.info(`Uploading ${file} as release asset ${name}...`)
     await octokit.request({

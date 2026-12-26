@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { parse as parseYaml } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 import {
   hasPublishAutoCorrectionWarning,
   packArguments,
@@ -102,7 +102,10 @@ describe('npm package readiness', () => {
       join(repositoryRoot, '.github/workflows/ci.yml'),
       'utf8',
     )
-    const workflow = parseYaml(contents)
+    const workflow = parseYaml(contents) as {
+      permissions?: unknown
+      jobs: Record<string, unknown>
+    }
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(JSON.stringify(workflow.jobs['package-readiness'])).not.toMatch(
       /id-token|registry-url|NODE_AUTH_TOKEN|NPM_TOKEN|secrets\.|cache:/u,

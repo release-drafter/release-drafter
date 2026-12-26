@@ -862,8 +862,7 @@ describe('drafter e2e', () => {
 
       expect(mocks.core.setFailed.mock.lastCall?.[0]).toMatchInlineSnapshot(`
         "Invalid Release Drafter config composed from github:oui (cchanche/proj@main):
-        ✖ Invalid input
-          → at replacers[0]"
+        replacers[0].search must be a string or replacers[0].section must be a string"
       `)
     })
 
@@ -874,11 +873,12 @@ describe('drafter e2e', () => {
       await runDrafter()
 
       expect(mocks.core.setFailed.mock.lastCall?.[0]).toMatchInlineSnapshot(`
-        "Unexpected block-seq-ind on same line with key at line 1, column 18:
+        "bad indentation of a mapping entry (1:18)
 
-        change-template: - #$NUMBER '$TITLE' @$AUTHOR
-                         ^
-        "
+         1 | change-template: - #$NUMBER '$TITLE' @$AUTHOR
+        ----------------------^
+         2 | template: |
+         3 |   # What's Changed"
       `)
     })
   })

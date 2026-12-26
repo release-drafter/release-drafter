@@ -1,48 +1,58 @@
-import { configSchema as autolabelerConfigSchema } from '@release-drafter/autolabeler'
-import {
-  commonConfigSchema,
-  configSchema as drafterConfigSchema,
-  exclusiveConfigSchema,
-} from '@release-drafter/core'
-import { describe, expect, it } from 'vite-plus/test'
-import { globalRegistry, object, toJSONSchema } from 'zod'
-import { extendsDeclarationSchema } from '#gh-actions/common/config/extends.schema.ts'
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import type { JsonSchema } from 'arktype'
+import { beforeAll, describe, expect, it } from 'vite-plus/test'
 
-/**
- * Mirrors the schema generation in src/scripts/json-schema.ts
- * so that regressions are caught by tests.
- */
-function generateDrafterJSONSchema() {
-  return toJSONSchema(
-    object({
-      _extends: extendsDeclarationSchema,
-      ...exclusiveConfigSchema.shape,
-      ...commonConfigSchema.shape,
-    }).meta({ ...globalRegistry.get(drafterConfigSchema) }),
-    { io: 'input' },
-  )
-}
-
-function generateAutolabelerJSONSchema() {
-  const { id: _autolabelerSchemaId, ...autolabelerSchemaMetadata } =
-    globalRegistry.get(autolabelerConfigSchema) ?? {}
-
-  return toJSONSchema(
-    object({
-      _extends: extendsDeclarationSchema,
-      ...autolabelerConfigSchema.shape,
-    }).meta(autolabelerSchemaMetadata),
-    { io: 'input' },
-  )
-}
+let drafterSchema: JsonSchema.Object
+let autolabelerSchema: JsonSchema.Object
 
 describe('JSON schema', () => {
-  it('should not emit the Zod registry id as a JSON Schema keyword', () => {
-    expect(generateAutolabelerJSONSchema()).not.toHaveProperty('id')
+  beforeAll(() => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--experimental-transform-types',
+        '--conditions=release-drafter-source',
+        resolve('src/scripts/json-schema.ts'),
+        '--print',
+      ],
+      { encoding: 'utf8' },
+    )
+    const generated = JSON.parse(output) as {
+      drafter: JsonSchema.Object
+      autolabeler: JsonSchema.Object
+    }
+    drafterSchema = generated.drafter
+    autolabelerSchema = generated.autolabeler
+  })
+  it('should expose pure boolean and legacy choices on config options', () => {
+    const latest = drafterSchema.properties?.latest as
+      | { anyOf?: unknown[] }
+      | undefined
+    const prerelease = drafterSchema.properties?.prerelease as
+      | { type?: unknown }
+      | undefined
+    const includePreReleases = drafterSchema.properties?.[
+      'include-pre-releases'
+    ] as { type?: unknown } | undefined
+
+    expect(latest?.anyOf).toEqual(
+      expect.arrayContaining([
+        { type: 'boolean' },
+        { type: 'string', const: 'legacy' },
+      ]),
+    )
+    expect(latest?.anyOf).toHaveLength(2)
+    expect(prerelease).toMatchObject({ type: 'boolean' })
+    expect(includePreReleases).toMatchObject({ type: 'boolean' })
+  })
+
+  it('should not emit a non-standard id keyword on the autolabeler schema', () => {
+    expect(autolabelerSchema).not.toHaveProperty('id')
   })
 
   it('exposes compatible labels, stop defaults and an optional fallback', () => {
-    const schema = generateAutolabelerJSONSchema()
+    const schema = autolabelerSchema
     const ruleProperties = {
       labels: {
         type: 'array',
@@ -60,18 +70,9 @@ describe('JSON schema', () => {
         autolabeler: {
           type: 'array',
           items: {
-            anyOf: [
-              {
-                type: 'object',
-                required: ['labels'],
-                properties: ruleProperties,
-              },
-              {
-                type: 'object',
-                required: ['label'],
-                properties: ruleProperties,
-              },
-            ],
+            type: 'object',
+            properties: ruleProperties,
+            anyOf: [{ required: ['label'] }, { required: ['labels'] }],
           },
         },
       },
@@ -88,7 +89,7 @@ describe('JSON schema', () => {
    * @see https://github.com/release-drafter/release-drafter/issues/1534
    */
   it('should not mark fields with defaults as required', () => {
-    const schema = generateDrafterJSONSchema()
+    const schema = drafterSchema
 
     const properties = schema.properties as Record<
       string,
@@ -107,7 +108,7 @@ describe('JSON schema', () => {
   })
 
   it('should not mark nested fields with defaults as required', () => {
-    const schema = generateDrafterJSONSchema()
+    const schema = drafterSchema
 
     const categories = schema.properties as Record<
       string,
@@ -143,7 +144,7 @@ describe('JSON schema', () => {
    * writes, so both of its forms have to be exposed there.
    */
   it('should expose both forms of the optional _extends key', () => {
-    const schema = generateDrafterJSONSchema()
+    const schema = drafterSchema
     const properties = schema.properties as Record<
       string,
       {
@@ -194,13 +195,13 @@ describe('JSON schema', () => {
       (form) => form.type === 'object',
     )
     expect(strategyMapping?.additionalProperties).toMatchObject({
-      enum: ['override', 'append', 'prepend'],
+      enum: ['append', 'override', 'prepend'],
     })
     expect(strategyForms).toContainEqual({ type: 'null' })
   })
 
   it('should expose when.path and when.paths in the category condition JSON schema', () => {
-    const schema = generateDrafterJSONSchema()
+    const schema = drafterSchema
     const properties = schema.properties as Record<
       string,
       {

@@ -24,55 +24,49 @@ const baselineRelease = {
 const releases = [baselineRelease]
 const releaseBodies = new Map([[baselineRelease.id, 'Baseline release.']])
 
-const listReleases = vi.fn<GitHubOctokit['rest']['repos']['listReleases']>()
-const compareCommitsWithBasehead =
-  vi.fn<GitHubOctokit['rest']['repos']['compareCommitsWithBasehead']>()
-const createReleaseImplementation = async (
+const requestImplementation = async (
+  route: string,
   request: Record<string, unknown>,
 ) => {
-  const release = {
-    id: releases.length + 1,
-    tag_name: String(request.tag_name),
-    name: String(request.name),
-    target_commitish: String(request.target_commitish),
-    draft: Boolean(request.draft),
-    prerelease: Boolean(request.prerelease),
-    html_url: `https://github.com/release-drafter/release-drafter/releases/tag/${String(request.tag_name)}`,
+  if (route === 'POST /repos/{owner}/{repo}/releases') {
+    const release = {
+      id: releases.length + 1,
+      tag_name: String(request.tag_name),
+      name: String(request.name),
+      target_commitish: String(request.target_commitish),
+      draft: Boolean(request.draft),
+      prerelease: Boolean(request.prerelease),
+      html_url: `https://github.com/release-drafter/release-drafter/releases/tag/${String(request.tag_name)}`,
+    }
+    releases.push(release)
+    releaseBodies.set(release.id, String(request.body))
+    return { data: release }
   }
-  releases.push(release)
-  releaseBodies.set(release.id, String(request.body))
-  return { data: release }
+  if (route === 'PATCH /repos/{owner}/{repo}/releases/{release_id}') {
+    const release = releases.find(({ id }) => id === Number(request.release_id))
+    if (!release)
+      throw new Error(`Release ${String(request.release_id)} not found`)
+    Object.assign(release, {
+      tag_name: String(request.tag_name),
+      name: String(request.name),
+      target_commitish: String(request.target_commitish),
+      draft: Boolean(request.draft),
+      prerelease: Boolean(request.prerelease),
+    })
+    releaseBodies.set(release.id, String(request.body))
+    return { data: release }
+  }
+  throw new Error(`Unexpected GitHub REST request: ${route}`)
 }
-const createRelease = vi.fn<typeof createReleaseImplementation>(
-  createReleaseImplementation,
-)
-const updateReleaseImplementation = async (
-  request: Record<string, unknown>,
-) => {
-  const release = releases.find(({ id }) => id === Number(request.release_id))
-  if (!release)
-    throw new Error(`Release ${String(request.release_id)} not found`)
-  Object.assign(release, {
-    tag_name: String(request.tag_name),
-    name: String(request.name),
-    target_commitish: String(request.target_commitish),
-    draft: Boolean(request.draft),
-    prerelease: Boolean(request.prerelease),
-  })
-  releaseBodies.set(release.id, String(request.body))
-  return { data: release }
-}
-const updateRelease = vi.fn<typeof updateReleaseImplementation>(
-  updateReleaseImplementation,
-)
+const request = vi.fn<typeof requestImplementation>(requestImplementation)
 
 const iteratorImplementation = (
-  method: unknown,
-  request: { basehead?: string },
+  route: unknown,
+  parameters: { basehead?: string },
 ) => {
   if (
-    method !== compareCommitsWithBasehead ||
-    request.basehead !== 'v1.0.0...refs/tags/v1.1.0'
+    route !== 'GET /repos/{owner}/{repo}/compare/{basehead}' ||
+    parameters.basehead !== 'v1.0.0...refs/tags/v1.1.0'
   ) {
     throw new Error('Unexpected GitHub comparison request')
   }
@@ -80,8 +74,8 @@ const iteratorImplementation = (
     yield { data: { commits: [{ sha: 'merge-oid' }] } }
   })()
 }
-const paginateImplementation = async (method: unknown) => {
-  if (method === listReleases) return releases
+const paginateImplementation = async (route: unknown) => {
+  if (route === 'GET /repos/{owner}/{repo}/releases') return releases
   throw new Error('Unexpected GitHub pagination request')
 }
 const paginate = Object.assign(
@@ -175,16 +169,7 @@ const graphqlImplementation = async (
 const graphql = vi.fn<typeof graphqlImplementation>(graphqlImplementation)
 
 const octokit = {
-  rest: {
-    repos: {
-      listReleases,
-      compareCommitsWithBasehead,
-      createRelease,
-      updateRelease,
-      getContent: vi.fn<GitHubOctokit['rest']['repos']['getContent']>(),
-    },
-    pulls: { listFiles: vi.fn<GitHubOctokit['rest']['pulls']['listFiles']>() },
-  },
+  request,
   paginate,
   graphql,
 } as unknown as GitHubOctokit

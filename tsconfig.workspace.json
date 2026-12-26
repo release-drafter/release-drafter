@@ -5,7 +5,7 @@
     "declarationMap": true,
     "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,
-    "lib": ["ES2024"],
+    "lib": ["ES2025"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "customConditions": ["release-drafter-source"],

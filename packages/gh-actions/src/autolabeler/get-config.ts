@@ -1,11 +1,12 @@
 import * as core from '@actions/core'
-import { context } from '@actions/github'
 import {
   configSchema,
   type ParsedConfig,
   parseConfig,
 } from '@release-drafter/autolabeler'
 import { composeConfigGet } from '../common/config/index.ts'
+import { context } from '../common/context.ts'
+import { actionLogger } from '../common/github.ts'
 
 export const getConfig = async (
   configName: string,
@@ -24,5 +25,8 @@ export const getConfig = async (
       `Config fetched ${source.scheme === 'file' ? 'locally' : `on remote "${source.repo.owner}/${source.repo.repo}${source.ref ? `@${source.ref}` : ''}"${source.ref ? '' : ' on the default branch'}`}.`,
     )
   }
-  return parseConfig({ config: configSchema.parse(config), logger: core })
+  return parseConfig({
+    config: configSchema.assert(config),
+    logger: actionLogger,
+  })
 }

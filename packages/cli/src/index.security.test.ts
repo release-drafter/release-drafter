@@ -50,15 +50,6 @@ const createAdapter = (): CliAdapter =>
   ({
     capabilities: { draftReleases: true },
     getDefaultBranch: vi.fn<() => Promise<string>>(async () => 'main'),
-    octokit: {
-      rest: {
-        repos: {
-          get: vi.fn<() => Promise<{ data: { default_branch: string } }>>(
-            async () => ({ data: { default_branch: 'main' } }),
-          ),
-        },
-      },
-    },
     getRepositoryConfig: vi.fn<() => Promise<string>>(async () => CONFIG),
     listReleases:
       vi.fn<import('@release-drafter/core').ForgeAdapter['listReleases']>(),

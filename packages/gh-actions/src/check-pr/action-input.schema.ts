@@ -1,9 +1,8 @@
-import type * as z from 'zod'
-import { object, string } from 'zod'
-import { tokenInputSchema } from '../common/shared-input.schema.ts'
+import { type } from 'arktype'
+import { sharedActionInputDefinition } from '../common/shared-input.schema.ts'
 
-export const actionInputSchema = object({
-  'config-name': string().optional().default('release-drafter.yml'),
-}).and(tokenInputSchema)
+export const actionInputSchema = type({
+  ...sharedActionInputDefinition,
+})
 
-export type ActionInput = z.infer<typeof actionInputSchema>
+export type ActionInput = typeof actionInputSchema.infer

@@ -1,12 +1,12 @@
+import { stringToRegex } from '@release-drafter/core'
 import type { Logger } from '../util.ts'
-import { stringToRegex } from '../util.ts'
-import type { Config } from './config.schema.ts'
+import { applyAutolabelerDefaults, type RawConfig } from './config.schema.ts'
 import { validateConfig } from './validate-config.ts'
 
-/** Normalizes label shorthand and compiles configured regex matchers. */
-export const parseConfig = (params: { config: Config; logger: Logger }) => {
-  validateConfig(params.config)
-  const config = structuredClone(params.config)
+/** Normalizes defaults, label shorthand, and compiles configured regex matchers. */
+export const parseConfig = (params: { config: RawConfig; logger: Logger }) => {
+  const config = structuredClone(applyAutolabelerDefaults(params.config))
+  validateConfig(config)
   const autolabeler = config.autolabeler
     .map((rule) => {
       try {

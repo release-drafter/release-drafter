@@ -1,10 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import * as github from '@actions/github'
 import { expect, vi } from 'vite-plus/test'
+import { context, type WebhookPayload } from '#gh-actions/common/context.ts'
 import type { GithubActionEnvironment } from './env.ts'
-
-type WebhookPayload = typeof github.context.payload
 
 type AllowedPayload =
   | 'push'
@@ -24,9 +22,8 @@ const getEventPayloadPath = (type: AllowedPayload) => {
 /**
  * Mocking GitHub Action environment variables for testing.
  *
- * The defined environments variabesl will determine the behavior of `@actions/github`
- * when it is imported, so this function should be called before importing
- * modules that depend on it.
+ * Stubs `GITHUB_*` environment variables and re-hydrates the shared action
+ * context from them.
  */
 export const mockContext = async (desiredPayload: AllowedPayload) => {
   let payload: WebhookPayload
@@ -104,7 +101,7 @@ export const mockContext = async (desiredPayload: AllowedPayload) => {
     GITHUB_REF: payload.ref,
     GITHUB_REF_NAME: desiredPayload.startsWith('pull_request')
       ? `refs/pull/${payload.number}/merge`
-      : payload.ref.replace(/^refs\/heads\//, ''),
+      : payload.ref?.replace(/^refs\/heads\//, ''),
     GITHUB_REF_TYPE: desiredPayload === 'push-tag' ? 'tag' : 'branch',
     GITHUB_REPOSITORY: payload.repository?.full_name,
     GITHUB_REPOSITORY_ID: payload.repository?.id?.toString(),
@@ -127,43 +124,9 @@ export const mockContext = async (desiredPayload: AllowedPayload) => {
       vi.stubEnv(key, value)
     })
 
-  // Inline Context shape (mirrors @actions/github/lib/context constructor)
-  // to avoid importing the unexported internal Context class. Field
-  // semantics — including undefined when env vars are unset — must match
-  // the upstream constructor exactly so tests see the same behavior.
-  const newContext = {
-    payload,
-    eventName: process.env.GITHUB_EVENT_NAME,
-    sha: process.env.GITHUB_SHA,
-    ref: process.env.GITHUB_REF,
-    workflow: process.env.GITHUB_WORKFLOW,
-    action: process.env.GITHUB_ACTION,
-    actor: process.env.GITHUB_ACTOR,
-    job: process.env.GITHUB_JOB,
-    runAttempt: parseInt(process.env.GITHUB_RUN_ATTEMPT as string, 10),
-    runNumber: parseInt(process.env.GITHUB_RUN_NUMBER as string, 10),
-    runId: parseInt(process.env.GITHUB_RUN_ID as string, 10),
-    apiUrl: process.env.GITHUB_API_URL ?? 'https://api.github.com',
-    serverUrl: process.env.GITHUB_SERVER_URL ?? 'https://github.com',
-    graphqlUrl:
-      process.env.GITHUB_GRAPHQL_URL ?? 'https://api.github.com/graphql',
-  } as unknown as typeof github.context
-
-  // Hack to change github.context despite being read-only - @actions/github has side effects on import that need to be re-initialized
-  Object.keys(github.context).forEach((contextKey) => {
-    const k = contextKey as keyof typeof github.context
-    const newValue = newContext[k]
-
-    if (k in github.context) {
-      // @ts-expect-error - please let me do my thing typescript thank you
-      github.context[k] = newValue
-    } else {
-      delete github.context[k]
-    }
-  })
+  context.hydrate(process.env)
 
   // Verify the context has been set up correctly
-  const dynamicContext = (await import('@actions/github')).context
-  expect(dynamicContext.ref).toEqual(process.env.GITHUB_REF)
-  expect(dynamicContext.payload).toEqual(payload)
+  expect(context.ref).toEqual(process.env.GITHUB_REF)
+  expect(context.payload).toEqual(payload)
 }

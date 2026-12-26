@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { parse as parseYaml } from 'yaml'
+import { load as parseYaml } from 'js-yaml'
 
 type LicenseEntry = { text?: unknown }
 type LicenseRecord = {
@@ -17,15 +17,14 @@ const packageDirectory = join(repositoryRoot, 'packages/release-drafter')
 const separator = '='.repeat(79)
 
 export const bundledDependencies = [
+  'arktype',
   'balanced-match',
   'brace-expansion',
   'compare-versions',
   'conventional-commits-parser',
-  'escape-string-regexp',
+  'js-yaml',
   'minimatch',
   'verkit',
-  'yaml',
-  'zod',
 ] as const
 
 const packageLock = JSON.parse(

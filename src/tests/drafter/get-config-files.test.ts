@@ -1,24 +1,34 @@
-// @ts-expect-error readFileSyncOriginal is the original unmocked function, whose mock is hoisted above
-import { readFileSyncOriginal } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import nock from 'nock'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { getConfigFile } from '#gh-actions/common/config/get-config-file.ts'
-import { getConfigFiles } from '#gh-actions/common/config/get-config-files.ts'
+import { composeConfigGet } from '#gh-actions/common/config/index.ts'
 
-const mocks = vi.hoisted(() => ({
-  existsSync: vi.fn<typeof import('node:fs').existsSync>(),
-  readFileSync: vi.fn<typeof import('node:fs').readFileSync>(),
-}))
+vi.unmock(import('#gh-actions/common/config/index.ts'))
 
-vi.mock(import('node:fs'), async (iom) => {
-  const fs = await iom()
-  return {
-    ...fs,
-    readFileSyncOriginal: fs.readFileSync,
-    existsSync: mocks.existsSync,
-    readFileSync: mocks.readFileSync as typeof fs.readFileSync,
+const withWorkspace = async <T>(
+  files: Record<string, string>,
+  run: (workspace: string) => Promise<T>,
+): Promise<T> => {
+  const workspace = mkdtempSync(join(tmpdir(), 'rd-get-config-files-'))
+  try {
+    for (const [relativePath, content] of Object.entries(files)) {
+      const fullPath = join(workspace, relativePath)
+      mkdirSync(dirname(fullPath), { recursive: true })
+      writeFileSync(fullPath, content, 'utf8')
+    }
+    return await run(workspace)
+  } finally {
+    rmSync(workspace, { recursive: true, force: true })
   }
-})
+}
 
 const getContentEndpoint = (
   owner: string,
@@ -33,57 +43,48 @@ const getContentEndpoint = (
 
 const RAW_CONTENT_TYPE = 'application/vnd.github.v3.raw; charset=utf-8'
 
-describe('getConfigFile', () => {
+describe('composeConfigGet single-file loading', () => {
   it('should throw error on unsupported file extension', async () => {
     await expect(
-      getConfigFile({
-        scheme: 'file',
-        filepath: 'README.md',
+      composeConfigGet('file:README.md', {
         repo: { owner: 'octocat', repo: 'hello-world' },
         ref: 'main',
       }),
     ).rejects.toThrowErrorMatchingInlineSnapshot(
-      `[Error: Unsupported file extension: .md. Supported extensions are: json, yml, yaml]`,
+      `[Error: Unsupported config extension for file:octocat/hello-world:.github/README.md@main. Supported extensions are .json, .yml, and .yaml.]`,
     )
   })
   describe('with a file scheme', () => {
     it('should return config content', async () => {
-      vi.stubEnv('GITHUB_WORKSPACE', '/home/runner/workspace')
-      mocks.existsSync.mockReturnValue(true)
-      mocks.readFileSync.mockReturnValue(`template: fake-template-content`)
+      await withWorkspace(
+        { 'configs/release-drafter.yml': 'template: fake-template-content' },
+        async (workspace) => {
+          vi.stubEnv('GITHUB_WORKSPACE', workspace)
 
-      const res = await getConfigFile({
-        scheme: 'file',
-        filepath: '../configs/release-drafter.yml',
-        repo: { owner: 'octocat', repo: 'hello-world' },
-        ref: 'main',
-      })
+          const res = await composeConfigGet(
+            'file:../configs/release-drafter.yml',
+            {
+              repo: { owner: 'octocat', repo: 'hello-world' },
+              ref: 'main',
+            },
+          )
 
-      expect(mocks.existsSync).toHaveBeenCalledTimes(2)
-      expect(mocks.existsSync).toHaveBeenNthCalledWith(
-        1,
-        '/home/runner/workspace',
+          expect(res.contexts[0].scheme).toBe('file')
+          expect(res.contexts[0].filepath).toMatchInlineSnapshot(
+            `"configs/release-drafter.yml"`,
+          )
+          expect(res.config).toMatchInlineSnapshot(`
+            {
+              "template": "fake-template-content",
+            }
+          `)
+        },
       )
-      expect(mocks.existsSync).toHaveBeenNthCalledWith(
-        2,
-        '/home/runner/workspace/configs/release-drafter.yml',
-      )
-      expect(res.fetchedFrom.scheme).toBe('file')
-      expect(res.fetchedFrom.filepath).toMatchInlineSnapshot(
-        `"configs/release-drafter.yml"`,
-      )
-      expect(res.config).toMatchInlineSnapshot(`
-        {
-          "template": "fake-template-content",
-        }
-      `)
     })
     it('should return error without workspace config', async () => {
       vi.stubEnv('GITHUB_WORKSPACE', undefined)
       await expect(
-        getConfigFile({
-          scheme: 'file',
-          filepath: '../configs/release-drafter.yml',
+        composeConfigGet('file:../configs/release-drafter.yml', {
           repo: { owner: 'octocat', repo: 'hello-world' },
           ref: 'main',
         }),
@@ -92,50 +93,54 @@ describe('getConfigFile', () => {
       )
     })
     it('should return error when workspace does not exist', async () => {
-      vi.stubEnv('GITHUB_WORKSPACE', '/home/runner/workspace')
-      mocks.existsSync.mockImplementation((p) => p !== '/home/runner/workspace')
-      await expect(
-        getConfigFile({
-          scheme: 'file',
-          filepath: '../configs/release-drafter.yml',
-          repo: { owner: 'octocat', repo: 'hello-world' },
-          ref: 'main',
-        }),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `[Error: Local load failed. Root repo path does not exist: /home/runner/workspace]`,
-      )
+      await withWorkspace({}, async (parent) => {
+        const missingWorkspace = join(parent, 'missing')
+        vi.stubEnv('GITHUB_WORKSPACE', missingWorkspace)
+        await expect(
+          composeConfigGet('file:../configs/release-drafter.yml', {
+            repo: { owner: 'octocat', repo: 'hello-world' },
+            ref: 'main',
+          }),
+        ).rejects.toThrow(
+          `Local load failed. Root repo path does not exist: ${missingWorkspace}`,
+        )
+      })
     })
     it('should return error when file does not exist', async () => {
-      vi.stubEnv('GITHUB_WORKSPACE', '/home/runner/workspace')
-      mocks.existsSync.mockImplementation(
-        (p) => p !== '/home/runner/workspace/configs/release-drafter.yml',
-      )
-      await expect(
-        getConfigFile({
-          scheme: 'file',
-          filepath: '../configs/release-drafter.yml',
-          repo: { owner: 'octocat', repo: 'hello-world' },
-          ref: 'main',
-        }),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `[Error: Local load failed. Config file not found: /home/runner/workspace/configs/release-drafter.yml. Did you clone your sources ? (ex: using @actions/checkout)]`,
-      )
+      await withWorkspace({}, async (workspace) => {
+        vi.stubEnv('GITHUB_WORKSPACE', workspace)
+        await expect(
+          composeConfigGet('file:../configs/release-drafter.yml', {
+            repo: { owner: 'octocat', repo: 'hello-world' },
+            ref: 'main',
+          }),
+        ).rejects.toThrow(
+          `Local load failed. Config file not found: ${join(workspace, 'configs/release-drafter.yml')}. Did you clone your sources ? (ex: using @actions/checkout)`,
+        )
+      })
     })
-    it('should return error when file exists but read fails', async () => {
-      vi.stubEnv('GITHUB_WORKSPACE', '/this/file/should/not/exist/on/your/pc')
-      mocks.existsSync.mockReturnValue(true)
-      mocks.readFileSync.mockImplementationOnce(readFileSyncOriginal)
+    it('should reject a symlinked config directory pointing outside GITHUB_WORKSPACE', async () => {
+      const outside = mkdtempSync(join(tmpdir(), 'rd-outside-'))
+      try {
+        writeFileSync(join(outside, 'secret.yml'), 'template: leaked', 'utf8')
+        await withWorkspace({}, async (workspace) => {
+          symlinkSync(
+            outside,
+            join(workspace, '.github'),
+            process.platform === 'win32' ? 'junction' : 'dir',
+          )
+          vi.stubEnv('GITHUB_WORKSPACE', workspace)
 
-      await expect(
-        getConfigFile({
-          scheme: 'file',
-          filepath: '../configs/release-drafter.yml',
-          repo: { owner: 'octocat', repo: 'hello-world' },
-          ref: 'main',
-        }),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `[Error: Local load failed. ENOENT: no such file or directory, open '/this/file/should/not/exist/on/your/pc/configs/release-drafter.yml']`,
-      )
+          await expect(
+            composeConfigGet('file:secret.yml', {
+              repo: { owner: 'octocat', repo: 'hello-world' },
+              ref: 'main',
+            }),
+          ).rejects.toThrow(/Local config path must remain within cwd/)
+        })
+      } finally {
+        rmSync(outside, { recursive: true, force: true })
+      }
     })
   })
   describe('with a github scheme', () => {
@@ -154,20 +159,15 @@ describe('getConfigFile', () => {
           'content-type': RAW_CONTENT_TYPE,
         })
 
-      const res = await getConfigFile({
-        scheme: 'github',
-        filepath: 'release-drafter.yml',
+      const res = await composeConfigGet('release-drafter.yml', {
         repo: { owner: 'octocat', repo: 'hello-world' },
         ref: 'main',
       })
 
-      expect(mocks.existsSync).not.toHaveBeenCalled()
-      expect(mocks.readFileSync).not.toHaveBeenCalled()
-
       expect(scope.isDone()).toBe(true)
 
-      expect(res.fetchedFrom.scheme).toBe('github')
-      expect(res.fetchedFrom.filepath).toMatchInlineSnapshot(
+      expect(res.contexts[0].scheme).toBe('github')
+      expect(res.contexts[0].filepath).toMatchInlineSnapshot(
         `".github/release-drafter.yml"`,
       )
       expect(res.config).toMatchInlineSnapshot(`
@@ -187,17 +187,12 @@ describe('getConfigFile', () => {
       const scope = nock('https://api.github.com').get(endpoint).reply(404)
 
       await expect(
-        getConfigFile({
-          scheme: 'github',
-          filepath: 'release-drafter.yml',
+        composeConfigGet('hello-world:release-drafter.yml', {
           repo: { owner: 'octocat', repo: 'hello-world' },
         }),
       ).rejects.toThrowErrorMatchingInlineSnapshot(
         `[Error: Repo load failed. Config file not found with error 404. (target: octocat/hello-world:.github/release-drafter.yml)]`,
       )
-
-      expect(mocks.existsSync).not.toHaveBeenCalled()
-      expect(mocks.readFileSync).not.toHaveBeenCalled()
 
       expect(scope.isDone()).toBe(true)
     })
@@ -212,17 +207,12 @@ describe('getConfigFile', () => {
       const scope = nock('https://api.github.com').get(endpoint).reply(200, [])
 
       await expect(
-        getConfigFile({
-          scheme: 'github',
-          filepath: 'release-drafter.yml',
+        composeConfigGet('hello-world:release-drafter.yml', {
           repo: { owner: 'octocat', repo: 'hello-world' },
         }),
       ).rejects.toThrowErrorMatchingInlineSnapshot(
         `[Error: Repo load failed. Fetched content is a directory (array), expected a file. (target: octocat/hello-world:.github/release-drafter.yml)]`,
       )
-
-      expect(mocks.existsSync).not.toHaveBeenCalled()
-      expect(mocks.readFileSync).not.toHaveBeenCalled()
 
       expect(scope.isDone()).toBe(true)
     })
@@ -244,9 +234,7 @@ describe('getConfigFile', () => {
       )
 
       await expect(
-        getConfigFile({
-          scheme: 'github',
-          filepath: 'release-drafter.yml',
+        composeConfigGet('release-drafter.yml', {
           repo: { owner: 'octocat', repo: 'hello-world' },
           ref: 'main',
         }),
@@ -254,15 +242,12 @@ describe('getConfigFile', () => {
         `[Error: Repo load failed. Fetched content has wrong content-type (application/json), expected a raw file. (target: octocat/hello-world:.github/release-drafter.yml@main)]`,
       )
 
-      expect(mocks.existsSync).not.toHaveBeenCalled()
-      expect(mocks.readFileSync).not.toHaveBeenCalled()
-
       expect(scope.isDone()).toBe(true)
     })
   })
 })
 
-describe('getConfigFiles', () => {
+describe('composeConfigGet _extends chains', () => {
   describe('_extends with repo-only defaults filepath from parent', () => {
     it('should default filepath when _extends is owner/repo', async () => {
       vi.stubEnv('GITHUB_TOKEN', 'test')
@@ -291,16 +276,16 @@ describe('getConfigFiles', () => {
           'content-type': RAW_CONTENT_TYPE,
         })
 
-      const files = await getConfigFiles('release-drafter.yml', {
+      const res = await composeConfigGet('release-drafter.yml', {
         repo: { owner: 'ansible', repo: 'ansible-navigator' },
         ref: 'main',
       })
 
       expect(scope.isDone()).toBe(true)
-      expect(files).toHaveLength(2)
-      expect(files[0].fetchedFrom.filepath).toBe('.github/release-drafter.yml')
-      expect(files[1].fetchedFrom.filepath).toBe('.github/release-drafter.yml')
-      expect(files[1].fetchedFrom.repo).toEqual({
+      expect(res.contexts).toHaveLength(2)
+      expect(res.contexts[0].filepath).toBe('.github/release-drafter.yml')
+      expect(res.contexts[1].filepath).toBe('.github/release-drafter.yml')
+      expect(res.contexts[1].repo).toEqual({
         owner: 'ansible',
         repo: 'team-devtools',
       })
@@ -331,15 +316,15 @@ describe('getConfigFiles', () => {
           'content-type': RAW_CONTENT_TYPE,
         })
 
-      const files = await getConfigFiles('release-drafter.yml', {
+      const res = await composeConfigGet('release-drafter.yml', {
         repo: { owner: 'ansible', repo: 'ansible-navigator' },
         ref: 'main',
       })
 
       expect(scope.isDone()).toBe(true)
-      expect(files).toHaveLength(2)
-      expect(files[1].fetchedFrom.filepath).toBe('.github/release-drafter.yml')
-      expect(files[1].fetchedFrom.repo).toEqual({
+      expect(res.contexts).toHaveLength(2)
+      expect(res.contexts[1].filepath).toBe('.github/release-drafter.yml')
+      expect(res.contexts[1].repo).toEqual({
         owner: 'ansible',
         repo: 'team-devtools',
       })
@@ -370,15 +355,15 @@ describe('getConfigFiles', () => {
           'content-type': RAW_CONTENT_TYPE,
         })
 
-      const files = await getConfigFiles('release-drafter.yml', {
+      const res = await composeConfigGet('release-drafter.yml', {
         repo: { owner: 'jenkinsci', repo: 'azure-credentials-plugin' },
         ref: 'master',
       })
 
       expect(scope.isDone()).toBe(true)
-      expect(files).toHaveLength(2)
-      expect(files[1].fetchedFrom.filepath).toBe('.github/release-drafter.yml')
-      expect(files[1].fetchedFrom.repo).toEqual({
+      expect(res.contexts).toHaveLength(2)
+      expect(res.contexts[1].filepath).toBe('.github/release-drafter.yml')
+      expect(res.contexts[1].repo).toEqual({
         owner: 'jenkinsci',
         repo: '.github',
       })
@@ -411,14 +396,14 @@ describe('getConfigFiles', () => {
           'content-type': RAW_CONTENT_TYPE,
         })
 
-      const files = await getConfigFiles('custom-drafter.yml', {
+      const res = await composeConfigGet('custom-drafter.yml', {
         repo: { owner: 'myorg', repo: 'myrepo' },
         ref: 'main',
       })
 
       expect(scope.isDone()).toBe(true)
-      expect(files).toHaveLength(2)
-      expect(files[1].fetchedFrom.filepath).toBe('.github/custom-drafter.yml')
+      expect(res.contexts).toHaveLength(2)
+      expect(res.contexts[1].filepath).toBe('.github/custom-drafter.yml')
     })
   })
 
@@ -439,14 +424,14 @@ describe('getConfigFiles', () => {
           'content-type': RAW_CONTENT_TYPE,
         })
 
-      const files = await getConfigFiles('release-drafter.yml', {
+      const res = await composeConfigGet('release-drafter.yml', {
         repo: { owner: 'octocat', repo: 'hello-world' },
         ref: 'main',
       })
 
       expect(scope.isDone()).toBe(true)
-      expect(files).toHaveLength(1)
-      expect(files[0].config.template).toBe('standalone')
+      expect(res.contexts).toHaveLength(1)
+      expect(res.config.template).toBe('standalone')
     })
   })
 })

@@ -15,12 +15,12 @@ const logger = {
 
 const parse = (groupChanges: unknown[]) =>
   mergeInputAndConfig({
-    config: configSchema.parse({
+    config: configSchema.assert({
       template: '$CHANGES',
       commitish: 'refs/heads/main',
       'group-changes': groupChanges,
     }),
-    input: commonConfigSchema.parse({}),
+    input: commonConfigSchema.assert({}),
     logger,
   })['group-changes']
 

@@ -1,31 +1,35 @@
 import * as core from '@actions/core'
-import { context } from '@actions/github'
 import {
   evaluatePullRequest,
+  formatErrorMessage,
   matchesCategoryCondition,
   mergeInputAndConfig,
   type ParsedConfig,
   type PullRequestEvaluation,
 } from '@release-drafter/core'
-import { writeActionOutputs } from '../common/action-contract.ts'
+import {
+  parseActionInputs,
+  writeActionOutputs,
+} from '../common/action-contract.ts'
 import { ConfigError } from '../common/config/config-error.ts'
+import { context } from '../common/context.ts'
 import { actionLogger } from '../common/github.ts'
-import { actionOutputNames } from './action-metadata.ts'
+import { type ActionInput, actionInputSchema } from './action-input.schema.ts'
+import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import { parsePullRequestEvent } from './event.ts'
-import { getActionInput } from './get-action-inputs.ts'
 import { getConfig } from './get-config.ts'
 
 export type RunnerDependencies = {
   eventName: string
   payload: unknown
-  getInput: typeof getActionInput
+  getInput: () => ActionInput
   getConfig: typeof getConfig
 }
 
 const defaultDependencies = (): RunnerDependencies => ({
   eventName: context.eventName,
   payload: context.payload,
-  getInput: getActionInput,
+  getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
   getConfig,
 })
 
@@ -33,14 +37,6 @@ const defaultDependencies = (): RunnerDependencies => ({
 export async function checkPullRequest(
   dependencies: RunnerDependencies = defaultDependencies(),
 ): Promise<void> {
-  if (
-    dependencies.eventName !== 'pull_request' &&
-    dependencies.eventName !== 'pull_request_target'
-  )
-    throw new Error(
-      `Unsupported event \`${dependencies.eventName}\`. Expected \`pull_request\` or \`pull_request_target\`.`,
-    )
-
   const pullRequest = parsePullRequestEvent(
     dependencies.eventName,
     dependencies.payload,
@@ -84,7 +80,7 @@ export async function checkPullRequest(
           : `${snapshot.name}: pull request #${pullRequest.number} matches the configuration.`,
       )
     } catch (error) {
-      const message = `${snapshot.name} (${snapshot.ref}): ${error instanceof Error ? error.message : String(error)}`
+      const message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error)}`
       failures.push(message)
       core.error(message, {
         ...(error instanceof ConfigError
@@ -141,6 +137,6 @@ export async function run(): Promise<void> {
   try {
     await checkPullRequest()
   } catch (error) {
-    core.setFailed(error instanceof Error ? error.message : String(error))
+    core.setFailed(formatErrorMessage(error))
   }
 }

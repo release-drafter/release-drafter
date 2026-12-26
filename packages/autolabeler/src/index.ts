@@ -1,6 +1,13 @@
 export const AUTOLABELER_PACKAGE_NAME = '@release-drafter/autolabeler' as const
 
-export { type Config, configSchema } from './config/config.schema.ts'
+export {
+  applyAutolabelerDefaults,
+  autolabelerConfigDefaults,
+  autolabelerRuleDefaults,
+  type Config,
+  configSchema,
+  type RawConfig,
+} from './config/config.schema.ts'
 export { type ParsedConfig, parseConfig } from './config/parse-config.ts'
 export { parseConfigFile } from './config/parse-config-file.ts'
 export {

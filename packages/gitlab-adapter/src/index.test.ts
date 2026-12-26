@@ -123,7 +123,7 @@ describe('GitLab response fallbacks', () => {
       json([{ tag_name: 'v1' }, { tag_name: 'v2' }], {}, { 'x-total': '1' }),
     )
     await expect(adapter(fetch).listReleases({ repository })).rejects.toThrow(
-      'more items than the advertised total of 1',
+      'received 2 items, above the advertised total of 1',
     )
   })
 
@@ -517,7 +517,7 @@ describe('GitLab response fallbacks', () => {
 })
 
 describe('GitLabAdapter', () => {
-  it('loads the default branch and repository config through GitBeaker', async () => {
+  it('loads the default branch and repository config over GitLab REST v4', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const path = pathOf(input)
       if (path === '/api/v4/projects/group%2Fsubgroup%2Fproject') {

@@ -1,4 +1,4 @@
-import { getOctokit } from '@actions/github'
+import { createGitHubAdapter } from '@release-drafter/github-adapter'
 import nock from 'nock'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -40,99 +40,45 @@ const fixture = (pages = [[pull()]]) => {
     (async function* () {
       for (const data of pages) yield { data }
     })()
+  const routes = {
+    'GET /repos/{owner}/{repo}/git/ref/{ref}': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockRejectedValue(notFound()),
+    'GET /repos/{owner}/{repo}/labels/{name}': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockResolvedValue({}),
+    'POST /repos/{owner}/{repo}/labels': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockResolvedValue({}),
+    'GET /repos/{owner}/{repo}/releases/tags/{tag}': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockRejectedValue(notFound()),
+    'GET /repos/{owner}/{repo}/compare/{basehead}': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockResolvedValue({ data: { status: 'ahead' } }),
+    'GET /repos/{owner}/{repo}/contents/{path}': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockResolvedValue(content()),
+    'GET /repos/{owner}/{repo}/commits/{ref}': vi
+      .fn<(params: Record<string, unknown>) => Promise<unknown>>()
+      .mockRejectedValue(
+        Object.assign(new Error('No commit found for SHA: refs/tags/v7.9.0'), {
+          status: 422,
+        }),
+      ),
+  }
   const github = {
     paginate: {
       iterator: vi.fn<typeof iteratorImplementation>(iteratorImplementation),
     },
-    rest: {
-      git: {
-        getRef: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<typeof getOctokit>['rest']['git']['getRef']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockRejectedValue(notFound()),
-      },
-      issues: {
-        getLabel: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<typeof getOctokit>['rest']['issues']['getLabel']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockResolvedValue({}),
-        createLabel: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<typeof getOctokit>['rest']['issues']['createLabel']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockResolvedValue({}),
-      },
-      pulls: {
-        list: vi.fn<
-          (
-            params: Parameters<
-              ReturnType<typeof getOctokit>['rest']['pulls']['list']
-            >[0],
-          ) => Promise<unknown>
-        >(),
-      },
-      repos: {
-        getReleaseByTag: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<
-                  typeof getOctokit
-                >['rest']['repos']['getReleaseByTag']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockRejectedValue(notFound()),
-        compareCommitsWithBasehead: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<
-                  typeof getOctokit
-                >['rest']['repos']['compareCommitsWithBasehead']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockResolvedValue({ data: { status: 'ahead' } }),
-        getContent: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<typeof getOctokit>['rest']['repos']['getContent']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockResolvedValue(content()),
-        getCommit: vi
-          .fn<
-            (
-              params: Parameters<
-                ReturnType<typeof getOctokit>['rest']['repos']['getCommit']
-              >[0],
-            ) => Promise<unknown>
-          >()
-          .mockRejectedValue(
-            Object.assign(
-              new Error('No commit found for SHA: refs/tags/v7.9.0'),
-              { status: 422 },
-            ),
-          ),
-      },
-    },
+    request: vi.fn<
+      (route: keyof typeof routes, params: Record<string, unknown>) => unknown
+    >((route, params) => {
+      const handler = routes[route]
+      if (!handler) throw new Error(`Unexpected route: ${route}`)
+      return handler(params)
+    }),
+    routes,
   }
   return {
     github,
@@ -160,10 +106,12 @@ describe('release candidate discovery', () => {
       published: false,
     })
     expect(github.paginate.iterator).toHaveBeenCalledWith(
-      github.rest.pulls.list,
+      'GET /repos/{owner}/{repo}/pulls',
       expect.objectContaining({ state: 'closed', base: 'main', per_page: 100 }),
     )
-    expect(github.rest.repos.compareCommitsWithBasehead).toHaveBeenCalledWith({
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/compare/{basehead}'],
+    ).toHaveBeenCalledWith({
       owner: options.owner,
       repo: options.repo,
       basehead: `${mergeSha}...${workflowSha}`,
@@ -172,7 +120,9 @@ describe('release candidate discovery', () => {
       'package.json',
       'packages/release-drafter/package.json',
     ]) {
-      expect(github.rest.repos.getContent).toHaveBeenCalledWith({
+      expect(
+        github.routes['GET /repos/{owner}/{repo}/contents/{path}'],
+      ).toHaveBeenCalledWith({
         owner: options.owner,
         repo: options.repo,
         path,
@@ -188,7 +138,9 @@ describe('release candidate discovery', () => {
 
   it('recovers an existing draft release', async () => {
     const { github, find } = fixture()
-    github.rest.repos.getReleaseByTag.mockResolvedValue({
+    github.routes[
+      'GET /repos/{owner}/{repo}/releases/tags/{tag}'
+    ].mockResolvedValue({
       data: { draft: true },
     })
     await expect(find()).resolves.toMatchObject({ sha: mergeSha })
@@ -196,13 +148,17 @@ describe('release candidate discovery', () => {
 
   it('can finish tagging a published release if the pending label remains', async () => {
     const { github, find } = fixture()
-    github.rest.git.getRef.mockResolvedValue({
+    github.routes['GET /repos/{owner}/{repo}/git/ref/{ref}'].mockResolvedValue({
       data: { ref: 'refs/tags/v7.9.0' },
     })
-    github.rest.repos.getReleaseByTag.mockResolvedValue({
+    github.routes[
+      'GET /repos/{owner}/{repo}/releases/tags/{tag}'
+    ].mockResolvedValue({
       data: { draft: false },
     })
-    github.rest.repos.getCommit.mockResolvedValue({ data: { sha: mergeSha } })
+    github.routes['GET /repos/{owner}/{repo}/commits/{ref}'].mockResolvedValue({
+      data: { sha: mergeSha },
+    })
     await expect(find()).resolves.toMatchObject({
       published: true,
       sha: mergeSha,
@@ -212,7 +168,9 @@ describe('release candidate discovery', () => {
 
   it('rejects a published release whose tag is missing', async () => {
     const { github, find } = fixture()
-    github.rest.repos.getReleaseByTag.mockResolvedValue({
+    github.routes[
+      'GET /repos/{owner}/{repo}/releases/tags/{tag}'
+    ].mockResolvedValue({
       data: { draft: false },
     })
     await expect(find()).rejects.toThrow('has no version tag')
@@ -233,7 +191,9 @@ describe('release candidate discovery', () => {
       [{ ...pull(), ...overrides } as ReturnType<typeof pull>],
     ])
     await expect(find()).resolves.toBeUndefined()
-    expect(github.rest.repos.getReleaseByTag).not.toHaveBeenCalled()
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/releases/tags/{tag}'],
+    ).not.toHaveBeenCalled()
   })
 
   it.each(['', 'not-a-sha'])(
@@ -248,7 +208,9 @@ describe('release candidate discovery', () => {
     'rejects a merge commit outside the workflow history: %s',
     async (status) => {
       const { github, find } = fixture()
-      github.rest.repos.compareCommitsWithBasehead.mockResolvedValue({
+      github.routes[
+        'GET /repos/{owner}/{repo}/compare/{basehead}'
+      ].mockResolvedValue({
         data: { status },
       })
       await expect(find()).rejects.toThrow('not an ancestor')
@@ -257,7 +219,9 @@ describe('release candidate discovery', () => {
 
   it('accepts the release merge commit itself as the workflow commit', async () => {
     const { github, find } = fixture()
-    github.rest.repos.compareCommitsWithBasehead.mockResolvedValue({
+    github.routes[
+      'GET /repos/{owner}/{repo}/compare/{basehead}'
+    ].mockResolvedValue({
       data: { status: 'identical' },
     })
     await expect(find({ sha: mergeSha })).resolves.toMatchObject({
@@ -270,8 +234,12 @@ describe('release candidate discovery', () => {
     async (index) => {
       const { github, find } = fixture()
       if (index === 1)
-        github.rest.repos.getContent.mockResolvedValueOnce(content())
-      github.rest.repos.getContent.mockResolvedValueOnce(content('7.8.0'))
+        github.routes[
+          'GET /repos/{owner}/{repo}/contents/{path}'
+        ].mockResolvedValueOnce(content())
+      github.routes[
+        'GET /repos/{owner}/{repo}/contents/{path}'
+      ].mockResolvedValueOnce(content('7.8.0'))
       await expect(find()).rejects.toThrow('unexpected version')
     },
   )
@@ -282,20 +250,24 @@ describe('release candidate discovery', () => {
     { type: 'file', encoding: 'none', content: '' },
   ])('rejects unreadable manifest data: %j', async (data) => {
     const { github, find } = fixture()
-    github.rest.repos.getContent.mockResolvedValue({ data } as ReturnType<
-      typeof content
-    >)
+    github.routes[
+      'GET /repos/{owner}/{repo}/contents/{path}'
+    ].mockResolvedValue({ data } as ReturnType<typeof content>)
     await expect(find()).rejects.toThrow('no readable package.json')
   })
 
   it('accepts an existing version tag at the intended merge commit', async () => {
     const { github, find } = fixture()
-    github.rest.git.getRef.mockResolvedValue({
+    github.routes['GET /repos/{owner}/{repo}/git/ref/{ref}'].mockResolvedValue({
       data: { ref: 'refs/tags/v7.9.0' },
     })
-    github.rest.repos.getCommit.mockResolvedValue({ data: { sha: mergeSha } })
+    github.routes['GET /repos/{owner}/{repo}/commits/{ref}'].mockResolvedValue({
+      data: { sha: mergeSha },
+    })
     await expect(find()).resolves.toMatchObject({ sha: mergeSha })
-    expect(github.rest.repos.getCommit).toHaveBeenCalledWith({
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/commits/{ref}'],
+    ).toHaveBeenCalledWith({
       owner: options.owner,
       repo: options.repo,
       ref: 'refs/tags/v7.9.0',
@@ -304,24 +276,29 @@ describe('release candidate discovery', () => {
 
   it('rejects an existing version tag at a different commit', async () => {
     const { github, find } = fixture()
-    github.rest.git.getRef.mockResolvedValue({
+    github.routes['GET /repos/{owner}/{repo}/git/ref/{ref}'].mockResolvedValue({
       data: { ref: 'refs/tags/v7.9.0' },
     })
-    github.rest.repos.getCommit.mockResolvedValue({
+    github.routes['GET /repos/{owner}/{repo}/commits/{ref}'].mockResolvedValue({
       data: { sha: workflowSha },
     })
     await expect(find()).rejects.toThrow('points to a different commit')
   })
 
-  it.each(['getReleaseByTag', 'getCommit'] as const)(
+  it.each([
+    'GET /repos/{owner}/{repo}/releases/tags/{tag}',
+    'GET /repos/{owner}/{repo}/commits/{ref}',
+  ] as const)(
     'does not treat %s authorization failures as a missing release or tag',
-    async (method) => {
+    async (route) => {
       const { github, find } = fixture()
-      if (method === 'getCommit')
-        github.rest.git.getRef.mockResolvedValue({
+      if (route === 'GET /repos/{owner}/{repo}/commits/{ref}')
+        github.routes[
+          'GET /repos/{owner}/{repo}/git/ref/{ref}'
+        ].mockResolvedValue({
           data: { ref: 'refs/tags/v7.9.0' },
         })
-      github.rest.repos[method].mockRejectedValue(
+      github.routes[route].mockRejectedValue(
         Object.assign(new Error('Forbidden'), { status: 403 }),
       )
       await expect(find()).rejects.toThrow('Forbidden')
@@ -345,17 +322,21 @@ describe('release candidate discovery', () => {
       published: false,
       sha: mergeSha,
     })
-    expect(github.rest.git.getRef).toHaveBeenCalledWith({
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/git/ref/{ref}'],
+    ).toHaveBeenCalledWith({
       owner: options.owner,
       repo: options.repo,
       ref: 'tags/v7.9.0',
     })
-    expect(github.rest.repos.getCommit).not.toHaveBeenCalled()
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/commits/{ref}'],
+    ).not.toHaveBeenCalled()
   })
 
   it('propagates reference lookup errors other than a missing tag', async () => {
     const { github, find } = fixture()
-    github.rest.git.getRef.mockRejectedValue(
+    github.routes['GET /repos/{owner}/{repo}/git/ref/{ref}'].mockRejectedValue(
       Object.assign(new Error('Forbidden'), { status: 403 }),
     )
     await expect(find()).rejects.toThrow('Forbidden')
@@ -363,7 +344,7 @@ describe('release candidate discovery', () => {
 
   it('does not ignore a commit resolution failure for an existing tag', async () => {
     const { github, find } = fixture()
-    github.rest.git.getRef.mockResolvedValue({
+    github.routes['GET /repos/{owner}/{repo}/git/ref/{ref}'].mockResolvedValue({
       data: { ref: 'refs/tags/v7.9.0' },
     })
     await expect(find()).rejects.toThrow('No commit found for SHA')
@@ -422,7 +403,11 @@ describe('GitHub release discovery HTTP contract', () => {
 
       await expect(
         findReleaseCandidate(
-          getOctokit('test', { request: { fetch: globalThis.fetch } }),
+          createGitHubAdapter({
+            token: 'test',
+            fetch: globalThis.fetch,
+            requestRetries: 0,
+          }).octokit,
           options,
         ),
       ).resolves.toMatchObject({ sha: mergeSha, published: false })
@@ -435,21 +420,31 @@ describe('release label setup', () => {
   it('leaves existing labels unchanged', async () => {
     const { github, ensureLabels } = fixture()
     await ensureLabels()
-    expect(github.rest.issues.getLabel).toHaveBeenCalledTimes(3)
-    expect(github.rest.issues.createLabel).not.toHaveBeenCalled()
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/labels/{name}'],
+    ).toHaveBeenCalledTimes(3)
+    expect(
+      github.routes['POST /repos/{owner}/{repo}/labels'],
+    ).not.toHaveBeenCalled()
   })
 
   it('creates missing release state and changelog exclusion labels', async () => {
     const { github, ensureLabels } = fixture()
-    github.rest.issues.getLabel.mockRejectedValue(notFound())
+    github.routes['GET /repos/{owner}/{repo}/labels/{name}'].mockRejectedValue(
+      notFound(),
+    )
     await ensureLabels()
-    expect(github.rest.issues.createLabel).toHaveBeenCalledTimes(3)
+    expect(
+      github.routes['POST /repos/{owner}/{repo}/labels'],
+    ).toHaveBeenCalledTimes(3)
     for (const name of [
       'autorelease: pending',
       'autorelease: tagged',
       'skip-changelog',
     ]) {
-      expect(github.rest.issues.createLabel).toHaveBeenCalledWith(
+      expect(
+        github.routes['POST /repos/{owner}/{repo}/labels'],
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           owner: options.owner,
           repo: options.repo,
@@ -461,27 +456,35 @@ describe('release label setup', () => {
 
   it('does not treat an authorization error as a missing label', async () => {
     const { github, ensureLabels } = fixture()
-    github.rest.issues.getLabel.mockRejectedValue(
+    github.routes['GET /repos/{owner}/{repo}/labels/{name}'].mockRejectedValue(
       Object.assign(new Error('Forbidden'), { status: 403 }),
     )
     await expect(ensureLabels()).rejects.toThrow('Forbidden')
-    expect(github.rest.issues.createLabel).not.toHaveBeenCalled()
+    expect(
+      github.routes['POST /repos/{owner}/{repo}/labels'],
+    ).not.toHaveBeenCalled()
   })
 
   it('accepts a label created by a concurrent workflow', async () => {
     const { github, ensureLabels } = fixture()
-    github.rest.issues.getLabel.mockRejectedValueOnce(notFound())
-    github.rest.issues.createLabel.mockRejectedValueOnce(
+    github.routes[
+      'GET /repos/{owner}/{repo}/labels/{name}'
+    ].mockRejectedValueOnce(notFound())
+    github.routes['POST /repos/{owner}/{repo}/labels'].mockRejectedValueOnce(
       Object.assign(new Error('Already exists'), { status: 422 }),
     )
     await expect(ensureLabels()).resolves.toBeUndefined()
-    expect(github.rest.issues.getLabel).toHaveBeenCalledTimes(4)
+    expect(
+      github.routes['GET /repos/{owner}/{repo}/labels/{name}'],
+    ).toHaveBeenCalledTimes(4)
   })
 
   it('propagates failed label creation', async () => {
     const { github, ensureLabels } = fixture()
-    github.rest.issues.getLabel.mockRejectedValueOnce(notFound())
-    github.rest.issues.createLabel.mockRejectedValueOnce(
+    github.routes[
+      'GET /repos/{owner}/{repo}/labels/{name}'
+    ].mockRejectedValueOnce(notFound())
+    github.routes['POST /repos/{owner}/{repo}/labels'].mockRejectedValueOnce(
       Object.assign(new Error('Unavailable'), { status: 503 }),
     )
     await expect(ensureLabels()).rejects.toThrow('Unavailable')

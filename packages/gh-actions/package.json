@@ -3,6 +3,14 @@
   "version": "8.0.0",
   "description": "Private runtime composition for Release Drafter GitHub Actions.",
   "type": "module",
+  "ark": {
+    "aot": true,
+    "precompile": {
+      "conditions": [
+        "release-drafter-source"
+      ]
+    }
+  },
   "engines": {
     "node": ">=24.16.0"
   },
@@ -53,17 +61,14 @@
   },
   "dependencies": {
     "@actions/core": "^3.0.1",
-    "@actions/github": "^9.1.1",
     "@release-drafter/autolabeler": "*",
     "@release-drafter/core": "*",
     "@release-drafter/github-adapter": "*",
-    "undici": "^8.12.4",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "arktype": "^3.0.11"
   },
   "devDependencies": {
-    "@octokit/openapi-webhooks-types": "^12.2.0",
-    "vite-plus": "1.11.0"
+    "@octokit/openapi-webhooks-types": "^12.2.1",
+    "vite-plus": "1.11.1"
   },
   "license": "ISC",
   "private": true

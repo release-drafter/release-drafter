@@ -1,7 +1,6 @@
 import type { actionInputSchema as checkPrInputSchema } from '@release-drafter/gh-actions/check-pr'
 import type { actionInputSchema } from '@release-drafter/gh-actions/drafter'
 import { expect, vi } from 'vite-plus/test'
-import type * as z from 'zod'
 
 /**
  * Mocking GitHub Action inputs for testing.
@@ -11,8 +10,8 @@ import type * as z from 'zod'
  */
 export const mockInput = async (
   key: Extract<
-    | keyof z.input<typeof actionInputSchema>
-    | keyof z.input<typeof checkPrInputSchema>,
+    | keyof typeof actionInputSchema.inferIn
+    | keyof typeof checkPrInputSchema.inferIn,
     string
   >,
   value: string,

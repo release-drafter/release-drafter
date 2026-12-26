@@ -1,5 +1,6 @@
 import { compareVersions } from 'compare-versions'
 import { coerce, normalizeRange, satisfies } from 'verkit'
+import { stripBranchRefPrefix, stripTagPrefix } from './adapter-utils.ts'
 import {
   evaluateCategories,
   needsPullRequestChangedFiles,
@@ -18,20 +19,12 @@ import type {
   Repository,
 } from './types.ts'
 
-const stripHeadRef = (commitish: string) =>
-  commitish.replace(/^refs\/heads\//, '')
-
 const sortReleases = (params: { releases: Release[]; tagPrefix?: string }) => {
-  const stripTagPrefix = (tagName: string) =>
-    params.tagPrefix && tagName.startsWith(params.tagPrefix)
-      ? tagName.slice(params.tagPrefix.length)
-      : tagName
-
   return [...params.releases].sort((first, second) => {
     try {
       const semverOrder = compareVersions(
-        stripTagPrefix(first.tagName),
-        stripTagPrefix(second.tagName),
+        stripTagPrefix(first.tagName, params.tagPrefix),
+        stripTagPrefix(second.tagName, params.tagPrefix),
       )
       if (semverOrder !== 0) return semverOrder
     } catch {
@@ -57,7 +50,7 @@ export const selectPreviousReleases = (params: {
   releases: Release[]
 }): PreviousReleases => {
   const { config, logger } = params
-  const targetCommitish = stripHeadRef(config.commitish ?? '')
+  const targetCommitish = stripBranchRefPrefix(config.commitish ?? '')
   const filterByRange = config['filter-by-range']
   const shouldFilterByRange = Boolean(filterByRange) && filterByRange !== '*'
   const parsedRange =
@@ -65,7 +58,7 @@ export const selectPreviousReleases = (params: {
   const releases = params.releases.filter((release) => {
     if (
       config['filter-by-commitish'] &&
-      targetCommitish !== stripHeadRef(release.targetCommitish ?? '')
+      targetCommitish !== stripBranchRefPrefix(release.targetCommitish ?? '')
     ) {
       return false
     }

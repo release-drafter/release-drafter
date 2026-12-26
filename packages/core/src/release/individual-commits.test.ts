@@ -38,7 +38,7 @@ const pullRequest: PullRequest = {
 
 const config = (overrides: Record<string, unknown> = {}) =>
   mergeInputAndConfig({
-    config: configSchema.parse({
+    config: configSchema.assert({
       commitish: 'main',
       template: '$CHANGES\n\n$CONTRIBUTORS',
       'include-commits': true,

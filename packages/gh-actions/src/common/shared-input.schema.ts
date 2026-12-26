@@ -1,26 +1,38 @@
 import process from 'node:process'
-import { boolean, object, string, stringbool } from 'zod'
+import { type } from 'arktype'
 
-/** Read-only token input shared by GitHub Actions. */
-export const tokenInputSchema = object({
-  token: string()
-    .min(1)
-    .default(() => process.env.GITHUB_TOKEN || ''),
-}).superRefine((data, context) => {
-  if (data.token && !process.env.GITHUB_TOKEN)
-    process.env.GITHUB_TOKEN = data.token
-  if (!process.env.GITHUB_TOKEN) {
-    context.addIssue({
-      code: 'custom',
-      message: "Unable to find a token. Please see input 'token'.",
-      path: ['token'],
-    })
-  }
-})
+/**
+ * Resolves the GitHub token from the explicit action input or `GITHUB_TOKEN`,
+ * propagating an explicit input to `process.env.GITHUB_TOKEN` when unset.
+ */
+export const resolveActionToken = <T extends { token?: string }>(
+  inputs: T,
+): T & { token: string } => {
+  const token = inputs.token || process.env.GITHUB_TOKEN || ''
+  if (token && !process.env.GITHUB_TOKEN) process.env.GITHUB_TOKEN = token
+  return { ...inputs, token }
+}
 
-/** Inputs shared by the Drafter and Autolabeler Actions. */
-export const sharedInputSchema = tokenInputSchema.and(
-  object({
-    'dry-run': stringbool().or(boolean()).optional(),
-  }),
+/**
+ * Parses a GitHub Action boolean input (`true`/`false`, case-insensitive) or
+ * native boolean, since `@actions/core` `getInput()` always returns strings.
+ */
+export const actionBooleanSchema = type('boolean').or(
+  type('string.lower').to('string.boolean.parse'),
 )
+
+/**
+ * Parses a GitHub Action `latest` input (`true`/`false`/`legacy`,
+ * case-insensitive) or native boolean.
+ */
+export const actionLatestSchema = type('boolean').or(
+  type('string.lower').to("string.boolean.parse | 'legacy'"),
+)
+
+/** Input fields shared across all GitHub Actions entrypoints. */
+export const sharedActionInputDefinition = {
+  'config-name': "string = 'release-drafter.yml'",
+  token: type('string > 0').message(
+    "Unable to find a token. Please see input 'token'.",
+  ),
+} as const

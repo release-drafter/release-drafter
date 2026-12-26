@@ -9,9 +9,9 @@ The adapter uses GraphQL to load commits, pull requests, contributors, changed
 files, and refs. It uses REST only when GraphQL cannot provide the required
 data:
 
-- `compareCommitsWithBasehead` returns the comparison commit OIDs for arbitrary
-  refs, SHAs, tags, and non-linear histories. GraphQL `Ref.compare` cannot
-  resolve all of these comparisons.
+- `GET /repos/{owner}/{repo}/compare/{basehead}` returns the comparison commit
+  OIDs for arbitrary refs, SHAs, tags, and non-linear histories. GraphQL
+  `Ref.compare` cannot resolve all of these comparisons.
 - The adapter lists releases through REST. GraphQL `Release` omits
   `target_commitish`, which the adapter uses for filtering, and `upload_url`,
   which Release Drafter uses for action outputs.

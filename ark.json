@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/@ark/aot/ark.schema.json",
+  "precompile": {
+    "preset": "smallest",
+    "conditions": ["release-drafter-source"],
+    "config": false,
+    "creationChecks": "none",
+    "members": {
+      "meta": false,
+      "methods": false,
+      "toJsonSchema": false,
+      "withContext": false,
+      "~standard": false
+    }
+  }
+}

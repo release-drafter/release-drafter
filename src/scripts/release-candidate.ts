@@ -1,6 +1,6 @@
-import type { getOctokit } from '@actions/github'
+import type { GitHubOctokit } from '@release-drafter/github-adapter'
 
-type GitHub = ReturnType<typeof getOctokit>
+type GitHub = GitHubOctokit
 
 export type ReleaseCandidate = {
   number: number
@@ -39,11 +39,17 @@ export const ensureReleaseLabels = async (
     },
   ]) {
     try {
-      await github.rest.issues.getLabel({ ...repository, name: label.name })
+      await github.request('GET /repos/{owner}/{repo}/labels/{name}', {
+        ...repository,
+        name: label.name,
+      })
     } catch (error) {
       if (!isNotFound(error)) throw error
       try {
-        await github.rest.issues.createLabel({ ...repository, ...label })
+        await github.request('POST /repos/{owner}/{repo}/labels', {
+          ...repository,
+          ...label,
+        })
       } catch (error) {
         // A concurrent preparer or publisher may have created the same label.
         if (
@@ -53,7 +59,10 @@ export const ensureReleaseLabels = async (
           error.status !== 422
         )
           throw error
-        await github.rest.issues.getLabel({ ...repository, name: label.name })
+        await github.request('GET /repos/{owner}/{repo}/labels/{name}', {
+          ...repository,
+          name: label.name,
+        })
       }
     }
   }
@@ -72,7 +81,7 @@ export const findReleaseCandidate = async (
   const tag = `v${version}`
 
   for await (const { data: pulls } of github.paginate.iterator(
-    github.rest.pulls.list,
+    'GET /repos/{owner}/{repo}/pulls',
     {
       owner,
       repo,
@@ -102,22 +111,27 @@ export const findReleaseCandidate = async (
 
       let published = false
       try {
-        const { data: release } = await github.rest.repos.getReleaseByTag({
-          owner,
-          repo,
-          tag,
-        })
+        const { data: release } = await github.request(
+          'GET /repos/{owner}/{repo}/releases/tags/{tag}',
+          {
+            owner,
+            repo,
+            tag,
+          },
+        )
         published = !release.draft
       } catch (error) {
         if (!isNotFound(error)) throw error
       }
 
-      const { data: comparison } =
-        await github.rest.repos.compareCommitsWithBasehead({
+      const { data: comparison } = await github.request(
+        'GET /repos/{owner}/{repo}/compare/{basehead}',
+        {
           owner,
           repo,
           basehead: `${mergeSha}...${sha}`,
-        })
+        },
+      )
       if (comparison.status !== 'ahead' && comparison.status !== 'identical') {
         throw new Error(
           `Release PR #${pull.number} is not an ancestor of the workflow commit`,
@@ -128,12 +142,15 @@ export const findReleaseCandidate = async (
         'package.json',
         'packages/release-drafter/package.json',
       ]) {
-        const { data: content } = await github.rest.repos.getContent({
-          owner,
-          repo,
-          path,
-          ref: mergeSha,
-        })
+        const { data: content } = await github.request(
+          'GET /repos/{owner}/{repo}/contents/{path}',
+          {
+            owner,
+            repo,
+            path,
+            ref: mergeSha,
+          },
+        )
         if (
           Array.isArray(content) ||
           content.type !== 'file' ||
@@ -154,7 +171,7 @@ export const findReleaseCandidate = async (
       // Missing refs return 404 here; the commit endpoint returns 422 instead.
       let tagExists = false
       try {
-        await github.rest.git.getRef({
+        await github.request('GET /repos/{owner}/{repo}/git/ref/{ref}', {
           owner,
           repo,
           ref: `tags/${tag}`,
@@ -168,11 +185,14 @@ export const findReleaseCandidate = async (
 
       if (tagExists) {
         // Resolve annotated tags to their commit rather than comparing tag objects.
-        const { data: commit } = await github.rest.repos.getCommit({
-          owner,
-          repo,
-          ref: `refs/tags/${tag}`,
-        })
+        const { data: commit } = await github.request(
+          'GET /repos/{owner}/{repo}/commits/{ref}',
+          {
+            owner,
+            repo,
+            ref: `refs/tags/${tag}`,
+          },
+        )
         if (commit.sha !== mergeSha)
           throw new Error(`Tag ${tag} points to a different commit`)
       }

@@ -2,13 +2,80 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "autolabeler": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "fallback": {
+            "type": "boolean",
+            "default": false
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          },
+          "label": {
+            "type": "string",
+            "description": "Backward-compatible single label. Prefer labels for new rules.",
+            "minLength": 1
+          },
+          "labels": {
+            "type": "array",
+            "description": "Labels to add when this rule matches, in configuration order.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "stop-on-match": {
+            "type": "boolean",
+            "default": false
+          },
+          "title": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": []
+          }
+        },
+        "anyOf": [
+          {
+            "required": ["label"]
+          },
+          {
+            "required": ["labels"]
+          }
+        ]
+      }
+    },
     "_extends": {
       "anyOf": [
         {
           "type": "string"
-        },
-        {
-          "type": "null"
         },
         {
           "type": "object",
@@ -21,12 +88,9 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "propertyNames": {
-                    "type": "string"
-                  },
                   "additionalProperties": {
                     "type": "string",
-                    "enum": ["override", "append", "prepend"]
+                    "enum": ["append", "override", "prepend"]
                   }
                 },
                 {
@@ -37,142 +101,18 @@
           },
           "required": ["from"],
           "additionalProperties": false
+        },
+        {
+          "type": "null"
         }
       ]
     },
     "sync-labels": {
-      "default": false,
+      "type": "boolean",
       "description": "Remove configured labels when they are not selected by this run.",
-      "type": "boolean"
-    },
-    "autolabeler": {
-      "type": "array",
-      "items": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "labels": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Labels to add when this rule matches, in configuration order."
-              },
-              "label": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Backward-compatible single label. Prefer labels for new rules."
-              },
-              "fallback": {
-                "default": false,
-                "type": "boolean"
-              },
-              "stop-on-match": {
-                "default": false,
-                "type": "boolean"
-              },
-              "files": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "branch": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "title": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "body": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            "required": ["labels"]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "labels": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Labels to add when this rule matches, in configuration order."
-              },
-              "label": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Backward-compatible single label. Prefer labels for new rules."
-              },
-              "fallback": {
-                "default": false,
-                "type": "boolean"
-              },
-              "stop-on-match": {
-                "default": false,
-                "type": "boolean"
-              },
-              "files": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "branch": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "title": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "body": {
-                "default": [],
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            "required": ["label"]
-          }
-        ]
-      }
+      "default": false
     }
   },
-  "required": ["autolabeler"],
-  "title": "JSON schema for Release Drafter's autolabeler action config."
+  "title": "JSON schema for Release Drafter's autolabeler action config.",
+  "required": ["autolabeler"]
 }

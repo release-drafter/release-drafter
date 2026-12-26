@@ -1,35 +1,138 @@
 import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { configSchema as autolabelerConfigSchema } from '@release-drafter/autolabeler'
+import { pathToFileURL } from 'node:url'
 import {
-  commonConfigSchema,
+  autolabelerConfigDefaults,
+  autolabelerRuleDefaults,
+  configSchema as autolabelerConfigSchema,
+} from '@release-drafter/autolabeler'
+import {
+  categorySchemaDefaults,
+  changeConditionSchemaDefaults,
   configSchema as drafterConfigSchema,
-  exclusiveConfigSchema,
+  configSchemaDefaults,
+  conventionalObjectDefaults,
+  extendsDeclarationInputSchema,
+  versionResolverDefaults,
 } from '@release-drafter/core'
-import { extendsDeclarationSchema } from '@release-drafter/gh-actions/config'
-import { globalRegistry, object, toJSONSchema } from 'zod'
+import type { JsonSchema, ToJsonSchema } from 'arktype'
+
+// Only `plainObject` uses `.narrow()` (to reject JS arrays at runtime, which
+// JSON Schema `type: "object"` already excludes). Config schemas carry no
+// morphs, so any unexpected morph fails schema generation loudly.
+const jsonSchemaFallback: ToJsonSchema.FallbackOption = {
+  predicate: (ctx: ToJsonSchema.PredicateContext) => ctx.base,
+}
+
+type SchemaNode = Record<string, unknown>
+
+const applyJsonSchemaDefaults = (
+  objectSchema: SchemaNode | undefined,
+  defaults: Record<string, unknown>,
+) => {
+  const properties = objectSchema?.properties as
+    | Record<string, SchemaNode>
+    | undefined
+  if (!properties) {
+    throw new Error('Expected object JSON schema with properties')
+  }
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in properties)) {
+      throw new Error(`Default key "${key}" is missing from JSON schema`)
+    }
+    properties[key].default = value
+  }
+}
+
+const applyConditionSchemaDefaults = (conditionSchema: SchemaNode) => {
+  applyJsonSchemaDefaults(conditionSchema, changeConditionSchemaDefaults)
+  const properties = conditionSchema.properties as
+    | Record<string, SchemaNode>
+    | undefined
+  const conventionalBranches = properties?.conventional?.anyOf as
+    | SchemaNode[]
+    | undefined
+  const conventionalObject = conventionalBranches?.find(
+    (branch) => branch.type === 'object',
+  )
+  if (!conventionalObject) {
+    throw new Error(
+      'Expected object branch in condition.conventional JSON schema',
+    )
+  }
+  applyJsonSchemaDefaults(conventionalObject, conventionalObjectDefaults)
+}
 
 // `_extends` is normalized by the raw config-file schema and stripped while
 // the config chain is composed. Add the same input schema here so editors
 // validate the raw YAML users write.
-const drafterSchema = toJSONSchema(
-  object({
-    _extends: extendsDeclarationSchema,
-    ...exclusiveConfigSchema.shape,
-    ...commonConfigSchema.shape,
-  }).meta({ ...globalRegistry.get(drafterConfigSchema) }),
-  { io: 'input' },
-)
-const { id: _autolabelerSchemaId, ...autolabelerSchemaMetadata } =
-  globalRegistry.get(autolabelerConfigSchema) ?? {}
-const autolabelerSchema = toJSONSchema(
-  object({
-    _extends: extendsDeclarationSchema,
-    ...autolabelerConfigSchema.shape,
-  }).meta(autolabelerSchemaMetadata),
-  { io: 'input' },
-)
+function generateDrafterJSONSchema(): JsonSchema.Object {
+  const schema = drafterConfigSchema
+    .merge({ '_extends?': extendsDeclarationInputSchema })
+    .configure({
+      title: 'JSON schema for Release Drafter yaml files',
+    })
+    .toJsonSchema({
+      fallback: jsonSchemaFallback,
+    }) as JsonSchema.Object
+
+  applyJsonSchemaDefaults(schema as SchemaNode, configSchemaDefaults)
+
+  const properties = schema.properties as Record<string, SchemaNode>
+  applyJsonSchemaDefaults(
+    properties['version-resolver'],
+    versionResolverDefaults,
+  )
+
+  const categoryItems = properties.categories?.items as SchemaNode | undefined
+  applyJsonSchemaDefaults(categoryItems, categorySchemaDefaults)
+
+  const categoryProperties = categoryItems?.properties as
+    | Record<string, SchemaNode>
+    | undefined
+  const whenBranches = categoryProperties?.when?.anyOf as
+    | SchemaNode[]
+    | undefined
+  const singleCondition = whenBranches?.find(
+    (branch) => branch.type === 'object',
+  )
+  const conditionArray = whenBranches?.find((branch) => branch.type === 'array')
+  if (!singleCondition || !conditionArray?.items) {
+    throw new Error(
+      'Expected object and array branches in categories[*].when JSON schema',
+    )
+  }
+  applyConditionSchemaDefaults(singleCondition)
+  applyConditionSchemaDefaults(conditionArray.items as SchemaNode)
+
+  return schema
+}
+
+function generateAutolabelerJSONSchema(): JsonSchema.Object {
+  const schema = autolabelerConfigSchema
+    .merge({ '_extends?': extendsDeclarationInputSchema })
+    .configure({
+      title: "JSON schema for Release Drafter's autolabeler action config.",
+    })
+    .toJsonSchema({
+      fallback: jsonSchemaFallback,
+    }) as JsonSchema.Object
+
+  applyJsonSchemaDefaults(schema as SchemaNode, autolabelerConfigDefaults)
+
+  const autolabeler = schema.properties?.autolabeler as
+    | { items?: SchemaNode }
+    | undefined
+  applyJsonSchemaDefaults(autolabeler?.items, autolabelerRuleDefaults)
+  if (autolabeler?.items) {
+    autolabeler.items.anyOf = [
+      { required: ['label'] },
+      { required: ['labels'] },
+    ]
+  }
+  return schema
+}
 
 const drafterFilePath = resolve(
   import.meta.dirname,
@@ -62,6 +165,19 @@ async function writeFormatted(filePath: string, content: unknown) {
   await writeFile(filePath, formatted, { encoding: 'utf-8', flag: 'w' })
 }
 
-await writeFormatted(drafterFilePath, drafterSchema)
-await writeFormatted(alternateDrafterFilePath, drafterSchema)
-await writeFormatted(autolabelerFilePath, autolabelerSchema)
+if (import.meta.url === pathToFileURL(resolve(process.argv[1] ?? '')).href) {
+  const drafterSchema = generateDrafterJSONSchema()
+  const autolabelerSchema = generateAutolabelerJSONSchema()
+  if (process.argv.includes('--print')) {
+    process.stdout.write(
+      JSON.stringify({
+        drafter: drafterSchema,
+        autolabeler: autolabelerSchema,
+      }),
+    )
+  } else {
+    await writeFormatted(drafterFilePath, drafterSchema)
+    await writeFormatted(alternateDrafterFilePath, drafterSchema)
+    await writeFormatted(autolabelerFilePath, autolabelerSchema)
+  }
+}
