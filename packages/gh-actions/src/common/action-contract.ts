@@ -1,4 +1,5 @@
 import * as core from '@actions/core'
+import { resolveActionToken } from './shared-input.schema.ts'
 
 type StringKeyOf<Value> = Extract<keyof Value, string>
 
@@ -28,6 +29,18 @@ export const readActionInputs = <const Names extends readonly string[]>(
   }
   return inputs
 }
+
+/** Read, resolve token fallback for, and validate an action's inputs. */
+export const parseActionInputs = <
+  Output extends { token?: string },
+  const Names extends readonly StringKeyOf<Output>[],
+>(
+  names: Names,
+  schema: { assert(input: unknown): Output },
+  ..._missing: Exclude<StringKeyOf<Output>, Names[number]> extends never
+    ? []
+    : [never]
+): Output => schema.assert(resolveActionToken(readActionInputs(names)))
 
 type OutputValues<Names extends readonly string[]> = Record<
   Names[number],

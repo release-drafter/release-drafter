@@ -1,4 +1,4 @@
-import { D as intersection5et56k08qt8isAllows, Et as throwOnDefault, Ft as error, It as info, J as checkFacts, Lt as setFailed, Pt as context, Q as describeShape, X as checkInput, a as sharedActionInputDefinition, c as readActionInputs, dt as ThrownIssues, gt as copyOf, i as resolveActionToken, l as writeActionOutputs, lt as unreadErrors, n as ConfigError, nt as failsKeyWith, o as intersectionva77sf1b4nkweAllows, ot as siteOf, q as checkDigest, rt as failsWith, s as defineActionInputNames, tt as failsIn, u as actionLogger, ut as Issues, vt as failsVal, xt as missingTextOf, yt as keepOwn } from "../../chunks/config.js";
+import { D as intersection5et56k08qt8isAllows, Et as throwOnDefault, Ft as info, It as setFailed, J as checkFacts, Pt as error, Q as describeShape, X as checkInput, _ as writeActionOutputs, dt as ThrownIssues, g as parseActionInputs, gt as copyOf, h as defineActionInputNames, i as actionLogger, jt as formatErrorMessage, lt as unreadErrors, m as context, n as ConfigError, nt as failsKeyWith, ot as siteOf, q as checkDigest, rt as failsWith, tt as failsIn, ut as Issues, v as sharedActionInputDefinition, vt as failsVal, xt as missingTextOf, y as intersectionva77sf1b4nkweAllows, yt as keepOwn } from "../../chunks/config.js";
 import { _ as evaluateCategories, h as intersectionjwoce80uu70f1Allows, n as mergeInputAndConfig, t as getReleaseDrafterConfig, x as matchesCategoryCondition } from "../../chunks/get-release-drafter-config.js";
 // \0~arktype/create1u4lwxh08sz9pd-1py7g121k28i9p
 var create1u4lwxh08sz9pd = (allows, transform) => {
@@ -28,7 +28,10 @@ var create1u4lwxh08sz9pd = (allows, transform) => {
 		skipped: !1,
 		selectedCategoryCount: selectedCount
 	};
-}, actionInputNames = defineActionInputNames()(["config-name", "token"]), actionOutputNames = ["labels"], intersection9437lk1ao10rsAllows = (data, ctx) => typeof data.name == "string" || !failsKeyWith(ctx, data, "name", "domain", "a string"), union5r8vuo03b3os8Allows = (data, ctx) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersection9437lk1ao10rsAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or an object"), union1wnx9rr09njy6zAllows = (data, ctx) => {
+}, intersection1u5g4q214g90k9R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, created0 = ((allows, transform) => create1u4lwxh08sz9pd(allows, transform))((data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection1u5g4q214g90k9R2.m)) : !failsWith(ctx, data, "domain", "an object"), (data) => {
+	let out = data;
+	return "config-name" in data || (out = copyOf(data), out["config-name"] = "release-drafter.yml"), out !== data && keepOwn(out, data, "config-name", "token"), out;
+}), actionInputSchema = ((p0) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition), actionInputNames = defineActionInputNames()(["config-name", "token"]), actionOutputNames = ["labels"], intersection9437lk1ao10rsAllows = (data, ctx) => typeof data.name == "string" || !failsKeyWith(ctx, data, "name", "domain", "a string"), union5r8vuo03b3os8Allows = (data, ctx) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersection9437lk1ao10rsAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or an object"), union1wnx9rr09njy6zAllows = (data, ctx) => {
 	switch (data) {
 		case "edited":
 		case "labeled":
@@ -43,7 +46,7 @@ var create1u4lwxh08sz9pd = (allows, transform) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
 	for (let i = 0; i < data.length; i++) if (failsIn(ctx, union5r8vuo03b3os8Allows, data, i)) return !1;
 	return !0;
-}, intersection1ntld7y183ovtsAllows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title", "a string") && !failsIn(ctx, intersection104vf1d1hokt1qAllows, data, "labels", "an array") && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "base", "an object") : !failsWith(ctx, data, "domain", "an object"), created1 = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, union1wnx9rr09njy6zAllows, data, "action", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"") && !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersection1ntld7y183ovtsAllows, data, "pull_request", "an object") : !failsWith(ctx, data, "domain", "an object")), factory0$1 = (p0) => (checkDigest(p0, "1vc9w9omhzz"), created1), supportedPullRequestActions = [
+}, intersection1ntld7y183ovtsAllows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title", "a string") && !failsIn(ctx, intersection104vf1d1hokt1qAllows, data, "labels", "an array") && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "base", "an object") : !failsWith(ctx, data, "domain", "an object"), created1 = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, union1wnx9rr09njy6zAllows, data, "action", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"") && !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersection1ntld7y183ovtsAllows, data, "pull_request", "an object") : !failsWith(ctx, data, "domain", "an object")), factory0 = (p0) => (checkDigest(p0, "1vc9w9omhzz"), created1), supportedPullRequestActions = [
 	"opened",
 	"edited",
 	"synchronize",
@@ -51,7 +54,7 @@ var create1u4lwxh08sz9pd = (allows, transform) => {
 	"labeled",
 	"unlabeled",
 	"ready_for_review"
-], pullRequestEventSchema = factory0$1(supportedPullRequestActions), parsePullRequestEvent = (eventName, payload) => {
+], pullRequestEventSchema = factory0(supportedPullRequestActions), parsePullRequestEvent = (eventName, payload) => {
 	if (eventName !== "pull_request" && eventName !== "pull_request_target") throw Error(`Unsupported event '${eventName || "[undefined]"}'. Expected 'pull_request' or 'pull_request_target'.`);
 	let result = pullRequestEventSchema(payload);
 	if (result instanceof Issues) {
@@ -64,20 +67,16 @@ var create1u4lwxh08sz9pd = (allows, transform) => {
 		labels: result.pull_request.labels.map((label) => typeof label == "string" ? label : label.name),
 		baseRef: result.pull_request.base.ref
 	};
-}, intersection1u5g4q214g90k9R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, created0 = ((allows, transform) => create1u4lwxh08sz9pd(allows, transform))((data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection1u5g4q214g90k9R2.m)) : !failsWith(ctx, data, "domain", "an object"), (data) => {
-	let out = data;
-	return "config-name" in data || (out = copyOf(data), out["config-name"] = "release-drafter.yml"), out !== data && keepOwn(out, data, "config-name", "token"), out;
-}), actionInputSchema = ((p0) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition), getActionInput = () => actionInputSchema.assert(resolveActionToken(readActionInputs(actionInputNames))), getConfig = async (configName, token, ref = context.ref) => getReleaseDrafterConfig(configName, {
+}, getConfig = async (configName, token, ref = context.ref) => getReleaseDrafterConfig(configName, {
 	ref,
 	repo: context.repo
 }, token), defaultDependencies = () => ({
 	eventName: context.eventName,
 	payload: context.payload,
-	getInput: getActionInput,
+	getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
 	getConfig
 });
 async function checkPullRequest(dependencies = defaultDependencies()) {
-	if (dependencies.eventName !== "pull_request" && dependencies.eventName !== "pull_request_target") throw Error(`Unsupported event \`${dependencies.eventName}\`. Expected \`pull_request\` or \`pull_request_target\`.`);
 	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), snapshots = [{
 		name: "Base configuration",
 		ref: pullRequest.baseRef
@@ -97,7 +96,7 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 			if (evaluations.push(evaluation), !evaluation.valid) throw logMatchingRules(pullRequest, config.categories), Error(`No configured changelog or version-resolver category matches the title or labels of pull request #${pullRequest.number}. Path-only conditions and fallback categories cannot pass Check PR.`);
 			info(evaluation.skipped ? `${snapshot.name}: skipping excluded pull request #${pullRequest.number}.` : `${snapshot.name}: pull request #${pullRequest.number} matches the configuration.`);
 		} catch (error$1) {
-			let message = `${snapshot.name} (${snapshot.ref}): ${error$1 instanceof Error ? error$1.message : String(error$1)}`;
+			let message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error$1)}`;
 			failures.push(message), error(message, {
 				...error$1 instanceof ConfigError ? error$1.annotation(context.repo, snapshots[1].ref) : {},
 				title: `${snapshot.name}: Check PR failed`
@@ -132,7 +131,7 @@ await async function() {
 	try {
 		await checkPullRequest();
 	} catch (error) {
-		setFailed(error instanceof Error ? error.message : String(error));
+		setFailed(formatErrorMessage(error));
 	}
 }();
 export {};

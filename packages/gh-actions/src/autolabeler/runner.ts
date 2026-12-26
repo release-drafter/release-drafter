@@ -1,13 +1,20 @@
-import process from 'node:process'
 import * as core from '@actions/core'
 import type { components } from '@octokit/openapi-webhooks-types'
 import { matchLabels } from '@release-drafter/autolabeler'
+import { formatErrorMessage } from '@release-drafter/core'
 import { findGitHubPullRequestChangedFiles } from '@release-drafter/github-adapter'
-import { writeActionOutputs } from '../common/action-contract.ts'
+import {
+  parseActionInputs,
+  writeActionOutputs,
+} from '../common/action-contract.ts'
 import { context } from '../common/context.ts'
-import { getGitHubGraphql, getGitHubOctokit } from '../common/github.ts'
-import { actionOutputNames } from './action-metadata.ts'
-import { getActionInput } from './get-action-inputs.ts'
+import {
+  getGitHubGraphql,
+  getGitHubOctokit,
+  getRepository,
+} from '../common/github.ts'
+import { actionInputSchema } from './action-input.schema.ts'
+import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import { getConfig } from './get-config.ts'
 
 type PullRequestPayload = Pick<
@@ -18,7 +25,7 @@ type PullRequestPayload = Pick<
 /** Run the Autolabeler action using package-owned config and matching logic. */
 export async function run(): Promise<void> {
   try {
-    const input = getActionInput()
+    const input = parseActionInputs(actionInputNames, actionInputSchema)
     const config = await getConfig(input['config-name'], input.token)
     core.info(
       `Running for event "${context.eventName || '[undefined]'}.${context.payload.action || '[undefined]'}"`,
@@ -37,11 +44,7 @@ export async function run(): Promise<void> {
     const files = await findGitHubPullRequestChangedFiles(
       getGitHubGraphql(input.token),
       {
-        repository: {
-          owner: context.repo.owner,
-          name: context.repo.repo,
-          serverUrl: process.env.GITHUB_SERVER_URL ?? 'https://github.com',
-        },
+        repository: getRepository(),
         number: payload.number,
       },
     )
@@ -119,6 +122,6 @@ export async function run(): Promise<void> {
       labels: result.labels.length > 0 ? result.labels.join(',') : undefined,
     })
   } catch (error) {
-    if (error instanceof Error) core.setFailed(error.message)
+    core.setFailed(formatErrorMessage(error))
   }
 }
