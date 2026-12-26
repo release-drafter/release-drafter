@@ -99,7 +99,7 @@ export default defineConfig({
       },
       'check:dependencies:production': {
         command:
-          "KNIP_DISABLE_RAW_TRANSFER=1 knip --config knip.jsonc --no-progress --strict --exclude dependencies,files --workspace './packages/*' --workspace '!release-drafter'",
+          "KNIP_DISABLE_RAW_TRANSFER=1 knip --config knip.jsonc --no-progress --strict --exclude exports,types --workspace './packages/*' --workspace '!release-drafter'",
         cache: { input: repositoryInputs, output: [] },
       },
       'check:packages': {

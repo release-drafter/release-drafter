@@ -42,7 +42,7 @@ export interface RepositoryConfigReader {
   }): Promise<string>
 }
 
-export type ConfigScheme = 'file' | 'github'
+type ConfigScheme = 'file' | 'github'
 
 export type ConfigTarget = {
   scheme: ConfigScheme

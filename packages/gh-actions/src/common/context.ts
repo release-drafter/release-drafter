@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import * as core from '@actions/core'
 
-export type PayloadRepository = {
+type PayloadRepository = {
   full_name?: string
   id?: number
   name: string
