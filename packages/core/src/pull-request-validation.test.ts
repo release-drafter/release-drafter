@@ -15,7 +15,7 @@ const logger = {
 
 const categories = (value: unknown[]): ParsedConfig['categories'] =>
   mergeInputAndConfig({
-    config: configSchema.parse({ categories: value }),
+    config: configSchema.assert({ categories: value }),
     input: {},
     defaultCommitish: 'main',
     logger,

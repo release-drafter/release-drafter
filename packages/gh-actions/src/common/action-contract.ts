@@ -13,18 +13,21 @@ export const defineActionInputNames =
   ): Names =>
     names
 
-type InputValues<Names extends readonly string[]> = Record<
-  Names[number],
-  string | undefined
+type InputValues<Names extends readonly string[]> = Partial<
+  Record<Names[number], string>
 >
 
-/** Read the inputs declared by an action contract. */
+/** Read the inputs declared by an action contract, omitting unset values. */
 export const readActionInputs = <const Names extends readonly string[]>(
   names: Names,
-): InputValues<Names> =>
-  Object.fromEntries(
-    names.map((name) => [name, core.getInput(name) || undefined]),
-  ) as InputValues<Names>
+): InputValues<Names> => {
+  const inputs: InputValues<Names> = {}
+  for (const name of names as readonly Names[number][]) {
+    const value = core.getInput(name)
+    if (value) inputs[name] = value
+  }
+  return inputs
+}
 
 type OutputValues<Names extends readonly string[]> = Record<
   Names[number],

@@ -1,35 +1,70 @@
 import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { configSchema as autolabelerConfigSchema } from '@release-drafter/autolabeler'
 import {
-  commonConfigSchema,
+  changeConditionSchema,
   configSchema as drafterConfigSchema,
-  exclusiveConfigSchema,
+  extendsDeclarationInputSchema,
 } from '@release-drafter/core'
-import { extendsDeclarationSchema } from '@release-drafter/gh-actions/config'
-import { globalRegistry, object, toJSONSchema } from 'zod'
+import type { JsonSchema, ToJsonSchema } from 'arktype'
+
+const jsonSchemaFallback: ToJsonSchema.FallbackOption = {
+  predicate: (ctx: ToJsonSchema.PredicateContext) => ctx.base,
+  morph: (ctx: ToJsonSchema.MorphContext) => ctx.base,
+}
+
+const stripSchemaKeyword = (schema: JsonSchema): JsonSchema => {
+  if (typeof schema === 'boolean') return schema
+  const { $schema: _schema, ...rest } = schema
+  return rest
+}
 
 // `_extends` is normalized by the raw config-file schema and stripped while
 // the config chain is composed. Add the same input schema here so editors
 // validate the raw YAML users write.
-const drafterSchema = toJSONSchema(
-  object({
-    _extends: extendsDeclarationSchema,
-    ...exclusiveConfigSchema.shape,
-    ...commonConfigSchema.shape,
-  }).meta({ ...globalRegistry.get(drafterConfigSchema) }),
-  { io: 'input' },
-)
-const { id: _autolabelerSchemaId, ...autolabelerSchemaMetadata } =
-  globalRegistry.get(autolabelerConfigSchema) ?? {}
-const autolabelerSchema = toJSONSchema(
-  object({
-    _extends: extendsDeclarationSchema,
-    ...autolabelerConfigSchema.shape,
-  }).meta(autolabelerSchemaMetadata),
-  { io: 'input' },
-)
+function generateDrafterJSONSchema(): JsonSchema.Object {
+  const schema = drafterConfigSchema
+    .merge({ '_extends?': extendsDeclarationInputSchema })
+    .configure({
+      title: 'JSON schema for Release Drafter yaml files',
+    })
+    .toJsonSchema({
+      fallback: jsonSchemaFallback,
+    }) as JsonSchema.Object
+  const conditionSchema = stripSchemaKeyword(
+    changeConditionSchema.toJsonSchema({ fallback: jsonSchemaFallback }),
+  )
+
+  const categories = schema.properties?.categories as
+    | {
+        items?: {
+          properties?: {
+            when?: { default?: unknown; anyOf?: unknown[] }
+          }
+        }
+      }
+    | undefined
+  if (categories?.items?.properties?.when) {
+    categories.items.properties.when = {
+      default: [],
+      anyOf: [conditionSchema, { type: 'array', items: conditionSchema }],
+    }
+  }
+  return schema
+}
+
+function generateAutolabelerJSONSchema(): JsonSchema.Object {
+  return autolabelerConfigSchema
+    .merge({ '_extends?': extendsDeclarationInputSchema })
+    .configure({
+      title: "JSON schema for Release Drafter's autolabeler action config.",
+    })
+    .toJsonSchema({
+      fallback: jsonSchemaFallback,
+    }) as JsonSchema.Object
+}
 
 const drafterFilePath = resolve(
   import.meta.dirname,
@@ -62,6 +97,19 @@ async function writeFormatted(filePath: string, content: unknown) {
   await writeFile(filePath, formatted, { encoding: 'utf-8', flag: 'w' })
 }
 
-await writeFormatted(drafterFilePath, drafterSchema)
-await writeFormatted(alternateDrafterFilePath, drafterSchema)
-await writeFormatted(autolabelerFilePath, autolabelerSchema)
+if (import.meta.url === pathToFileURL(resolve(process.argv[1] ?? '')).href) {
+  const drafterSchema = generateDrafterJSONSchema()
+  const autolabelerSchema = generateAutolabelerJSONSchema()
+  if (process.argv.includes('--print')) {
+    process.stdout.write(
+      JSON.stringify({
+        drafter: drafterSchema,
+        autolabeler: autolabelerSchema,
+      }),
+    )
+  } else {
+    await writeFormatted(drafterFilePath, drafterSchema)
+    await writeFormatted(alternateDrafterFilePath, drafterSchema)
+    await writeFormatted(autolabelerFilePath, autolabelerSchema)
+  }
+}

@@ -5,7 +5,7 @@ import {
   type Config,
   categorySchemaDefaults,
   changeConditionSchemaDefaults,
-  configSchemaDefaults,
+  versionResolverDefaults,
 } from './config.schema.ts'
 
 type RawCategory = CategoryConfig
@@ -290,7 +290,7 @@ export function parseCategories(
   }
   if (
     deprecatedConfig['version-resolver'].default !==
-    configSchemaDefaults['version-resolver'].default
+    versionResolverDefaults.default
   ) {
     logger.warning(
       withMigrationDocumentationLink(
@@ -313,11 +313,7 @@ export function parseCategories(
       exclusive: false,
     })
   }
-  if (
-    deprecatedConfig['version-resolver'].major.labels !==
-      configSchemaDefaults['version-resolver'].major.labels &&
-    deprecatedConfig['version-resolver'].major.labels.length > 0
-  ) {
+  if (deprecatedConfig['version-resolver'].major.labels.length > 0) {
     logger.warning(
       withMigrationDocumentationLink(
         `Use of deprecated 'version-resolver.major.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "major"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.major.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'major'.`,
@@ -337,11 +333,7 @@ export function parseCategories(
       exclusive: false,
     })
   }
-  if (
-    deprecatedConfig['version-resolver'].minor.labels !==
-      configSchemaDefaults['version-resolver'].minor.labels &&
-    deprecatedConfig['version-resolver'].minor.labels.length > 0
-  ) {
+  if (deprecatedConfig['version-resolver'].minor.labels.length > 0) {
     logger.warning(
       withMigrationDocumentationLink(
         `Use of deprecated 'version-resolver.minor.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "minor"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.minor.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'minor'.`,
@@ -361,11 +353,7 @@ export function parseCategories(
       exclusive: false,
     })
   }
-  if (
-    deprecatedConfig['version-resolver'].patch.labels !==
-      configSchemaDefaults['version-resolver'].patch.labels &&
-    deprecatedConfig['version-resolver'].patch.labels.length > 0
-  ) {
+  if (deprecatedConfig['version-resolver'].patch.labels.length > 0) {
     logger.warning(
       withMigrationDocumentationLink(
         `Use of deprecated 'version-resolver.patch.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "patch"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.patch.labels' to a new category with type 'version-resolver' and 'semver-increment' set to 'patch'.`,

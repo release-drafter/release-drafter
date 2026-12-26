@@ -99,7 +99,7 @@ describe('version semantic parity', () => {
   describe('Release Drafter range validation', () => {
     const parseConfigWithRange = (range: string) =>
       mergeInputAndConfig({
-        config: configSchema.parse({
+        config: configSchema.assert({
           commitish: 'main',
           template: '$CHANGES',
           'filter-by-range': range,

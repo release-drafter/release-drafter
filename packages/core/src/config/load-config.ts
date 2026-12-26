@@ -1,18 +1,13 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
+import { TraversalError, type } from 'arktype'
 import { parse as parseYaml } from 'yaml'
-import {
-  looseObject,
-  prettifyError,
-  record,
-  strictObject,
-  string,
-  union,
-  ZodError,
-  enum as zenum,
-  null as znull,
-} from 'zod'
 import type { Repository } from '../types.ts'
 import { type Config, configSchema } from './config.schema.ts'
+import {
+  type ConfigFile,
+  configFileSchema,
+  type MergeStrategy,
+} from './extends.schema.ts'
 import {
   LocalConfigFileBoundaryError,
   type LocalConfigFileReader,
@@ -20,7 +15,6 @@ import {
 
 const SUPPORTED_EXTENSIONS = ['json', 'yml', 'yaml'] as const
 const MAX_EXTENDS_DEPTH = 33
-const MERGE_STRATEGIES = ['override', 'append', 'prepend'] as const
 
 /** Side-effect boundary for config-loader diagnostics. */
 export interface ConfigLogger {
@@ -55,7 +49,6 @@ export interface LoadConfigOptions {
   readLocalFile?: LocalConfigFileReader
 }
 
-type MergeStrategy = (typeof MERGE_STRATEGIES)[number]
 type Scheme = 'file' | 'github'
 
 type ConfigTarget = {
@@ -70,43 +63,10 @@ type ParsedTarget = ConfigTarget & {
   alternatives?: ConfigTarget[]
 }
 
-type ExtendsDeclaration = {
-  from: string
-  strategy: Record<string, MergeStrategy>
-}
-
-type ConfigFile = Record<string, unknown> & {
-  _extends?: ExtendsDeclaration
-}
-
 type LoadedConfig = {
   config: ConfigFile
   target: ConfigTarget
 }
-
-const mergeStrategySchema = zenum(MERGE_STRATEGIES)
-const extendsDeclarationSchema = union([
-  string(),
-  znull(),
-  strictObject({
-    from: string().regex(/\S/, "'from' must not be blank"),
-    strategy: record(string(), mergeStrategySchema).nullish(),
-  }),
-])
-  .optional()
-  .transform((value): ExtendsDeclaration | undefined => {
-    if (value == null || (typeof value === 'string' && value.trim() === '')) {
-      return undefined
-    }
-    if (typeof value === 'string') {
-      return { from: value.trim(), strategy: {} }
-    }
-    return { from: value.from.trim(), strategy: value.strategy ?? {} }
-  })
-
-const configFileSchema = looseObject({
-  _extends: extendsDeclarationSchema,
-})
 
 const sameRepository = (left: Repository, right: Repository): boolean =>
   left.owner === right.owner &&
@@ -443,16 +403,14 @@ const parseConfigFile = (
 
   rejectDangerousConfigKeys(rawConfig, target)
 
-  try {
-    return configFileSchema.parse(rawConfig) as ConfigFile
-  } catch (error) {
-    if (error instanceof ZodError) {
-      throw new Error(
-        `Invalid config inheritance envelope in ${describeTarget(target)}:\n${prettifyError(error)}`,
-      )
-    }
-    throw error
+  const parsed = configFileSchema(rawConfig)
+  if (parsed instanceof type.errors) {
+    throw new Error(
+      `Invalid config inheritance envelope in ${describeTarget(target)}:\n${parsed.summary}`,
+      { cause: new TraversalError(parsed) },
+    )
   }
+  return parsed
 }
 
 const loadSingleConfigFile = async (
@@ -737,14 +695,12 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
   }
 
   const merged = mergeConfigChain(files, options.logger)
-  try {
-    return configSchema.parse(merged)
-  } catch (error) {
-    if (error instanceof ZodError) {
-      throw new Error(
-        `Invalid merged config rooted at ${describeTarget(initial.target)}:\n${prettifyError(error)}`,
-      )
-    }
-    throw error
+  const parsed = configSchema(merged)
+  if (parsed instanceof type.errors) {
+    throw new Error(
+      `Invalid merged config rooted at ${describeTarget(initial.target)}:\n${parsed.summary}`,
+      { cause: new TraversalError(parsed) },
+    )
   }
+  return parsed
 }

@@ -1,6 +1,8 @@
 export type { ParsedConfig } from '../types.ts'
 export {
+  booleanOrStringBoolSchema,
   type CommonConfig,
+  commonConfigDefinition,
   commonConfigSchema,
 } from './common-config.schema.ts'
 export {
@@ -8,12 +10,20 @@ export {
   type ChangeConditionConfig,
   type Config,
   categorySchemaDefaults,
+  changeConditionSchema,
   changeConditionSchemaDefaults,
   configSchema,
-  configSchemaDefaults,
   type ExclusiveConfig,
-  exclusiveConfigSchema,
+  versionResolverDefaults,
 } from './config.schema.ts'
+export {
+  type ConfigFile,
+  configFileSchema,
+  type ExtendsDeclaration,
+  extendsDeclarationInputSchema,
+  extendsDeclarationSchema,
+  type MergeStrategy,
+} from './extends.schema.ts'
 export { type LoadConfigOptions, loadConfig } from './load-config.ts'
 export * from './local-config-file.ts'
 export { mergeInputAndConfig } from './merge-input-and-config.ts'

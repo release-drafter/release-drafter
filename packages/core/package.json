@@ -4,6 +4,9 @@
   "description": "Forge-neutral release drafting and orchestration.",
   "type": "module",
   "sideEffects": false,
+  "ark": {
+    "aot": true
+  },
   "engines": {
     "node": ">=24.16.0"
   },
@@ -24,13 +27,13 @@
     "test:run": "vp test run"
   },
   "dependencies": {
+    "arktype": "^3.0.11",
     "compare-versions": "^6.1.1",
     "conventional-commits-parser": "^7.1.5",
     "escape-string-regexp": "^5.0.0",
     "minimatch": "^11.0.19",
     "verkit": "0.5.0",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "yaml": "^2.9.1"
   },
   "license": "ISC",
   "devDependencies": {

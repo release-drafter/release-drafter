@@ -862,8 +862,7 @@ describe('drafter e2e', () => {
 
       expect(mocks.core.setFailed.mock.lastCall?.[0]).toMatchInlineSnapshot(`
         "Invalid Release Drafter config composed from github:oui (cchanche/proj@main):
-        ✖ Invalid input
-          → at replacers[0]"
+        replacers[0].search must be a string or replacers[0].section must be a string"
       `)
     })
 

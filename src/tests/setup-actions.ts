@@ -9,8 +9,6 @@
 import type { GitHubFetch } from '@release-drafter/github-adapter'
 import nock from 'nock'
 import { beforeEach, vi } from 'vite-plus/test'
-import type * as z from 'zod'
-import type { sharedInputSchema } from '#gh-actions/common/shared-input.schema.ts'
 import { mocks } from '#tests/mocks/index.ts'
 
 /**
@@ -47,14 +45,7 @@ vi.mock(import('@actions/core'), async (iom) => {
   return {
     ...om,
     ...mocks.core,
-    getInput: (name: string) => {
-      switch (name as keyof z.infer<typeof sharedInputSchema>) {
-        case 'token':
-          return 'test'
-        default:
-          return om.getInput(name) // will read from INPUT_* variables
-      }
-    },
+    getInput: (name: string) => (name === 'token' ? 'test' : om.getInput(name)), // will read from INPUT_* variables
   }
 })
 

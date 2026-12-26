@@ -29,13 +29,17 @@ const buildPayload = (
     },
     commits: params.commits ?? [],
     config: mergeInputAndConfig({
-      config: configSchema.parse({
-        commitish: 'main',
-        template:
-          'compare/$PREVIOUS_TAG...$RESOLVED_TAG; version=$RESOLVED_VERSION',
-        'tag-template': '$RESOLVED_VERSION',
-        ...params.config,
-      }),
+      config: configSchema.assert(
+        Object.fromEntries(
+          Object.entries({
+            commitish: 'main',
+            template:
+              'compare/$PREVIOUS_TAG...$RESOLVED_TAG; version=$RESOLVED_VERSION',
+            'tag-template': '$RESOLVED_VERSION',
+            ...params.config,
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ),
       input: {},
       logger: noopLogger,
     }),
@@ -120,7 +124,7 @@ describe('resolved tag in release bodies', () => {
 
   it('uses original titles for categorization and version resolution before title replacements', async () => {
     const payload = await buildPayload({
-      config: configSchema.parse({
+      config: configSchema.assert({
         template: '$CHANGES',
         'change-template': '$CHANGE_TITLE',
         categories: [
@@ -156,7 +160,11 @@ describe('resolved tag in release bodies', () => {
           'change-template': '$CHANGE_TITLE: $CHANGE_BODY',
           'change-body-escapes': '<@',
           replacers: [
-            { target, search: 'Visible', replace: 'Final' },
+            {
+              ...(target === undefined ? {} : { target }),
+              search: 'Visible',
+              replace: 'Final',
+            },
             {
               target: 'change-body',
               search: '/<!--.*?-->/gs',

@@ -68,8 +68,10 @@ describe('workspace foundation', () => {
       'check-pr/index': resolve('packages/gh-actions/src/check-pr/index.ts'),
       config: resolve('packages/gh-actions/src/config.ts'),
     })
-    expect(core.pack.inputOptions.external('zod')).toBe(true)
-    expect(publicPackageConfig.pack.inputOptions.external('zod')).toBe(false)
+    expect(core.pack.inputOptions.external('arktype')).toBe(true)
+    expect(publicPackageConfig.pack.inputOptions.external('arktype')).toBe(
+      false,
+    )
     expect(core.pack.inputOptions.external('@gitbeaker/rest')).toBe(false)
     expect(
       publicPackageConfig.pack.inputOptions.external('@gitbeaker/rest'),

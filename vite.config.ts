@@ -1,4 +1,5 @@
 import { builtinModules } from 'node:module'
+import { precompile } from '@ark/aot/unplugin'
 import {
   defaultClientConditions,
   defaultServerConditions,
@@ -59,7 +60,6 @@ export default defineConfig({
             '.node-version',
             'packages/autolabeler/dist/**',
             'packages/core/dist/**',
-            'packages/gh-actions/dist/**',
           ],
           output: [
             'schema.json',
@@ -183,6 +183,7 @@ export default defineConfig({
       'src/tests/fixtures/config/config-with-yaml-exception.yml',
     ],
   },
+  plugins: [precompile.vite()],
   resolve: {
     conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
     tsconfigPaths: true,

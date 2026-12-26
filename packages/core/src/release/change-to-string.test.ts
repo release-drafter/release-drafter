@@ -6,11 +6,15 @@ import { type ChangelogChange, changeToString } from './change-to-string.ts'
 
 const config = (overrides: Record<string, unknown> = {}) =>
   mergeInputAndConfig({
-    config: configSchema.parse({
-      template: '$CHANGES',
-      commitish: 'main',
-      ...overrides,
-    }),
+    config: configSchema.assert(
+      Object.fromEntries(
+        Object.entries({
+          template: '$CHANGES',
+          commitish: 'main',
+          ...overrides,
+        }).filter(([, value]) => value !== undefined),
+      ),
+    ),
     input: {},
     logger: noopLogger,
   })

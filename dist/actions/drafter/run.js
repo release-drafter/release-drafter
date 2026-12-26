@@ -1,5 +1,5 @@
-import { A as info, C as stringbool, D as context, S as string, c as writeActionOutputs, d as getRepository, f as noopLogger, i as sharedInputSchema, j as setFailed, l as actionLogger, o as defineActionInputNames, p as escapeStringRegexp, s as readActionInputs, u as getGitHubAdapter, x as object } from "../../chunks/config.js";
-import { C as changeForCategory, D as splitCommitMessage, E as commitAuthors, S as changeDate, T as commitAuthorKey, _ as filterChangesByPreCategories, a as COERCE, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigSchema, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as getChangelogCategories, w as changeTitle, x as needsPullRequestChangedFiles, y as getVersionResolverCategories } from "../../chunks/get-release-drafter-config.js";
+import { A as union1k1fv9g0ordwelTransform, Dt as info, F as union70lvwf156dqqyTransform, G as describeShape, J as failsIn, M as union70lvwf156dqqyAllows, N as union70lvwf156dqqyApply, O as union1k1fv9g0ordwelAllows, Ot as setFailed, P as union70lvwf156dqqyNode, Q as freeze, R as applyNodeErrors, S as commonConfigDefinition, St as transformsValid, T as create1qlp00v14uo0jp, U as checkInput, V as checkFacts, Z as failsWith, _t as setOwnValue, a as sharedActionInputDefinition, c as readActionInputs, ct as addMorphErrs, d as getGitHubAdapter, et as siteOf, f as getRepository, ft as failsVal, gt as runtimeConfig, ht as missingTextOf, i as resolveActionToken, k as union1k1fv9g0ordwelApply, l as writeActionOutputs, lt as computeDefaultValueMorph, m as escapeStringRegexp, o as intersectionva77sf1b4nkweAllows, p as noopLogger, pt as keepOwn, s as defineActionInputNames, st as Traversal, u as actionLogger, ut as copyOf, wt as context, x as booleanOrStringBoolSchema, xt as transformedInApply } from "../../chunks/config.js";
+import { C as changeDate, D as commitAuthors, E as commitAuthorKey, O as splitCommitMessage, S as needsPullRequestChangedFiles, T as changeTitle, _ as evaluateCategories, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as create1qjpmal167q2ol, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as changeForCategory, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
 var COERCE_EXACT = safeRegex(COERCE);
 var COERCE_FULL_EXACT = safeRegex(COERCE_FULL);
@@ -1605,17 +1605,206 @@ var draftRelease = async (params) => {
 		}))].sort()
 	};
 };
+// \0~arktype/apply1h50d5w1il1ihl
+var apply1h50d5w1il1ihl = (node, allows = node.allows, tTransform = node.tTransform) => {
+	return function RootApply(data, onFail) {
+		if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
+		const ctx = new Traversal(data, runtimeConfig);
+		const result = tTransform(data, ctx);
+		return ctx.hasError() ? ctx.fin(onFail) : result;
+	};
+};
+// \0~arktype/default1ndmbq80u6izbo
+var default1ndmbq80u6izbo = /* @__PURE__ */ (() => (() => {
+	const union70lvwf156dqqy = union70lvwf156dqqyNode;
+	return computeDefaultValueMorph("publish", create1qjpmal167q2ol(apply1h50d5w1il1ihl, union70lvwf156dqqy), false, {
+		alters: true,
+		ctxMorph: true,
+		tfs: true
+	});
+})())();
+// \0~arktype/intersection1fge4b50l93jq8-1vbc5c215x2w9e
+var intersection1fge4b50l93jq8R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") };
+var intersection1fge4b50l93jq8R7 = default1ndmbq80u6izbo;
+var intersection1fge4b50l93jq8Apply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	return (!("config-name" in data) || !(!(typeof data["config-name"] === "string") && (!ctx?._e || failsVal(ctx, data, "config-name", "domain", "a string")))) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection1fge4b50l93jq8R2.m)) && (!("from" in data) || !(!(typeof data.from === "string") && (!ctx?._e || failsVal(ctx, data, "from", "domain", "a string")))) && (!("name" in data) || !(!(typeof data.name === "string") && (!ctx?._e || failsVal(ctx, data, "name", "domain", "a string")))) && (!("tag" in data) || !(!(typeof data.tag === "string") && (!ctx?._e || failsVal(ctx, data, "tag", "domain", "a string")))) && (!("version" in data) || !(!(typeof data.version === "string") && (!ctx?._e || failsVal(ctx, data, "version", "domain", "a string")))) && optionalg6j5460at0usjApply(data, ctx) && optional1fwzlle1rytr73Apply(data, ctx) && optionall0rmd407ruvmzApply(data, ctx) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || !(!(typeof data["prerelease-identifier"] === "string") && (!ctx?._e || failsVal(ctx, data, "prerelease-identifier", "domain", "a string")))) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || !(!(typeof data.commitish === "string") && (!ctx?._e || failsVal(ctx, data, "commitish", "domain", "a string")))) && (!("header" in data) || !(!(typeof data.header === "string") && (!ctx?._e || failsVal(ctx, data, "header", "domain", "a string")))) && (!("footer" in data) || !(!(typeof data.footer === "string") && (!ctx?._e || failsVal(ctx, data, "footer", "domain", "a string")))) && (!("filter-by-range" in data) || !(!(typeof data["filter-by-range"] === "string") && (!ctx?._e || failsVal(ctx, data, "filter-by-range", "domain", "a string"))));
+};
+var optionalg6j5460at0usjApply = (data, ctx) => {
+	if ("publish" in data) {
+		ctx.path.push("publish");
+		if (transformsValid(ctx) && union70lvwf156dqqyAllows(data.publish, ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data.publish, ctx));
+		else if (!union70lvwf156dqqyApply(data.publish, ctx)) {
+			ctx.path.pop();
+			return false;
+		}
+		ctx.path.pop();
+	}
+	return true;
+};
+var optional1fwzlle1rytr73Apply = (data, ctx) => {
+	if ("dry-run" in data) {
+		ctx.path.push("dry-run");
+		if (transformsValid(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
+		else if (!union70lvwf156dqqyApply(data["dry-run"], ctx)) {
+			ctx.path.pop();
+			return false;
+		}
+		ctx.path.pop();
+	}
+	return true;
+};
+var optionall0rmd407ruvmzApply = (data, ctx) => {
+	if ("latest" in data) {
+		ctx.path.push("latest");
+		if (transformsValid(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) transformedInApply(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
+		else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) {
+			ctx.path.pop();
+			return false;
+		}
+		ctx.path.pop();
+	}
+	return true;
+};
+var optionalj9fxvx0y3q7gkApply = (data, ctx) => {
+	if ("prerelease" in data) {
+		ctx.path.push("prerelease");
+		if (transformsValid(ctx) && union70lvwf156dqqyAllows(data.prerelease, ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data.prerelease, ctx));
+		else if (!union70lvwf156dqqyApply(data.prerelease, ctx)) {
+			ctx.path.pop();
+			return false;
+		}
+		ctx.path.pop();
+	}
+	return true;
+};
+var optional1dey0ae06icf19Apply = (data, ctx) => {
+	if ("include-pre-releases" in data) {
+		ctx.path.push("include-pre-releases");
+		if (transformsValid(ctx) && union70lvwf156dqqyAllows(data["include-pre-releases"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["include-pre-releases"], ctx));
+		else if (!union70lvwf156dqqyApply(data["include-pre-releases"], ctx)) {
+			ctx.path.pop();
+			return false;
+		}
+		ctx.path.pop();
+	}
+	return true;
+};
+var structure18dr8jd05492tfTransform = (data, ctx) => {
+	"use strict";
+	const errN = ctx.errN;
+	let out = data;
+	const value0 = data.publish;
+	let transformed0 = value0;
+	if ("publish" in data) {
+		ctx.path.push("publish");
+		transformed0 = union70lvwf156dqqyTransform(value0, ctx);
+		ctx.path.pop();
+	}
+	if (!Object.is(transformed0, value0)) {
+		out = copyOf(data);
+		setOwnValue(out, "publish", transformed0);
+	}
+	const value1 = data["dry-run"];
+	let transformed1 = value1;
+	if ("dry-run" in data) {
+		ctx.path.push("dry-run");
+		transformed1 = union70lvwf156dqqyTransform(value1, ctx);
+		ctx.path.pop();
+	}
+	if (!Object.is(transformed1, value1)) {
+		if (out === data) out = copyOf(data);
+		setOwnValue(out, "dry-run", transformed1);
+	}
+	const value2 = data.latest;
+	let transformed2 = value2;
+	if ("latest" in data) {
+		ctx.path.push("latest");
+		transformed2 = union1k1fv9g0ordwelTransform(value2, ctx);
+		ctx.path.pop();
+	}
+	if (!Object.is(transformed2, value2)) {
+		if (out === data) out = copyOf(data);
+		setOwnValue(out, "latest", transformed2);
+	}
+	const value3 = data.prerelease;
+	let transformed3 = value3;
+	if ("prerelease" in data) {
+		ctx.path.push("prerelease");
+		transformed3 = union70lvwf156dqqyTransform(value3, ctx);
+		ctx.path.pop();
+	}
+	if (!Object.is(transformed3, value3)) {
+		if (out === data) out = copyOf(data);
+		setOwnValue(out, "prerelease", transformed3);
+	}
+	const value4 = data["include-pre-releases"];
+	let transformed4 = value4;
+	if ("include-pre-releases" in data) {
+		ctx.path.push("include-pre-releases");
+		transformed4 = union70lvwf156dqqyTransform(value4, ctx);
+		ctx.path.pop();
+	}
+	if (!Object.is(transformed4, value4)) {
+		if (out === data) out = copyOf(data);
+		setOwnValue(out, "include-pre-releases", transformed4);
+	}
+	if (ctx.errN > errN) return data;
+	if (!("config-name" in data)) {
+		if (out === data) out = copyOf(data);
+		out["config-name"] = "release-drafter.yml";
+	}
+	if (!("publish" in data)) {
+		if (out === data) out = copyOf(data);
+		const defaulted = intersection1fge4b50l93jq8R7(out, ctx);
+		if (defaulted !== out) addMorphErrs(ctx, defaulted);
+	}
+	if (ctx.errN > errN) return data;
+	if (out !== data) keepOwn(out, data, "config-name", "token", "from", "name", "tag", "version", "publish", "dry-run", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range");
+	return out;
+};
+var intersection1fge4b50l93jq8Transform = structure18dr8jd05492tfTransform;
+var intersection1fge4b50l93jq8 = [
+	(data) => {
+		if (!(data instanceof Object || Object(data) === data)) return false;
+		if (!((!("config-name" in data) || !!(typeof data["config-name"] === "string")) && intersectionva77sf1b4nkweAllows(data.token) && (!("from" in data) || !!(typeof data.from === "string")) && (!("name" in data) || !!(typeof data.name === "string")) && (!("tag" in data) || !!(typeof data.tag === "string")) && (!("version" in data) || !!(typeof data.version === "string")) && (!("publish" in data) || !!union70lvwf156dqqyAllows(data.publish)) && (!("dry-run" in data) || !!union70lvwf156dqqyAllows(data["dry-run"])) && (!("latest" in data) || !!union1k1fv9g0ordwelAllows(data.latest)) && (!("prerelease" in data) || !!union70lvwf156dqqyAllows(data.prerelease)) && (!("prerelease-identifier" in data) || !!(typeof data["prerelease-identifier"] === "string")) && (!("include-pre-releases" in data) || !!union70lvwf156dqqyAllows(data["include-pre-releases"])) && (!("commitish" in data) || !!(typeof data.commitish === "string")) && (!("header" in data) || !!(typeof data.header === "string")) && (!("footer" in data) || !!(typeof data.footer === "string")) && (!("filter-by-range" in data) || !!(typeof data["filter-by-range"] === "string")))) return false;
+		return true;
+	},
+	intersection1fge4b50l93jq8Apply,
+	intersection1fge4b50l93jq8Transform
+];
+var intersection1fge4b50l93jq8Node = /* @__PURE__ */ (() => freeze({
+	tfs: true,
+	tApply: intersection1fge4b50l93jq8[1],
+	tTransform: intersection1fge4b50l93jq8[2],
+	allows: intersection1fge4b50l93jq8[0]
+}))();
+// \0~arktype/applyvul0hz0rb21si
+var applyvul0hz0rb21si = (node, allows = node.allows, tTransform = node.tTransform) => {
+	return function RootApply(data, onFail) {
+		if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
+		const ctx = new Traversal(data, runtimeConfig);
+		const result = tTransform(data, ctx);
+		return ctx.hasError() ? ctx.fin(onFail) : result;
+	};
+};
+// \0~arktype/iwxu061yxjirf-j7iwrv1dyfs7x
+var created0 = /* @__PURE__ */ (() => {
+	return create1qlp00v14uo0jp(applyvul0hz0rb21si, intersection1fge4b50l93jq8Node);
+})();
+var factory0 = (p0, p1, p2) => {
+	checkFacts(describeShape(p0), "an object with keys config-name, token");
+	checkInput(p0["config-name"], "string = 'release-drafter.yml'");
+	checkFacts(describeShape(p2), "an object with keys latest?, prerelease?, prerelease-identifier?, include-pre-releases?, commitish?, header?, footer?, filter-by-range?");
+	checkInput(p2["prerelease-identifier?"], "string");
+	checkInput(p2["commitish?"], "string");
+	checkInput(p2["header?"], "string");
+	checkInput(p2["footer?"], "string");
+	checkInput(p2["filter-by-range?"], "string");
+	return created0;
+};
 // packages/gh-actions/src/drafter/action-input.schema.ts
-var exclusiveInputSchema = object({
-	"config-name": string().optional().default("release-drafter.yml"),
-	/** Ref, tag, branch, or commit SHA used only as the change comparison base. */
-	from: string().optional(),
-	name: string().optional(),
-	tag: string().optional(),
-	version: string().optional(),
-	publish: stringbool().optional().default(false)
-}).and(sharedInputSchema);
-var actionInputSchema = exclusiveInputSchema.and(commonConfigSchema);
+var actionInputSchema = /* @__PURE__ */ factory0(sharedActionInputDefinition, booleanOrStringBoolSchema, commonConfigDefinition);
 // packages/gh-actions/src/drafter/action-metadata.ts
 var actionInputNames = defineActionInputNames()([
 	"config-name",
@@ -1649,7 +1838,7 @@ var actionOutputNames = [
 	"labels"
 ];
 // packages/gh-actions/src/drafter/get-action-inputs.ts
-var getActionInput = () => actionInputSchema.parse(readActionInputs(actionInputNames));
+var getActionInput = () => actionInputSchema.assert(resolveActionToken(readActionInputs(actionInputNames)));
 // packages/gh-actions/src/drafter/get-config.ts
 var getConfig = async (configName, token) => {
 	return getReleaseDrafterConfig(configName, context, token);

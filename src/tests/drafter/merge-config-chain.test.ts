@@ -1,4 +1,4 @@
-import { ZodError } from 'zod'
+import { TraversalError } from 'arktype'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   configFileSchema,
@@ -15,7 +15,7 @@ const target = (filepath: string): ConfigTarget => ({
 
 /** builds a chain entry; pass entries leaf-first, like getConfigFiles returns them */
 const entry = (filepath: string, config: Record<string, unknown>) => ({
-  config: configFileSchema.parse(config),
+  config: configFileSchema.assert(config),
   fetchedFrom: target(filepath),
 })
 
@@ -229,7 +229,7 @@ describe('mergeConfigChain', () => {
 
 describe('extendsDeclarationSchema', () => {
   it('should normalize the plain target string form', () => {
-    expect(extendsDeclarationSchema.parse('base.yml')).toEqual({
+    expect(extendsDeclarationSchema.assert('base.yml')).toEqual({
       from: 'base.yml',
       strategy: {},
     })
@@ -237,7 +237,7 @@ describe('extendsDeclarationSchema', () => {
 
   it('should normalize the mapping form with per-key strategies', () => {
     expect(
-      extendsDeclarationSchema.parse({
+      extendsDeclarationSchema.assert({
         from: 'base.yml',
         strategy: { categories: 'append' },
       }),
@@ -245,38 +245,38 @@ describe('extendsDeclarationSchema', () => {
   })
 
   it('should return undefined for absent or null values', () => {
-    expect(extendsDeclarationSchema.parse(undefined)).toBeUndefined()
-    expect(extendsDeclarationSchema.parse(null)).toBeUndefined()
+    expect(extendsDeclarationSchema.assert(undefined)).toBeUndefined()
+    expect(extendsDeclarationSchema.assert(null)).toBeUndefined()
   })
 
   it('should treat an empty or blank string as absent', () => {
-    expect(extendsDeclarationSchema.parse('')).toBeUndefined()
-    expect(extendsDeclarationSchema.parse('   ')).toBeUndefined()
+    expect(extendsDeclarationSchema.assert('')).toBeUndefined()
+    expect(extendsDeclarationSchema.assert('   ')).toBeUndefined()
   })
 
   it('should treat a null strategy (empty YAML key) as no strategies', () => {
     expect(
-      extendsDeclarationSchema.parse({ from: 'base.yml', strategy: null }),
+      extendsDeclarationSchema.assert({ from: 'base.yml', strategy: null }),
     ).toEqual({ from: 'base.yml', strategy: {} })
   })
 
   it('should throw when the mapping form has no from', () => {
     expect(() =>
-      extendsDeclarationSchema.parse({
+      extendsDeclarationSchema.assert({
         strategy: { categories: 'append' },
       }),
     ).toThrow(/from/)
   })
 
   it('should throw when the mapping form has a blank from target', () => {
-    expect(() => extendsDeclarationSchema.parse({ from: '   ' })).toThrow(
+    expect(() => extendsDeclarationSchema.assert({ from: '   ' })).toThrow(
       /from/,
     )
   })
 
   it('should throw on unknown keys in the mapping form', () => {
     expect(() =>
-      extendsDeclarationSchema.parse({
+      extendsDeclarationSchema.assert({
         from: 'base.yml',
         stratagy: { categories: 'append' },
       }),
@@ -285,7 +285,7 @@ describe('extendsDeclarationSchema', () => {
 
   it('should throw on an unknown strategy value', () => {
     expect(() =>
-      extendsDeclarationSchema.parse({
+      extendsDeclarationSchema.assert({
         from: 'base.yml',
         strategy: { categories: 'concat' },
       }),
@@ -294,7 +294,7 @@ describe('extendsDeclarationSchema', () => {
 
   it('should throw when strategy is not a mapping', () => {
     expect(() =>
-      extendsDeclarationSchema.parse({
+      extendsDeclarationSchema.assert({
         from: 'base.yml',
         strategy: 'append',
       }),
@@ -302,6 +302,8 @@ describe('extendsDeclarationSchema', () => {
   })
 
   it('should throw when _extends is neither a string nor a mapping', () => {
-    expect(() => extendsDeclarationSchema.parse(['base.yml'])).toThrow(ZodError)
+    expect(() => extendsDeclarationSchema.assert(['base.yml'])).toThrow(
+      TraversalError,
+    )
   })
 })
