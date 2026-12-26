@@ -3,6 +3,7 @@
   "version": "8.0.0",
   "description": "Private GitLab forge adapter for Release Drafter.",
   "type": "module",
+  "sideEffects": false,
   "engines": {
     "node": ">=24.16.0"
   },

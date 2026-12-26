@@ -1,13 +1,8 @@
-import {
-  open as nodeOpen,
-  realpath as nodeRealpath,
-  stat as nodeStat,
-} from 'node:fs/promises'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
 import {
   type CommonConfig,
-  createLocalConfigFileReader,
+  createNodeLocalConfigFileReader,
   type DraftReleaseResult,
   draftRelease,
   evaluatePullRequest,
@@ -142,13 +137,6 @@ export const DEFAULT_SERVER_URLS: Record<ForgeName, string> = {
 const writeLine = (stream: WritableStream, message: string) => {
   stream.write(`${message}\n`)
 }
-
-export const createNodeLocalConfigFileReader = (): LocalConfigFileReader =>
-  createLocalConfigFileReader({
-    open: nodeOpen,
-    realpath: nodeRealpath,
-    stat: nodeStat,
-  })
 
 const createLogger = (stderr: WritableStream): Logger => ({
   debug() {},

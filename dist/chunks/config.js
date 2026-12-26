@@ -1,6 +1,7 @@
 import * as os from "node:os";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
+import { open, realpath, stat } from "node:fs/promises";
 import path, { dirname, isAbsolute, posix, relative, resolve, sep as sep$1 } from "node:path";
 import { constants, existsSync, readFileSync } from "node:fs";
 import process$1 from "node:process";
@@ -4094,13 +4095,46 @@ function _preferredQuotedStyle(layout) {
 	return layout.presenterOptions.quoteStyle === "single" && hasBit(layout.allowedStylesMask, SCALAR_STYLE.SINGLE_QUOTED) ? SCALAR_STYLE.SINGLE_QUOTED : SCALAR_STYLE.DOUBLE_QUOTED;
 }
 var SRC_S_WHITE = "[ \\t]", SRC_NB_CHAR = "(?:(?!(?:[\\n\\r]|\\uFEFF))[\\x09\\x0A\\x0D\\x20-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFFFD\\u{10000}-\\u{10FFFF}])", SRC_NS_CHAR = `(?:(?!${SRC_S_WHITE})${SRC_NB_CHAR})`, SRC_NB_JSON = "[\\x09\\x20-\\uD7FF\\uE000-\\uFFFF\\u{10000}-\\u{10FFFF}]", SRC_C_INDICATOR = "[-?:,\\[\\]{}#&*!|>'\"%@`]", SRC_NS_PLAIN_SAFE_FLOW_OUT = SRC_NS_CHAR, SRC_NS_PLAIN_SAFE_FLOW_IN = `(?:(?![,\\[\\]{}])${SRC_NS_CHAR})`, SRC_NS_PLAIN_FIRST_FLOW_OUT = `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))`, SRC_NS_PLAIN_FIRST_FLOW_IN = `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))`, SRC_NS_PLAIN_CHAR_FLOW_OUT = `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_OUT})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))#*`, SRC_NS_PLAIN_CHAR_FLOW_IN = `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_IN})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))#*`, SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_OUT})*`, SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_IN})*`, SRC_NS_PLAIN_ONE_LINE_FLOW_OUT = `${SRC_NS_PLAIN_FIRST_FLOW_OUT}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`, SRC_NS_PLAIN_ONE_LINE_FLOW_IN = `${SRC_NS_PLAIN_FIRST_FLOW_IN}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`, SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_OUT, SRC_NS_PLAIN_ONE_LINE_FLOW_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_IN, SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT = `\\n+${SRC_NS_PLAIN_CHAR_FLOW_OUT}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`, SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN = `\\n+${SRC_NS_PLAIN_CHAR_FLOW_IN}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`, SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT = `${SRC_NS_PLAIN_ONE_LINE_FLOW_OUT}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT})*`, SRC_NS_PLAIN_MULTI_LINE_FLOW_IN = `${SRC_NS_PLAIN_ONE_LINE_FLOW_IN}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN})*`;
-RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_IN})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_FLOW_KEY})$`, "u"), RegExp(`^(?:${SRC_NB_JSON})*$`, "u"), RegExp(`^(?:${SRC_NB_JSON}|\\n)*$`, "u"), RegExp(`^(?:${SRC_NB_CHAR}|\\n)*$`, "u"), Object.keys(DEFAULT_SCALAR_STYLE_RULES).map((name) => Reflect.get(DEFAULT_SCALAR_STYLE_RULES, name)), EVENT_ID.DOCUMENT, EVENT_ID.SEQUENCE, EVENT_ID.MAPPING, EVENT_ID.SCALAR, EVENT_ID.ALIAS, EVENT_ID.POP, SCALAR_STYLE.PLAIN, SCALAR_STYLE.SINGLE_QUOTED, SCALAR_STYLE.DOUBLE_QUOTED, SCALAR_STYLE.LITERAL_BLOCK, SCALAR_STYLE.FOLDED_BLOCK, COLLECTION_STYLE.BLOCK, COLLECTION_STYLE.FLOW, CHOMPING_MODE.CLIP, CHOMPING_MODE.STRIP, CHOMPING_MODE.KEEP, constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), constants.O_RDONLY | (typeof constants.O_DIRECTORY == "number" ? constants.O_DIRECTORY : 0);
-var LocalConfigFileBoundaryError = class extends Error {
+RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_IN})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_FLOW_KEY})$`, "u"), RegExp(`^(?:${SRC_NB_JSON})*$`, "u"), RegExp(`^(?:${SRC_NB_JSON}|\\n)*$`, "u"), RegExp(`^(?:${SRC_NB_CHAR}|\\n)*$`, "u"), Object.keys(DEFAULT_SCALAR_STYLE_RULES).map((name) => Reflect.get(DEFAULT_SCALAR_STYLE_RULES, name)), EVENT_ID.DOCUMENT, EVENT_ID.SEQUENCE, EVENT_ID.MAPPING, EVENT_ID.SCALAR, EVENT_ID.ALIAS, EVENT_ID.POP, SCALAR_STYLE.PLAIN, SCALAR_STYLE.SINGLE_QUOTED, SCALAR_STYLE.DOUBLE_QUOTED, SCALAR_STYLE.LITERAL_BLOCK, SCALAR_STYLE.FOLDED_BLOCK, COLLECTION_STYLE.BLOCK, COLLECTION_STYLE.FLOW, CHOMPING_MODE.CLIP, CHOMPING_MODE.STRIP, CHOMPING_MODE.KEEP;
+// packages/core/src/config/local-config-file.ts
+var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), LOCAL_CONFIG_CWD_FLAGS = constants.O_RDONLY | (typeof constants.O_DIRECTORY == "number" ? constants.O_DIRECTORY : 0), LocalConfigFileBoundaryError = class extends Error {
 	reason;
 	constructor(message, reason) {
 		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
 	}
-}, SUPPORTED_EXTENSIONS = [
+}, isWithin = (parent, candidate) => {
+	let relativePath = relative(parent, candidate);
+	return !(!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep$1}`) || isAbsolute(relativePath));
+}, sameFile = (opened, canonical) => opened.dev === canonical.dev && opened.ino === canonical.ino, assertSameFile = (opened, canonical) => {
+	if (!sameFile(opened, canonical)) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
+}, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
+	let cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS);
+	try {
+		let canonicalCwd = await fileSystem.realpath(cwd), cwdIdentity = await cwdHandle.stat();
+		assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
+		let handle = await fileSystem.open(path, LOCAL_CONFIG_OPEN_FLAGS);
+		try {
+			let canonicalPath = await fileSystem.realpath(path);
+			if (!isWithin(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
+			let [openedIdentity, canonicalIdentity] = await Promise.all([handle.stat(), fileSystem.stat(canonicalPath)]);
+			assertSameFile(openedIdentity, canonicalIdentity), assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
+			let contents = await handle.readFile({ encoding: "utf8" });
+			return assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd)), {
+				contents,
+				canonicalCwd,
+				canonicalPath
+			};
+		} finally {
+			await handle.close();
+		}
+	} finally {
+		await cwdHandle.close();
+	}
+}, createNodeLocalConfigFileReader = () => createLocalConfigFileReader({
+	open,
+	realpath,
+	stat
+}), SUPPORTED_EXTENSIONS = [
 	"json",
 	"yml",
 	"yaml"
@@ -4255,10 +4289,10 @@ var LocalConfigFileBoundaryError = class extends Error {
 			rejectDangerousConfigKeys(value[key], target, keyPath, visited);
 		}
 	}
-}, parseConfigFile = (contents, target) => {
+}, parseYaml = (contents) => load(contents, { maxAliases: 25 }), parseConfigFile = (contents, target) => {
 	let extension = target.path.split(".").pop()?.toLowerCase(), rawConfig;
 	try {
-		rawConfig = extension === "json" ? JSON.parse(contents) : load(contents, { maxAliases: 25 });
+		rawConfig = extension === "json" ? JSON.parse(contents) : parseYaml(contents);
 	} catch (error) {
 		let detail = error instanceof Error ? error.message : String(error);
 		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
@@ -5385,13 +5419,6 @@ var DEFAULT_DO_NOT_RETRY = [
 			} : {}
 		};
 	}
-}, getConfigFileFromFs = (normalizedFilepath) => {
-	if (isAbsolute(normalizedFilepath)) throw Error(`Absolute paths are not supported for config file path: ${normalizedFilepath}`);
-	if (!process$1.env.GITHUB_WORKSPACE) throw Error("env GITHUB_WORKSPACE is not set. Cannot resolve local repo path.");
-	let repoRoot = process$1.env.GITHUB_WORKSPACE, configPath = path.join(repoRoot, normalizedFilepath);
-	if (info(`Looking for config locally at ${configPath}...`), !existsSync(repoRoot)) throw Error(`Root repo path does not exist: ${repoRoot}`);
-	if (!existsSync(configPath)) throw Error(`Config file not found: ${configPath}. Did you clone your sources ? (ex: using @actions/checkout)`);
-	return info(`Loading from file: ${configPath}`), readFileSync(configPath, "utf8");
 }, getConfigFileFromRepo = async (configTarget, token = process$1.env.GITHUB_TOKEN ?? "") => fetchGitHubRepositoryConfig(getGitHubOctokit(token), {
 	repository: {
 		owner: configTarget.repo.owner,
@@ -5408,13 +5435,19 @@ var DEFAULT_DO_NOT_RETRY = [
 		owner: target.repository.owner,
 		repo: target.repository.name
 	}
-}), readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
-	let relativePath = workspaceRoot ? path.relative(workspaceRoot, configPath) : configPath;
-	return {
-		contents: getConfigFileFromFs(relativePath),
-		canonicalCwd: workspaceRoot,
-		canonicalPath: path.join(workspaceRoot, relativePath)
-	};
+}), nodeLocalConfigReader = createNodeLocalConfigFileReader(), readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
+	if (!workspaceRoot) throw Error("env GITHUB_WORKSPACE is not set. Cannot resolve local repo path.");
+	info(`Looking for config locally at ${configPath}...`);
+	try {
+		let file = await nodeLocalConfigReader(configPath, workspaceRoot);
+		return info(`Loading from file: ${configPath}`), file;
+	} catch (error) {
+		if (error?.code === "ENOENT") {
+			let failedPath = error.path;
+			throw failedPath && path.resolve(failedPath) === path.resolve(workspaceRoot) ? Error(`Root repo path does not exist: ${workspaceRoot}`, { cause: error }) : Error(`Config file not found: ${configPath}. Did you clone your sources ? (ex: using @actions/checkout)`, { cause: error });
+		}
+		throw error;
+	}
 };
 async function composeConfigGet(configFilename, currentContext, token) {
 	debug(`composeConfigGet: Starting config composition with filename: ${configFilename}`), debug(`composeConfigGet: Current context - repo: ${currentContext.repo.owner}/${currentContext.repo.repo}, ref: ${currentContext.ref}`);

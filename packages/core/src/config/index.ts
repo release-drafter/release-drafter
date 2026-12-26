@@ -35,6 +35,7 @@ export {
   type LoadConfigOptions,
   loadConfig,
   loadConfigChain,
+  parseYaml,
 } from './load-config.ts'
 export * from './local-config-file.ts'
 export { mergeInputAndConfig } from './merge-input-and-config.ts'

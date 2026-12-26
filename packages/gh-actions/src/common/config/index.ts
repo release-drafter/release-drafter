@@ -4,6 +4,7 @@ import * as core from '@actions/core'
 import {
   ConfigLoadError,
   type ConfigTarget as CoreConfigTarget,
+  createNodeLocalConfigFileReader,
   type LocalConfigFileReader,
   loadConfigChain,
 } from '@release-drafter/core'
@@ -13,7 +14,6 @@ import {
   type ConfigTarget,
   describeConfigTarget,
 } from './config-error.ts'
-import { getConfigFileFromFs } from './get-config-file-from-fs.ts'
 import { getConfigFileFromRepo } from './get-config-file-from-repo.ts'
 
 const toActionConfigTarget = (target: CoreConfigTarget): ConfigTarget => ({
@@ -26,18 +26,39 @@ const toActionConfigTarget = (target: CoreConfigTarget): ConfigTarget => ({
   },
 })
 
+const nodeLocalConfigReader = createNodeLocalConfigFileReader()
+
 const readWorkspaceConfigFile: LocalConfigFileReader = async (
   configPath,
   workspaceRoot,
 ) => {
-  const relativePath = workspaceRoot
-    ? path.relative(workspaceRoot, configPath)
-    : configPath
-  const contents = getConfigFileFromFs(relativePath)
-  return {
-    contents,
-    canonicalCwd: workspaceRoot,
-    canonicalPath: path.join(workspaceRoot, relativePath),
+  if (!workspaceRoot) {
+    throw new Error(
+      'env GITHUB_WORKSPACE is not set. Cannot resolve local repo path.',
+    )
+  }
+  core.info(`Looking for config locally at ${configPath}...`)
+  try {
+    const file = await nodeLocalConfigReader(configPath, workspaceRoot)
+    core.info(`Loading from file: ${configPath}`)
+    return file
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      const failedPath = (error as NodeJS.ErrnoException).path
+      if (
+        failedPath &&
+        path.resolve(failedPath) === path.resolve(workspaceRoot)
+      ) {
+        throw new Error(`Root repo path does not exist: ${workspaceRoot}`, {
+          cause: error,
+        })
+      }
+      throw new Error(
+        `Config file not found: ${configPath}. Did you clone your sources ? (ex: using @actions/checkout)`,
+        { cause: error },
+      )
+    }
+    throw error
   }
 }
 

@@ -1,6 +1,5 @@
 import {
   createForgeAdapter as createCliForgeAdapter,
-  createNodeLocalConfigFileReader,
   DEFAULT_SERVER_URLS,
 } from '@release-drafter/cli'
 import * as releaseDrafterCore from '@release-drafter/core'
@@ -41,7 +40,7 @@ export const loadConfig = async (
     cwd: options.cwd ?? process.cwd(),
     reader: options.adapter,
     logger,
-    readLocalFile: createNodeLocalConfigFileReader(),
+    readLocalFile: releaseDrafterCore.createNodeLocalConfigFileReader(),
   })
   return releaseDrafterCore.mergeInputAndConfig({
     config,
