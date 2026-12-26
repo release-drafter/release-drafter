@@ -87,7 +87,6 @@ const createAdapter = (options?: {
   )
   const adapter = {
     capabilities: { draftReleases: true },
-    octokit: { rest: { repos: { get } } },
     getDefaultBranch: vi.fn<NonNullable<CliAdapter['getDefaultBranch']>>(
       async (repository) => {
         const response = await get({
