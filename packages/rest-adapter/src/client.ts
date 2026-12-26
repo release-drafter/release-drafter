@@ -1,10 +1,21 @@
-import type { Logger, Repository } from '@release-drafter/core'
+import {
+  formatErrorMessage,
+  type Logger,
+  mapConcurrent,
+  noopLogger,
+  readBoundedBody,
+  type Repository,
+  redactToken,
+  trimTrailingSlashes,
+} from '@release-drafter/core'
 import type {
   Fetch,
   RestAdapterLimits,
   RestAdapterOptions,
   RestForgeProfile,
 } from './types.ts'
+
+export { mapConcurrent }
 
 export const defaultRestAdapterLimits: RestAdapterLimits = {
   timeoutMs: 10_000,
@@ -41,60 +52,14 @@ export class RequestBudget {
   }
 }
 
-const withoutTrailingSlash = (value: string) => value.replace(/\/+$/, '')
-
 export const deriveApiUrl = (
   profile: RestForgeProfile,
   options: RestAdapterOptions,
   repository: Repository,
 ) => {
-  if (options.apiUrl) return withoutTrailingSlash(options.apiUrl)
+  if (options.apiUrl) return trimTrailingSlashes(options.apiUrl)
   const serverUrl = options.serverUrl ?? repository.serverUrl
-  return `${withoutTrailingSlash(serverUrl)}${profile.apiPath}`
-}
-
-const redact = (value: string, token: string) => {
-  if (!token) return value
-  return value.split(token).join('[REDACTED]')
-}
-
-const asErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error)
-
-const readBoundedBody = async (response: Response, maximum: number) => {
-  const advertisedLength = Number(response.headers.get('content-length'))
-  if (Number.isFinite(advertisedLength) && advertisedLength > maximum) {
-    throw new Error(
-      `REST response exceeded the ${maximum} byte response-size limit`,
-    )
-  }
-  if (!response.body) return new Uint8Array()
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-  let length = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      length += value.byteLength
-      if (length > maximum) {
-        await reader.cancel()
-        throw new Error(
-          `REST response exceeded the ${maximum} byte response-size limit`,
-        )
-      }
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  const bytes = new Uint8Array(length)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return bytes
+  return `${trimTrailingSlashes(serverUrl)}${profile.apiPath}`
 }
 
 export class RestClient {
@@ -114,12 +79,7 @@ export class RestClient {
       throw new Error('An injected native fetch implementation is required')
     }
     this.token = options.token
-    this.logger = options.logger ?? {
-      debug() {},
-      info() {},
-      warning() {},
-      error() {},
-    }
+    this.logger = options.logger ?? noopLogger
     this.limits = { ...defaultRestAdapterLimits, ...options.limits }
     for (const [name, value] of Object.entries(this.limits)) {
       if (!Number.isSafeInteger(value) || value <= 0) {
@@ -170,13 +130,13 @@ export class RestClient {
           ? {}
           : { body: JSON.stringify(params.body) }),
       })
-      const bytes = await readBoundedBody(response, maxBytes)
+      const bytes = await readBoundedBody(response, maxBytes, 'REST')
       const text = new TextDecoder().decode(bytes)
       if (response.status === 404 && params.notFound === 'return-undefined') {
         return undefined
       }
       if (!response.ok) {
-        const safeBody = redact(text, this.token).slice(0, 500)
+        const safeBody = redactToken(text, this.token).slice(0, 500)
         throw new Error(
           `REST ${method} request failed with ${response.status}${safeBody ? `: ${safeBody}` : ''}`,
         )
@@ -186,12 +146,12 @@ export class RestClient {
         return { data: JSON.parse(text) as T, headers: response.headers }
       } catch (error) {
         throw new Error(
-          `REST ${method} response was not valid JSON: ${redact(asErrorMessage(error), this.token)}`,
+          `REST ${method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
         )
       }
     } catch (error) {
       const timedOut = controller.signal.aborted
-      const detail = redact(asErrorMessage(error), this.token)
+      const detail = redactToken(formatErrorMessage(error), this.token)
       if (detail.startsWith('REST ')) throw new Error(detail)
       throw new Error(
         timedOut
@@ -273,28 +233,4 @@ export class RestClient {
       `REST pagination reached the ${this.limits.maxPages} page limit before proving completion`,
     )
   }
-}
-
-export const mapConcurrent = async <Input, Output>(
-  inputs: readonly Input[],
-  concurrency: number,
-  callback: (input: Input, index: number) => Promise<Output>,
-): Promise<Output[]> => {
-  if (!Number.isSafeInteger(concurrency) || concurrency <= 0) {
-    throw new Error('REST concurrency must be a positive safe integer')
-  }
-  const outputs: Output[] = []
-  let next = 0
-  const workers = Array.from(
-    { length: Math.min(concurrency, inputs.length) },
-    async () => {
-      while (next < inputs.length) {
-        const index = next
-        next += 1
-        outputs[index] = await callback(inputs[index] as Input, index)
-      }
-    },
-  )
-  await Promise.all(workers)
-  return outputs
 }

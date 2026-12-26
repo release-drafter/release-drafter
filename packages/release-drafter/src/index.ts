@@ -12,7 +12,6 @@ import type {
   DraftReleaseResult,
   ForgeName,
   LoadConfigOptions,
-  Logger,
 } from './types.js'
 
 export type * from './types.js'
@@ -43,18 +42,11 @@ export const createForgeAdapter = (
   }
 }
 
-const defaultLogger: Logger = {
-  debug() {},
-  info() {},
-  warning() {},
-  error() {},
-}
-
 /** Loads, validates, and normalizes standard configuration using the selected forge. */
 export const loadConfig = async (
   options: LoadConfigOptions,
 ): Promise<DraftReleaseConfig> => {
-  const logger = options.logger ?? defaultLogger
+  const logger = options.logger ?? releaseDrafterCore.noopLogger
   const ref =
     options.ref ?? (await options.adapter.getDefaultBranch(options.repository))
   const config = await releaseDrafterCore.loadConfig({
@@ -89,7 +81,7 @@ export const draftRelease = async (
     adapter: options.adapter,
     config: options.config,
     input: options.input,
-    logger: options.logger ?? defaultLogger,
+    logger: options.logger ?? releaseDrafterCore.noopLogger,
     repository: options.repository,
   })) as DraftReleaseResult
 

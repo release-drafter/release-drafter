@@ -1,3 +1,8 @@
+import {
+  decodeBase64Content,
+  formatErrorMessage,
+  stripBranchRefPrefix,
+} from '@release-drafter/core'
 import type { RepositoryConfigRequest } from './types/github.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
 
@@ -10,7 +15,7 @@ export const fetchGitHubRepositoryConfig = async (
   // bytes. REST raw mode provides the required 404 and content-type checks. It
   // also supports the GHES base64 fallback below.
   const target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ''}`
-  const canonicalRef = ref?.replace(/^refs\/heads\//, '')
+  const canonicalRef = ref ? stripBranchRefPrefix(ref) : undefined
   const fetchConfig = () =>
     octokit.request('GET /repos/{owner}/{repo}/contents/{path}', {
       owner: repository.owner,
@@ -34,7 +39,7 @@ export const fetchGitHubRepositoryConfig = async (
       )
     }
     throw new Error(
-      `Failed to fetch config from repo: ${(error as Error).message}`,
+      `Failed to fetch config from repo: ${formatErrorMessage(error)}`,
     )
   }
   if (response.data == null)
@@ -79,10 +84,9 @@ export const fetchGitHubRepositoryConfig = async (
     )
   }
   if ('content' in response.data && typeof response.data.content === 'string') {
-    return Buffer.from(
-      response.data.content,
-      response.data.encoding === 'base64' ? 'base64' : 'utf8',
-    ).toString('utf8')
+    return response.data.encoding === 'base64'
+      ? decodeBase64Content(response.data.content)
+      : response.data.content
   }
   throw new Error(`Fetched content is not a string. (target: ${target})`)
 }

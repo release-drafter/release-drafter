@@ -1,3 +1,4 @@
+export * from './adapter-utils.ts'
 export * from './category-matching.ts'
 export * from './change.ts'
 export * from './config/index.ts'

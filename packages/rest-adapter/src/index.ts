@@ -1,20 +1,26 @@
-import type {
-  ChangeSet,
-  Commit,
-  CreateReleaseRequest,
-  FindChangesRequest,
-  ForgeAdapter,
-  GetPullRequestRequest,
-  ListReleasesRequest,
-  PullRequest,
-  PullRequestReader,
-  PullRequestValidationData,
-  Release,
-  Repository,
-  ResolveCommitishRequest,
-  UpdateReleaseRequest,
+import {
+  type ChangeSet,
+  type Commit,
+  commitAuthorKey,
+  compareCommitsStably,
+  comparePullRequestsStably,
+  type CreateReleaseRequest,
+  decodeBase64Content,
+  extractLabelNames,
+  type FindChangesRequest,
+  type ForgeAdapter,
+  formatErrorMessage,
+  type GetPullRequestRequest,
+  type ListReleasesRequest,
+  type PullRequest,
+  type PullRequestReader,
+  type PullRequestValidationData,
+  type Release,
+  type Repository,
+  type ResolveCommitishRequest,
+  stripBranchRefPrefix,
+  type UpdateReleaseRequest,
 } from '@release-drafter/core'
-import { commitAuthorKey } from '@release-drafter/core'
 import { mapConcurrent, RestClient } from './client.ts'
 import type {
   PullRequestEntry,
@@ -102,10 +108,7 @@ const normalizePullRequest = (
       headRepository !== undefined && headRepository !== baseRepository,
     mergedAt: pullRequest.merged_at ?? null,
     mergeCommitOid: pullRequest.merge_commit_sha ?? null,
-    labels: (pullRequest.labels ?? []).flatMap((label) => {
-      if (typeof label === 'string') return label ? [label] : []
-      return label?.name ? [label.name] : []
-    }),
+    labels: extractLabelNames(pullRequest.labels),
     ...(login
       ? {
           author: {
@@ -157,14 +160,6 @@ const normalizeRelease = (release: RestRelease): Release => {
     ...(release.upload_url ? { uploadUrl: release.upload_url } : {}),
   }
 }
-
-const stableCommitOrder = (left: Commit, right: Commit) =>
-  (left.committedAt ?? '').localeCompare(right.committedAt ?? '') ||
-  left.oid.localeCompare(right.oid)
-const stablePullRequestOrder = (left: PullRequest, right: PullRequest) =>
-  (left.mergedAt ?? '').localeCompare(right.mergedAt ?? '') ||
-  (left.baseRepository ?? '').localeCompare(right.baseRepository ?? '') ||
-  left.number - right.number
 
 export interface GitHubCompatibleRestAdapterRuntime
   extends ForgeAdapter, PullRequestReader {
@@ -225,7 +220,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
       )
     }
     const rawCommits = commitsValue as RestCommit[]
-    const commits = rawCommits.map(normalizeCommit).sort(stableCommitOrder)
+    const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
       return { commits: [], pullRequests: [], newContributorLogins: new Set() }
     }
@@ -323,7 +318,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
 
     const pullRequests = entries
       .map((entry) => entry.normalized)
-      .sort(stablePullRequestOrder)
+      .sort(comparePullRequestsStably)
     const newContributorLogins = params.includeNewContributors
       ? await this.findNewContributors(params, entries, budget)
       : new Set<string>()
@@ -423,7 +418,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
       })
     } catch (error) {
       this.client.logger.warning(
-        `Could not prove whether direct commit authors are new contributors within the bounded commit history. They will not be labeled new. ${error instanceof Error ? error.message : String(error)}`,
+        `Could not prove whether direct commit authors are new contributors within the bounded commit history. They will not be labeled new. ${formatErrorMessage(error)}`,
       )
       return []
     }
@@ -476,7 +471,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
           return priorMerged ? undefined : login
         } catch (error) {
           this.client.logger.warning(
-            `Could not prove whether ${login} is a new contributor within the bounded pull-request history. The contributor will not be labeled new. ${error instanceof Error ? error.message : String(error)}`,
+            `Could not prove whether ${login} is a new contributor within the bounded pull-request history. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
           )
           return undefined
         }
@@ -517,10 +512,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
       number,
       title,
       baseRefName,
-      labels: (pullRequest.labels ?? []).flatMap((label) => {
-        if (typeof label === 'string') return label ? [label] : []
-        return label?.name ? [label.name] : []
-      }),
+      labels: extractLabelNames(pullRequest.labels),
     }
   }
 
@@ -553,10 +545,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
     if (response?.data.encoding !== 'base64' || !response.data.content) {
       throw new Error('Forge repository config response was not base64 content')
     }
-    return Buffer.from(
-      response.data.content.replace(/\s/gu, ''),
-      'base64',
-    ).toString('utf8')
+    return decodeBase64Content(response.data.content)
   }
 
   async resolveCommitish({
@@ -566,7 +555,7 @@ class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime 
     if (commitish.startsWith('refs/heads/')) {
       return this.profile.qualifiedRefMode === 'preserve'
         ? commitish
-        : commitish.replace(/^refs\/heads\//, '')
+        : stripBranchRefPrefix(commitish)
     }
     const pullMatch = /^refs\/pull\/(\d+)\/(head|merge)$/.exec(commitish)
     if (commitish.startsWith('refs/pull/')) {
