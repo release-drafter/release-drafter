@@ -1,6 +1,6 @@
-import { context } from '@actions/github'
 import nock from 'nock'
 import { describe, expect, it } from 'vite-plus/test'
+import { context } from '#gh-actions/common/context.ts'
 import { runAutolabeler } from '#tests/helpers/index.ts'
 import {
   mockContext,

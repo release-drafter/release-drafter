@@ -1,5 +1,5 @@
 import process from "node:process";
-import { $ as freeze, B as assign, Ct as transformsValid, E as create1qlp00v14uo0jp, Et as core_exports, H as checkFacts, I as union70lvwf156dqqyTransform, K as describeShape, L as unionmzsp1a11bklze, N as union70lvwf156dqqyAllows, Ot as info, P as union70lvwf156dqqyApply, Q as failsWith, R as emptyCollectionDefaults, S as booleanOrStringBoolSchema, St as transformedInApply, Tt as context, W as checkInput, X as failsKeyWith, Y as failsIn, Z as failsListed, _ as apply1v5ctub0djtycx, _t as runtimeConfig, a as sharedActionInputDefinition, c as readActionInputs, ct as Traversal, d as getGitHubAdapter, dt as copyOf, g as createg8kf581qpoa61, gt as missingTextOf, ht as listedIssue, i as resolveActionToken, kt as setFailed, l as writeActionOutputs, m as stringToRegex, mt as keepOwn, o as intersectionva77sf1b4nkweAllows, pt as failsVal, s as defineActionInputNames, st as TransformErrors, t as composeConfigGet, tt as siteOf, ut as computeDefaultValueMorph, v as intersectionovbqhc0t5nbks, vt as setOwnValue, wt as createPathMatcher, x as intersection5et56k08qt8isAllows, y as intersectionovbqhc0t5nbksAllows, z as applyNodeErrors } from "../../chunks/config.js";
+import { $ as freeze, B as assign, Ct as transformsValid, Dt as info, E as create1qlp00v14uo0jp, H as checkFacts, I as union70lvwf156dqqyTransform, K as describeShape, L as unionmzsp1a11bklze, N as union70lvwf156dqqyAllows, Ot as setFailed, P as union70lvwf156dqqyApply, Q as failsWith, R as emptyCollectionDefaults, S as booleanOrStringBoolSchema, St as transformedInApply, Tt as context, W as checkInput, X as failsKeyWith, Y as failsIn, Z as failsListed, _ as apply1v5ctub0djtycx, _t as runtimeConfig, a as sharedActionInputDefinition, c as readActionInputs, ct as Traversal, d as getGitHubAdapter, dt as copyOf, g as createg8kf581qpoa61, gt as missingTextOf, ht as listedIssue, i as resolveActionToken, l as writeActionOutputs, m as stringToRegex, mt as keepOwn, o as intersectionva77sf1b4nkweAllows, pt as failsVal, s as defineActionInputNames, st as TransformErrors, t as composeConfigGet, tt as siteOf, u as actionLogger, ut as computeDefaultValueMorph, v as intersectionovbqhc0t5nbks, vt as setOwnValue, wt as createPathMatcher, x as intersection5et56k08qt8isAllows, y as intersectionovbqhc0t5nbksAllows, z as applyNodeErrors } from "../../chunks/config.js";
 // \0~arktype/intersectionqfrh040nqlhnm-1x2exqy1bzazsj
 var intersectionqfrh040nqlhnm = [(data, ctx) => {
 	if (!(typeof data === "string")) return !failsWith(ctx, data, "domain", "a non-empty string");
@@ -511,7 +511,7 @@ var getConfig = async (configName, token) => {
 	}
 	return parseConfig({
 		config: configSchema.assert(config),
-		logger: core_exports
+		logger: actionLogger
 	});
 };
 // packages/gh-actions/src/autolabeler/runner.ts

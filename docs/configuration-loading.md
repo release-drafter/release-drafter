@@ -27,10 +27,9 @@ follows:
 - An absolute path starts at the repository root.
 
 With the `github:` scheme, specify another repository or ref. Release Drafter
-gets omitted values from the GitHub Actions context. See the
+gets omitted values from the GitHub Actions runtime environment (`GITHUB_REPOSITORY`,
+`GITHUB_REF`, and the event payload). See the
 [Variables reference](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
-and
-[`@actions/github`'s `context`](https://github.com/actions/toolkit/blob/main/packages/github/src/context.ts)
 for the available context values.
 
 The `file:` scheme loads a file from the runner file system. If the file is in
