@@ -1,5 +1,5 @@
+import { createPathMatcher } from '@release-drafter/core'
 import type { ParsedConfig } from './config/parse-config.ts'
-import { createPathMatcher } from './path-matcher.ts'
 
 export type PullRequestFacts = {
   files: readonly string[]
