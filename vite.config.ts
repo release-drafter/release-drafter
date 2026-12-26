@@ -183,7 +183,10 @@ export default defineConfig({
       'src/tests/fixtures/config/config-with-yaml-exception.yml',
     ],
   },
-  plugins: [precompile.vite()],
+  // Run @ark/aot only for production builds. Running it inside Vitest loads
+  // and retains the full module graph in memory alongside test workers and
+  // coverage, which exceeds lower-memory CI/Renovate container heap limits.
+  plugins: process.env.VITEST ? [] : [precompile.vite()],
   resolve: {
     conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
     tsconfigPaths: true,
