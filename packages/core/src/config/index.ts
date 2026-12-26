@@ -6,6 +6,7 @@ export {
   commonConfigSchema,
 } from './common-config.schema.ts'
 export {
+  applyConfigDefaults,
   type CategoryConfig,
   type ChangeConditionConfig,
   type Config,
@@ -13,7 +14,10 @@ export {
   changeConditionSchema,
   changeConditionSchemaDefaults,
   configSchema,
+  configSchemaDefaults,
+  conventionalObjectDefaults,
   type ExclusiveConfig,
+  type RawConfig,
   versionResolverDefaults,
 } from './config.schema.ts'
 export {

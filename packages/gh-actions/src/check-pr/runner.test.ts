@@ -1,8 +1,11 @@
 import * as core from '@actions/core'
-import { configSchema } from '@release-drafter/core'
+import { applyConfigDefaults, configSchema } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from '../common/config/config-error.ts'
 import { checkPullRequest, type RunnerDependencies } from './runner.ts'
+
+const parseConfig = (value: unknown) =>
+  applyConfigDefaults(configSchema.assert(value))
 
 const payload = (title: string, labels: string[] = []) => ({
   action: 'edited',
@@ -28,7 +31,7 @@ const dependencies = (
   }),
   getConfig: vi
     .fn<RunnerDependencies['getConfig']>()
-    .mockResolvedValue(configSchema.assert({ categories: categoryConfig })),
+    .mockResolvedValue(parseConfig({ categories: categoryConfig })),
   ...overrides,
 })
 
@@ -174,7 +177,7 @@ describe('check PR runner', () => {
     const value = dependencies('fix: title', [])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.assert({
+        parseConfig({
           categories: [
             {
               title: 'Changes',
@@ -201,7 +204,7 @@ describe('check PR runner', () => {
     const value = dependencies('feat: title', [])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.assert({
+        parseConfig({
           categories: [
             {
               title: 'Changes',
@@ -225,7 +228,7 @@ describe('check PR runner', () => {
     const value = dependencies('title', [])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.assert({
+        parseConfig({
           categories:
             ref === 'main'
               ? [{ type: 'pre-exclude', when: { label: 'skip' } }]
@@ -245,7 +248,7 @@ describe('check PR runner', () => {
     value.payload = payload('feat: title', ['base', 'proposed'])
     value.getConfig = vi.fn<RunnerDependencies['getConfig']>(
       async (_name, _token, ref) =>
-        configSchema.assert({
+        parseConfig({
           categories: [
             {
               title: 'Changes',

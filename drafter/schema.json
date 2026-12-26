@@ -83,7 +83,6 @@
             "default": "changelog"
           },
           "when": {
-            "default": [],
             "anyOf": [
               {
                 "type": "object",
@@ -246,7 +245,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "default": []
           }
         }
       },
@@ -365,24 +365,26 @@
     "include-pre-releases": {
       "anyOf": [
         {
-          "type": "string"
+          "type": "boolean"
         },
         {
-          "type": "boolean"
+          "type": "string",
+          "enum": ["true", "false"]
         }
       ]
     },
     "latest": {
       "anyOf": [
         {
-          "type": "string"
-        },
-        {
           "type": "boolean"
         },
         {
           "type": "string",
           "const": "legacy"
+        },
+        {
+          "type": "string",
+          "enum": ["true", "false"]
         }
       ]
     },
@@ -411,10 +413,11 @@
     "prerelease": {
       "anyOf": [
         {
-          "type": "string"
+          "type": "boolean"
         },
         {
-          "type": "boolean"
+          "type": "string",
+          "enum": ["true", "false"]
         }
       ]
     },

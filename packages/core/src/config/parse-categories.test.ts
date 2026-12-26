@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { Logger } from '../ports.ts'
 import {
+  applyConfigDefaults,
   commonConfigSchema,
   configSchema,
   mergeInputAndConfig,
@@ -683,7 +684,7 @@ describe('parseCategories', () => {
   })
 
   it('defaults to generic change templates and date sorting', () => {
-    const config = configSchema.assert({})
+    const config = applyConfigDefaults(configSchema.assert({}))
 
     expect(config).toMatchObject({
       'include-commits': false,

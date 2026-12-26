@@ -1,10 +1,8 @@
-import { D as intersection5et56k08qt8isAllows, Et as throwOnDefault, Ft as info, It as setFailed, J as checkFacts, Pt as error, Q as describeShape, X as checkInput, _ as writeActionOutputs, dt as ThrownIssues, g as parseActionInputs, gt as copyOf, h as defineActionInputNames, i as actionLogger, jt as formatErrorMessage, lt as unreadErrors, m as context, n as ConfigError, nt as failsKeyWith, ot as siteOf, q as checkDigest, rt as failsWith, tt as failsIn, ut as Issues, v as sharedActionInputDefinition, vt as failsVal, xt as missingTextOf, y as intersectionva77sf1b4nkweAllows, yt as keepOwn } from "../../chunks/config.js";
-import { _ as evaluateCategories, h as intersectionjwoce80uu70f1Allows, n as mergeInputAndConfig, t as getReleaseDrafterConfig, x as matchesCategoryCondition } from "../../chunks/get-release-drafter-config.js";
-// \0~arktype/create1u4lwxh08sz9pd-1py7g121k28i9p
-var create1u4lwxh08sz9pd = (allows, transform) => {
-	let validator = (data, pipedFromCtx, onFail) => allows(data) ? transform ? transform(data) : data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, validator;
-}, projectPullRequestValidationCategories = (categories) => categories.flatMap((category) => {
+import { $ as failsIn, At as error, Dt as formatErrorMessage, G as checkDigest, J as checkInput, K as checkFacts, Mt as setFailed, X as describeShape, _ as writeActionOutputs, _t as missingTextOf, b as intersectionva77sf1b4nkweAllows, ct as ThrownIssues, et as failsKeyWith, ft as copyOf, g as parseActionInputs, h as defineActionInputNames, ht as keepOwn, i as actionLogger, it as siteOf, jt as info, m as context, mt as failsVal, n as ConfigError, nt as failsWith, st as Issues, v as sharedActionInputDefinition, w as intersection5et56k08qt8isAllows } from "../../chunks/config.js";
+import { b as matchesCategoryCondition, g as evaluateCategories, h as intersectionjwoce80uu70f1Allows, n as mergeInputAndConfig, t as getReleaseDrafterConfig } from "../../chunks/get-release-drafter-config.js";
+import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py7g121k28i9p.js";
+// packages/core/src/pull-request-validation.ts
+var projectPullRequestValidationCategories = (categories) => categories.flatMap((category) => {
 	if (category.when.length === 0) return [category];
 	let when = category.when.flatMap((condition) => condition.conventional === void 0 && condition.labels.length === 0 ? [] : [{
 		...condition,

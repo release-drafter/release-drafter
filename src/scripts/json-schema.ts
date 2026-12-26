@@ -2,23 +2,66 @@ import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { configSchema as autolabelerConfigSchema } from '@release-drafter/autolabeler'
 import {
-  changeConditionSchema,
+  autolabelerConfigDefaults,
+  autolabelerRuleDefaults,
+  configSchema as autolabelerConfigSchema,
+} from '@release-drafter/autolabeler'
+import {
+  categorySchemaDefaults,
+  changeConditionSchemaDefaults,
   configSchema as drafterConfigSchema,
+  configSchemaDefaults,
+  conventionalObjectDefaults,
   extendsDeclarationInputSchema,
+  versionResolverDefaults,
 } from '@release-drafter/core'
 import type { JsonSchema, ToJsonSchema } from 'arktype'
 
+// Only `plainObject` uses `.narrow()` (to reject JS arrays at runtime, which
+// JSON Schema `type: "object"` already excludes). Morphs are disallowed here
+// unless they declare an explicit `jsonSchema` metadata override.
 const jsonSchemaFallback: ToJsonSchema.FallbackOption = {
   predicate: (ctx: ToJsonSchema.PredicateContext) => ctx.base,
-  morph: (ctx: ToJsonSchema.MorphContext) => ctx.base,
 }
 
-const stripSchemaKeyword = (schema: JsonSchema): JsonSchema => {
-  if (typeof schema === 'boolean') return schema
-  const { $schema: _schema, ...rest } = schema
-  return rest
+type SchemaNode = Record<string, unknown>
+
+const applyJsonSchemaDefaults = (
+  objectSchema: SchemaNode | undefined,
+  defaults: Record<string, unknown>,
+) => {
+  const properties = objectSchema?.properties as
+    | Record<string, SchemaNode>
+    | undefined
+  if (!properties) {
+    throw new Error('Expected object JSON schema with properties')
+  }
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in properties)) {
+      throw new Error(`Default key "${key}" is missing from JSON schema`)
+    }
+    properties[key].default = value
+  }
+}
+
+const applyConditionSchemaDefaults = (conditionSchema: SchemaNode) => {
+  applyJsonSchemaDefaults(conditionSchema, changeConditionSchemaDefaults)
+  const properties = conditionSchema.properties as
+    | Record<string, SchemaNode>
+    | undefined
+  const conventionalBranches = properties?.conventional?.anyOf as
+    | SchemaNode[]
+    | undefined
+  const conventionalObject = conventionalBranches?.find(
+    (branch) => branch.type === 'object',
+  )
+  if (!conventionalObject) {
+    throw new Error(
+      'Expected object branch in condition.conventional JSON schema',
+    )
+  }
+  applyJsonSchemaDefaults(conventionalObject, conventionalObjectDefaults)
 }
 
 // `_extends` is normalized by the raw config-file schema and stripped while
@@ -33,29 +76,36 @@ function generateDrafterJSONSchema(): JsonSchema.Object {
     .toJsonSchema({
       fallback: jsonSchemaFallback,
     }) as JsonSchema.Object
-  const conditionSchema = stripSchemaKeyword(
-    changeConditionSchema.toJsonSchema({ fallback: jsonSchemaFallback }),
+
+  applyJsonSchemaDefaults(schema as SchemaNode, configSchemaDefaults)
+
+  const properties = schema.properties as Record<string, SchemaNode>
+  applyJsonSchemaDefaults(
+    properties['version-resolver'],
+    versionResolverDefaults,
   )
 
-  const categories = schema.properties?.categories as
-    | {
-        items?: {
-          properties?: {
-            when?: { default?: unknown; anyOf?: unknown[] }
-          }
-        }
-      }
+  const categoryItems = properties.categories?.items as SchemaNode | undefined
+  applyJsonSchemaDefaults(categoryItems, categorySchemaDefaults)
+
+  const categoryProperties = categoryItems?.properties as
+    | Record<string, SchemaNode>
     | undefined
-  if (categories?.items?.properties?.when) {
-    categories.items.properties.when = {
-      default: [],
-      anyOf: [conditionSchema, { type: 'array', items: conditionSchema }],
-    }
+  const whenBranches = categoryProperties?.when?.anyOf as
+    | SchemaNode[]
+    | undefined
+  const singleCondition = whenBranches?.find(
+    (branch) => branch.type === 'object',
+  )
+  const conditionArray = whenBranches?.find((branch) => branch.type === 'array')
+  if (!singleCondition || !conditionArray?.items) {
+    throw new Error(
+      'Expected object and array branches in categories[*].when JSON schema',
+    )
   }
-  const latest = schema.properties?.latest as { anyOf?: unknown[] } | undefined
-  if (latest?.anyOf) {
-    latest.anyOf = [...latest.anyOf, { type: 'string', const: 'legacy' }]
-  }
+  applyConditionSchemaDefaults(singleCondition)
+  applyConditionSchemaDefaults(conditionArray.items as SchemaNode)
+
   return schema
 }
 
@@ -69,9 +119,12 @@ function generateAutolabelerJSONSchema(): JsonSchema.Object {
       fallback: jsonSchemaFallback,
     }) as JsonSchema.Object
 
+  applyJsonSchemaDefaults(schema as SchemaNode, autolabelerConfigDefaults)
+
   const autolabeler = schema.properties?.autolabeler as
-    | { items?: Record<string, unknown> }
+    | { items?: SchemaNode }
     | undefined
+  applyJsonSchemaDefaults(autolabeler?.items, autolabelerRuleDefaults)
   if (autolabeler?.items) {
     autolabeler.items.anyOf = [
       { required: ['label'] },

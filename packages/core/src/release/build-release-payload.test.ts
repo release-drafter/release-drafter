@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
-  type Config,
   configSchema,
   mergeInputAndConfig,
+  type RawConfig,
 } from '../config/index.ts'
 import { noopLogger } from '../ports.ts'
 import type { Commit, PullRequest, Release, ReleaseInput } from '../types.ts'
@@ -10,7 +10,7 @@ import { buildReleasePayload } from './build-release-payload.ts'
 
 const buildPayload = (
   params: {
-    config?: Partial<Config>
+    config?: RawConfig
     commits?: Commit[]
     input?: Partial<ReleaseInput>
     lastRelease?: Release
