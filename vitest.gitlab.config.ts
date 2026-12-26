@@ -24,7 +24,6 @@ export default defineConfig({
     globalSetup: ['src/tests/integration/gitlab/gitlab-global-setup.ts'],
     coverage: { enabled: false },
     pool: 'forks',
-    minWorkers: 1,
     maxWorkers: 1,
     fileParallelism: false,
     sequence: { concurrent: false },
