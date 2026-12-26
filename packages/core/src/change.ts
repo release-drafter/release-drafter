@@ -1,4 +1,8 @@
-import type { Change, Commit, CommitAuthor } from './types.ts'
+import type { Change, Commit, CommitAuthor, PullRequest } from './types.ts'
+
+export const pullRequestKey = (
+  pullRequest: Pick<PullRequest, 'baseRepository' | 'number'>,
+) => `${pullRequest.baseRepository ?? ''}#${pullRequest.number}`
 
 export const splitCommitMessage = (message = '') => {
   const [title = '', ...body] = message.replaceAll('\r\n', '\n').split('\n')

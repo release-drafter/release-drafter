@@ -1,3 +1,4 @@
+import { evaluateChanges } from '../category-matching.ts'
 import type { ForgeAdapter, Logger, Repository } from '../ports.ts'
 import type {
   Commit,
@@ -22,7 +23,7 @@ import { resolveVersionKeyIncrement } from './resolve-version-increment.ts'
 import { selectChanges } from './select-changes.ts'
 import { sortChanges } from './sort-changes.ts'
 
-export const buildReleasePayload = async (params: {
+export type BuildReleasePayloadParams = {
   adapter: Pick<ForgeAdapter, 'resolveCommitish'>
   commits: Commit[]
   config: ParsedConfig
@@ -33,7 +34,11 @@ export const buildReleasePayload = async (params: {
   newCommitContributors?: readonly CommitAuthor[]
   pullRequests: PullRequest[]
   repository: Repository
-}): Promise<ReleasePayload> => {
+}
+
+export const buildReleasePayloadWithLabels = async (
+  params: BuildReleasePayloadParams,
+): Promise<{ releasePayload: ReleasePayload; labels: string[] }> => {
   const {
     adapter,
     commits,
@@ -52,6 +57,7 @@ export const buildReleasePayload = async (params: {
     config,
     logger,
   })
+  const evaluations = evaluateChanges(changes, config.categories)
   let body =
     (config.header || '') +
     config.template +
@@ -65,25 +71,34 @@ export const buildReleasePayload = async (params: {
     template: body,
     object: {
       $PREVIOUS_TAG: lastRelease?.tagName ?? '',
-      $CHANGES: generateChangeLog({
-        commits,
-        logger,
-        changes,
-        serverUrl: repository.serverUrl,
-        config,
-      }),
-      $CONTRIBUTORS: generateContributorsSentence({
-        commits,
-        changes,
-        serverUrl: repository.serverUrl,
-        config,
-      }),
-      $NEW_CONTRIBUTORS: generateNewContributorsList({
-        changes,
-        newContributorLogins,
-        newCommitContributors,
-        config,
-      }),
+      $CHANGES: body.includes('$CHANGES')
+        ? generateChangeLog({
+            commits,
+            evaluations,
+            logger,
+            changes,
+            serverUrl: repository.serverUrl,
+            config,
+          })
+        : undefined,
+      $CONTRIBUTORS: body.includes('$CONTRIBUTORS')
+        ? generateContributorsSentence({
+            commits,
+            changes,
+            evaluations,
+            serverUrl: repository.serverUrl,
+            config,
+          })
+        : undefined,
+      $NEW_CONTRIBUTORS: body.includes('$NEW_CONTRIBUTORS')
+        ? generateNewContributorsList({
+            changes,
+            evaluations,
+            newContributorLogins,
+            newCommitContributors,
+            config,
+          })
+        : undefined,
       $OWNER: repository.owner,
       $REPOSITORY: repository.name,
     },
@@ -93,6 +108,7 @@ export const buildReleasePayload = async (params: {
   const versionKeyIncrement = resolveVersionKeyIncrement({
     changes,
     config,
+    evaluations,
     logger,
   })
   const versionInfo = getVersionInfo({
@@ -160,5 +176,21 @@ export const buildReleasePayload = async (params: {
   logger.info(
     `  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`,
   )
-  return releasePayload
+
+  const labels = [
+    ...new Set(
+      changes.flatMap((change) => {
+        if (change.type !== 'pull-request') return []
+        const evaluation = evaluations.get(change)
+        return evaluation?.included ? evaluation.matchedLabels : []
+      }),
+    ),
+  ].sort()
+
+  return { releasePayload, labels }
 }
+
+export const buildReleasePayload = async (
+  params: BuildReleasePayloadParams,
+): Promise<ReleasePayload> =>
+  (await buildReleasePayloadWithLabels(params)).releasePayload

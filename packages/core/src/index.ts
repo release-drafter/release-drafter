@@ -19,7 +19,6 @@ export { getVersionInfo } from './release/get-version-info.ts'
 export { renderReleaseName } from './release/render-release-name.ts'
 export { renderTagName } from './release/render-tag-name.ts'
 export {
-  type NestedTemplate,
   renderTemplate,
   type Template,
 } from './release/render-template/index.ts'
