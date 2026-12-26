@@ -1,7 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Gitlab } from '@gitbeaker/rest'
-import type { Logger, Repository } from '@release-drafter/core'
+import {
+  formatErrorMessage,
+  type Logger,
+  noopLogger,
+  parseRetryAfterMs,
+  readBoundedBody,
+  type Repository,
+  redactToken,
+  trimTrailingSlashes,
+} from '@release-drafter/core'
 import type { GitLabAdapterLimits, GitLabAdapterOptions } from './types.ts'
 
 type HeadersRecord = Record<string, string>
@@ -133,7 +142,6 @@ type GitLabApi = {
   }
 }
 
-const trimSlash = (value: string) => value.replace(/\/+$/, '')
 const snake = (value: string) =>
   value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 const decamelize = (value: unknown): unknown => {
@@ -147,10 +155,6 @@ const decamelize = (value: unknown): unknown => {
     ]),
   )
 }
-const redact = (value: string, token: string) =>
-  token ? value.split(token).join('[REDACTED]') : value
-const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error)
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
 const requestMetadata = (headers: Headers) => {
   const requestId = headers.get('x-request-id')
@@ -163,42 +167,6 @@ const requestMetadata = (headers: Headers) => {
   ]
     .filter(Boolean)
     .join(', ')
-}
-
-const readBoundedBody = async (response: Response, maximum: number) => {
-  const advertised = Number(response.headers.get('content-length'))
-  if (Number.isFinite(advertised) && advertised > maximum) {
-    throw new Error(
-      `GitLab response exceeded the ${maximum} byte response-size limit`,
-    )
-  }
-  if (!response.body) return new Uint8Array()
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > maximum) {
-        await reader.cancel()
-        throw new Error(
-          `GitLab response exceeded the ${maximum} byte response-size limit`,
-        )
-      }
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  const body = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    body.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return body
 }
 
 class GitLabTransport {
@@ -217,7 +185,7 @@ class GitLabTransport {
     this.fetch = options.fetch ?? globalThis.fetch
     if (typeof this.fetch !== 'function')
       throw new Error('An injected native fetch implementation is required')
-    this.apiUrl = trimSlash(apiUrl ?? `${host}/api/v4`)
+    this.apiUrl = trimTrailingSlashes(apiUrl ?? `${host}/api/v4`)
     this.token = options.token
   }
 
@@ -305,23 +273,22 @@ class GitLabTransport {
               ...(body === undefined ? {} : { body }),
             })
             const maximum = context.maxBytes ?? this.limits.maxResponseBytes
-            const bytes = await readBoundedBody(response, maximum)
+            const bytes = await readBoundedBody(response, maximum, 'GitLab')
             const text = new TextDecoder().decode(bytes)
             const metadata = requestMetadata(response.headers)
             if (!response.ok) {
-              const safeBody = redact(text, this.token).slice(0, 500)
+              const safeBody = redactToken(text, this.token).slice(0, 500)
               const detail = [safeBody, metadata].filter(Boolean).join(' | ')
               const failure = new Error(
                 `GitLab ${method} request failed with ${response.status}${detail ? `: ${detail}` : ''}`,
               )
               if (retryable(response.status) && attempt < retries) {
                 lastError = failure
-                const retryAfterHeader = response.headers.get('retry-after')
-                const retryAfter = retryAfterHeader?.trim()
-                  ? Number(retryAfterHeader) * 1_000
-                  : Number.NaN
+                const retryAfter = parseRetryAfterMs(
+                  response.headers.get('retry-after') ?? undefined,
+                )
                 const wait =
-                  Number.isFinite(retryAfter) && retryAfter >= 0
+                  retryAfter !== undefined
                     ? Math.min(retryAfter, this.limits.maxRetryDelayMs)
                     : Math.min(
                         this.limits.retryBaseDelayMs * 2 ** attempt,
@@ -344,7 +311,7 @@ class GitLabTransport {
               status: response.status,
             }
           } catch (error) {
-            const detail = redact(errorMessage(error), this.token)
+            const detail = redactToken(formatErrorMessage(error), this.token)
             if (detail.startsWith('GitLab ')) throw new Error(detail)
             const timedOut = signal.aborted
             lastError = new Error(
@@ -396,15 +363,10 @@ export class GitLabClient {
   ) {
     if (!options.token.trim())
       throw new Error('GitLab authentication token is required')
-    const host = trimSlash(
+    const host = trimTrailingSlashes(
       options.serverUrl ?? repository.serverUrl ?? 'https://gitlab.com',
     )
-    this.logger = options.logger ?? {
-      debug() {},
-      info() {},
-      warning() {},
-      error() {},
-    }
+    this.logger = options.logger ?? noopLogger
     this.limits = { ...options.defaults, ...options.limits }
     for (const [name, value] of Object.entries(this.limits)) {
       if (

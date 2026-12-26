@@ -1,4 +1,7 @@
 import type { Octokit, OctokitOptions } from '@octokit/core'
+import { parseRetryAfterMs } from '@release-drafter/core'
+
+export { parseRetryAfterMs }
 
 export type RetryPluginOptions = {
   enabled?: boolean
@@ -12,9 +15,6 @@ export const DEFAULT_REQUEST_RETRIES = 3
 export const DEFAULT_DO_NOT_RETRY = [400, 401, 403, 404, 410, 422, 451] as const
 const DEFAULT_RETRY_AFTER_BASE_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 60_000
-const NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/
-const HTTP_DATE_PATTERN =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i
 const TRANSIENT_GRAPHQL_ERROR_PATTERN =
   /Something went wrong while executing your query/
 
@@ -28,25 +28,6 @@ const normalizeDelayMs = (value: unknown, fallback: number): number => {
     return fallback
   }
   return value
-}
-
-export const parseRetryAfterMs = (
-  value: string | undefined,
-  now: number = Date.now(),
-): number | undefined => {
-  const trimmed = value?.trim()
-  if (!trimmed) return undefined
-  if (NUMERIC_RETRY_AFTER.test(trimmed)) {
-    const ms = Math.round(Number(trimmed) * 1_000)
-    return Number.isFinite(ms) && ms >= 0 ? ms : undefined
-  }
-  if (!HTTP_DATE_PATTERN.test(trimmed)) return undefined
-  // RFC 9110 HTTP-dates are always GMT, including asctime dates without a zone.
-  const timestamp = Date.parse(
-    /GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`,
-  )
-  if (!Number.isFinite(timestamp)) return undefined
-  return Math.max(0, timestamp - now)
 }
 
 const getRetryAfterHeader = (

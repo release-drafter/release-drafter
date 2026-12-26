@@ -119,7 +119,26 @@ var readEventPayload = (env) => {
 		};
 		throw Error("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'");
 	}
-}(), e = (e, r, i) => {
+}(), NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), parseRetryAfterMs = (value, now = Date.now()) => {
+	let trimmed = value?.trim();
+	if (!trimmed) return;
+	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
+		let ms = Math.round(Number(trimmed) * 1e3);
+		return Number.isFinite(ms) && ms >= 0 ? ms : void 0;
+	}
+	if (!HTTP_DATE_PATTERN.test(trimmed)) return;
+	let timestamp = Date.parse(/GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`);
+	if (Number.isFinite(timestamp)) return Math.max(0, timestamp - now);
+}, mapConcurrent = async (inputs, concurrency, callback) => {
+	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
+	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+		for (; next < inputs.length;) {
+			let index = next;
+			next += 1, outputs[index] = await callback(inputs[index], index);
+		}
+	});
+	return await Promise.all(workers), outputs;
+}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), e = (e, r, i) => {
 	let a = e instanceof RegExp ? t(e, i) : e, o = r instanceof RegExp ? t(r, i) : r, s = a !== null && o != null && n(a, o, i);
 	return s && {
 		start: s[0],
@@ -4450,7 +4469,7 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 	warning() {},
 	error() {}
 }, fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
-	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref?.replace(/^refs\/heads\//, ""), fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {
+	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref ? stripBranchRefPrefix(ref) : void 0, fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {
 		owner: repository.owner,
 		repo: repository.name,
 		path,
@@ -4460,7 +4479,7 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 	try {
 		response = await fetchConfig();
 	} catch (error) {
-		throw typeof error == "object" && error && "status" in error && error.status === 404 ? Error(`Config file not found with error 404. (target: ${target})`) : Error(`Failed to fetch config from repo: ${error.message}`);
+		throw typeof error == "object" && error && "status" in error && error.status === 404 ? Error(`Config file not found with error 404. (target: ${target})`) : Error(`Failed to fetch config from repo: ${formatErrorMessage(error)}`);
 	}
 	if (response.data == null) throw Error(`Fetched content is null, expected a file. (target: ${target})`);
 	if (Array.isArray(response.data)) throw Error(`Fetched content is a directory (array), expected a file. (target: ${target})`);
@@ -4471,7 +4490,7 @@ var regexLiteral = /^\/.+\/[AJUXgimsux]*$/, supportedFlags = new Set("gimsuy"), 
 		return response.data;
 	}
 	if ("type" in response.data && response.data.type !== "file") throw Error(`Fetched content has wrong type (${response.data.type}), expected a file. (target: ${target})`);
-	if ("content" in response.data && typeof response.data.content == "string") return Buffer.from(response.data.content, response.data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
+	if ("content" in response.data && typeof response.data.content == "string") return response.data.encoding === "base64" ? decodeBase64Content(response.data.content) : response.data.content;
 	throw Error(`Fetched content is not a string. (target: ${target})`);
 };
 // node_modules/universal-user-agent/index.js
@@ -5206,17 +5225,7 @@ var DEFAULT_DO_NOT_RETRY = [
 	410,
 	422,
 	451
-], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, parseRetryAfterMs = (value, now = Date.now()) => {
-	let trimmed = value?.trim();
-	if (!trimmed) return;
-	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
-		let ms = Math.round(Number(trimmed) * 1e3);
-		return Number.isFinite(ms) && ms >= 0 ? ms : void 0;
-	}
-	if (!HTTP_DATE_PATTERN.test(trimmed)) return;
-	let timestamp = Date.parse(/GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`);
-	if (Number.isFinite(timestamp)) return Math.max(0, timestamp - now);
-}, getRetryAfterHeader = (headers) => {
+], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, getRetryAfterHeader = (headers) => {
 	if (headers) {
 		for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === "retry-after" && (typeof value == "string" || typeof value == "number")) return String(value);
 	}
@@ -5276,11 +5285,11 @@ var DEFAULT_DO_NOT_RETRY = [
 		}
 	});
 }), deriveEndpoints = (options) => {
-	let serverUrl = (options.serverUrl ?? "https://github.com").replace(/\/$/, ""), githubDotCom = serverUrl === "https://github.com";
+	let serverUrl = trimTrailingSlashes(options.serverUrl ?? "https://github.com"), githubDotCom = serverUrl === "https://github.com";
 	return {
 		serverUrl,
-		apiUrl: (options.apiUrl ?? (githubDotCom ? "https://api.github.com" : `${serverUrl}/api/v3`)).replace(/\/$/, ""),
-		graphqlUrl: (options.graphqlUrl ?? (githubDotCom ? "https://api.github.com/graphql" : `${serverUrl}/api/graphql`)).replace(/\/$/, "")
+		apiUrl: trimTrailingSlashes(options.apiUrl ?? (githubDotCom ? "https://api.github.com" : `${serverUrl}/api/v3`)),
+		graphqlUrl: trimTrailingSlashes(options.graphqlUrl ?? (githubDotCom ? "https://api.github.com/graphql" : `${serverUrl}/api/graphql`))
 	};
 }, createGitHubOctokit = (options) => {
 	if (!options.token?.trim()) throw Error("GitHub authentication token is required");
@@ -5473,4 +5482,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsAt as $, plainObject as A, context as At, union70lvwf156dqqyApply as B, apply1v5ctub0djtycx as C, setOwnValue as Ct, intersection5et56k08qt8isAllows as D, transformedInApply as Dt, intersection5et56k08qt8is as E, throwOnDefault as Et, union1k1fv9g0ordwelAllows as F, applyNodeErrors as G, union70lvwf156dqqyTransform as H, union1k1fv9g0ordwelApply as I, checkFacts as J, assign as K, union1k1fv9g0ordwelTransform as L, create1qlp00v14uo0jp as M, info as Mt, hole1rmk9hu1qbyv9h as N, setFailed as Nt, booleanOrStringBoolSchema as O, transformsValid as Ot, union1k1fv9g0ordwel as P, describeShape as Q, union70lvwf156dqqy as R, createg8kf581qpoa61 as S, runtimeConfig as St, intersectionovbqhc0t5nbksAllows as T, silentCtx as Tt, unionmzsp1a11bklze as U, union70lvwf156dqqyNode as V, emptyCollectionDefaults as W, checkInput as X, checkHeld as Y, contextualValidatorPrototype as Z, createGitHubOctokit as _, describePredicate as _t, sharedActionInputDefinition as a, internIn as at, noopLogger as b, listedIssue as bt, readActionInputs as c, unfrozenMeta as ct, getGitHubAdapterOptions as d, ThrownIssues as dt, failsBranches as et, getGitHubClientCacheKey as f, TransformErrors as ft, createGitHubGraphql as g, copyOf as gt, getRepository as h, computeDefaultValueMorph as ht, resolveActionToken as i, freeze as it, held as j, error as jt, commonConfigDefinition as k, createPathMatcher as kt, writeActionOutputs as l, unreadErrors as lt, getGitHubOctokit as m, addMorphErrs as mt, ConfigError as n, failsKeyWith as nt, intersectionva77sf1b4nkweAllows as o, siteOf as ot, getGitHubGraphql as p, Traversal as pt, checkDigest as q, describeConfigTarget as r, failsWith as rt, defineActionInputNames as s, type as st, composeConfigGet as t, failsIn as tt, actionLogger as u, Issues as ut, deriveEndpoints as v, failsVal as vt, intersectionovbqhc0t5nbks as w, setPrototypeOf as wt, stringToRegex as x, missingTextOf as xt, fetchGitHubRepositoryConfig as y, keepOwn as yt, union70lvwf156dqqyAllows as z };
+export { failsAt as $, plainObject as A, extractLabelNames as At, union70lvwf156dqqyApply as B, apply1v5ctub0djtycx as C, setOwnValue as Ct, intersection5et56k08qt8isAllows as D, transformedInApply as Dt, intersection5et56k08qt8is as E, throwOnDefault as Et, union1k1fv9g0ordwelAllows as F, error as Ft, applyNodeErrors as G, union70lvwf156dqqyTransform as H, union1k1fv9g0ordwelApply as I, info as It, checkFacts as J, assign as K, union1k1fv9g0ordwelTransform as L, setFailed as Lt, create1qlp00v14uo0jp as M, mapConcurrent as Mt, hole1rmk9hu1qbyv9h as N, stripBranchRefPrefix as Nt, booleanOrStringBoolSchema as O, transformsValid as Ot, union1k1fv9g0ordwel as P, context as Pt, describeShape as Q, union70lvwf156dqqy as R, createg8kf581qpoa61 as S, runtimeConfig as St, intersectionovbqhc0t5nbksAllows as T, silentCtx as Tt, unionmzsp1a11bklze as U, union70lvwf156dqqyNode as V, emptyCollectionDefaults as W, checkInput as X, checkHeld as Y, contextualValidatorPrototype as Z, createGitHubOctokit as _, describePredicate as _t, sharedActionInputDefinition as a, internIn as at, noopLogger as b, listedIssue as bt, readActionInputs as c, unfrozenMeta as ct, getGitHubAdapterOptions as d, ThrownIssues as dt, failsBranches as et, getGitHubClientCacheKey as f, TransformErrors as ft, createGitHubGraphql as g, copyOf as gt, getRepository as h, computeDefaultValueMorph as ht, resolveActionToken as i, freeze as it, held as j, formatErrorMessage as jt, commonConfigDefinition as k, createPathMatcher as kt, writeActionOutputs as l, unreadErrors as lt, getGitHubOctokit as m, addMorphErrs as mt, ConfigError as n, failsKeyWith as nt, intersectionva77sf1b4nkweAllows as o, siteOf as ot, getGitHubGraphql as p, Traversal as pt, checkDigest as q, describeConfigTarget as r, failsWith as rt, defineActionInputNames as s, type as st, composeConfigGet as t, failsIn as tt, actionLogger as u, Issues as ut, deriveEndpoints as v, failsVal as vt, intersectionovbqhc0t5nbks as w, setPrototypeOf as wt, stringToRegex as x, missingTextOf as xt, fetchGitHubRepositoryConfig as y, keepOwn as yt, union70lvwf156dqqyAllows as z };

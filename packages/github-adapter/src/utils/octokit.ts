@@ -1,6 +1,6 @@
 import { Octokit as OctokitCore } from '@octokit/core'
 import { paginateRest } from '@octokit/plugin-paginate-rest'
-import { noopLogger } from '@release-drafter/core'
+import { noopLogger, trimTrailingSlashes } from '@release-drafter/core'
 import type { GitHubAdapterOptions } from '../types/github.ts'
 import { retryPlugin } from './retry.ts'
 
@@ -13,21 +13,20 @@ export const deriveEndpoints = (options: {
   apiUrl?: string
   graphqlUrl?: string
 }) => {
-  const serverUrl = (options.serverUrl ?? 'https://github.com').replace(
-    /\/$/,
-    '',
+  const serverUrl = trimTrailingSlashes(
+    options.serverUrl ?? 'https://github.com',
   )
   const githubDotCom = serverUrl === 'https://github.com'
-  const apiUrl = (
+  const apiUrl = trimTrailingSlashes(
     options.apiUrl ??
-    (githubDotCom ? 'https://api.github.com' : `${serverUrl}/api/v3`)
-  ).replace(/\/$/, '')
-  const graphqlUrl = (
+      (githubDotCom ? 'https://api.github.com' : `${serverUrl}/api/v3`),
+  )
+  const graphqlUrl = trimTrailingSlashes(
     options.graphqlUrl ??
-    (githubDotCom
-      ? 'https://api.github.com/graphql'
-      : `${serverUrl}/api/graphql`)
-  ).replace(/\/$/, '')
+      (githubDotCom
+        ? 'https://api.github.com/graphql'
+        : `${serverUrl}/api/graphql`),
+  )
   return { serverUrl, apiUrl, graphqlUrl }
 }
 

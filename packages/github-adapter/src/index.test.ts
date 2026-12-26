@@ -1736,5 +1736,25 @@ describe('GitHub adapter response boundaries', () => {
     await expect(
       adapter(octokit).getRepositoryConfig({ repository, path: 'config.yml' }),
     ).rejects.toThrow('Failed to fetch config from repo: connection lost')
+
+    vi.mocked(octokit.request).mockRejectedValueOnce('socket hang up')
+    await expect(
+      adapter(octokit).getRepositoryConfig({ repository, path: 'config.yml' }),
+    ).rejects.toThrow('Failed to fetch config from repo: socket hang up')
   })
+
+  it.each([
+    ['changedFilesConcurrency', 0],
+    ['changedFilesConcurrency', -1],
+    ['changedFilesConcurrency', 1.5],
+    ['contributorConcurrency', 0],
+    ['contributorConcurrency', Number.NaN],
+  ] as const)(
+    'validates %s eagerly in the constructor (%s)',
+    (option, value) => {
+      expect(
+        () => new GitHubAdapter({ token: 'token', [option]: value }),
+      ).toThrow(`${option} must be a positive safe integer`)
+    },
+  )
 })

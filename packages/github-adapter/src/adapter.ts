@@ -12,7 +12,13 @@ import type {
   ResolveCommitishRequest,
   UpdateReleaseRequest,
 } from '@release-drafter/core'
-import { noopLogger } from '@release-drafter/core'
+import {
+  extractLabelNames,
+  formatErrorMessage,
+  mapConcurrent,
+  noopLogger,
+  stripBranchRefPrefix,
+} from '@release-drafter/core'
 import { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
@@ -28,7 +34,6 @@ import type {
   GraphPullRequest,
   RepositoryConfigRequest,
 } from './types/github.ts'
-import { mapConcurrent } from './utils/map-concurrent.ts'
 import {
   normalizeCommit,
   normalizePullRequest,
@@ -111,6 +116,14 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       options.changedFilesConcurrency ?? DEFAULT_CONCURRENCY
     this.contributorConcurrency =
       options.contributorConcurrency ?? DEFAULT_CONCURRENCY
+    for (const [name, value] of [
+      ['changedFilesConcurrency', this.changedFilesConcurrency],
+      ['contributorConcurrency', this.contributorConcurrency],
+    ] as const) {
+      if (!Number.isSafeInteger(value) || value <= 0) {
+        throw new Error(`${name} must be a positive safe integer`)
+      }
+    }
     this.octokit = createGitHubOctokit(options)
     this.graphql = createGitHubGraphql(this.octokit, this.graphqlUrl)
   }
@@ -199,7 +212,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       )
     } else {
       const baseRefName = isBranchRef
-        ? comparison.headRef.replace(/^refs\/heads\//, '')
+        ? stripBranchRefPrefix(comparison.headRef)
         : null
       this.logger.debug(
         `Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ''} for delayed commit associations.`,
@@ -740,15 +753,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       number,
       title,
       baseRefName,
-      labels: response.data.labels.flatMap((label) =>
-        typeof label === 'string'
-          ? label
-            ? [label]
-            : []
-          : label.name
-            ? [label.name]
-            : [],
-      ),
+      labels: extractLabelNames(response.data.labels),
     }
   }
 
@@ -853,7 +858,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           return response.data.length === 0 ? { login } : undefined
         } catch (error) {
           this.logger.warning(
-            `Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${error instanceof Error ? error.message : String(error)}`,
+            `Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
           )
           return undefined
         }
@@ -867,7 +872,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     commitish,
   }: ResolveCommitishRequest): Promise<string> {
     if (commitish.startsWith('refs/heads/'))
-      return commitish.replace(/^refs\/heads\//, '')
+      return stripBranchRefPrefix(commitish)
     if (commitish.startsWith('refs/tags/')) {
       try {
         return await this.resolveObject(repository, `${commitish}^{commit}`)

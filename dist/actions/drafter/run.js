@@ -1,4 +1,4 @@
-import { At as context, B as union70lvwf156dqqyApply, Ct as setOwnValue, Dt as transformedInApply, F as union1k1fv9g0ordwelAllows, G as applyNodeErrors, H as union70lvwf156dqqyTransform, I as union1k1fv9g0ordwelApply, J as checkFacts, L as union1k1fv9g0ordwelTransform, M as create1qlp00v14uo0jp, Mt as info, Nt as setFailed, O as booleanOrStringBoolSchema, Ot as transformsValid, Q as describeShape, St as runtimeConfig, V as union70lvwf156dqqyNode, X as checkInput, _ as createGitHubOctokit, a as sharedActionInputDefinition, b as noopLogger, c as readActionInputs, d as getGitHubAdapterOptions, f as getGitHubClientCacheKey, g as createGitHubGraphql, gt as copyOf, h as getRepository, ht as computeDefaultValueMorph, i as resolveActionToken, it as freeze, k as commonConfigDefinition, l as writeActionOutputs, m as getGitHubOctokit, mt as addMorphErrs, o as intersectionva77sf1b4nkweAllows, ot as siteOf, pt as Traversal, rt as failsWith, s as defineActionInputNames, tt as failsIn, u as actionLogger, v as deriveEndpoints, vt as failsVal, xt as missingTextOf, y as fetchGitHubRepositoryConfig, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
+import { At as extractLabelNames, B as union70lvwf156dqqyApply, Ct as setOwnValue, Dt as transformedInApply, F as union1k1fv9g0ordwelAllows, G as applyNodeErrors, H as union70lvwf156dqqyTransform, I as union1k1fv9g0ordwelApply, It as info, J as checkFacts, L as union1k1fv9g0ordwelTransform, Lt as setFailed, M as create1qlp00v14uo0jp, Mt as mapConcurrent, Nt as stripBranchRefPrefix, O as booleanOrStringBoolSchema, Ot as transformsValid, Pt as context, Q as describeShape, St as runtimeConfig, V as union70lvwf156dqqyNode, X as checkInput, _ as createGitHubOctokit, a as sharedActionInputDefinition, b as noopLogger, c as readActionInputs, d as getGitHubAdapterOptions, f as getGitHubClientCacheKey, g as createGitHubGraphql, gt as copyOf, h as getRepository, ht as computeDefaultValueMorph, i as resolveActionToken, it as freeze, jt as formatErrorMessage, k as commonConfigDefinition, l as writeActionOutputs, m as getGitHubOctokit, mt as addMorphErrs, o as intersectionva77sf1b4nkweAllows, ot as siteOf, pt as Traversal, rt as failsWith, s as defineActionInputNames, tt as failsIn, u as actionLogger, v as deriveEndpoints, vt as failsVal, xt as missingTextOf, y as fetchGitHubRepositoryConfig, yt as keepOwn, z as union70lvwf156dqqyAllows } from "../../chunks/config.js";
 import { C as changeDate, D as commitAuthors, E as commitAuthorKey, O as splitCommitMessage, S as needsPullRequestChangedFiles, T as changeTitle, _ as evaluateCategories, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as create1qjpmal167q2ol, i as satisfies, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as changeForCategory, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { a as ResolveCommitishDocument, i as PollCommitAssociationsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolvePullRequestCommitishDocument, r as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
@@ -1118,14 +1118,6 @@ ${renderTemplate({
 			return evaluation.included ? evaluation.matchedLabels : [];
 		}))].sort()
 	};
-}, mapConcurrent = async (items, concurrency, task) => {
-	let results = [], next = 0, workers = Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, async () => {
-		for (; next < items.length;) {
-			let index = next++;
-			results[index] = await task(items[index]);
-		}
-	});
-	return await Promise.all(workers), results;
 }, normalizeRelease = (release) => ({
 	id: release.id,
 	tagName: release.tag_name,
@@ -1194,7 +1186,9 @@ ${renderTemplate({
 	constructor(options) {
 		if (!options.token?.trim()) throw Error("GitHub authentication token is required");
 		let endpoints = deriveEndpoints(options);
-		this.serverUrl = endpoints.serverUrl, this.apiUrl = endpoints.apiUrl, this.graphqlUrl = endpoints.graphqlUrl, this.logger = options.logger ?? noopLogger, this.changedFilesConcurrency = options.changedFilesConcurrency ?? DEFAULT_CONCURRENCY, this.contributorConcurrency = options.contributorConcurrency ?? DEFAULT_CONCURRENCY, this.octokit = createGitHubOctokit(options), this.graphql = createGitHubGraphql(this.octokit, this.graphqlUrl);
+		this.serverUrl = endpoints.serverUrl, this.apiUrl = endpoints.apiUrl, this.graphqlUrl = endpoints.graphqlUrl, this.logger = options.logger ?? noopLogger, this.changedFilesConcurrency = options.changedFilesConcurrency ?? DEFAULT_CONCURRENCY, this.contributorConcurrency = options.contributorConcurrency ?? DEFAULT_CONCURRENCY;
+		for (let [name, value] of [["changedFilesConcurrency", this.changedFilesConcurrency], ["contributorConcurrency", this.contributorConcurrency]]) if (!Number.isSafeInteger(value) || value <= 0) throw Error(`${name} must be a positive safe integer`);
+		this.octokit = createGitHubOctokit(options), this.graphql = createGitHubGraphql(this.octokit, this.graphqlUrl);
 	}
 	async listReleases({ repository }) {
 		let releaseCount = 0;
@@ -1236,7 +1230,7 @@ ${renderTemplate({
 		let orderedGraphCommits = comparisonOids.map((oid) => commitsByOid.get(oid)), repositoryName = `${repository.owner}/${repository.name}`, isBranchRef = comparison.headRef.startsWith("refs/heads/"), isPullRequestRef = comparison.headRef.startsWith("refs/pull/"), emptyAssociationsCanBeClassifiedAsUnassociated = !1, matchingRecentPullRequests = [];
 		if (isPullRequestRef) this.logger.debug(`Skipping recent pull request recovery for ephemeral ref ${comparison.headRef}.`);
 		else {
-			let baseRefName = isBranchRef ? comparison.headRef.replace(/^refs\/heads\//, "") : null;
+			let baseRefName = isBranchRef ? stripBranchRefPrefix(comparison.headRef) : null;
 			this.logger.debug(`Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ""} for delayed commit associations.`);
 			let recentCheck = await this.checkRecentPullRequestAssociations(params, new Set(comparisonOids), commitsByOid, baseRefName);
 			matchingRecentPullRequests = recentCheck.matchingPullRequests, this.logger.debug(`Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? "" : "s"} in the comparison and found ${recentCheck.contradictoryAssociations.length} contradictory merge commit association${recentCheck.contradictoryAssociations.length === 1 ? "" : "s"}.`);
@@ -1448,7 +1442,7 @@ ${renderTemplate({
 			number,
 			title,
 			baseRefName,
-			labels: response.data.labels.flatMap((label) => typeof label == "string" ? label ? [label] : [] : label.name ? [label.name] : [])
+			labels: extractLabelNames(response.data.labels)
 		};
 	}
 	async findNewContributorLogins(repository, pullRequests) {
@@ -1458,7 +1452,7 @@ ${renderTemplate({
 			let previous = firstMergedAtByLogin.get(pullRequest.author.login);
 			(!previous || pullRequest.mergedAt < previous) && firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt);
 		}
-		let candidates = [...firstMergedAtByLogin], results = await mapConcurrent(Array.from({ length: Math.ceil(candidates.length / 20) }, (_, index) => candidates.slice(index * 20, index * 20 + 20)), this.contributorConcurrency, async (chunk) => {
+		let candidates = [...firstMergedAtByLogin], chunks = Array.from({ length: Math.ceil(candidates.length / 20) }, (_, index) => candidates.slice(index * 20, index * 20 + 20)), results = await mapConcurrent(chunks, this.contributorConcurrency, async (chunk) => {
 			let variables = Object.fromEntries(chunk.map(([login, mergedAt], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${mergedAt}`])), data = await this.graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
           ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
         }`, variables);
@@ -1492,12 +1486,12 @@ ${renderTemplate({
 					per_page: 1
 				})).data.length === 0 ? { login } : void 0;
 			} catch (error) {
-				this.logger.warning(`Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${error instanceof Error ? error.message : String(error)}`);
+				this.logger.warning(`Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`);
 			}
 		})).filter((author) => author !== void 0);
 	}
 	async resolveCommitish({ repository, commitish }) {
-		if (commitish.startsWith("refs/heads/")) return commitish.replace(/^refs\/heads\//, "");
+		if (commitish.startsWith("refs/heads/")) return stripBranchRefPrefix(commitish);
 		if (commitish.startsWith("refs/tags/")) try {
 			return await this.resolveObject(repository, `${commitish}^{commit}`);
 		} catch {
