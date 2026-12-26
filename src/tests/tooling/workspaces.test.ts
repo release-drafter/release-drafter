@@ -72,9 +72,9 @@ describe('workspace foundation', () => {
     expect(publicPackageConfig.pack.inputOptions.external('arktype')).toBe(
       false,
     )
-    expect(core.pack.inputOptions.external('@gitbeaker/rest')).toBe(false)
+    expect(core.pack.inputOptions.external('@octokit/core')).toBe(false)
     expect(
-      publicPackageConfig.pack.inputOptions.external('@gitbeaker/rest'),
+      publicPackageConfig.pack.inputOptions.external('@octokit/core'),
     ).toBe(true)
     expect(core.pack.define).toBeUndefined()
     expect(actions.pack.define).toBeUndefined()

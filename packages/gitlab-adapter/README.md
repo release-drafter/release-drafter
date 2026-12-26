@@ -4,20 +4,20 @@ This private workspace package implements the `ForgeAdapter` contract for
 GitLab.com and self-managed GitLab instances. The package is not published
 separately.
 
-The adapter keeps `@gitbeaker/rest` behind an internal client boundary. Public
-declarations expose only Release Drafter types, adapter options, limits, and
-`GitLabAdapter`. GitBeaker clients, wire types, and requester types are not part
-of the package API.
+The adapter implements the GitLab REST v4 endpoints behind an internal
+native-`fetch` client boundary. Public declarations expose only Release Drafter
+types, adapter options, limits, and `GitLabAdapter`. Wire types and HTTP client
+internals are not part of the package API.
 
 ## Behavior and safety
 
 - Uses `repository.serverUrl` or an explicit `serverUrl` and `apiUrl`. It
   normalizes the `/api/v4` endpoint and encodes namespace and project
   identifiers.
-- Routes GitBeaker requests through the injected native `fetch` transport. One
-  transport handles host selection, `PRIVATE-TOKEN` authentication, timeouts,
-  cancellation, retries, response size limits, request limits, request IDs, and
-  rate limit metadata.
+- Sends all GitLab REST v4 requests through the injected native `fetch`
+  implementation. One client handles host selection, `PRIVATE-TOKEN`
+  authentication, timeouts, cancellation, retries, response size limits,
+  request limits, request IDs, and rate limit metadata.
 - Limits comparison commits, associated merge requests, pages, list items,
   changed files, requests, retries, and concurrent detail requests.
 - Uses complete comparison commits when `compare_timeout` indicates that only

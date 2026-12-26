@@ -132,9 +132,9 @@ The forge scope job only runs Node scripts and retains `actions/setup-node`.
 
 ### Node.js versions
 
-Workspace packages require Node.js 24.16 or later, matching GitBeaker's minimum
-runtime version. The root `package.json` declares the supported development
-Node.js and npm versions.
+Workspace packages require Node.js 24.16 or later (matching the GitHub Actions
+`node24` runtime and ES2025 features such as `RegExp.escape()`). The root
+`package.json` declares the supported development Node.js and npm versions.
 
 Use the exact Node.js version in `.node-version` for development and CI.
 `setup-vp` and `actions/setup-node` steps read that file, and `mise.toml` enables
