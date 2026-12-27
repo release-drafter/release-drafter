@@ -1,29 +1,17 @@
-import { execFileSync } from 'node:child_process'
-import { resolve } from 'node:path'
 import type { JsonSchema } from 'arktype'
 import { beforeAll, describe, expect, it } from 'vite-plus/test'
+import {
+  generateAutolabelerJSONSchema,
+  generateDrafterJSONSchema,
+} from '#src/scripts/json-schema.ts'
 
 let drafterSchema: JsonSchema.Object
 let autolabelerSchema: JsonSchema.Object
 
 describe('JSON schema', () => {
   beforeAll(() => {
-    const output = execFileSync(
-      process.execPath,
-      [
-        '--experimental-transform-types',
-        '--conditions=release-drafter-source',
-        resolve('src/scripts/json-schema.ts'),
-        '--print',
-      ],
-      { encoding: 'utf8' },
-    )
-    const generated = JSON.parse(output) as {
-      drafter: JsonSchema.Object
-      autolabeler: JsonSchema.Object
-    }
-    drafterSchema = generated.drafter
-    autolabelerSchema = generated.autolabeler
+    drafterSchema = generateDrafterJSONSchema()
+    autolabelerSchema = generateAutolabelerJSONSchema()
   })
   it('should expose pure boolean and legacy choices on config options', () => {
     const latest = drafterSchema.properties?.latest as
