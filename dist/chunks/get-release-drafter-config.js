@@ -216,8 +216,8 @@ var CommitParser = class {
 			note.text = trimNewLines(note.text);
 		});
 		let referencesSet = new Set();
-		commit.references = commit.references.filter((reference) => {
-			let uid = `${reference.action} ${reference.raw}`.toLocaleLowerCase(), ok = !referencesSet.has(uid);
+		commit.references = commit.references.filter(({ action, owner, repository, prefix, issue }) => {
+			let uid = `${action || ""} ${owner || ""}/${repository || ""}${prefix}${issue}`.toLowerCase(), ok = !referencesSet.has(uid);
 			return ok && referencesSet.add(uid), ok;
 		});
 	}
