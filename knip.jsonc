@@ -1,6 +1,18 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
-  "include": ["files", "dependencies", "devDependencies", "unlisted"],
+  "include": [
+    "files",
+    "dependencies",
+    "devDependencies",
+    "unlisted",
+    "exports",
+    "types",
+    "enumMembers",
+    "duplicates",
+  ],
+  "ignoreIssues": {
+    "**/*.generated.ts": ["exports", "types"],
+  },
   "workspaces": {
     ".": {
       "project": ["src/**/*.{ts,tsx}", "*.{ts,mts,cts,js,mjs,cjs}"],
@@ -9,6 +21,11 @@
     },
     "packages/*": {
       // Keep all private workspace source in scope for the strict dependency check.
+      "project": ["src/**/*.{ts,tsx}!"],
+    },
+    "packages/gh-actions": {
+      // Root `vite.config.ts` bundles each Action entrypoint directly from source.
+      "entry": ["src/*/run.ts!"],
       "project": ["src/**/*.{ts,tsx}!"],
     },
     "packages/release-drafter": {

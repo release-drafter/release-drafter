@@ -19,7 +19,7 @@ type InputValues<Names extends readonly string[]> = Partial<
 >
 
 /** Read the inputs declared by an action contract, omitting unset values. */
-export const readActionInputs = <const Names extends readonly string[]>(
+const readActionInputs = <const Names extends readonly string[]>(
   names: Names,
 ): InputValues<Names> => {
   const inputs: InputValues<Names> = {}

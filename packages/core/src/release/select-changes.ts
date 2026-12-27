@@ -1,3 +1,4 @@
+import { pullRequestKey } from '../change.ts'
 import type { Logger } from '../ports.ts'
 import type { Change, Commit, ParsedConfig, PullRequest } from '../types.ts'
 
@@ -26,7 +27,7 @@ export const selectChanges = (params: {
   // Deduplicate PRs by PR number and repo
   const pullRequests = new Map<string, PullRequest>()
   for (const pullRequest of params.pullRequests) {
-    const key = `${pullRequest.baseRepository ?? ''}#${pullRequest.number}`
+    const key = pullRequestKey(pullRequest)
     if (!pullRequests.has(key)) pullRequests.set(key, pullRequest)
   }
 

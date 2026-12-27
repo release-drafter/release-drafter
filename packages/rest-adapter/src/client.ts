@@ -53,7 +53,7 @@ export class RequestBudget {
   }
 }
 
-export const deriveApiUrl = (
+const deriveApiUrl = (
   profile: RestForgeProfile,
   options: RestAdapterOptions,
   repository: Repository,

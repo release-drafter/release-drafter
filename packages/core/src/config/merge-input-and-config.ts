@@ -19,10 +19,7 @@ type DeprecatedCategoryConfig = Pick<
   | 'exclude-paths'
   | 'version-resolver'
 >
-type MutableConfig = Omit<
-  ReturnType<typeof structuredClone<Config>>,
-  keyof DeprecatedCategoryConfig
->
+type MutableConfig = Omit<Config, keyof DeprecatedCategoryConfig>
 type SharedConfigKey = keyof CommonConfig & keyof MutableConfig
 type SharedKeysByValue<Value> = {
   [Key in SharedConfigKey]: Exclude<CommonConfig[Key], undefined> extends Value
@@ -48,7 +45,7 @@ export const mergeInputAndConfig = (params: {
     'exclude-paths': excludePaths,
     'version-resolver': versionResolver,
     ...config
-  } = structuredClone(applyConfigDefaults(originalConfig))
+  } = applyConfigDefaults(originalConfig)
   const deprecatedCategoryConfig: DeprecatedCategoryConfig = {
     'exclude-labels': excludeLabels,
     'include-labels': includeLabels,

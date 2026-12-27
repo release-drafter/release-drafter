@@ -14,7 +14,7 @@ type Release =
   | 'pre-release'
   | 'release-shared-commit-date'
 
-export const getReleasePayload = (f: Release) =>
+const getReleasePayload = (f: Release) =>
   JSON.parse(
     readFileSync(
       path.join(

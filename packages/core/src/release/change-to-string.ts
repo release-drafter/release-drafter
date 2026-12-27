@@ -1,5 +1,15 @@
-import { changeReference, splitCommitMessage } from '../change.ts'
-import type { Change, Commit, CommitAuthor, ParsedConfig } from '../types.ts'
+import {
+  changeReference,
+  pullRequestKey,
+  splitCommitMessage,
+} from '../change.ts'
+import type {
+  Change,
+  Commit,
+  CommitAuthor,
+  ParsedConfig,
+  PullRequest,
+} from '../types.ts'
 import { generateAuthorsSentence } from './generate-contributors-sentence.ts'
 import type { ChangeGroup } from './group-changes.ts'
 import { applyReplacers, renderTemplate } from './render-template/index.ts'
@@ -18,18 +28,21 @@ type ChangeConfig = Pick<
   | 'change-authors-final-separator'
 >
 
+const createEscapeRegex = (escapes: string | undefined, multiline?: boolean) =>
+  escapes
+    ? new RegExp(`[${RegExp.escape(escapes)}]|\`.*?\``, multiline ? 'gs' : 'g')
+    : undefined
+
 /** Escapes selected characters, skipping backtick-delimited text unless backticks are selected. */
 const escapeChangeText = (params: {
   text: string | null | undefined
   escapes: string | undefined
+  pattern: RegExp | undefined
   multiline?: boolean
 }) => {
-  if (params.text == null || !params.escapes) return params.text
+  if (params.text == null || !params.pattern) return params.text
   return params.text.replace(
-    new RegExp(
-      `[${RegExp.escape(params.escapes)}]|\`.*?\``,
-      params.multiline ? 'gs' : 'g',
-    ),
+    params.pattern,
     (match: string, offset: number, text: string) => {
       if (match.length > 1) return match
       if (match === '@' || match === '#') return `${match}<!---->`
@@ -53,55 +66,109 @@ const commitAuthorName = (author: CommitAuthor | null | undefined) => {
   return author.login ?? author.name ?? 'ghost'
 }
 
+const indexCommitsForPullRequests = (commits: readonly Commit[]) => {
+  const byOid = new Map<string, number[]>()
+  const byPullRequest = new Map<string, number[]>()
+
+  for (const [index, commit] of commits.entries()) {
+    const existingByOid = byOid.get(commit.oid)
+    if (existingByOid) existingByOid.push(index)
+    else byOid.set(commit.oid, [index])
+
+    for (const pr of commit.associatedPullRequests ?? []) {
+      if (!pr) continue
+      const key = pullRequestKey(pr)
+      const existingByPr = byPullRequest.get(key)
+      if (existingByPr) existingByPr.push(index)
+      else byPullRequest.set(key, [index])
+    }
+  }
+
+  return (pullRequests: readonly PullRequest[]): Commit[] => {
+    const matchedIndices = new Set<number>()
+    for (const pullRequest of pullRequests) {
+      if (pullRequest.mergeCommitOid) {
+        for (const index of byOid.get(pullRequest.mergeCommitOid) ?? []) {
+          matchedIndices.add(index)
+        }
+      }
+      for (const index of byPullRequest.get(pullRequestKey(pullRequest)) ??
+        []) {
+        matchedIndices.add(index)
+      }
+    }
+    if (matchedIndices.size <= 1) {
+      for (const index of matchedIndices) return [commits[index]]
+      return []
+    }
+    return [...matchedIndices]
+      .sort((a, b) => a - b)
+      .map((index) => commits[index])
+  }
+}
+
 export const changeToString = (params: {
   categoryTitle?: string
   changes: ChangelogChange[]
   commits: Commit[]
   serverUrl: string
   config: ChangeConfig
-}) =>
-  params.changes
-    .map((change) => {
-      const authorTemplate = params.config['change-author-template']
-      const authors = generateAuthorsSentence({
-        commits: params.commits,
-        pullRequests:
-          change.type === 'pull-request'
-            ? (change.group?.pullRequests ?? [change.pullRequest])
-            : [],
-        directCommits: change.type === 'commit' ? [change.commit] : [],
-        serverUrl: params.serverUrl,
-        excludeBots: params.config['change-authors-exclude-bots'],
-        noAuthorsTemplate: renderTemplate({
+}) => {
+  const { config } = params
+  const prTemplate = config['pr-template'] ?? config['change-template']
+  const commitTemplate = config['commit-template'] ?? config['change-template']
+  const prNeedsAuthors = prTemplate.includes('$CHANGE_AUTHORS')
+  const commitNeedsAuthors = commitTemplate.includes('$CHANGE_AUTHORS')
+  const authorTemplate = config['change-author-template']
+  const noAuthorsTemplate =
+    prNeedsAuthors || commitNeedsAuthors
+      ? renderTemplate({
           template: authorTemplate,
           object: {
             $AUTHOR: 'ghost',
             $AUTHOR_MENTION: '@ghost',
             $AUTHOR_URL: '',
           },
-        }),
-        authorTemplate,
-        authorsSeparator: params.config['change-authors-separator'],
-        authorsFinalSeparator: params.config['change-authors-final-separator'],
-      })
-
-      const renderText = (
-        text: string,
-        target: 'change-title' | 'change-body',
-      ) =>
-        escapeChangeText({
-          text: applyReplacers(text, params.config.replacers, target),
-          escapes:
-            params.config[
-              target === 'change-title'
-                ? 'change-title-escapes'
-                : 'change-body-escapes'
-            ],
-          multiline: target === 'change-body',
         })
+      : ''
+  const titleEscapes = config['change-title-escapes']
+  const bodyEscapes = config['change-body-escapes']
+  const titleEscapePattern = createEscapeRegex(titleEscapes, false)
+  const bodyEscapePattern = createEscapeRegex(bodyEscapes, true)
+  const hasSectionRule = config.replacers.some(
+    (rule) => rule.target === 'change-body' && rule.section !== undefined,
+  )
+  const getPullRequestCommits =
+    prNeedsAuthors && params.commits.length > 0
+      ? indexCommitsForPullRequests(params.commits)
+      : undefined
 
+  const renderText = (text: string, target: 'change-title' | 'change-body') =>
+    escapeChangeText({
+      text: applyReplacers(text, config.replacers, target),
+      escapes: target === 'change-title' ? titleEscapes : bodyEscapes,
+      pattern:
+        target === 'change-title' ? titleEscapePattern : bodyEscapePattern,
+      multiline: target === 'change-body',
+    })
+
+  return params.changes
+    .map((change) => {
       if (change.type === 'pull-request') {
         const { pullRequest } = change
+        const groupPullRequests = change.group?.pullRequests ?? [pullRequest]
+        const authors = prNeedsAuthors
+          ? generateAuthorsSentence({
+              commits: getPullRequestCommits?.(groupPullRequests) ?? [],
+              pullRequests: groupPullRequests,
+              serverUrl: params.serverUrl,
+              excludeBots: config['change-authors-exclude-bots'],
+              noAuthorsTemplate,
+              authorTemplate,
+              authorsSeparator: config['change-authors-separator'],
+              authorsFinalSeparator: config['change-authors-final-separator'],
+            })
+          : ''
         const author = pullRequest.author
           ? pullRequest.author.type === 'Bot'
             ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})`
@@ -112,16 +179,12 @@ export const changeToString = (params: {
           change.group?.title ?? pullRequest.title,
           'change-title',
         )
-        const hasSectionRule = params.config.replacers.some(
-          (rule) => rule.target === 'change-body' && rule.section !== undefined,
-        )
         const body =
           pullRequest.body == null && !hasSectionRule
             ? ''
             : renderText(pullRequest.body ?? '', 'change-body')
         return renderTemplate({
-          template:
-            params.config['pr-template'] ?? params.config['change-template'],
+          template: prTemplate,
           object: {
             $CHANGE_TYPE: 'pull-request',
             $CHANGE_CATEGORY: params.categoryTitle ?? '',
@@ -134,7 +197,7 @@ export const changeToString = (params: {
             $CHANGE_AUTHORS: authors,
             $CHANGE_DATE: pullRequest.mergedAt ?? '',
             $PR_NUMBER: pullRequest.number,
-            $PR_NUMBERS: (change.group?.pullRequests ?? [pullRequest])
+            $PR_NUMBERS: groupPullRequests
               .map(({ number }) => `#${number}`)
               .join(', '),
             $PR_TITLE: title,
@@ -150,6 +213,19 @@ export const changeToString = (params: {
       }
 
       const { commit } = change
+      const authors = commitNeedsAuthors
+        ? generateAuthorsSentence({
+            commits: [],
+            pullRequests: [],
+            directCommits: [commit],
+            serverUrl: params.serverUrl,
+            excludeBots: config['change-authors-exclude-bots'],
+            noAuthorsTemplate,
+            authorTemplate,
+            authorsSeparator: config['change-authors-separator'],
+            authorsFinalSeparator: config['change-authors-final-separator'],
+          })
+        : ''
       const message = splitCommitMessage(commit.message)
       const author = commitAuthorName(commit.author)
       const authorUrl = commit.author?.url ?? ''
@@ -157,8 +233,7 @@ export const changeToString = (params: {
       const body = renderText(message.body, 'change-body')
       const reference = changeReference(change)
       return renderTemplate({
-        template:
-          params.config['commit-template'] ?? params.config['change-template'],
+        template: commitTemplate,
         object: {
           $CHANGE_TYPE: 'commit',
           $CHANGE_CATEGORY: params.categoryTitle ?? '',
@@ -184,3 +259,4 @@ export const changeToString = (params: {
       })
     })
     .join('\n')
+}

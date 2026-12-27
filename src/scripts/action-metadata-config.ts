@@ -2,7 +2,7 @@ import type { ActionInput as AutolabelerActionInput } from '#gh-actions/autolabe
 import type { ActionInput as CheckPrActionInput } from '#gh-actions/check-pr/action-input.schema.ts'
 import type { ActionInput as DrafterActionInput } from '#gh-actions/drafter/action-input.schema.ts'
 
-export type ActionParameterMetadata = {
+type ActionParameterMetadata = {
   description: string
   required?: boolean
   default?: string

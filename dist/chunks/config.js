@@ -5217,7 +5217,8 @@ function paginateRest(octokit) {
 	return { paginate: Object.assign(paginate.bind(null, octokit), { iterator: iterator.bind(null, octokit) }) };
 }
 paginateRest.VERSION = "0.0.0-development";
-var DEFAULT_DO_NOT_RETRY = [
+// packages/github-adapter/src/utils/retry.ts
+var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 	400,
 	401,
 	403,
@@ -5255,7 +5256,7 @@ var DEFAULT_DO_NOT_RETRY = [
 }, GitHubOctokitClient = Octokit.plugin(paginateRest, function(octokit, octokitOptions) {
 	let retryOptions = octokitOptions.retry;
 	if (retryOptions?.enabled === !1) return;
-	let defaultRetries = normalizeRetries(retryOptions?.retries, 3), doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY), baseDelayMs = normalizeDelayMs(retryOptions?.retryAfterBaseValue, DEFAULT_RETRY_AFTER_BASE_MS), maxDelayMs = normalizeDelayMs(retryOptions?.maxRetryDelayMs, DEFAULT_MAX_RETRY_DELAY_MS);
+	let defaultRetries = normalizeRetries(retryOptions?.retries, DEFAULT_REQUEST_RETRIES), doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY), baseDelayMs = normalizeDelayMs(retryOptions?.retryAfterBaseValue, DEFAULT_RETRY_AFTER_BASE_MS), maxDelayMs = normalizeDelayMs(retryOptions?.maxRetryDelayMs, DEFAULT_MAX_RETRY_DELAY_MS);
 	octokit.hook.wrap("request", async (request, options) => {
 		let retries = normalizeRetries(options.request?.retries, defaultRetries), signal = options.request?.signal, graphqlRequest = isGraphqlRequest(options);
 		for (let attempt = 0;; attempt += 1) try {

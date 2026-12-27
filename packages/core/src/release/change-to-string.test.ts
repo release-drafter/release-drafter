@@ -694,4 +694,68 @@ describe('changeToString', () => {
       }),
     ).toBe(expected)
   })
+
+  it('preserves commits array order for last-writer-wins author metadata in single and grouped PRs', () => {
+    const singlePr = pullRequest(10, {
+      baseRepository: 'acme/widgets',
+      mergeCommitOid: 'merge-10',
+      author: undefined,
+    })
+    expect(
+      changeToString({
+        changes: [change([singlePr])],
+        commits: [
+          {
+            oid: 'assoc-10',
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { baseRepository: 'acme/widgets', number: 10 },
+            ],
+            authors: [{ name: 'Earlier Name', email: 'dev@example.com' }],
+          },
+          {
+            oid: 'merge-10',
+            associationStatus: 'associated',
+            authors: [{ name: 'Later Name', email: 'dev@example.com' }],
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({ 'change-template': '$CHANGE_AUTHORS' }),
+      }),
+    ).toBe('Later Name')
+
+    const pr1 = pullRequest(1, {
+      baseRepository: 'acme/widgets',
+      author: undefined,
+    })
+    const pr2 = pullRequest(2, {
+      baseRepository: 'acme/widgets',
+      author: undefined,
+    })
+    expect(
+      changeToString({
+        changes: [change([pr1, pr2])],
+        commits: [
+          {
+            oid: 'c2',
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { baseRepository: 'acme/widgets', number: 2 },
+            ],
+            authors: [{ name: 'From PR2 (first)', email: 'dev@example.com' }],
+          },
+          {
+            oid: 'c1',
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { baseRepository: 'acme/widgets', number: 1 },
+            ],
+            authors: [{ name: 'From PR1 (last)', email: 'dev@example.com' }],
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({ 'change-template': '$CHANGE_AUTHORS' }),
+      }),
+    ).toBe('From PR1 (last)')
+  })
 })

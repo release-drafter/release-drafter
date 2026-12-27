@@ -4,7 +4,7 @@ import { noopLogger, trimTrailingSlashes } from '@release-drafter/core'
 import type { GitHubAdapterOptions } from '../types/github.ts'
 import { retryPlugin } from './retry.ts'
 
-export const GitHubOctokitClient = OctokitCore.plugin(paginateRest, retryPlugin)
+const GitHubOctokitClient = OctokitCore.plugin(paginateRest, retryPlugin)
 
 export type GitHubOctokit = InstanceType<typeof GitHubOctokitClient>
 

@@ -108,7 +108,9 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
         external: (id) =>
           id.startsWith('node:') ||
           builtinModules.includes(id) ||
-          isWorkspaceRuntimeDependency(id),
+          isWorkspaceRuntimeDependency(id) ||
+          (packageName !== 'release-drafter' &&
+            id.startsWith('@release-drafter/')),
       },
       outputOptions: {
         entryFileNames: '[name].js',
@@ -129,7 +131,6 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
         },
       },
     },
-    plugins: process.env.VITEST ? [precompile.vite()] : [],
     resolve: {
       conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
     },

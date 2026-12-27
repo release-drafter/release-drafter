@@ -31,8 +31,7 @@ export const getVersionInfo = (params: {
   )
   logger.info(`   - version key increment: ${_versionKeyIncrement}`)
 
-  let _localIncrement: ReleaseType | 'no_increment' =
-    structuredClone(_versionKeyIncrement) // local mutable copy
+  let localIncrement: ReleaseType | 'no_increment' = _versionKeyIncrement
 
   logger.info(`Coerce and parse versions from last release...`)
   const versionFromLastRelease = new VersionDescriptor(lastRelease, {
@@ -60,33 +59,33 @@ export const getVersionInfo = (params: {
   let referenceVersion: VersionDescriptor
   if (versionFromInput.version) {
     // Use version input
-    _localIncrement = 'no_increment' // use that exact input version
+    localIncrement = 'no_increment' // use that exact input version
     referenceVersion = versionFromInput
   } else if (versionFromLastRelease.version) {
     // Use previous published release
     referenceVersion = versionFromLastRelease
 
     // Handle prereleases
-    const incrementsToPrerelease = _localIncrement?.startsWith('pre')
-    const lastReleaseIsPrerelease = referenceVersion?.prerelease?.length
-    if (incrementsToPrerelease) {
-      if (lastReleaseIsPrerelease) {
-        // Set local increment to 'prerelease', so that we simply
-        // increment the prerelease number (e.g., 1.2.3-beta.6 -> 1.2.3-beta.7).
-        // When publishing prerelease releases, the first published prerelease is supposed to set
-        // the stage for the semver increment (e.g. 1.2.2 --(prepatch)--> 1.2.3-beta.0).
-        // Subsequent prerelease increments should only increment the prerelease number (e.g. 1.2.3-beta.0 --(prerelease)--> 1.2.3-beta.1).
-        // The following increments are considered invalid :
-        //    - 1.2.3-beta.1 --(prepatch)--> ??????
-        //    - 1.2.3-beta.1 --(preminor)--> ??????
-        //    - 1.2.3-beta.1 --(premajor)--> ??????
-        if (_localIncrement !== 'prerelease') {
-          logger.info(
-            `versionKeyIncrement is set to "${_localIncrement}", but the last release is already a prerelease (${normalize(referenceVersion.version ?? '') || 'none'}). The version will be incremented as a prerelease instead.`,
-          )
-          _localIncrement = 'prerelease'
-        }
-      }
+    const incrementsToPrerelease = localIncrement.startsWith('pre')
+    const lastReleaseIsPrerelease = referenceVersion.prerelease?.length
+    if (
+      incrementsToPrerelease &&
+      lastReleaseIsPrerelease &&
+      localIncrement !== 'prerelease'
+    ) {
+      // Set local increment to 'prerelease', so that we simply
+      // increment the prerelease number (e.g., 1.2.3-beta.6 -> 1.2.3-beta.7).
+      // When publishing prerelease releases, the first published prerelease is supposed to set
+      // the stage for the semver increment (e.g. 1.2.2 --(prepatch)--> 1.2.3-beta.0).
+      // Subsequent prerelease increments should only increment the prerelease number (e.g. 1.2.3-beta.0 --(prerelease)--> 1.2.3-beta.1).
+      // The following increments are considered invalid :
+      //    - 1.2.3-beta.1 --(prepatch)--> ??????
+      //    - 1.2.3-beta.1 --(preminor)--> ??????
+      //    - 1.2.3-beta.1 --(premajor)--> ??????
+      logger.info(
+        `versionKeyIncrement is set to "${localIncrement}", but the last release is already a prerelease (${normalize(referenceVersion.version ?? '') || 'none'}). The version will be incremented as a prerelease instead.`,
+      )
+      localIncrement = 'prerelease'
     }
   } else {
     // No previous release and no input version
@@ -97,40 +96,32 @@ export const getVersionInfo = (params: {
     })
   }
 
+  const versionTemplate = config['version-template']
+  const nextMajor = referenceVersion.incremented('major')
+  const nextMinor = referenceVersion.incremented('minor')
+  const nextPatch = referenceVersion.incremented('patch')
+  const nextPrerelease = referenceVersion.incremented('prerelease')
+  const resolved = referenceVersion.incremented(localIncrement)
+
   return {
-    $NEXT_MAJOR_VERSION: referenceVersion
-      .incremented('major')
-      .rendered(config['version-template']),
-    $NEXT_MAJOR_VERSION_MAJOR: referenceVersion.incremented('major').major,
-    $NEXT_MAJOR_VERSION_MINOR: referenceVersion.incremented('major').minor,
-    $NEXT_MAJOR_VERSION_PATCH: referenceVersion.incremented('major').patch,
-    $NEXT_MINOR_VERSION: referenceVersion
-      .incremented('minor')
-      .rendered(config['version-template']),
-    $NEXT_MINOR_VERSION_MAJOR: referenceVersion.incremented('minor').major,
-    $NEXT_MINOR_VERSION_MINOR: referenceVersion.incremented('minor').minor,
-    $NEXT_MINOR_VERSION_PATCH: referenceVersion.incremented('minor').patch,
-    $NEXT_PATCH_VERSION: referenceVersion
-      .incremented('patch')
-      .rendered(config['version-template']),
-    $NEXT_PATCH_VERSION_MAJOR: referenceVersion.incremented('patch').major,
-    $NEXT_PATCH_VERSION_MINOR: referenceVersion.incremented('patch').minor,
-    $NEXT_PATCH_VERSION_PATCH: referenceVersion.incremented('patch').patch,
-    $NEXT_PRERELEASE_VERSION: referenceVersion
-      .incremented('prerelease')
-      .rendered(config['version-template']),
-    $NEXT_PRERELEASE_VERSION_PRERELEASE:
-      referenceVersion.incremented('prerelease').prerelease,
-    $RESOLVED_VERSION: referenceVersion
-      .incremented(_localIncrement)
-      .rendered(config['version-template']),
-    $RESOLVED_VERSION_MAJOR:
-      referenceVersion.incremented(_localIncrement).major,
-    $RESOLVED_VERSION_MINOR:
-      referenceVersion.incremented(_localIncrement).minor,
-    $RESOLVED_VERSION_PATCH:
-      referenceVersion.incremented(_localIncrement).patch,
-    $RESOLVED_VERSION_PRERELEASE:
-      referenceVersion.incremented(_localIncrement).prerelease,
+    $NEXT_MAJOR_VERSION: nextMajor.rendered(versionTemplate),
+    $NEXT_MAJOR_VERSION_MAJOR: nextMajor.major,
+    $NEXT_MAJOR_VERSION_MINOR: nextMajor.minor,
+    $NEXT_MAJOR_VERSION_PATCH: nextMajor.patch,
+    $NEXT_MINOR_VERSION: nextMinor.rendered(versionTemplate),
+    $NEXT_MINOR_VERSION_MAJOR: nextMinor.major,
+    $NEXT_MINOR_VERSION_MINOR: nextMinor.minor,
+    $NEXT_MINOR_VERSION_PATCH: nextMinor.patch,
+    $NEXT_PATCH_VERSION: nextPatch.rendered(versionTemplate),
+    $NEXT_PATCH_VERSION_MAJOR: nextPatch.major,
+    $NEXT_PATCH_VERSION_MINOR: nextPatch.minor,
+    $NEXT_PATCH_VERSION_PATCH: nextPatch.patch,
+    $NEXT_PRERELEASE_VERSION: nextPrerelease.rendered(versionTemplate),
+    $NEXT_PRERELEASE_VERSION_PRERELEASE: nextPrerelease.prerelease,
+    $RESOLVED_VERSION: resolved.rendered(versionTemplate),
+    $RESOLVED_VERSION_MAJOR: resolved.major,
+    $RESOLVED_VERSION_MINOR: resolved.minor,
+    $RESOLVED_VERSION_PATCH: resolved.patch,
+    $RESOLVED_VERSION_PRERELEASE: resolved.prerelease,
   }
 }

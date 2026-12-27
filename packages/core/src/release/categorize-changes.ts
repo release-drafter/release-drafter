@@ -1,4 +1,5 @@
 import {
+  type CategoryEvaluation,
   type ChangelogCategory,
   evaluateCategories,
   getChangelogCategories,
@@ -9,30 +10,31 @@ import type { Change, ParsedConfig } from '../types.ts'
 export const categorizeChanges = (params: {
   changes: Change[]
   config: Pick<ParsedConfig, 'categories'>
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation>
 }): [Change[], (ChangelogCategory & { changes: Change[] })[]] => {
-  const { changes, config } = params
+  const { changes, config, evaluations } = params
   const changelogCategories = getChangelogCategories(config.categories)
-  const categorizedChanges = changelogCategories.map((category) => ({
-    ...category,
-    changes: [] as Change[],
-  }))
+  const categorizedByCategory = new Map(
+    changelogCategories.map((category) => [
+      category,
+      { ...category, changes: [] as Change[] },
+    ]),
+  )
   const uncategorizedChanges: Change[] = []
 
   for (const change of changes) {
-    const evaluation = evaluateCategories(
-      changeForCategory(change),
-      config.categories,
-    )
+    const evaluation =
+      evaluations?.get(change) ??
+      evaluateCategories(changeForCategory(change), config.categories)
     if (!evaluation.included) continue
     if (evaluation.changelogCategories.length === 0) {
       uncategorizedChanges.push(change)
       continue
     }
     for (const matchedCategory of evaluation.changelogCategories) {
-      const index = changelogCategories.indexOf(matchedCategory)
-      if (index !== -1) categorizedChanges[index].changes.push(change)
+      categorizedByCategory.get(matchedCategory)?.changes.push(change)
     }
   }
 
-  return [uncategorizedChanges, categorizedChanges]
+  return [uncategorizedChanges, [...categorizedByCategory.values()]]
 }
