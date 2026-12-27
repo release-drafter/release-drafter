@@ -48,20 +48,27 @@ export async function checkPullRequest(
       name: 'Proposed configuration',
       ref: `refs/pull/${pullRequest.number}/head`,
     },
-  ]
+  ] as const
+  const configResults = await Promise.allSettled(
+    snapshots.map(async (snapshot) => {
+      core.info(
+        `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
+      )
+      return dependencies.getConfig(
+        input['config-name'],
+        input.token,
+        snapshot.ref,
+      )
+    }),
+  )
   const failures: string[] = []
   const evaluations: PullRequestEvaluation[] = []
-  for (const snapshot of snapshots) {
-    core.info(
-      `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
-    )
+  for (const [index, snapshot] of snapshots.entries()) {
     try {
+      const result = configResults[index]
+      if (result.status === 'rejected') throw result.reason
       const config = mergeInputAndConfig({
-        config: await dependencies.getConfig(
-          input['config-name'],
-          input.token,
-          snapshot.ref,
-        ),
+        config: result.value,
         input: {},
         defaultCommitish: pullRequest.baseRef,
         logger: actionLogger,

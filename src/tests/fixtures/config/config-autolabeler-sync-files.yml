@@ -1,0 +1,9 @@
+sync-labels: true
+autolabeler:
+  - label: 'documentation'
+    files:
+      - '*.md'
+  - label: 'patch'
+    title: ['/^fix:/']
+  - label: 'chore'
+    branch: ['/^chore\//']

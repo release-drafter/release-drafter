@@ -26,7 +26,6 @@ type PullRequestPayload = Pick<
 export async function run(): Promise<void> {
   try {
     const input = parseActionInputs(actionInputNames, actionInputSchema)
-    const config = await getConfig(input['config-name'], input.token)
     core.info(
       `Running for event "${context.eventName || '[undefined]'}.${context.payload.action || '[undefined]'}"`,
     )
@@ -39,15 +38,29 @@ export async function run(): Promise<void> {
       )
     }
 
+    const config = await getConfig(input['config-name'], input.token)
     const octokit = getGitHubOctokit(input.token)
     const payload = context.payload as PullRequestPayload
-    const files = await findGitHubPullRequestChangedFiles(
-      getGitHubGraphql(input.token),
-      {
-        repository: getRepository(),
-        number: payload.number,
-      },
-    )
+    const needsFiles = config.autolabeler.some((rule) => rule.files.length > 0)
+    const [filesResult, currentLabelsResult] = await Promise.allSettled([
+      needsFiles
+        ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+            repository: getRepository(),
+            number: payload.number,
+          })
+        : Promise.resolve<string[]>([]),
+      config['sync-labels']
+        ? octokit.paginate(
+            'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
+            { ...context.repo, issue_number: payload.number, per_page: 100 },
+          )
+        : Promise.resolve<{ name: string }[]>([]),
+    ])
+    if (filesResult.status === 'rejected') throw filesResult.reason
+    if (currentLabelsResult.status === 'rejected')
+      throw currentLabelsResult.reason
+    const files = filesResult.value
+    const currentLabels = currentLabelsResult.value
     const result = matchLabels({
       config,
       pullRequest: {
@@ -63,10 +76,6 @@ export async function run(): Promise<void> {
 
     const labelsToRemove: string[] = []
     if (config['sync-labels']) {
-      const currentLabels = await octokit.paginate(
-        'GET /repos/{owner}/{repo}/issues/{issue_number}/labels',
-        { ...context.repo, issue_number: payload.number, per_page: 100 },
-      )
       const managedLabels = new Set(
         config.autolabeler.flatMap((rule) =>
           rule.labels.map((label) => label.toLowerCase()),

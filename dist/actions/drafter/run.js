@@ -867,6 +867,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 }, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithLabels = async (params) => {
 	let { adapter, commits, config, input, lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
+	let targetCommitishPromise = params.targetCommitish === void 0 ? adapter.resolveCommitish({
+		repository,
+		commitish: config.commitish
+	}) : Promise.resolve(params.targetCommitish);
+	targetCommitishPromise.catch(() => {});
 	let changes = sortChanges({
 		changes: selectChanges({
 			commits,
@@ -953,10 +958,7 @@ ${renderTemplate({
 		}),
 		tag,
 		body,
-		targetCommitish: await adapter.resolveCommitish({
-			repository,
-			commitish: config.commitish
-		}),
+		targetCommitish: await targetCommitishPromise,
 		prerelease: config.prerelease,
 		makeLatest: config.latest,
 		draft: !input.publish,
@@ -1073,14 +1075,10 @@ ${renderTemplate({
 		...input,
 		dryRun: !0
 	});
-	let releases = await adapter.listReleases({ repository }), { draftRelease, lastRelease } = selectPreviousReleases({
-		config,
-		logger,
-		releases
-	}), comparisonBase = input.from ?? (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0), pullRequestTemplate = config["pr-template"] ?? config["change-template"], { commits, newContributorLogins, newCommitContributors = [], pullRequests } = comparisonBase ? await adapter.findChanges({
+	let pullRequestTemplate = config["pr-template"] ?? config["change-template"], findChangesForBase = (baseRef) => adapter.findChanges({
 		repository,
 		comparison: {
-			baseRef: comparisonBase,
+			baseRef,
 			headRef: config.commitish
 		},
 		pullRequestFields: {
@@ -1098,12 +1096,37 @@ ${renderTemplate({
 			config.footer
 		].some((template) => template?.includes("$NEW_CONTRIBUTORS")),
 		includeCommits: config["include-commits"]
-	}) : (logger.warning("A previous (published) release is required to find changes"), {
-		commits: [],
-		newContributorLogins: new Set(),
-		newCommitContributors: [],
-		pullRequests: []
+	}), releases, draftRelease, lastRelease, changeSet, targetCommitish;
+	if (input.from) [releases, changeSet, targetCommitish] = await Promise.all([
+		adapter.listReleases({ repository }),
+		findChangesForBase(input.from),
+		adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		})
+	]), {draftRelease, lastRelease} = selectPreviousReleases({
+		config,
+		logger,
+		releases
 	});
+	else {
+		releases = await adapter.listReleases({ repository }), {draftRelease, lastRelease} = selectPreviousReleases({
+			config,
+			logger,
+			releases
+		});
+		let comparisonBase = lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0;
+		comparisonBase ? [changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase), adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		})]) : (logger.warning("A previous (published) release is required to find changes"), changeSet = {
+			commits: [],
+			newContributorLogins: new Set(),
+			newCommitContributors: [],
+			pullRequests: []
+		});
+	}
+	let { commits, newContributorLogins, newCommitContributors = [], pullRequests } = changeSet;
 	if (pullRequests.length > 0 && logger.info(`Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(", ")}`), config["include-commits"]) {
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
@@ -1118,7 +1141,8 @@ ${renderTemplate({
 		newContributorLogins,
 		newCommitContributors,
 		pullRequests,
-		repository
+		repository,
+		targetCommitish
 	}), plan = buildReleasePlan({
 		draftRelease: adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === releasePayload.tag),
 		input,

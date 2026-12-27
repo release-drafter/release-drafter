@@ -277,6 +277,15 @@ autolabeler:
       new RegExp(RegExp.escape('feat(core)'), 'g'),
     )
     expect(parsed.autolabeler[0]?.body[0]).toEqual(/breaking/i)
+
+    parsed.autolabeler[0]?.files.push('docs/**')
+    parsed.autolabeler[0]?.labels.push('extra')
+    expect(config).toEqual(original)
+
+    config.autolabeler[0]?.files?.push('mutated/**')
+    config.autolabeler[0]?.labels?.push('mutated')
+    expect(parsed.autolabeler[0]?.files).toEqual(['src/**', 'docs/**'])
+    expect(parsed.autolabeler[0]?.labels).toEqual(['feature', 'core', 'extra'])
   })
 
   it('drops only rules containing an invalid regex and reports legacy warning text', () => {
