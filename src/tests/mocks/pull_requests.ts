@@ -87,18 +87,40 @@ export function nockGetPrFiles(params: {
   entries?: Array<[number, string[]]>
 }): nock.Scope | nock.Scope[] {
   if (params.entries) {
-    const { repo } = params
-
-    return params.entries.map(([number, filenames]) =>
-      nockSinglePrFiles({
-        pr: {
-          owner: repo?.owner || 'release-drafter',
-          repo: repo?.repo || 'release-drafter',
-          number,
-        },
-        filenames,
-      }),
-    )
+    const { repo, entries } = params
+    const owner = repo?.owner || 'release-drafter'
+    const repoName = repo?.repo || 'release-drafter'
+    const filesByNumber = new Map(entries)
+    return [
+      nock('https://api.github.com')
+        .post(
+          '/graphql',
+          (body) =>
+            body?.query?.includes('query findPullRequestsChangedFiles') &&
+            body.variables.owner === owner &&
+            body.variables.name === repoName,
+        )
+        .times(Math.ceil(entries.length / 20))
+        .reply(200, async (request: Request) => {
+          const { variables } = (await request.json()) as {
+            variables: Record<string, number>
+          }
+          const repository: Record<string, unknown> = {}
+          for (const [key, value] of Object.entries(variables)) {
+            const match = /^number(\d+)$/.exec(key)
+            if (!match) continue
+            const filenames = filesByNumber.get(value)
+            if (!filenames) continue
+            repository[`pr${match[1]}`] = {
+              files: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: filenames.map((filename) => ({ path: filename })),
+              },
+            }
+          }
+          return { data: { repository } }
+        }),
+    ]
   }
 
   if (params.prs) {

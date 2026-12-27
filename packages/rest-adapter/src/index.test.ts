@@ -1269,11 +1269,13 @@ describe('GitHub-compatible REST mechanics', () => {
     expect(verifiedRequests3).not.toHaveLength(0)
     for (const url of verifiedRequests3) {
       expect(url.searchParams.get('poster')).toBe('pr-user')
-      expect(url.searchParams.get('limit')).toBe('2')
+      expect(url.searchParams.get('limit')).toBe(
+        String(defaultRestAdapterLimits.pageSize),
+      )
     }
   })
 
-  it('uses historyLimit as the requested window while searching later pages', async () => {
+  it('uses configured pageSize while searching later pages and stops once a prior merged PR is found', async () => {
     const historyPages: number[] = []
     const fetch = routeFetch((url) => {
       if (url.pathname.includes('/compare/')) {
@@ -1307,7 +1309,7 @@ describe('GitHub-compatible REST mechanics', () => {
                 }),
               ],
               {},
-              { 'x-total-count': '3' },
+              { 'x-total-count': '10' },
             )
           : json(
               [
@@ -1317,14 +1319,14 @@ describe('GitHub-compatible REST mechanics', () => {
                 }),
               ],
               {},
-              { 'x-total-count': '3' },
+              { 'x-total-count': '10' },
             )
       }
       throw new Error(`Unexpected ${url.href}`)
     })
-    const result = await createAdapter(fetch).findChanges(
-      request({ includeNewContributors: true, historyLimit: 2 }),
-    )
+    const result = await createAdapter(fetch, {
+      limits: { pageSize: 2 },
+    }).findChanges(request({ includeNewContributors: true, historyLimit: 15 }))
     expect(result.newContributorLogins).toEqual(new Set())
     expect(historyPages).toEqual([1, 2])
 
@@ -1335,6 +1337,135 @@ describe('GitHub-compatible REST mechanics', () => {
     for (const url of verifiedRequests4) {
       expect(url.searchParams.get('limit')).toBe('2')
     }
+  })
+
+  it('stops PR history pagination on page 1 when a prior merged PR is found even above maxItemsPerList', async () => {
+    const historyPages: number[] = []
+    const fetch = routeFetch((url) => {
+      if (url.pathname.includes('/compare/')) {
+        return json({
+          total_commits: 1,
+          commits: [commit('a', '2026-01-05T00:00:00Z')],
+        })
+      }
+      if (url.pathname.endsWith('/commits/a/pull')) {
+        return json(
+          pull(5, {
+            merge_commit_sha: 'a',
+            merged_at: '2026-01-05T00:00:00Z',
+            user: { login: 'veteran' },
+          }),
+        )
+      }
+      if (url.pathname.endsWith('/pulls')) {
+        const page = Number(url.searchParams.get('page'))
+        historyPages.push(page)
+        return json(
+          [
+            pull(1, {
+              merged_at: '2025-01-01T00:00:00Z',
+              user: { login: 'veteran' },
+            }),
+          ],
+          {},
+          { 'x-total-count': '5000' },
+        )
+      }
+      throw new Error(`Unexpected ${url.href}`)
+    })
+
+    const result = await createAdapter(fetch).findChanges(
+      request({ includeNewContributors: true, historyLimit: 15 }),
+    )
+    expect(result.newContributorLogins).toEqual(new Set())
+    expect(historyPages).toEqual([1])
+  })
+
+  it('stops pre-base commit pagination early once all direct commit candidates are eliminated', async () => {
+    const commitPages: number[] = []
+    const warning = vi.fn<(message: string | Error) => void>()
+    const fetch = routeFetch((url) => {
+      if (url.pathname.includes('/compare/')) {
+        return json({
+          total_commits: 1,
+          commits: [commit('direct', '2026-01-05T00:00:00Z', 'veteran')],
+        })
+      }
+      if (url.pathname.endsWith('/commits/direct/pull')) {
+        return json({ message: 'not found' }, { status: 404 })
+      }
+      if (url.pathname.endsWith('/commits')) {
+        const page = Number(url.searchParams.get('page'))
+        commitPages.push(page)
+        return json(
+          [commit('older', '2025-12-01T00:00:00Z', 'veteran')],
+          {},
+          { 'x-total-count': '5000' },
+        )
+      }
+      throw new Error(`Unexpected ${url.href}`)
+    })
+
+    const result = await createAdapter(fetch, {
+      logger: {
+        debug: vi.fn<(message: string) => void>(),
+        info: vi.fn<(message: string) => void>(),
+        warning,
+        error: vi.fn<(error: string | Error) => void>(),
+      },
+    }).findChanges(
+      request({ includeCommits: true, includeNewContributors: true }),
+    )
+
+    expect(result.newCommitContributors).toEqual([])
+    expect(commitPages).toEqual([1])
+    expect(warning).not.toHaveBeenCalled()
+  })
+
+  it('conservatively warns when commit history overflows after only partial candidate elimination', async () => {
+    const warning = vi.fn<(message: string | Error) => void>()
+    const fetch = routeFetch((url) => {
+      if (url.pathname.includes('/compare/')) {
+        return json({
+          total_commits: 2,
+          commits: [
+            commit('direct-1', '2026-01-05T00:00:00Z', 'veteran'),
+            commit('direct-2', '2026-01-06T00:00:00Z', 'unknown-user'),
+          ],
+        })
+      }
+      if (
+        url.pathname.includes('/commits/') &&
+        url.pathname.endsWith('/pull')
+      ) {
+        return json({ message: 'not found' }, { status: 404 })
+      }
+      if (url.pathname.endsWith('/commits')) {
+        return json(
+          [commit('older', '2025-12-01T00:00:00Z', 'veteran')],
+          {},
+          { 'x-total-count': '100' },
+        )
+      }
+      throw new Error(`Unexpected ${url.href}`)
+    })
+
+    const result = await createAdapter(fetch, {
+      limits: { maxPages: 1, pageSize: 1 },
+      logger: {
+        debug: vi.fn<(message: string) => void>(),
+        info: vi.fn<(message: string) => void>(),
+        warning,
+        error: vi.fn<(error: string | Error) => void>(),
+      },
+    }).findChanges(
+      request({ includeCommits: true, includeNewContributors: true }),
+    )
+
+    expect(result.newCommitContributors).toEqual([])
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('direct commit authors'),
+    )
   })
 
   it('finds direct commit authors with no history before the comparison base', async () => {

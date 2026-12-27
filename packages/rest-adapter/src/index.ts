@@ -326,12 +326,41 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       params.includeCommits && params.includeNewContributors
         ? await this.findNewCommitContributors(params, commits, budget)
         : []
+
     return {
       commits,
       pullRequests,
       newContributorLogins,
       newCommitContributors,
     }
+  }
+
+  private async hasPriorMergedPullRequest(params: {
+    repository: Repository
+    login: string
+    budget: ReturnType<RestClient['newBudget']>
+    isPriorMerged: (pullRequest: RestPullRequest | null) => boolean
+  }): Promise<boolean> {
+    const list = this.profile.response.pullRequestList
+    let foundPrior = false
+    await this.client.paginate<RestPullRequest | null>({
+      repository: params.repository,
+      path: this.profile.endpoints.pulls(params.repository),
+      budget: params.budget,
+      query: {
+        [list.authorParameter]: params.login,
+        [list.stateParameter]: list.closedState,
+        [list.sortParameter]: list.oldestSort,
+      },
+      shouldStop: (pageItems) => {
+        if (pageItems.some(params.isPriorMerged)) {
+          foundPrior = true
+          return true
+        }
+        return false
+      },
+    })
+    return foundPrior
   }
 
   private async findNewCommitContributors(
@@ -362,54 +391,48 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     if (candidates.size === 0) return []
 
     try {
-      const history = await this.client.paginate<RestCommit>({
+      const remaining = new Set(candidates.keys())
+      await this.client.paginate<RestCommit>({
         repository: params.repository,
         path: this.profile.endpoints.commits(params.repository),
         budget,
-        pageSize: params.historyLimit,
         query: {
           sha: params.comparison.baseRef,
           stat: false,
           verification: false,
           files: false,
         },
-      })
-      const priorKeys = new Set(
-        history.flatMap((commit) => {
-          try {
-            const key = commitAuthorKey(normalizeCommit(commit).author)
-            return key ? [key] : []
-          } catch {
-            return []
+        shouldStop: (pageItems) => {
+          for (const commit of pageItems) {
+            try {
+              const key = commitAuthorKey(normalizeCommit(commit).author)
+              if (key) remaining.delete(key)
+            } catch {
+              // Ignore malformed historical commits when checking prior authorship.
+            }
           }
-        }),
-      )
-      const commitFirst = [...candidates].filter(([key]) => !priorKeys.has(key))
+          return remaining.size === 0
+        },
+      })
+      if (remaining.size === 0) return []
+      const commitFirst = [...candidates].filter(([key]) => remaining.has(key))
       const verified = await mapConcurrent(
         commitFirst,
         this.client.limits.concurrency,
         async ([key, candidate]) => {
-          if (!candidate.author.login) return key
-          const list = this.profile.response.pullRequestList
-          const pullRequests =
-            await this.client.paginate<RestPullRequest | null>({
-              repository: params.repository,
-              path: this.profile.endpoints.pulls(params.repository),
-              budget,
-              pageSize: params.historyLimit,
-              query: {
-                [list.authorParameter]: candidate.author.login,
-                [list.stateParameter]: list.closedState,
-                [list.sortParameter]: list.oldestSort,
-              },
-            })
-          return pullRequests.some(
-            (pullRequest) =>
-              pullRequest?.merged_at &&
-              pullRequest.merged_at < (candidate.committedAt ?? ''),
-          )
-            ? ''
-            : key
+          const login = candidate.author.login
+          if (!login) return key
+          const priorMerged = await this.hasPriorMergedPullRequest({
+            repository: params.repository,
+            login,
+            budget,
+            isPriorMerged: (pullRequest) =>
+              Boolean(
+                pullRequest?.merged_at &&
+                pullRequest.merged_at < (candidate.committedAt ?? ''),
+              ),
+          })
+          return priorMerged ? '' : key
         },
       )
       return verified.flatMap((key) => {
@@ -447,26 +470,19 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       this.client.limits.concurrency,
       async ([login, earliest]) => {
         try {
-          const list = this.profile.response.pullRequestList
-          const history = await this.client.paginate<RestPullRequest | null>({
+          const priorMerged = await this.hasPriorMergedPullRequest({
             repository: params.repository,
-            path: this.profile.endpoints.pulls(params.repository),
+            login,
             budget,
-            pageSize: params.historyLimit,
-            query: {
-              [list.authorParameter]: login,
-              [list.stateParameter]: list.closedState,
-              [list.sortParameter]: list.oldestSort,
-            },
-          })
-          const priorMerged = history.some((pullRequest) => {
-            if (!pullRequest?.merged_at || !pullRequest.number) return false
-            return (
-              pullRequest.merged_at < (earliest.normalized.mergedAt ?? '') &&
-              !currentKeys.has(
-                pullRequestKey(params.repository, pullRequest.number),
+            isPriorMerged: (pullRequest) => {
+              if (!pullRequest?.merged_at || !pullRequest.number) return false
+              return (
+                pullRequest.merged_at < (earliest.normalized.mergedAt ?? '') &&
+                !currentKeys.has(
+                  pullRequestKey(params.repository, pullRequest.number),
+                )
               )
-            )
+            },
           })
           return priorMerged ? undefined : login
         } catch (error) {

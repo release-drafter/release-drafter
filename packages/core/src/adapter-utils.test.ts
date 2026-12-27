@@ -177,4 +177,40 @@ describe('adapter utilities', () => {
       'Test pagination reached the 1 page limit before proving completion',
     )
   })
+
+  it('supports early termination with shouldStop even when advertised totals exceed maxItems', async () => {
+    const pagesFetched: number[] = []
+    const items = await paginateBounded({
+      label: 'Test',
+      maxPages: 5,
+      maxItems: 2,
+      pageSize: 2,
+      fetchPage: async (page) => {
+        pagesFetched.push(page)
+        return {
+          items: page === 1 ? ['hit', 'other'] : ['later'],
+          totalHeader: '500',
+        }
+      },
+      shouldStop: (pageItems) => pageItems.includes('hit'),
+    })
+    expect(items).toEqual(['hit', 'other'])
+    expect(pagesFetched).toEqual([1])
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 2,
+        maxItems: 4,
+        pageSize: 2,
+        fetchPage: async () => ({
+          items: ['miss', 'miss'],
+          totalHeader: '500',
+        }),
+        shouldStop: (pageItems) => pageItems.includes('hit'),
+      }),
+    ).rejects.toThrow(
+      'Test pagination reached the 2 page limit before proving completion',
+    )
+  })
 })

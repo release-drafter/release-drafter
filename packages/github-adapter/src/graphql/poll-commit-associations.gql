@@ -1,5 +1,6 @@
 query pollCommitAssociations(
   $ids: [ID!]!
+  $pullRequestLimit: Int!
   $withPullRequestBody: Boolean!
   $withPullRequestURL: Boolean!
   $withBaseRefName: Boolean!
@@ -8,7 +9,7 @@ query pollCommitAssociations(
   nodes(ids: $ids) {
     ... on Commit {
       id
-      associatedPullRequests(first: 100) {
+      associatedPullRequests(first: $pullRequestLimit) {
         totalCount
         nodes {
           ...AdapterPullRequestFields

@@ -171,6 +171,7 @@ export class RestClient {
     query?: Record<string, string | number | boolean | undefined>
     maxItems?: number
     pageSize?: number
+    shouldStop?: (items: readonly T[], allItems: readonly T[]) => boolean
   }): Promise<T[]> {
     const maximum = params.maxItems ?? this.limits.maxItemsPerList
     const pageSize = params.pageSize ?? this.limits.pageSize
@@ -185,6 +186,7 @@ export class RestClient {
       maxPages: this.limits.maxPages,
       maxItems: maximum,
       pageSize,
+      shouldStop: params.shouldStop,
       fetchPage: async (page) => {
         const response = await this.requestJson<T[]>({
           repository: params.repository,
