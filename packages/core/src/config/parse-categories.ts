@@ -28,22 +28,26 @@ const normalizeConventional = (
     return { types: [], scopes: [], breaking: undefined }
   }
 
-  if (Object.keys(conventional).length === 0) {
+  const types = [
+    ...(conventional.types || []),
+    ...(conventional.type ? [conventional.type] : []),
+  ]
+  const scopes = [
+    ...(conventional.scopes || []),
+    ...(conventional.scope ? [conventional.scope] : []),
+  ]
+  const breaking = conventional.breaking
+
+  if (types.length === 0 && scopes.length === 0 && breaking === undefined) {
     logger.warning(
       "Use 'conventional: true' instead of 'conventional: {}' to match any conventional title.",
     )
   }
 
   return {
-    types: [
-      ...(conventional.types || []),
-      ...(conventional.type ? [conventional.type] : []),
-    ],
-    scopes: [
-      ...(conventional.scopes || []),
-      ...(conventional.scope ? [conventional.scope] : []),
-    ],
-    breaking: conventional.breaking,
+    types,
+    scopes,
+    breaking,
   }
 }
 

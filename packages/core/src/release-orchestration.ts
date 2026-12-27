@@ -182,59 +182,87 @@ export const draftRelease = async (params: {
     }
     input = { ...input, dryRun: true }
   }
-  const releases = await adapter.listReleases({ repository })
-  const { draftRelease, lastRelease } = selectPreviousReleases({
-    config,
-    logger,
-    releases,
-  })
-  const comparisonBase =
-    input.from ?? (lastRelease ? `refs/tags/${lastRelease.tagName}` : undefined)
   const pullRequestTemplate = config['pr-template'] ?? config['change-template']
+  const findChangesForBase = (baseRef: string) =>
+    adapter.findChanges({
+      repository,
+      comparison: {
+        baseRef,
+        headRef: config.commitish,
+      },
+      pullRequestFields: {
+        body:
+          pullRequestTemplate.includes('$CHANGE_BODY') ||
+          pullRequestTemplate.includes('$PR_BODY'),
+        url:
+          pullRequestTemplate.includes('$CHANGE_URL') ||
+          pullRequestTemplate.includes('$PR_URL') ||
+          config['new-contributor-template'].includes('$CHANGE_URL'),
+        baseRefName: pullRequestTemplate.includes('$PR_BASE_REF_NAME'),
+        headRefName: pullRequestTemplate.includes('$PR_HEAD_REF_NAME'),
+      },
+      pullRequestLimit: config['pull-request-limit'],
+      historyLimit: config['history-limit'],
+      includeChangedFiles: needsPullRequestChangedFiles(config.categories),
+      includeNewContributors: [
+        config.header,
+        config.template,
+        config.footer,
+      ].some((template) => template?.includes('$NEW_CONTRIBUTORS')),
+      includeCommits: config['include-commits'],
+    })
+
+  let releases: Release[]
+  let draftRelease: Release | undefined
+  let lastRelease: Release | undefined
+  let changeSet: Awaited<ReturnType<ForgeAdapter['findChanges']>>
+  let targetCommitish: string | undefined
+
+  if (input.from) {
+    ;[releases, changeSet, targetCommitish] = await Promise.all([
+      adapter.listReleases({ repository }),
+      findChangesForBase(input.from),
+      adapter.resolveCommitish({ repository, commitish: config.commitish }),
+    ])
+    ;({ draftRelease, lastRelease } = selectPreviousReleases({
+      config,
+      logger,
+      releases,
+    }))
+  } else {
+    releases = await adapter.listReleases({ repository })
+    ;({ draftRelease, lastRelease } = selectPreviousReleases({
+      config,
+      logger,
+      releases,
+    }))
+    const comparisonBase = lastRelease
+      ? `refs/tags/${lastRelease.tagName}`
+      : undefined
+    if (comparisonBase) {
+      ;[changeSet, targetCommitish] = await Promise.all([
+        findChangesForBase(comparisonBase),
+        adapter.resolveCommitish({ repository, commitish: config.commitish }),
+      ])
+    } else {
+      logger.warning(
+        'A previous (published) release is required to find changes',
+      )
+      changeSet = {
+        commits: [],
+        newContributorLogins: new Set<string>(),
+        newCommitContributors: [],
+        pullRequests: [],
+      }
+    }
+  }
+
   const {
     commits,
     newContributorLogins,
     newCommitContributors = [],
     pullRequests,
-  } = comparisonBase
-    ? await adapter.findChanges({
-        repository,
-        comparison: {
-          baseRef: comparisonBase,
-          headRef: config.commitish,
-        },
-        pullRequestFields: {
-          body:
-            pullRequestTemplate.includes('$CHANGE_BODY') ||
-            pullRequestTemplate.includes('$PR_BODY'),
-          url:
-            pullRequestTemplate.includes('$CHANGE_URL') ||
-            pullRequestTemplate.includes('$PR_URL') ||
-            config['new-contributor-template'].includes('$CHANGE_URL'),
-          baseRefName: pullRequestTemplate.includes('$PR_BASE_REF_NAME'),
-          headRefName: pullRequestTemplate.includes('$PR_HEAD_REF_NAME'),
-        },
-        pullRequestLimit: config['pull-request-limit'],
-        historyLimit: config['history-limit'],
-        includeChangedFiles: needsPullRequestChangedFiles(config.categories),
-        includeNewContributors: [
-          config.header,
-          config.template,
-          config.footer,
-        ].some((template) => template?.includes('$NEW_CONTRIBUTORS')),
-        includeCommits: config['include-commits'],
-      })
-    : (() => {
-        logger.warning(
-          'A previous (published) release is required to find changes',
-        )
-        return {
-          commits: [],
-          newContributorLogins: new Set<string>(),
-          newCommitContributors: [],
-          pullRequests: [],
-        }
-      })()
+  } = changeSet
   if (pullRequests.length > 0) {
     logger.info(
       `Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(', ')}`,
@@ -261,6 +289,7 @@ export const draftRelease = async (params: {
     newCommitContributors,
     pullRequests,
     repository,
+    targetCommitish,
   })
   const plan = buildReleasePlan({
     draftRelease: adapter.capabilities.draftReleases

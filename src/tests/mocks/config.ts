@@ -12,6 +12,7 @@ export type AvailableConfigs =
   | 'config-autolabeler-fallback-only'
   | 'config-autolabeler-invalid-labels'
   | 'config-autolabeler-no-match'
+  | 'config-autolabeler-sync-files'
   | 'config-autolabeler-sync-labels'
   | 'config-autolabeler-sync-no-match'
   | 'config-autolabeler-sync-empty'

@@ -5,7 +5,7 @@ import { validateConfig } from './validate-config.ts'
 
 /** Normalizes defaults, label shorthand, and compiles configured regex matchers. */
 export const parseConfig = (params: { config: RawConfig; logger: Logger }) => {
-  const config = structuredClone(applyAutolabelerDefaults(params.config))
+  const config = applyAutolabelerDefaults(params.config)
   validateConfig(config)
   const autolabeler = config.autolabeler
     .map((rule) => {
