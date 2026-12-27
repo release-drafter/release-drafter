@@ -31,10 +31,19 @@ describe('bundled Action dependency graph', () => {
     const outputs = Array.isArray(result) ? result : [result]
     const bundledPackages = new Set<string>()
     const actionsCoreFiles = new Set<string>()
+    let noticesSource: string | undefined
 
     for (const output of outputs) {
       if (!('output' in output)) continue
       for (const chunk of output.output) {
+        if (
+          chunk.type === 'asset' &&
+          chunk.fileName === 'THIRD_PARTY_NOTICES' &&
+          typeof chunk.source === 'string'
+        ) {
+          noticesSource = chunk.source
+          continue
+        }
         if (chunk.type !== 'chunk') continue
         for (const id of chunk.moduleIds) {
           const pkg = extractPackageName(id)
@@ -57,5 +66,10 @@ describe('bundled Action dependency graph', () => {
       'lib/file-command.js',
       'lib/utils.js',
     ])
+    expect(noticesSource).toBeDefined()
+    for (const pkg of bundledPackages) {
+      if (pkg.startsWith('@release-drafter/')) continue
+      expect(noticesSource).toContain(`\n${pkg} (`)
+    }
   })
 })

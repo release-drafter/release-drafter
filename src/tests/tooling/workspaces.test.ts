@@ -80,75 +80,23 @@ describe('workspace foundation', () => {
     expect(actions.pack.define).toBeUndefined()
   })
 
-  it('preserves rebuilt package exports when notice generation hits the cache', () => {
-    const root = mkdtempSync(join(tmpdir(), 'release-drafter-build-cache-'))
-    try {
-      writeFileSync(
-        join(root, 'package.json'),
-        JSON.stringify({ name: 'build-cache-fixture', type: 'module' }),
-      )
-      // Exercise the real task graph and cache settings with lightweight
-      // generators that have the same independent inputs and output locations.
-      const tasks = Object.fromEntries(
-        Object.entries(publicPackageConfig.run.tasks).map(([name, task]) => [
-          name,
-          {
-            ...task,
-            command: task.command
-              .replace('vp pack', 'node build.mjs')
-              .replace(
-                'node ../../src/scripts/third-party-notices.ts',
-                'node notices.mjs',
-              ),
-          },
-        ]),
-      )
-      writeFileSync(
-        join(root, 'vite.config.ts'),
-        `export default ${JSON.stringify({ run: { tasks } })}`,
-      )
-      writeFileSync(
-        join(root, 'build.mjs'),
-        `import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-mkdirSync('dist', { recursive: true })
-writeFileSync('dist/index.js', 'export default ' + readFileSync('version.json', 'utf8'))
-`,
-      )
-      writeFileSync(
-        join(root, 'notices.mjs'),
-        `import { writeFileSync } from 'node:fs'
-writeFileSync('THIRD_PARTY_NOTICES', 'fixture notices')
-`,
-      )
-      const build = () =>
-        execFileSync(resolve('node_modules/.bin/vp'), ['run', 'build'], {
-          cwd: root,
-          encoding: 'utf8',
-        })
-      const version = () =>
-        execFileSync(
-          process.execPath,
-          [
-            '--input-type=module',
-            '-e',
-            "import version from './dist/index.js'; process.stdout.write(String(version))",
-          ],
-          { cwd: root, encoding: 'utf8' },
-        )
-
-      writeFileSync(join(root, 'version.json'), '1')
-      build()
-      expect(version()).toBe('1')
-
-      writeFileSync(join(root, 'version.json'), '2')
-      expect(build()).toMatch(/node notices\.mjs[^\n]*cache hit/u)
-      expect(version()).toBe('2')
-      expect(readFileSync(join(root, 'THIRD_PARTY_NOTICES'), 'utf8')).toBe(
-        'fixture notices',
-      )
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+  it('caches both dist and THIRD_PARTY_NOTICES in the public package build task', () => {
+    expect(publicPackageConfig.run.tasks.build.cache.output).toEqual([
+      'dist/**',
+      'THIRD_PARTY_NOTICES',
+    ])
+    expect(publicPackageConfig.run.tasks.build.cache.input).toContain(
+      '!THIRD_PARTY_NOTICES',
+    )
+    expect(
+      publicPackageConfig.pack.plugins?.some(
+        (plugin) =>
+          typeof plugin === 'object' &&
+          plugin !== null &&
+          'name' in plugin &&
+          plugin.name === 'release-drafter:third-party-notices',
+      ),
+    ).toBe(true)
   })
 
   it('regenerates missing Action manifests from authored templates', () => {

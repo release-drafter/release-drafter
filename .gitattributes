@@ -1,6 +1,5 @@
 * text=auto eol=lf
 
-.licenses/** -diff linguist-generated=true
 autolabeler/schema.json -diff linguist-generated=true
 dist/** -diff linguist-generated=true
 drafter/schema.json -diff linguist-generated=true
