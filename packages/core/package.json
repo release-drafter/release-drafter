@@ -29,7 +29,7 @@
   "dependencies": {
     "arktype": "^3.0.11",
     "compare-versions": "^6.1.1",
-    "conventional-commits-parser": "^7.1.5",
+    "conventional-commits-parser": "^7.1.6",
     "js-yaml": "^5.6.1",
     "minimatch": "^11.0.19",
     "verkit": "0.5.0"
