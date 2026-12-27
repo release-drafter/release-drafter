@@ -6,6 +6,7 @@ import {
   defineConfig,
 } from 'vite-plus'
 import { readCoverageThreshold } from './src/scripts/coverage-threshold.ts'
+import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
 
 const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
 const buildReport = process.env.RELEASE_DRAFTER_BUILD_REPORT === '1'
@@ -134,7 +135,6 @@ export default defineConfig({
       '**/*.generated.ts',
       'linter/**',
       'logs/**',
-      '.licenses/**',
     ],
     plugins: ['typescript', 'unicorn', 'oxc', 'vitest'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
@@ -179,14 +179,16 @@ export default defineConfig({
       '**/*.generated.ts',
       'linter/**',
       'logs/**',
-      '.licenses/**',
       'src/tests/fixtures/config/config-with-yaml-exception.yml',
     ],
   },
   // Run @ark/aot only for production builds. Running it inside Vitest loads
   // and retains the full module graph in memory alongside test workers and
   // coverage, which exceeds lower-memory CI/Renovate container heap limits.
-  plugins: process.env.VITEST ? [] : [precompile.vite()],
+  plugins: [
+    ...(process.env.VITEST ? [] : [precompile.vite()]),
+    thirdPartyNoticesPlugin({ fileName: 'THIRD_PARTY_NOTICES' }),
+  ],
   resolve: {
     conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
     tsconfigPaths: true,

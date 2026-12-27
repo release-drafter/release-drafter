@@ -55,7 +55,7 @@ describe('combined CI workflow policy', () => {
   it('installs with frozen lockfiles in simple setup-vp workflows', () => {
     const jobs = [
       workflow.jobs['package-readiness'],
-      ...['release', 'npm-publish', 'codegen', 'licensed'].flatMap((name) =>
+      ...['release', 'npm-publish', 'codegen'].flatMap((name) =>
         Object.values(parseWorkflow(`.github/workflows/${name}.yml`).jobs),
       ),
     ]
@@ -64,7 +64,7 @@ describe('combined CI workflow policy', () => {
         step.uses?.startsWith('voidzero-dev/setup-vp@'),
       ),
     )
-    expect(setups).toHaveLength(5)
+    expect(setups).toHaveLength(4)
     for (const setup of setups) {
       expect(setup.with).toMatchObject({
         'version-file': 'package.json',

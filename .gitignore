@@ -53,7 +53,7 @@ typings/
 # Workspace package builds are generated; root /dist stays tracked for Actions.
 packages/*/dist/
 
-# Generated from the repository license cache for the public npm package.
+# Generated from bundled node_modules packages for the public npm package.
 packages/release-drafter/THIRD_PARTY_NOTICES
 
 # Source must override global ignore files that commonly exclude Release/.
