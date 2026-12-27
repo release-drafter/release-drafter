@@ -1204,7 +1204,7 @@ describe('GitHubAdapter', () => {
       })
       .mockResolvedValueOnce({
         repository: {
-          pullRequest: {
+          pr0: {
             files: {
               pageInfo: { hasNextPage: true, endCursor: 'next' },
               nodes: [{ path: 'a.ts' }],
@@ -1757,4 +1757,917 @@ describe('GitHub adapter response boundaries', () => {
       ).toThrow(`${option} must be a positive safe integer`)
     },
   )
+
+  it('hydrates comparison commits in batches via nodes(ids) when node_id is present', async () => {
+    const octokit = mockOctokit()
+    const totalCommits = 55
+    const compareCommits = Array.from({ length: totalCommits }, (_, index) => ({
+      sha: `sha-${index}`,
+      node_id: `C_node_${index}`,
+    }))
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: compareCommits } }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql).mockImplementation((async (
+      query: string,
+      variables?: Record<string, unknown>,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        const ids = (variables?.ids as string[]) ?? []
+        return {
+          nodes: [
+            ...ids.map((id) => {
+              const index = id.replace('C_node_', '')
+              return {
+                __typename: 'Commit',
+                id,
+                oid: `sha-${index}`,
+                associatedPullRequests: { totalCount: 0, nodes: [] },
+              }
+            }),
+            { __typename: 'Tag', id: 'tag-ignored', oid: 'sha-0' },
+          ],
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const result = await adapter(octokit).findChanges(
+      findChangesRequest({ pullRequestLimit: 12 }),
+    )
+
+    expect(result.commits.map((c) => c.oid)).toEqual(
+      compareCommits.map((c) => c.sha),
+    )
+    const hydrationCalls = vi
+      .mocked(octokit.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('hydrateComparisonCommitsByIds'),
+      )
+    expect(hydrationCalls).toHaveLength(2)
+    expect(hydrationCalls[0]?.[1]).toMatchObject({
+      ids: compareCommits.slice(0, 50).map((c) => c.node_id),
+      pullRequestLimit: 12,
+    })
+    expect(hydrationCalls[1]?.[1]).toMatchObject({
+      ids: compareCommits.slice(50).map((c) => c.node_id),
+      pullRequestLimit: 12,
+    })
+  })
+
+  it('batches page 1 of changed files across multiple PRs and paginates only PRs with more pages', async () => {
+    const octokit = mockOctokit()
+    const prCount = 22
+    const prs = Array.from({ length: prCount }, (_, index) => ({
+      number: index + 1,
+      title: `PR ${index + 1}`,
+      merged: true,
+      baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+    }))
+    comparisonWithPullRequests(octokit, prs)
+    vi.mocked(octokit.graphql)
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockImplementation((async (
+        query: string,
+        variables?: Record<string, unknown>,
+      ) => {
+        if (query.includes('query findPullRequestsChangedFiles')) {
+          const repositoryData: Record<string, unknown> = {}
+          for (const [key, value] of Object.entries(variables ?? {})) {
+            const match = /^number(\d+)$/.exec(key)
+            if (!match) continue
+            const number = Number(value)
+            repositoryData[`pr${match[1]}`] = {
+              files: {
+                pageInfo:
+                  number === 2
+                    ? { hasNextPage: true, endCursor: 'cursor-pr-2' }
+                    : { hasNextPage: false, endCursor: null },
+                nodes: [{ path: `src/pr-${number}-a.ts` }],
+              },
+            }
+          }
+          return { repository: repositoryData }
+        }
+        if (query.includes('findPullRequestChangedFiles')) {
+          return {
+            repository: {
+              pullRequest: {
+                files: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [{ path: 'src/pr-2-b.ts' }],
+                },
+              },
+            },
+          }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      }) as never)
+
+    const result = await adapter(octokit).findChanges(
+      findChangesRequest({ includeChangedFiles: true }),
+    )
+
+    expect(result.pullRequests).toHaveLength(prCount)
+    expect(
+      result.pullRequests.find((pr) => pr.number === 1)?.changedFiles,
+    ).toEqual(['src/pr-1-a.ts'])
+    expect(
+      result.pullRequests.find((pr) => pr.number === 2)?.changedFiles,
+    ).toEqual(['src/pr-2-a.ts', 'src/pr-2-b.ts'])
+    expect(
+      result.pullRequests.find((pr) => pr.number === 22)?.changedFiles,
+    ).toEqual(['src/pr-22-a.ts'])
+
+    const batchedCalls = vi
+      .mocked(octokit.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('query findPullRequestsChangedFiles'),
+      )
+    const singleCalls = vi
+      .mocked(octokit.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('query findPullRequestChangedFiles'),
+      )
+    expect(batchedCalls).toHaveLength(2)
+    expect(singleCalls).toHaveLength(1)
+    expect(singleCalls[0]?.[1]).toMatchObject({
+      number: 2,
+      cursor: 'cursor-pr-2',
+    })
+  })
+
+  it('reports pull request errors when batched changed-files responses omit file connections or cursors', async () => {
+    const octokit = mockOctokit()
+    comparisonWithPullRequests(octokit, [
+      {
+        number: 1,
+        title: 'PR 1',
+        merged: true,
+        baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+      },
+      {
+        number: 2,
+        title: 'PR 2',
+        merged: true,
+        baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+      },
+    ])
+    vi.mocked(octokit.graphql)
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({
+        repository: {
+          pr0: {
+            files: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [{ path: 'a.ts' }],
+            },
+          },
+          pr1: null,
+        },
+      })
+
+    await expect(
+      adapter(octokit).findChanges(
+        findChangesRequest({ includeChangedFiles: true }),
+      ),
+    ).rejects.toMatchObject({
+      message: 'Failed to list changed files for pull request #2.',
+      cause: new Error('Query returned no pull request file connection'),
+    })
+
+    const octokitMissingCursor = mockOctokit()
+    comparisonWithPullRequests(octokitMissingCursor, [
+      {
+        number: 1,
+        title: 'PR 1',
+        merged: true,
+        baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+      },
+      {
+        number: 2,
+        title: 'PR 2',
+        merged: true,
+        baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+      },
+    ])
+    vi.mocked(octokitMissingCursor.graphql)
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({
+        repository: {
+          pr0: {
+            files: {
+              pageInfo: { hasNextPage: true, endCursor: null },
+              nodes: [{ path: 'a.ts' }],
+            },
+          },
+          pr1: {
+            files: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [{ path: 'b.ts' }],
+            },
+          },
+        },
+      })
+
+    await expect(
+      adapter(octokitMissingCursor).findChanges(
+        findChangesRequest({ includeChangedFiles: true }),
+      ),
+    ).rejects.toMatchObject({
+      message: 'Failed to list changed files for pull request #1.',
+      cause: new Error(
+        'Query returned no end cursor for the next pull request file page',
+      ),
+    })
+  })
+
+  it('passes clamped pullRequestLimit to pollCommitAssociations', async () => {
+    const octokit = mockOctokit()
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'matching-oid' }] } }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql)
+      .mockResolvedValueOnce({
+        repository: {
+          object: {
+            __typename: 'Commit',
+            history: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  id: 'commit-id',
+                  oid: 'matching-oid',
+                  associatedPullRequests: { totalCount: 0, nodes: [] },
+                },
+              ],
+            },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        repository: {
+          pullRequests: { nodes: [pullRequest(1, 'matching-oid')] },
+        },
+      })
+      .mockResolvedValueOnce({
+        nodes: [
+          {
+            id: 'commit-id',
+            associatedPullRequests: {
+              totalCount: 1,
+              nodes: [pullRequest(1, 'matching-oid')],
+            },
+          },
+        ],
+      })
+
+    await adapter(octokit).findChanges(
+      findChangesRequest({ includeCommits: true, pullRequestLimit: 250 }),
+    )
+
+    expect(octokit.graphql).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining('pollCommitAssociations'),
+      expect.objectContaining({
+        ids: ['commit-id'],
+        pullRequestLimit: 100,
+      }),
+    )
+  })
+
+  it('runs changed-file and contributor lookups concurrently and deduplicates PR and commit searches', async () => {
+    const octokit = mockOctokit()
+    let activeEnrichment = 0
+    let maxActiveEnrichment = 0
+    const releaseGates: Array<() => void> = []
+    const waitAtBarrier = async () => {
+      activeEnrichment += 1
+      maxActiveEnrichment = Math.max(maxActiveEnrichment, activeEnrichment)
+      await new Promise<void>((resolve) => {
+        releaseGates.push(resolve)
+        if (releaseGates.length === 2) {
+          for (const release of releaseGates) release()
+        }
+      })
+      activeEnrichment -= 1
+    }
+
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield {
+          data: {
+            commits: [
+              { sha: 'pr-sha' },
+              { sha: 'same-time-direct' },
+              { sha: 'later-direct' },
+              { sha: 'only-direct' },
+            ],
+          },
+        }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+      if (query.includes('hydrateComparisonCommits')) {
+        return {
+          repository: {
+            object: {
+              __typename: 'Commit',
+              history: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  {
+                    oid: 'pr-sha',
+                    associatedPullRequests: {
+                      totalCount: 1,
+                      nodes: [
+                        {
+                          number: 1,
+                          title: 'PR 1',
+                          merged: true,
+                          mergedAt: '2026-01-02T00:00:00Z',
+                          author: { __typename: 'User', login: 'alice' },
+                          baseRepository: {
+                            nameWithOwner: 'release-drafter/release-drafter',
+                          },
+                        },
+                        {
+                          number: 2,
+                          title: 'PR 2',
+                          merged: true,
+                          mergedAt: '2026-01-01T00:00:00Z',
+                          author: { __typename: 'User', login: 'bob' },
+                          baseRepository: {
+                            nameWithOwner: 'release-drafter/release-drafter',
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  {
+                    oid: 'same-time-direct',
+                    committedDate: '2026-01-02T00:00:00Z',
+                    author: { user: { login: 'alice' } },
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                  {
+                    oid: 'later-direct',
+                    committedDate: '2026-01-05T00:00:00Z',
+                    author: { user: { login: 'bob' } },
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                  {
+                    oid: 'only-direct',
+                    committedDate: '2026-01-03T00:00:00Z',
+                    author: { user: { login: 'carol' } },
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                ],
+              },
+            },
+          },
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      if (query.includes('findPullRequestsChangedFiles')) {
+        await waitAtBarrier()
+        return {
+          repository: {
+            pr0: {
+              files: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [{ path: 'src/1.ts' }],
+              },
+            },
+            pr1: {
+              files: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [{ path: 'src/2.ts' }],
+              },
+            },
+          },
+        }
+      }
+      if (query.includes('findPreviousContributions')) {
+        await waitAtBarrier()
+        return {
+          author0: { issueCount: 0 },
+          author1: { issueCount: 0 },
+          author2: { issueCount: 0 },
+        }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+    vi.mocked(octokit.request).mockResolvedValue({ data: [] } as never)
+
+    const result = await adapter(octokit).findChanges(
+      findChangesRequest({
+        includeChangedFiles: true,
+        includeNewContributors: true,
+        includeCommits: true,
+      }),
+    )
+
+    expect(maxActiveEnrichment).toBe(2)
+    expect(result.newContributorLogins).toEqual(new Set(['alice', 'bob']))
+    expect(result.newCommitContributors).toEqual([
+      { login: 'alice' },
+      { login: 'carol' },
+    ])
+    const contributionSearches = vi
+      .mocked(octokit.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('findPreviousContributions'),
+      )
+    expect(contributionSearches).toHaveLength(1)
+    // alice (deduplicated), bob (PR only; later direct commit skipped), carol (direct commit)
+    expect(
+      Object.keys(
+        (contributionSearches[0]?.[1] as Record<string, unknown>) ?? {},
+      ),
+    ).toEqual(['query0', 'query1', 'query2'])
+  })
+
+  it('caps nodes(ids) commit hydration batch size by historyLimit and GraphQL node budget', async () => {
+    const octokitSmallHistory = mockOctokit()
+    const twelveCommits = Array.from({ length: 12 }, (_, index) => ({
+      sha: `sha-${index}`,
+      node_id: ` C_node_${index} `,
+    }))
+    vi.mocked(octokitSmallHistory.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: twelveCommits } }
+      })() as never,
+    )
+    vi.mocked(octokitSmallHistory.graphql).mockImplementation((async (
+      query: string,
+      variables?: Record<string, unknown>,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        const ids = (variables?.ids as string[]) ?? []
+        return {
+          nodes: ids.map((id) => ({
+            __typename: 'Commit',
+            id,
+            oid: `sha-${id.replace('C_node_', '')}`,
+            associatedPullRequests: { totalCount: 0, nodes: [] },
+          })),
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const smallHistoryResult = await adapter(octokitSmallHistory).findChanges(
+      findChangesRequest({ historyLimit: 5, pullRequestLimit: 20 }),
+    )
+    expect(smallHistoryResult.commits).toHaveLength(12)
+    const smallHistoryBatches = vi
+      .mocked(octokitSmallHistory.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('hydrateComparisonCommitsByIds'),
+      )
+      .map(([, variables]) => (variables as { ids: string[] }).ids)
+    expect(smallHistoryBatches.map((ids) => ids.length)).toEqual([5, 5, 2])
+    expect(smallHistoryBatches[0]?.[0]).toBe('C_node_0')
+
+    const octokitHighPrLimit = mockOctokit()
+    const fiftyCommits = Array.from({ length: 50 }, (_, index) => ({
+      sha: `sha-${index}`,
+      node_id: `C_node_${index}`,
+    }))
+    vi.mocked(octokitHighPrLimit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: fiftyCommits } }
+      })() as never,
+    )
+    vi.mocked(octokitHighPrLimit.graphql).mockImplementation((async (
+      query: string,
+      variables?: Record<string, unknown>,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        const ids = (variables?.ids as string[]) ?? []
+        return {
+          nodes: ids.map((id) => ({
+            __typename: 'Commit',
+            id,
+            oid: `sha-${id.replace('C_node_', '')}`,
+            associatedPullRequests: { totalCount: 0, nodes: [] },
+          })),
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const highPrLimitResult = await adapter(octokitHighPrLimit).findChanges(
+      findChangesRequest({ historyLimit: 100, pullRequestLimit: 100 }),
+    )
+    expect(highPrLimitResult.commits).toHaveLength(50)
+    const highPrBatches = vi
+      .mocked(octokitHighPrLimit.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('hydrateComparisonCommitsByIds'),
+      )
+      .map(([, variables]) => (variables as { ids: string[] }).ids.length)
+    expect(highPrBatches).toEqual([44, 6])
+  })
+
+  it('caps pollCommitAssociations batch size to stay within the GraphQL node budget when pullRequestLimit is 100', async () => {
+    const octokit = mockOctokit()
+    const fiftyCommits = Array.from({ length: 50 }, (_, index) => ({
+      sha: `sha-${index}`,
+      node_id: `C_node_${index}`,
+    }))
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: fiftyCommits } }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql).mockImplementation((async (
+      query: string,
+      variables?: Record<string, unknown>,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        const ids = (variables?.ids as string[]) ?? []
+        return {
+          nodes: ids.map((id) => {
+            const index = id.replace('C_node_', '')
+            return {
+              __typename: 'Commit',
+              id,
+              oid: `sha-${index}`,
+              associatedPullRequests:
+                index === '0'
+                  ? {
+                      totalCount: 1,
+                      nodes: [pullRequest(1, 'sha-0')],
+                    }
+                  : { totalCount: 0, nodes: [] },
+            }
+          }),
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return {
+          repository: {
+            pullRequests: { nodes: [pullRequest(1, 'sha-0')] },
+          },
+        }
+      }
+      if (query.includes('pollCommitAssociations')) {
+        const ids = (variables?.ids as string[]) ?? []
+        return {
+          nodes: ids.map((id) => ({
+            id,
+            associatedPullRequests: { totalCount: 0, nodes: [] },
+          })),
+        }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    await adapter(octokit).findChanges(
+      findChangesRequest({
+        includeCommits: true,
+        historyLimit: 100,
+        pullRequestLimit: 100,
+      }),
+    )
+
+    const pollBatches = vi
+      .mocked(octokit.graphql)
+      .mock.calls.filter(([query]) =>
+        String(query).includes('pollCommitAssociations'),
+      )
+      .map(([, variables]) => (variables as { ids: string[] }).ids.length)
+    // 49 unresolved sibling commits refreshed in chunks of at most 44
+    expect(pollBatches).toEqual([44, 5])
+  })
+
+  it('recovers partial null or non-Commit nodes via history fallback and skips nodes(ids) for whitespace node_id', async () => {
+    const octokitFallback = mockOctokit()
+    vi.mocked(octokitFallback.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield {
+          data: {
+            commits: [
+              { sha: 'sha-1', node_id: 'C_1' },
+              { sha: 'sha-2', node_id: 'C_2' },
+              { sha: 'sha-3', node_id: 'C_3' },
+            ],
+          },
+        }
+      })() as never,
+    )
+    vi.mocked(octokitFallback.graphql).mockImplementation((async (
+      query: string,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        return {
+          nodes: [
+            {
+              __typename: 'Commit',
+              id: 'C_1',
+              oid: 'sha-1',
+              associatedPullRequests: { totalCount: 0, nodes: [] },
+            },
+            null,
+            { __typename: 'Tree', id: 'C_3', oid: 'sha-3' },
+          ],
+        }
+      }
+      if (query.includes('hydrateComparisonCommits(')) {
+        return {
+          repository: {
+            object: {
+              __typename: 'Commit',
+              history: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  {
+                    id: 'C_2',
+                    oid: 'sha-2',
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                  {
+                    id: 'C_3',
+                    oid: 'sha-3',
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                ],
+              },
+            },
+          },
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const fallbackResult =
+      await adapter(octokitFallback).findChanges(findChangesRequest())
+    expect(fallbackResult.commits.map((commit) => commit.oid)).toEqual([
+      'sha-1',
+      'sha-2',
+      'sha-3',
+    ])
+
+    const octokitStillMissing = mockOctokit()
+    vi.mocked(octokitStillMissing.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield {
+          data: { commits: [{ sha: 'sha-missing', node_id: 'C_missing' }] },
+        }
+      })() as never,
+    )
+    vi.mocked(octokitStillMissing.graphql)
+      .mockResolvedValueOnce({ nodes: [null] })
+      .mockResolvedValueOnce({
+        repository: {
+          object: {
+            __typename: 'Commit',
+            history: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [],
+            },
+          },
+        },
+      })
+    await expect(
+      adapter(octokitStillMissing).findChanges(findChangesRequest()),
+    ).rejects.toThrow(
+      'GitHub GraphQL did not return data for 1 comparison commits: sha-missing',
+    )
+
+    const octokitBlankNodeId = mockOctokit()
+    vi.mocked(octokitBlankNodeId.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield {
+          data: {
+            commits: [
+              { sha: 'sha-a', node_id: '   ' },
+              { sha: 'sha-b', node_id: 'C_b' },
+            ],
+          },
+        }
+      })() as never,
+    )
+    vi.mocked(octokitBlankNodeId.graphql)
+      .mockResolvedValueOnce({
+        repository: {
+          object: {
+            __typename: 'Commit',
+            history: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  id: 'C_a',
+                  oid: 'sha-a',
+                  associatedPullRequests: { totalCount: 0, nodes: [] },
+                },
+                {
+                  id: 'C_b',
+                  oid: 'sha-b',
+                  associatedPullRequests: { totalCount: 0, nodes: [] },
+                },
+              ],
+            },
+          },
+        },
+      })
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+
+    const blankResult =
+      await adapter(octokitBlankNodeId).findChanges(findChangesRequest())
+    expect(blankResult.commits.map((commit) => commit.oid)).toEqual([
+      'sha-a',
+      'sha-b',
+    ])
+    expect(
+      vi
+        .mocked(octokitBlankNodeId.graphql)
+        .mock.calls.some(([query]) =>
+          String(query).includes('hydrateComparisonCommitsByIds'),
+        ),
+    ).toBe(false)
+  })
+
+  it('wraps GraphQL path errors and transport rejections for batched changed-file queries', async () => {
+    const twoPullRequests = [
+      {
+        number: 10,
+        title: 'PR 10',
+        merged: true,
+        baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+      },
+      {
+        number: 20,
+        title: 'PR 20',
+        merged: true,
+        baseRepository: { nameWithOwner: 'release-drafter/release-drafter' },
+      },
+    ]
+
+    const graphqlError = Object.assign(new Error('Could not resolve PR'), {
+      errors: [
+        { message: 'ignored', path: ['viewer'] },
+        { message: 'Not found', path: ['repository', 'pr1'] },
+      ],
+    })
+    const graphqlErrorOctokit = mockOctokit()
+    comparisonWithPullRequests(graphqlErrorOctokit, twoPullRequests)
+    vi.mocked(graphqlErrorOctokit.graphql)
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockRejectedValueOnce(graphqlError)
+    await expect(
+      adapter(graphqlErrorOctokit).findChanges(
+        findChangesRequest({ includeChangedFiles: true }),
+      ),
+    ).rejects.toMatchObject({
+      message: 'Failed to list changed files for pull request #20.',
+      cause: graphqlError,
+    })
+
+    const multiGraphqlError = Object.assign(
+      new Error('Could not resolve PRs'),
+      {
+        errors: [
+          { message: 'Not found', path: ['repository', 'pr0'] },
+          { message: 'Not found', path: ['repository', 'pr1'] },
+        ],
+      },
+    )
+    const multiGraphqlOctokit = mockOctokit()
+    comparisonWithPullRequests(multiGraphqlOctokit, twoPullRequests)
+    vi.mocked(multiGraphqlOctokit.graphql)
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockRejectedValueOnce(multiGraphqlError)
+    await expect(
+      adapter(multiGraphqlOctokit).findChanges(
+        findChangesRequest({ includeChangedFiles: true }),
+      ),
+    ).rejects.toMatchObject({
+      message: 'Failed to list changed files for pull requests #10, #20.',
+      cause: multiGraphqlError,
+    })
+
+    const transportError = new Error('socket hang up')
+    const transportOctokit = mockOctokit()
+    comparisonWithPullRequests(transportOctokit, twoPullRequests)
+    vi.mocked(transportOctokit.graphql)
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockRejectedValueOnce(transportError)
+    await expect(
+      adapter(transportOctokit).findChanges(
+        findChangesRequest({ includeChangedFiles: true }),
+      ),
+    ).rejects.toMatchObject({
+      message: 'Failed to list changed files for pull requests #10, #20.',
+      cause: transportError,
+    })
+  })
+
+  it('recovers partial data.nodes from NOT_FOUND GraphQL errors via history fallback and rethrows other errors', async () => {
+    const octokitPartial = mockOctokit()
+    vi.mocked(octokitPartial.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield {
+          data: {
+            commits: [
+              { sha: 'sha-1', node_id: 'C_1' },
+              { sha: 'sha-2', node_id: 'C_missing' },
+            ],
+          },
+        }
+      })() as never,
+    )
+    vi.mocked(octokitPartial.graphql).mockImplementation((async (
+      query: string,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        throw Object.assign(new Error('Could not resolve to a node'), {
+          errors: [
+            {
+              type: 'NOT_FOUND',
+              path: ['nodes', 1],
+              message:
+                'Could not resolve to a node with the global id of C_missing',
+            },
+          ],
+          data: {
+            nodes: [
+              {
+                __typename: 'Commit',
+                id: 'C_1',
+                oid: 'sha-1',
+                associatedPullRequests: { totalCount: 0, nodes: [] },
+              },
+              null,
+            ],
+          },
+        })
+      }
+      if (query.includes('hydrateComparisonCommits(')) {
+        return {
+          repository: {
+            object: {
+              __typename: 'Commit',
+              history: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  {
+                    id: 'C_2',
+                    oid: 'sha-2',
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                ],
+              },
+            },
+          },
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const recovered =
+      await adapter(octokitPartial).findChanges(findChangesRequest())
+    expect(recovered.commits.map((commit) => commit.oid)).toEqual([
+      'sha-1',
+      'sha-2',
+    ])
+
+    const octokitForbidden = mockOctokit()
+    vi.mocked(octokitForbidden.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'sha-1', node_id: 'C_1' }] } }
+      })() as never,
+    )
+    const forbiddenError = Object.assign(new Error('Forbidden'), {
+      errors: [{ type: 'FORBIDDEN', path: ['nodes', 0], message: 'Forbidden' }],
+      data: { nodes: [null] },
+    })
+    vi.mocked(octokitForbidden.graphql).mockRejectedValueOnce(forbiddenError)
+    await expect(
+      adapter(octokitForbidden).findChanges(findChangesRequest()),
+    ).rejects.toBe(forbiddenError)
+  })
 })

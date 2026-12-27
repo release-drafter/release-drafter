@@ -34,7 +34,7 @@ export const defaultGitLabAdapterLimits: GitLabAdapterLimits = {
   maxComparisonBytes: 10 * 1024 * 1024,
   maxComparisonCommits: 499,
   maxPages: 20,
-  pageSize: 50,
+  pageSize: 100,
   maxItemsPerList: 1_000,
   maxChangedFiles: 1_000,
   maxRequestsPerOperation: 500,

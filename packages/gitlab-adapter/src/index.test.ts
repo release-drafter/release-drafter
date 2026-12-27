@@ -1354,4 +1354,171 @@ describe('GitLabAdapter', () => {
       'GitLab release response omitted its tag name',
     )
   })
+
+  it('uses per_page=100 by default', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      json([], {}, { 'x-total': '0' }),
+    )
+
+    await adapter(fetch).listReleases({ repository })
+
+    const url = new URL(requestUrl(fetch.mock.calls[0]?.[0] as string))
+    expect(url.searchParams.get('per_page')).toBe('100')
+  })
+
+  it('deduplicates contributor checks to the earliest MR per author and skips fetch when first_contribution is already present', async () => {
+    const mergeRequestDetailCalls: string[] = []
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = pathOf(input)
+      if (path.includes('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [
+            commit('a', '2026-01-01'),
+            commit('b', '2026-01-02'),
+            commit('c', '2026-01-03'),
+            commit('d', '2026-01-04'),
+          ],
+        })
+      }
+      if (path.includes('/commits/a/merge_requests')) {
+        return json([
+          mergeRequest(2, {
+            merged_at: '2026-01-02T00:00:00Z',
+            author: { username: 'alice' },
+          }),
+        ])
+      }
+      if (path.includes('/commits/b/merge_requests')) {
+        return json([
+          mergeRequest(1, {
+            merged_at: '2026-01-01T00:00:00Z',
+            author: { username: 'alice' },
+          }),
+        ])
+      }
+      if (path.includes('/commits/c/merge_requests')) {
+        return json([
+          mergeRequest(3, {
+            merged_at: '2026-01-03T00:00:00Z',
+            author: { username: 'bob' },
+            first_contribution: true,
+          }),
+        ])
+      }
+      if (path.includes('/commits/d/merge_requests')) {
+        return json([
+          mergeRequest(4, {
+            merged_at: '2026-01-04T00:00:00Z',
+            author: { username: 'carol' },
+            first_contribution: false,
+          }),
+        ])
+      }
+      if (/\/merge_requests\/\d+$/.test(path)) {
+        mergeRequestDetailCalls.push(path)
+        return json(
+          mergeRequest(1, {
+            author: { username: 'alice' },
+            first_contribution: true,
+          }),
+        )
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const result = await adapter(fetch).findChanges(
+      request({ includeNewContributors: true }),
+    )
+
+    expect(result.newContributorLogins).toEqual(new Set(['alice', 'bob']))
+    expect(mergeRequestDetailCalls).toEqual([
+      '/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/1',
+    ])
+  })
+
+  it('recognizes already-loaded first_contribution=true on a later MR by the same author and checks tied earliest MRs', async () => {
+    const mergeRequestDetailCalls: string[] = []
+    const warning = vi.fn<(message: string | Error) => void>()
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = pathOf(input)
+      if (path.includes('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [
+            commit('a', '2026-01-01'),
+            commit('b', '2026-01-02'),
+            commit('c', '2026-01-03'),
+            commit('d', '2026-01-04'),
+          ],
+        })
+      }
+      if (path.includes('/commits/a/merge_requests')) {
+        return json([
+          mergeRequest(1, {
+            merged_at: '2026-01-01T00:00:00Z',
+            author: { username: 'alice' },
+            first_contribution: false,
+          }),
+        ])
+      }
+      if (path.includes('/commits/b/merge_requests')) {
+        return json([
+          mergeRequest(2, {
+            merged_at: '2026-01-01T00:00:00Z',
+            author: { username: 'alice' },
+            first_contribution: true,
+          }),
+        ])
+      }
+      if (path.includes('/commits/c/merge_requests')) {
+        return json([
+          mergeRequest(3, {
+            merged_at: '2026-01-02T00:00:00Z',
+            author: { username: 'bob' },
+          }),
+        ])
+      }
+      if (path.includes('/commits/d/merge_requests')) {
+        return json([
+          mergeRequest(4, {
+            merged_at: '2026-01-02T00:00:00Z',
+            author: { username: 'bob' },
+          }),
+        ])
+      }
+      if (path.endsWith('/merge_requests/3')) {
+        mergeRequestDetailCalls.push(path)
+        return json(mergeRequest(3, { author: { username: 'bob' } }))
+      }
+      if (path.endsWith('/merge_requests/4')) {
+        mergeRequestDetailCalls.push(path)
+        return json(
+          mergeRequest(4, {
+            author: { username: 'bob' },
+            first_contribution: true,
+          }),
+        )
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const result = await new GitLabAdapter({
+      token: 'gitlab-token',
+      fetch,
+      logger: {
+        debug: vi.fn<(message: string) => void>(),
+        info: vi.fn<(message: string) => void>(),
+        warning,
+        error: vi.fn<(error: string | Error) => void>(),
+      },
+    }).findChanges(request({ includeNewContributors: true }))
+
+    expect(result.newContributorLogins).toEqual(new Set(['alice', 'bob']))
+    expect(mergeRequestDetailCalls.sort()).toEqual([
+      '/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/3',
+      '/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/4',
+    ])
+    expect(warning).not.toHaveBeenCalled()
+  })
 })

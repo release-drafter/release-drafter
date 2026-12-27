@@ -1,0 +1,13 @@
+query hydrateComparisonCommitsByIds(
+  $ids: [ID!]!
+  $pullRequestLimit: Int!
+  $withPullRequestBody: Boolean!
+  $withPullRequestURL: Boolean!
+  $withBaseRefName: Boolean!
+  $withHeadRefName: Boolean!
+) {
+  nodes(ids: $ids) {
+    __typename
+    ...AdapterCommitFields
+  }
+}

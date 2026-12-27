@@ -23,6 +23,7 @@ import { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
   FindRecentMergedPullRequestsDocument,
+  HydrateComparisonCommitsByIdsDocument,
   HydrateComparisonCommitsDocument,
   PollCommitAssociationsDocument,
   ResolveCommitishDocument,
@@ -50,6 +51,19 @@ import { sleep } from './utils/sleep.ts'
 const RELEASE_COUNT_LIMIT = 1000
 const RECENT_PULL_REQUEST_LOOKBACK = 5
 const DEFAULT_CONCURRENCY = 5
+const COMMIT_HYDRATION_BATCH_SIZE = 50
+const GRAPHQL_NODE_LIMIT_BUDGET = 450_000
+const CHANGED_FILES_BATCH_SIZE = 20
+const CONTRIBUTOR_SEARCH_BATCH_SIZE = 20
+
+const clampPullRequestLimit = (pullRequestLimit: number) =>
+  Math.min(Math.max(1, pullRequestLimit), 100)
+
+const maxCommitBatchSizeByNodeLimit = (pullRequestLimit: number) =>
+  Math.max(
+    1,
+    Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101)),
+  )
 
 const ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15_000
 const ASSOCIATION_POLL_INTERVAL_MS = 5_000
@@ -85,6 +99,63 @@ const pullRequestKeysForCommit = (commit: GraphCommit) =>
     (commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) =>
       pullRequest ? [pullRequestKey(pullRequest)] : [],
     ),
+  )
+
+type PullRequestFilesConnection = {
+  pageInfo: { hasNextPage: boolean; endCursor?: string | null }
+  nodes?: Array<{ path?: string | null } | null> | null
+}
+
+const findErroredPullRequestNumbers = (
+  error: unknown,
+  numbers: readonly number[],
+): number[] => {
+  const errors =
+    typeof error === 'object' && error !== null && 'errors' in error
+      ? (error as { errors?: unknown }).errors
+      : undefined
+  if (!Array.isArray(errors)) return []
+  const failed = new Set<number>()
+  for (const entry of errors) {
+    const path =
+      typeof entry === 'object' && entry !== null && 'path' in entry
+        ? (entry as { path?: unknown }).path
+        : undefined
+    if (!Array.isArray(path) || path[0] !== 'repository') continue
+    const match = typeof path[1] === 'string' ? /^pr(\d+)$/.exec(path[1]) : null
+    const number = match ? numbers[Number(match[1])] : undefined
+    if (number !== undefined) failed.add(number)
+  }
+  return [...failed]
+}
+
+const recoverPartialCommitNodes = (
+  error: unknown,
+): Array<(GraphCommit & { __typename?: string }) | null> | undefined => {
+  if (typeof error !== 'object' || error === null || !('errors' in error))
+    return undefined
+  const { errors, data } = error as {
+    errors?: unknown
+    data?: {
+      nodes?: Array<(GraphCommit & { __typename?: string }) | null> | null
+    } | null
+  }
+  if (!Array.isArray(errors) || errors.length === 0) return undefined
+  const onlyNodeNotFound = errors.every((entry) => {
+    if (typeof entry !== 'object' || entry === null) return false
+    const { type, path } = entry as { type?: unknown; path?: unknown }
+    return type === 'NOT_FOUND' && Array.isArray(path) && path[0] === 'nodes'
+  })
+  if (!onlyNodeNotFound) return undefined
+  return data?.nodes ?? []
+}
+
+const wrapChangedFilesError = (numbers: readonly number[], cause: unknown) =>
+  new Error(
+    numbers.length === 1
+      ? `Failed to list changed files for pull request #${numbers[0]}.`
+      : `Failed to list changed files for pull requests ${numbers.map((number) => `#${number}`).join(', ')}.`,
+    { cause },
   )
 
 const hasExpectedPullRequestAssociation = ({
@@ -162,10 +233,10 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
 
   async findChanges(params: FindChangesRequest): Promise<ChangeSet> {
     const { repository, comparison } = params
-    const comparisonOids: string[] = []
+    const comparisonCommits: Array<{ sha: string; nodeId?: string }> = []
     // GraphQL Ref.compare cannot resolve all comparisons that use arbitrary
     // SHAs, tags, or non-linear histories. REST returns the comparison commit
-    // OIDs, and GraphQL loads the data for those OIDs.
+    // OIDs (and node IDs), and GraphQL loads the data for those commits.
     for await (const response of this.octokit.paginate.iterator(
       'GET /repos/{owner}/{repo}/compare/{basehead}',
       {
@@ -176,17 +247,24 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       },
     )) {
       const data = response.data as unknown as {
-        commits: Array<{ sha: string }>
+        commits: Array<{ sha: string; node_id?: string | null }>
       }
-      comparisonOids.push(...data.commits.map((commit) => commit.sha))
+      for (const commit of data.commits) {
+        const nodeId = commit.node_id?.trim()
+        comparisonCommits.push({
+          sha: commit.sha,
+          ...(nodeId ? { nodeId } : {}),
+        })
+      }
     }
-    if (comparisonOids.length === 0) {
+    if (comparisonCommits.length === 0) {
       return { commits: [], pullRequests: [], newContributorLogins: new Set() }
     }
+    const comparisonOids = comparisonCommits.map((commit) => commit.sha)
 
     const graphCommits = await this.hydrateComparisonCommits(
       params,
-      comparisonOids,
+      comparisonCommits,
     )
     const commitsByOid = new Map(
       graphCommits.map((commit) => [commit.oid, commit]),
@@ -292,21 +370,6 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         pullRequest.baseRepository?.nameWithOwner === repositoryName &&
         pullRequest.merged,
     )
-    const changedFiles = params.includeChangedFiles
-      ? await this.loadChangedFiles(repository, graphPullRequests)
-      : new Map<string, string[]>()
-    const pullRequests = graphPullRequests.map((pullRequest) => ({
-      ...normalizePullRequest(pullRequest),
-      ...(params.includeChangedFiles
-        ? {
-            changedFiles:
-              changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [],
-          }
-        : {}),
-    }))
-    const newContributorLogins = params.includeNewContributors
-      ? await this.findNewContributorLogins(repository, graphPullRequests)
-      : new Set<string>()
     const commits = orderedGraphCommits.map(normalizeCommit)
     if (emptyAssociationsCanBeClassifiedAsUnassociated) {
       let directCommitCount = 0
@@ -320,10 +383,31 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         `Classified ${directCommitCount} commit${directCommitCount === 1 ? '' : 's'} with empty pull request associations as unassociated.`,
       )
     }
-    const newCommitContributors =
-      params.includeCommits && params.includeNewContributors
-        ? await this.findNewCommitContributors(params, commits)
-        : []
+
+    const [changedFiles, { newContributorLogins, newCommitContributors }] =
+      await Promise.all([
+        params.includeChangedFiles
+          ? this.loadChangedFiles(repository, graphPullRequests)
+          : Promise.resolve(new Map<string, string[]>()),
+        params.includeNewContributors
+          ? this.findNewContributors(params, graphPullRequests, commits)
+          : Promise.resolve({
+              newContributorLogins: new Set<string>(),
+              newCommitContributors: [] as NonNullable<
+                ChangeSet['newCommitContributors']
+              >,
+            }),
+      ])
+
+    const pullRequests = graphPullRequests.map((pullRequest) => ({
+      ...normalizePullRequest(pullRequest),
+      ...(params.includeChangedFiles
+        ? {
+            changedFiles:
+              changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [],
+          }
+        : {}),
+    }))
 
     return {
       commits,
@@ -334,6 +418,96 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   private async hydrateComparisonCommits(
+    params: FindChangesRequest,
+    comparisonCommits: ReadonlyArray<{ sha: string; nodeId?: string }>,
+  ): Promise<GraphCommit[]> {
+    const nodeIds = comparisonCommits.flatMap((commit) =>
+      commit.nodeId ? [commit.nodeId] : [],
+    )
+    const comparisonOids = comparisonCommits.map((commit) => commit.sha)
+    if (nodeIds.length === comparisonCommits.length) {
+      const commits = await this.hydrateComparisonCommitsByNodeIds(
+        params,
+        comparisonOids,
+        nodeIds,
+      )
+      const commitsByOid = new Map(
+        commits.map((commit) => [commit.oid, commit]),
+      )
+      const missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid))
+      if (missingOids.length === 0) return commits
+      const fallbackCommits = await this.hydrateComparisonCommitsByHistory(
+        params,
+        missingOids,
+      )
+      for (const commit of fallbackCommits) {
+        commitsByOid.set(commit.oid, commit)
+      }
+      return [...commitsByOid.values()]
+    }
+    return this.hydrateComparisonCommitsByHistory(params, comparisonOids)
+  }
+
+  private async hydrateComparisonCommitsByNodeIds(
+    params: FindChangesRequest,
+    comparisonOids: string[],
+    nodeIds: string[],
+  ): Promise<GraphCommit[]> {
+    const needed = new Set(comparisonOids)
+    const found = new Map<string, GraphCommit>()
+    const pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit)
+    const batchSize = Math.min(
+      Math.max(1, params.historyLimit),
+      COMMIT_HYDRATION_BATCH_SIZE,
+      maxCommitBatchSizeByNodeLimit(pullRequestLimit),
+    )
+    const chunks = Array.from(
+      { length: Math.ceil(nodeIds.length / batchSize) },
+      (_, index) =>
+        nodeIds.slice(index * batchSize, index * batchSize + batchSize),
+    )
+    const pages = await mapConcurrent(
+      chunks,
+      DEFAULT_CONCURRENCY,
+      async (ids) => {
+        try {
+          const data: {
+            nodes?: Array<(GraphCommit & { __typename?: string }) | null> | null
+          } = await this.graphql(
+            HydrateComparisonCommitsByIdsDocument.toString(),
+            {
+              ids,
+              pullRequestLimit,
+              withPullRequestBody: params.pullRequestFields.body,
+              withPullRequestURL: params.pullRequestFields.url,
+              withBaseRefName: params.pullRequestFields.baseRefName,
+              withHeadRefName: params.pullRequestFields.headRefName,
+            },
+          )
+          return data.nodes ?? []
+        } catch (error) {
+          const partialNodes = recoverPartialCommitNodes(error)
+          if (partialNodes) return partialNodes
+          throw error
+        }
+      },
+    )
+    for (const nodes of pages) {
+      for (const node of nodes) {
+        if (
+          node &&
+          (!node.__typename || node.__typename === 'Commit') &&
+          node.oid &&
+          needed.has(node.oid)
+        ) {
+          found.set(node.oid, node)
+        }
+      }
+    }
+    return [...found.values()]
+  }
+
+  private async hydrateComparisonCommitsByHistory(
     params: FindChangesRequest,
     comparisonOids: string[],
   ): Promise<GraphCommit[]> {
@@ -358,7 +532,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         headRef: `${params.comparison.headRef}^{commit}`,
         cursor,
         historyLimit: Math.min(Math.max(1, params.historyLimit), 100),
-        pullRequestLimit: Math.min(Math.max(1, params.pullRequestLimit), 100),
+        pullRequestLimit: clampPullRequestLimit(params.pullRequestLimit),
         withPullRequestBody: params.pullRequestFields.body,
         withPullRequestURL: params.pullRequestFields.url,
         withBaseRefName: params.pullRequestFields.baseRefName,
@@ -628,12 +802,13 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     let newlyAssociatedCount = 0
     const nodeIds = commits.flatMap((commit) => (commit.id ? [commit.id] : []))
     const returnedNodeIds = new Set<string>()
-    for (
-      let offset = 0;
-      offset < nodeIds.length;
-      offset += ASSOCIATION_POLL_BATCH_SIZE
-    ) {
-      const ids = nodeIds.slice(offset, offset + ASSOCIATION_POLL_BATCH_SIZE)
+    const pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit)
+    const batchSize = Math.min(
+      ASSOCIATION_POLL_BATCH_SIZE,
+      maxCommitBatchSizeByNodeLimit(pullRequestLimit),
+    )
+    for (let offset = 0; offset < nodeIds.length; offset += batchSize) {
+      const ids = nodeIds.slice(offset, offset + batchSize)
       const data: {
         nodes?: Array<{
           id?: string
@@ -641,6 +816,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         } | null> | null
       } = await this.graphql(PollCommitAssociationsDocument.toString(), {
         ids,
+        pullRequestLimit,
         withPullRequestBody: params.pullRequestFields.body,
         withPullRequestURL: params.pullRequestFields.url,
         withBaseRefName: params.pullRequestFields.baseRefName,
@@ -692,32 +868,135 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     }
   }
 
+  private async fetchChangedFilesBatch(
+    repository: Repository,
+    numbers: readonly number[],
+  ): Promise<Array<{ number: number; paths: string[]; nextCursor?: string }>> {
+    const variables: Record<string, string | number> = {
+      owner: repository.owner,
+      name: repository.name,
+      ...Object.fromEntries(
+        numbers.map((number, index) => [`number${index}`, number]),
+      ),
+    }
+    let data: {
+      repository?: Record<
+        string,
+        { files?: PullRequestFilesConnection | null } | null
+      > | null
+    }
+    try {
+      data = await this.graphql(
+        `query findPullRequestsChangedFiles($owner: String!, $name: String!, ${numbers.map((_, index) => `$number${index}: Int!`).join(', ')}) {
+        repository(owner: $owner, name: $name) {
+          ${numbers
+            .map(
+              (_, index) =>
+                `pr${index}: pullRequest(number: $number${index}) { files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } } }`,
+            )
+            .join('\n')}
+        }
+      }`,
+        variables,
+      )
+    } catch (error) {
+      const failedNumbers = findErroredPullRequestNumbers(error, numbers)
+      throw wrapChangedFilesError(
+        failedNumbers.length > 0 ? failedNumbers : numbers,
+        error,
+      )
+    }
+    return numbers.map((number, index) => {
+      const files = data?.repository?.[`pr${index}`]?.files
+      if (!files) {
+        throw wrapChangedFilesError(
+          [number],
+          new Error('Query returned no pull request file connection'),
+        )
+      }
+      const paths = (files.nodes ?? []).flatMap((file) =>
+        file?.path ? [file.path] : [],
+      )
+      if (files.pageInfo.hasNextPage) {
+        if (!files.pageInfo.endCursor) {
+          throw wrapChangedFilesError(
+            [number],
+            new Error(
+              'Query returned no end cursor for the next pull request file page',
+            ),
+          )
+        }
+        return { number, paths, nextCursor: files.pageInfo.endCursor }
+      }
+      return { number, paths }
+    })
+  }
+
   private async loadChangedFiles(
     repository: Repository,
     pullRequests: GraphPullRequest[],
   ): Promise<Map<string, string[]>> {
-    const entries = await mapConcurrent(
-      pullRequests,
-      this.changedFilesConcurrency,
-      async (pullRequest) => {
-        try {
-          const paths = await this.findPullRequestChangedFiles({
-            repository,
-            number: pullRequest.number,
-          })
-          return [
-            `${repository.owner}/${repository.name}#${pullRequest.number}`,
-            paths,
-          ] as const
-        } catch (error) {
-          throw new Error(
-            `Failed to list changed files for pull request #${pullRequest.number}.`,
-            { cause: error },
+    if (pullRequests.length === 0) return new Map()
+    const keyFor = (number: number) =>
+      `${repository.owner}/${repository.name}#${number}`
+    const chunks = Array.from(
+      { length: Math.ceil(pullRequests.length / CHANGED_FILES_BATCH_SIZE) },
+      (_, index) =>
+        pullRequests
+          .slice(
+            index * CHANGED_FILES_BATCH_SIZE,
+            index * CHANGED_FILES_BATCH_SIZE + CHANGED_FILES_BATCH_SIZE,
           )
-        }
-      },
+          .map((pullRequest) => pullRequest.number),
     )
-    return new Map(entries)
+    const firstPages = (
+      await mapConcurrent(chunks, this.changedFilesConcurrency, (chunk) =>
+        this.fetchChangedFilesBatch(repository, chunk),
+      )
+    ).flat()
+
+    const changedFiles = new Map<string, string[]>()
+    const paginated: Array<{
+      number: number
+      paths: string[]
+      nextCursor: string
+    }> = []
+    for (const page of firstPages) {
+      if (page.nextCursor) {
+        paginated.push({
+          number: page.number,
+          paths: page.paths,
+          nextCursor: page.nextCursor,
+        })
+      } else {
+        changedFiles.set(keyFor(page.number), page.paths)
+      }
+    }
+
+    if (paginated.length > 0) {
+      const remaining = await mapConcurrent(
+        paginated,
+        this.changedFilesConcurrency,
+        async ({ number, paths, nextCursor }) => {
+          try {
+            const morePaths = await findGitHubPullRequestChangedFiles(
+              this.graphql,
+              { repository, number, initialCursor: nextCursor },
+            )
+            return [keyFor(number), [...paths, ...morePaths]] as [
+              string,
+              string[],
+            ]
+          } catch (error) {
+            throw wrapChangedFilesError([number], error)
+          }
+        },
+      )
+      for (const [key, paths] of remaining) {
+        changedFiles.set(key, paths)
+      }
+    }
+    return changedFiles
   }
 
   async findPullRequestChangedFiles(params: {
@@ -757,31 +1036,26 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     }
   }
 
-  private async findNewContributorLogins(
+  private async searchPreviousContributions(
     repository: Repository,
-    pullRequests: GraphPullRequest[],
-  ): Promise<Set<string>> {
-    const firstMergedAtByLogin = new Map<string, string>()
-    for (const pullRequest of pullRequests) {
-      if (pullRequest.author?.__typename !== 'User' || !pullRequest.mergedAt)
-        continue
-      const previous = firstMergedAtByLogin.get(pullRequest.author.login)
-      if (!previous || pullRequest.mergedAt < previous)
-        firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt)
-    }
-    const candidates = [...firstMergedAtByLogin]
+    entries: ReadonlyArray<readonly [login: string, cutoff: string]>,
+  ): Promise<boolean[]> {
     const chunks = Array.from(
-      { length: Math.ceil(candidates.length / 20) },
-      (_, index) => candidates.slice(index * 20, index * 20 + 20),
+      { length: Math.ceil(entries.length / CONTRIBUTOR_SEARCH_BATCH_SIZE) },
+      (_, index) =>
+        entries.slice(
+          index * CONTRIBUTOR_SEARCH_BATCH_SIZE,
+          index * CONTRIBUTOR_SEARCH_BATCH_SIZE + CONTRIBUTOR_SEARCH_BATCH_SIZE,
+        ),
     )
     const results = await mapConcurrent(
       chunks,
       this.contributorConcurrency,
       async (chunk) => {
         const variables = Object.fromEntries(
-          chunk.map(([login, mergedAt], index) => [
+          chunk.map(([login, cutoff], index) => [
             `query${index}`,
-            `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${mergedAt}`,
+            `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`,
           ]),
         )
         const data = await this.graphql<
@@ -792,52 +1066,93 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         }`,
           variables,
         )
-        return chunk.flatMap(([login], index) =>
-          data[`author${index}`]?.issueCount === 0 ? [login] : [],
-        )
+        return chunk.map((_, index) => data[`author${index}`]?.issueCount === 0)
       },
     )
-    return new Set(results.flat())
+    return results.flat()
   }
 
   /**
-   * Checks only proven direct commits with linked users and dates, using each
-   * login's earliest commit as the cutoff. Prior merged PRs and commits reachable
-   * from the base disqualify candidates; limits and failed checks omit them.
+   * Checks PR authors and (when commits are enabled) proven direct commit
+   * authors in a single deduplicated GraphQL search pass. Prior merged PRs and
+   * commits reachable from the base disqualify candidates; limits and failed
+   * checks omit them.
    */
-  private async findNewCommitContributors(
+  private async findNewContributors(
     params: FindChangesRequest,
+    pullRequests: GraphPullRequest[],
     commits: ChangeSet['commits'],
-  ): Promise<NonNullable<ChangeSet['newCommitContributors']>> {
-    const earliestCommitByLogin = new Map<string, string>()
-    for (const commit of commits) {
-      if (
-        commit.associationStatus !== 'unassociated' ||
-        !commit.author?.login ||
-        !commit.committedAt
-      ) {
+  ): Promise<{
+    newContributorLogins: Set<string>
+    newCommitContributors: NonNullable<ChangeSet['newCommitContributors']>
+  }> {
+    const firstMergedAtByLogin = new Map<string, string>()
+    for (const pullRequest of pullRequests) {
+      if (pullRequest.author?.__typename !== 'User' || !pullRequest.mergedAt)
         continue
-      }
-      const previous = earliestCommitByLogin.get(commit.author.login)
-      if (!previous || commit.committedAt < previous) {
-        earliestCommitByLogin.set(commit.author.login, commit.committedAt)
+      const previous = firstMergedAtByLogin.get(pullRequest.author.login)
+      if (!previous || pullRequest.mergedAt < previous)
+        firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt)
+    }
+
+    const earliestCommitByLogin = new Map<string, string>()
+    if (params.includeCommits) {
+      for (const commit of commits) {
+        if (
+          commit.associationStatus !== 'unassociated' ||
+          !commit.author?.login ||
+          !commit.committedAt
+        ) {
+          continue
+        }
+        const previous = earliestCommitByLogin.get(commit.author.login)
+        if (!previous || commit.committedAt < previous) {
+          earliestCommitByLogin.set(commit.author.login, commit.committedAt)
+        }
       }
     }
-    // Reuse the PR-history lookup with each author's first direct commit as
-    // the contribution cutoff.
-    const noPriorPullRequest = await this.findNewContributorLogins(
+
+    const searchEntries: Array<readonly [login: string, cutoff: string]> = []
+    const prSearchIndex = new Map<string, number>()
+    for (const [login, mergedAt] of firstMergedAtByLogin) {
+      prSearchIndex.set(login, searchEntries.length)
+      searchEntries.push([login, mergedAt])
+    }
+    const commitSearchIndex = new Map<string, number>()
+    for (const [login, committedAt] of earliestCommitByLogin) {
+      const firstMergedAt = firstMergedAtByLogin.get(login)
+      if (firstMergedAt && firstMergedAt < committedAt) continue
+      if (firstMergedAt === committedAt) {
+        commitSearchIndex.set(login, prSearchIndex.get(login) as number)
+        continue
+      }
+      commitSearchIndex.set(login, searchEntries.length)
+      searchEntries.push([login, committedAt])
+    }
+
+    const hasZeroPrior = await this.searchPreviousContributions(
       params.repository,
-      [...earliestCommitByLogin].map(([login, committedAt]) => ({
-        number: 0,
-        title: '',
-        mergedAt: committedAt,
-        author: { __typename: 'User', login },
-      })),
+      searchEntries,
     )
-    const candidates = [...noPriorPullRequest].slice(0, params.historyLimit)
-    if (noPriorPullRequest.size > candidates.length) {
+
+    const newContributorLogins = new Set(
+      [...prSearchIndex].flatMap(([login, index]) =>
+        hasZeroPrior[index] ? [login] : [],
+      ),
+    )
+
+    if (!params.includeCommits || commitSearchIndex.size === 0) {
+      return { newContributorLogins, newCommitContributors: [] }
+    }
+
+    const noPriorPullRequest = [...commitSearchIndex].flatMap(
+      ([login, index]) => (hasZeroPrior[index] ? [login] : []),
+    )
+
+    const candidates = noPriorPullRequest.slice(0, params.historyLimit)
+    if (noPriorPullRequest.length > candidates.length) {
       this.logger.warning(
-        `Skipped new-contributor checks for ${noPriorPullRequest.size - candidates.length} direct commit authors beyond the history-limit of ${params.historyLimit}.`,
+        `Skipped new-contributor checks for ${noPriorPullRequest.length - candidates.length} direct commit authors beyond the history-limit of ${params.historyLimit}.`,
       )
     }
     const results = await mapConcurrent(
@@ -864,7 +1179,10 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         }
       },
     )
-    return results.filter((author) => author !== undefined)
+    return {
+      newContributorLogins,
+      newCommitContributors: results.filter((author) => author !== undefined),
+    }
   }
 
   async resolveCommitish({
