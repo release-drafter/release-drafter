@@ -1,0 +1,39 @@
+query findPullRequestLinkedIssues(
+  $name: String!
+  $owner: String!
+  $number: Int!
+  $cursor: String
+  $withIssueBody: Boolean!
+) {
+  repository(name: $name, owner: $owner) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          number
+          title
+          url
+          body @include(if: $withIssueBody)
+          createdAt
+          closedAt
+          repository {
+            nameWithOwner
+          }
+          author {
+            __typename
+            login
+            url
+          }
+          labels(first: 100) {
+            nodes {
+              name
+            }
+          }
+        }
+      }
+    }
+  }
+}

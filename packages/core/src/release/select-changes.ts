@@ -1,6 +1,18 @@
-import { pullRequestKey } from '../change.ts'
+import { issueKey, pullRequestKey } from '../change.ts'
 import type { Logger } from '../ports.ts'
 import type { Change, Commit, ParsedConfig, PullRequest } from '../types.ts'
+
+const byMergeOrder = (a: PullRequest, b: PullRequest) => {
+  if (a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt) {
+    const aTime = Date.parse(a.mergedAt)
+    const bTime = Date.parse(b.mergedAt)
+    if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
+      return aTime - bTime
+    }
+    return a.mergedAt < b.mergedAt ? -1 : 1
+  }
+  return a.number - b.number
+}
 
 const hasLocalPrAssociation = (
   commit: Commit,
@@ -21,7 +33,7 @@ const associationRank = { unresolved: 0, unassociated: 1, associated: 2 }
 export const selectChanges = (params: {
   commits: Commit[]
   pullRequests: PullRequest[]
-  config: Pick<ParsedConfig, 'include-commits'>
+  config: Pick<ParsedConfig, 'include-commits' | 'use-linked-issues'>
   logger?: Logger
 }) => {
   // Deduplicate PRs by PR number and repo
@@ -31,10 +43,44 @@ export const selectChanges = (params: {
     if (!pullRequests.has(key)) pullRequests.set(key, pullRequest)
   }
 
-  const changes: Change[] = [...pullRequests.values()].map((pullRequest) => ({
-    type: 'pull-request',
-    pullRequest,
-  }))
+  const changes: Change[] = []
+  if (params.config['use-linked-issues']) {
+    const issueChanges = new Map<string, Extract<Change, { type: 'issue' }>>()
+    for (const pullRequest of pullRequests.values()) {
+      const linkedIssues = pullRequest.linkedIssues ?? []
+      if (linkedIssues.length === 0) {
+        changes.push({ type: 'pull-request', pullRequest })
+        continue
+      }
+      const prKey = pullRequestKey(pullRequest)
+      for (const issue of linkedIssues) {
+        const key = issueKey(issue, pullRequest.baseRepository)
+        const existing = issueChanges.get(key)
+        if (existing) {
+          if (
+            !existing.pullRequests.some(
+              (existingPr) => pullRequestKey(existingPr) === prKey,
+            )
+          ) {
+            existing.pullRequests.push(pullRequest)
+            existing.pullRequests.sort(byMergeOrder)
+          }
+          continue
+        }
+        const change: Extract<Change, { type: 'issue' }> = {
+          type: 'issue',
+          issue,
+          pullRequests: [pullRequest],
+        }
+        issueChanges.set(key, change)
+        changes.push(change)
+      }
+    }
+  } else {
+    for (const pullRequest of pullRequests.values()) {
+      changes.push({ type: 'pull-request', pullRequest })
+    }
+  }
 
   if (!params.config['include-commits']) return changes
 

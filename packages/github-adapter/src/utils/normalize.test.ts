@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
-import type { GraphCommit, GraphPullRequest } from '../types/github.ts'
+import type {
+  GraphCommit,
+  GraphLinkedIssue,
+  GraphPullRequest,
+} from '../types/github.ts'
 import {
   normalizeCommit,
+  normalizeIssue,
   normalizePullRequest,
   normalizeRelease,
 } from './normalize.ts'
@@ -138,5 +143,58 @@ describe('incomplete GitHub GraphQL responses', () => {
     expect(
       Object.hasOwn(normalizeRelease({ id: 4, tag_name: 'v1.0.3' }), 'body'),
     ).toBe(false)
+  })
+
+  it('normalizes complete and partial linked issue nodes and rejects malformed ones', () => {
+    expect(normalizeIssue({})).toBeUndefined()
+    expect(normalizeIssue({ number: 0, title: 'Invalid' })).toBeUndefined()
+    expect(normalizeIssue({ number: 5, title: '' })).toBeUndefined()
+
+    const full: GraphLinkedIssue = {
+      number: 12,
+      title: 'Cross-repo issue',
+      body: 'Details',
+      url: 'https://github.com/other/repo/issues/12',
+      createdAt: '2026-01-01T00:00:00Z',
+      closedAt: '2026-01-02T00:00:00Z',
+      repository: { nameWithOwner: 'other/repo' },
+      author: {
+        __typename: 'User',
+        login: 'alice',
+        url: 'https://github.com/alice',
+      },
+      labels: { nodes: [null, { name: '' }, { name: 'bug' }] },
+    }
+    expect(normalizeIssue(full)).toEqual({
+      number: 12,
+      title: 'Cross-repo issue',
+      body: 'Details',
+      url: 'https://github.com/other/repo/issues/12',
+      createdAt: '2026-01-01T00:00:00Z',
+      closedAt: '2026-01-02T00:00:00Z',
+      repository: 'other/repo',
+      author: {
+        login: 'alice',
+        url: 'https://github.com/alice',
+        type: 'User',
+      },
+      labels: ['bug'],
+    })
+
+    expect(
+      normalizeIssue({
+        number: 13,
+        title: 'Minimal issue',
+        author: null,
+        repository: null,
+        labels: null,
+      }),
+    ).toEqual({
+      number: 13,
+      title: 'Minimal issue',
+      repository: null,
+      author: null,
+      labels: [],
+    })
   })
 })

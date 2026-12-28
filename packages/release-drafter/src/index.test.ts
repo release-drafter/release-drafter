@@ -271,6 +271,7 @@ describe('createForgeAdapter', () => {
 
       expect(created.capabilities.draftReleases).toBe(draftReleases)
       expect(created.capabilities.releaseAssets).toBe(true)
+      expect(created.capabilities.linkedIssues).toBe(forge === 'github')
       await expect(created.listReleases({ repository })).resolves.toEqual([])
       expect(fetch).toHaveBeenCalledOnce()
     },

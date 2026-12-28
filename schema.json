@@ -406,6 +406,9 @@
     "include-pre-releases": {
       "type": "boolean"
     },
+    "issue-template": {
+      "type": "string"
+    },
     "latest": {
       "anyOf": [
         {
@@ -529,6 +532,10 @@
     "template": {
       "type": "string",
       "default": ""
+    },
+    "use-linked-issues": {
+      "type": "boolean",
+      "default": false
     },
     "version-resolver": {
       "type": "object",

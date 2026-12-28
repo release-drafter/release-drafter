@@ -70,11 +70,23 @@ export const generateContributorsSentence = (params: {
     config.categories,
     evaluations,
   )
+  const includedPullRequests = [
+    ...new Map(
+      includedChanges.flatMap((change) =>
+        change.type === 'pull-request'
+          ? [[pullRequestKey(change.pullRequest), change.pullRequest] as const]
+          : change.type === 'issue'
+            ? change.pullRequests.map(
+                (pullRequest) =>
+                  [pullRequestKey(pullRequest), pullRequest] as const,
+              )
+            : [],
+      ),
+    ).values(),
+  ]
   return generateAuthorsSentence({
     commits,
-    pullRequests: includedChanges.flatMap((change) =>
-      change.type === 'pull-request' ? [change.pullRequest] : [],
-    ),
+    pullRequests: includedPullRequests,
     directCommits: includedChanges.flatMap((change) =>
       change.type === 'commit' ? [change.commit] : [],
     ),
@@ -264,9 +276,10 @@ export const generateNewContributorsList = (params: {
     config.categories,
     evaluations,
   )
+  type AttributedChange = Extract<Change, { type: 'pull-request' | 'commit' }>
   const firstChangeByContributor = new Map<
     string,
-    { change: Change; author: CommitAuthor }
+    { change: AttributedChange; author: CommitAuthor }
   >()
   const newCommitContributorKeys = new Set(
     newCommitContributors.flatMap((author) => {
@@ -275,7 +288,17 @@ export const generateNewContributorsList = (params: {
     }),
   )
 
-  for (const change of includedChanges) {
+  const attributedChanges: AttributedChange[] = includedChanges.flatMap(
+    (change): AttributedChange[] =>
+      change.type === 'issue'
+        ? change.pullRequests.map((pullRequest) => ({
+            type: 'pull-request' as const,
+            pullRequest,
+          }))
+        : [change],
+  )
+
+  for (const change of attributedChanges) {
     const author =
       change.type === 'pull-request'
         ? change.pullRequest.author
@@ -293,9 +316,15 @@ export const generateNewContributorsList = (params: {
     if (identity && config['exclude-contributors'].includes(identity)) continue
 
     const previous = firstChangeByContributor.get(key)
+    const candidateDate = changeDate(change) ?? ''
+    const previousDate = previous ? (changeDate(previous.change) ?? '') : ''
     if (
       !previous ||
-      (changeDate(change) ?? '') < (changeDate(previous.change) ?? '')
+      candidateDate < previousDate ||
+      (candidateDate === previousDate &&
+        change.type === 'pull-request' &&
+        previous.change.type === 'pull-request' &&
+        change.pullRequest.number < previous.change.pullRequest.number)
     ) {
       firstChangeByContributor.set(key, { change, author })
     }

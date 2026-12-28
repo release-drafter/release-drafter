@@ -45,6 +45,7 @@ export type RestForgeProfile = {
   readonly capabilities: {
     draftReleases: boolean
     releaseAssets?: boolean
+    linkedIssues?: boolean
   }
   readonly qualifiedRefMode: 'normalize' | 'preserve'
   readonly apiPath: string

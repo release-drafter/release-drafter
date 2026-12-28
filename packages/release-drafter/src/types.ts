@@ -60,6 +60,18 @@ export interface ReleaseAuthor {
   type?: string
 }
 
+export interface Issue {
+  number: number
+  title: string
+  body?: string | null
+  url?: string
+  createdAt?: string | null
+  closedAt?: string | null
+  repository?: string | null
+  author?: ReleaseAuthor | null
+  labels?: string[]
+}
+
 export interface PullRequest {
   number: number
   title: string
@@ -73,6 +85,7 @@ export interface PullRequest {
   author?: ReleaseAuthor | null
   labels?: string[]
   changedFiles?: string[]
+  linkedIssues?: Issue[]
   mergeCommitOid?: string | null
 }
 
@@ -109,6 +122,7 @@ export interface Commit {
 export type Change =
   | { type: 'pull-request'; pullRequest: PullRequest }
   | { type: 'commit'; commit: Commit }
+  | { type: 'issue'; issue: Issue; pullRequests: PullRequest[] }
 
 export interface Release {
   id: string | number
@@ -146,6 +160,10 @@ export interface ReleasePayload {
   prereleaseVersion?: string | null
 }
 
+export interface IssueFieldSelection {
+  body: boolean
+}
+
 export interface FindChangesRequest {
   repository: Repository
   comparison: {
@@ -163,6 +181,8 @@ export interface FindChangesRequest {
   includeChangedFiles: boolean
   includeNewContributors: boolean
   includeCommits?: boolean
+  includeLinkedIssues?: boolean
+  issueFields?: IssueFieldSelection
 }
 
 export interface ListReleasesRequest {
@@ -207,6 +227,7 @@ export interface ForgeAdapter {
   readonly capabilities: {
     draftReleases: boolean
     releaseAssets?: boolean
+    linkedIssues?: boolean
   }
   listReleases(params: ListReleasesRequest): Promise<Release[]>
   findChanges(params: FindChangesRequest): Promise<ChangeSet>
@@ -349,9 +370,11 @@ export interface ParsedGroupChange {
  */
 export interface DraftReleaseConfig {
   'include-commits': boolean
+  'use-linked-issues'?: boolean
   'change-template': string
   'pr-template'?: string
   'commit-template'?: string
+  'issue-template'?: string
   'change-author-template': string
   'change-authors-exclude-bots'?: boolean
   'change-authors-exclude-merge-commits'?: boolean
@@ -421,7 +444,7 @@ export interface DraftReleaseResult {
   plan: ReleasePlan
   release?: Release
   releasePayload: ReleasePayload
-  /** Unique, sorted labels matched by configuration conditions on included pull requests. */
+  /** Unique, sorted labels matched by configuration conditions on included pull requests and linked issues. */
   labels: string[]
   /** Unique, sorted numbers of included merged pull requests. */
   pullRequests: number[]

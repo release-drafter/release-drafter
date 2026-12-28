@@ -261,14 +261,29 @@ export const draftRelease = async (params: {
   if (publishAfterUpload) {
     logger.info('Drafting release before uploading assets and publishing...')
   }
+  const useLinkedIssues = Boolean(
+    config['use-linked-issues'] && adapter.capabilities.linkedIssues,
+  )
+  if (config['use-linked-issues'] && !adapter.capabilities.linkedIssues) {
+    logger.warning(
+      'This forge adapter does not support linked issues. Falling back to listing pull requests instead.',
+    )
+  }
+  const effectiveConfig =
+    useLinkedIssues === Boolean(config['use-linked-issues'])
+      ? config
+      : { ...config, 'use-linked-issues': false }
   const draftInput = publishAfterUpload ? { ...input, publish: false } : input
-  const pullRequestTemplate = config['pr-template'] ?? config['change-template']
+  const pullRequestTemplate =
+    effectiveConfig['pr-template'] ?? effectiveConfig['change-template']
+  const issueTemplate =
+    effectiveConfig['issue-template'] ?? effectiveConfig['change-template']
   const findChangesForBase = (baseRef: string) =>
     adapter.findChanges({
       repository,
       comparison: {
         baseRef,
-        headRef: config.commitish,
+        headRef: effectiveConfig.commitish,
       },
       pullRequestFields: {
         body:
@@ -277,19 +292,31 @@ export const draftRelease = async (params: {
         url:
           pullRequestTemplate.includes('$CHANGE_URL') ||
           pullRequestTemplate.includes('$PR_URL') ||
-          config['new-contributor-template'].includes('$CHANGE_URL'),
+          effectiveConfig['new-contributor-template'].includes('$CHANGE_URL'),
         baseRefName: pullRequestTemplate.includes('$PR_BASE_REF_NAME'),
         headRefName: pullRequestTemplate.includes('$PR_HEAD_REF_NAME'),
       },
-      pullRequestLimit: config['pull-request-limit'],
-      historyLimit: config['history-limit'],
-      includeChangedFiles: needsPullRequestChangedFiles(config.categories),
+      pullRequestLimit: effectiveConfig['pull-request-limit'],
+      historyLimit: effectiveConfig['history-limit'],
+      includeChangedFiles: needsPullRequestChangedFiles(
+        effectiveConfig.categories,
+      ),
       includeNewContributors: [
-        config.header,
-        config.template,
-        config.footer,
+        effectiveConfig.header,
+        effectiveConfig.template,
+        effectiveConfig.footer,
       ].some((template) => template?.includes('$NEW_CONTRIBUTORS')),
-      includeCommits: config['include-commits'],
+      includeCommits: effectiveConfig['include-commits'],
+      includeLinkedIssues: useLinkedIssues,
+      ...(useLinkedIssues
+        ? {
+            issueFields: {
+              body:
+                issueTemplate.includes('$CHANGE_BODY') ||
+                issueTemplate.includes('$ISSUE_BODY'),
+            },
+          }
+        : {}),
     })
 
   let releases: Release[]
@@ -370,7 +397,7 @@ export const draftRelease = async (params: {
   } = await buildReleasePayloadWithMetadata({
     adapter,
     commits,
-    config,
+    config: effectiveConfig,
     input: draftInput,
     lastRelease,
     logger,

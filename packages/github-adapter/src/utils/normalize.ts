@@ -1,5 +1,9 @@
-import type { Commit, PullRequest, Release } from '@release-drafter/core'
-import type { GraphCommit, GraphPullRequest } from '../types/github.ts'
+import type { Commit, Issue, PullRequest, Release } from '@release-drafter/core'
+import type {
+  GraphCommit,
+  GraphLinkedIssue,
+  GraphPullRequest,
+} from '../types/github.ts'
 
 export const normalizeRelease = (release: {
   id: string | number
@@ -24,6 +28,36 @@ export const normalizeRelease = (release: {
   url: release.html_url,
   uploadUrl: release.upload_url,
 })
+
+export const normalizeIssue = (issue: GraphLinkedIssue): Issue | undefined => {
+  if (
+    typeof issue.number !== 'number' ||
+    !Number.isSafeInteger(issue.number) ||
+    issue.number <= 0 ||
+    !issue.title
+  ) {
+    return undefined
+  }
+  return {
+    number: issue.number,
+    title: issue.title,
+    ...(issue.body !== undefined ? { body: issue.body } : {}),
+    ...(issue.url ? { url: issue.url } : {}),
+    ...(issue.createdAt !== undefined ? { createdAt: issue.createdAt } : {}),
+    ...(issue.closedAt !== undefined ? { closedAt: issue.closedAt } : {}),
+    repository: issue.repository?.nameWithOwner ?? null,
+    author: issue.author
+      ? {
+          login: issue.author.login,
+          url: issue.author.url,
+          type: issue.author.__typename,
+        }
+      : issue.author,
+    labels: (issue.labels?.nodes ?? []).flatMap((label) =>
+      label?.name ? [label.name] : [],
+    ),
+  }
+}
 
 export const normalizePullRequest = (
   pullRequest: GraphPullRequest,

@@ -228,7 +228,7 @@ export const buildReleasePayloadWithMetadata = async (
   const labels = [
     ...new Set(
       changes.flatMap((change) => {
-        if (change.type !== 'pull-request') return []
+        if (change.type === 'commit') return []
         const evaluation = evaluations.get(change)
         return evaluation?.included ? evaluation.matchedLabels : []
       }),
@@ -238,9 +238,12 @@ export const buildReleasePayloadWithMetadata = async (
   const includedPullRequests = [
     ...new Set(
       changes.flatMap((change) => {
-        if (change.type !== 'pull-request') return []
+        if (change.type === 'commit') return []
         const evaluation = evaluations.get(change)
-        return evaluation?.included ? [change.pullRequest.number] : []
+        if (!evaluation?.included) return []
+        return change.type === 'pull-request'
+          ? [change.pullRequest.number]
+          : change.pullRequests.map((pullRequest) => pullRequest.number)
       }),
     ),
   ].sort((first, second) => first - second)

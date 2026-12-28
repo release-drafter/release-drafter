@@ -22,6 +22,7 @@ export const generateChangeLog = (params: {
     | 'change-template'
     | 'pr-template'
     | 'commit-template'
+    | 'issue-template'
     | 'change-author-template'
     | 'change-authors-exclude-bots'
     | 'change-authors-exclude-merge-commits'
@@ -67,7 +68,7 @@ export const generateChangeLog = (params: {
       groups.map((group) => [group.representative, group]),
     )
     return changes.flatMap((change): ChangelogChange[] => {
-      if (change.type === 'commit') return [change]
+      if (change.type !== 'pull-request') return [change]
       const group = byRepresentative.get(change.pullRequest)
       return group ? [{ ...change, group }] : []
     })

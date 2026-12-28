@@ -82,6 +82,7 @@ describe('GitHub release assets', () => {
       expect(adapter.capabilities).toEqual({
         draftReleases: true,
         releaseAssets: true,
+        linkedIssues: true,
       })
 
       const uploadScope = nock('https://uploads.github.com', {

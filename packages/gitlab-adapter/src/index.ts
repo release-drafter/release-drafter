@@ -187,6 +187,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
     draftReleases: false,
     releaseAssets: true,
+    linkedIssues: false,
   } as const
   private readonly projectDetailsCache: GitLabProjectDetailsCache = new Map()
 

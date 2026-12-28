@@ -3,6 +3,7 @@ import type {
   CreateReleaseRequest,
   FindChangesRequest,
   ForgeAdapter,
+  Issue,
   Logger,
   PullRequestReader,
   PullRequestValidationData,
@@ -21,6 +22,12 @@ import {
   stripBranchRefPrefix,
 } from '@release-drafter/core'
 import { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
+import {
+  extractNormalizedIssues,
+  findGitHubPullRequestLinkedIssues,
+  type PullRequestLinkedIssuesConnection,
+  recoverPartialLinkedIssuesData,
+} from './pull-request-linked-issues.ts'
 import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
@@ -56,6 +63,18 @@ const DEFAULT_CONCURRENCY = 5
 const COMMIT_HYDRATION_BATCH_SIZE = 50
 const GRAPHQL_NODE_LIMIT_BUDGET = 450_000
 const CHANGED_FILES_BATCH_SIZE = 20
+const LINKED_ISSUES_PAGE_SIZE = 100
+const LINKED_ISSUE_LABELS_LIMIT = 100
+const LINKED_ISSUES_BATCH_SIZE = Math.min(
+  20,
+  Math.max(
+    1,
+    Math.floor(
+      GRAPHQL_NODE_LIMIT_BUDGET /
+        (1 + LINKED_ISSUES_PAGE_SIZE * (1 + LINKED_ISSUE_LABELS_LIMIT)),
+    ),
+  ),
+)
 const CONTRIBUTOR_SEARCH_BATCH_SIZE = 20
 
 const clampPullRequestLimit = (pullRequestLimit: number) =>
@@ -160,6 +179,45 @@ const wrapChangedFilesError = (numbers: readonly number[], cause: unknown) =>
     { cause },
   )
 
+type BatchedLinkedIssuesData = {
+  repository?: Record<
+    string,
+    {
+      closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
+    } | null
+  > | null
+}
+
+const isBatchedSkippedNodeError = (
+  data: BatchedLinkedIssuesData,
+  path: readonly unknown[],
+) => {
+  if (
+    path[0] !== 'repository' ||
+    typeof path[1] !== 'string' ||
+    !/^pr\d+$/.test(path[1]) ||
+    path[2] !== 'closingIssuesReferences' ||
+    path[3] !== 'nodes' ||
+    typeof path[4] !== 'number' ||
+    !Number.isInteger(path[4]) ||
+    path[4] < 0
+  ) {
+    return false
+  }
+  const nodes = data.repository?.[path[1]]?.closingIssuesReferences?.nodes
+  return (
+    Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null
+  )
+}
+
+const wrapLinkedIssuesError = (numbers: readonly number[], cause: unknown) =>
+  new Error(
+    numbers.length === 1
+      ? `Failed to list linked issues for pull request #${numbers[0]}.`
+      : `Failed to list linked issues for pull requests ${numbers.map((number) => `#${number}`).join(', ')}.`,
+    { cause },
+  )
+
 const hasExpectedPullRequestAssociation = ({
   commit,
   expectedPullRequestKey,
@@ -170,6 +228,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
     draftReleases: true,
     releaseAssets: true,
+    linkedIssues: true,
   } as const
   readonly serverUrl: string
   readonly apiUrl: string
@@ -389,20 +448,30 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       )
     }
 
-    const [changedFiles, { newContributorLogins, newCommitContributors }] =
-      await Promise.all([
-        params.includeChangedFiles
-          ? this.loadChangedFiles(repository, graphPullRequests)
-          : Promise.resolve(new Map<string, string[]>()),
-        params.includeNewContributors
-          ? this.findNewContributors(params, graphPullRequests, commits)
-          : Promise.resolve({
-              newContributorLogins: new Set<string>(),
-              newCommitContributors: [] as NonNullable<
-                ChangeSet['newCommitContributors']
-              >,
-            }),
-      ])
+    const [
+      changedFiles,
+      linkedIssues,
+      { newContributorLogins, newCommitContributors },
+    ] = await Promise.all([
+      params.includeChangedFiles
+        ? this.loadChangedFiles(repository, graphPullRequests)
+        : Promise.resolve(new Map<string, string[]>()),
+      params.includeLinkedIssues
+        ? this.loadLinkedIssues(
+            repository,
+            graphPullRequests,
+            params.issueFields?.body ?? false,
+          )
+        : Promise.resolve(new Map<string, Issue[]>()),
+      params.includeNewContributors
+        ? this.findNewContributors(params, graphPullRequests, commits)
+        : Promise.resolve({
+            newContributorLogins: new Set<string>(),
+            newCommitContributors: [] as NonNullable<
+              ChangeSet['newCommitContributors']
+            >,
+          }),
+    ])
 
     const pullRequests = graphPullRequests.map((pullRequest) => ({
       ...normalizePullRequest(pullRequest),
@@ -410,6 +479,12 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         ? {
             changedFiles:
               changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [],
+          }
+        : {}),
+      ...(params.includeLinkedIssues
+        ? {
+            linkedIssues:
+              linkedIssues.get(`${repositoryName}#${pullRequest.number}`) ?? [],
           }
         : {}),
     }))
@@ -1002,6 +1077,155 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       }
     }
     return changedFiles
+  }
+
+  private async fetchLinkedIssuesBatch(
+    repository: Repository,
+    numbers: readonly number[],
+    withIssueBody: boolean,
+  ): Promise<Array<{ number: number; issues: Issue[]; nextCursor?: string }>> {
+    const variables: Record<string, string | number | boolean> = {
+      owner: repository.owner,
+      name: repository.name,
+      withIssueBody,
+      ...Object.fromEntries(
+        numbers.map((number, index) => [`number${index}`, number]),
+      ),
+    }
+    let data: BatchedLinkedIssuesData
+    try {
+      data = await this.graphql(
+        `query findPullRequestsLinkedIssues($owner: String!, $name: String!, $withIssueBody: Boolean!, ${numbers.map((_, index) => `$number${index}: Int!`).join(', ')}) {
+        repository(owner: $owner, name: $name) {
+          ${numbers
+            .map(
+              (_, index) =>
+                `pr${index}: pullRequest(number: $number${index}) { closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } } }`,
+            )
+            .join('\n')}
+        }
+      }`,
+        variables,
+      )
+    } catch (error) {
+      const recovered = recoverPartialLinkedIssuesData<BatchedLinkedIssuesData>(
+        error,
+        isBatchedSkippedNodeError,
+      )
+      if (recovered) {
+        data = recovered
+      } else {
+        const failedNumbers = findErroredPullRequestNumbers(error, numbers)
+        throw wrapLinkedIssuesError(
+          failedNumbers.length > 0 ? failedNumbers : numbers,
+          error,
+        )
+      }
+    }
+    return numbers.map((number, index) => {
+      const closingIssues =
+        data?.repository?.[`pr${index}`]?.closingIssuesReferences
+      if (!closingIssues) {
+        throw wrapLinkedIssuesError(
+          [number],
+          new Error('Query returned no pull request closing issues connection'),
+        )
+      }
+      const { issues, skippedCount } = extractNormalizedIssues(
+        closingIssues.nodes,
+      )
+      if (skippedCount > 0) {
+        this.logger.warning(
+          `Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? '' : 's'} for pull request #${number}.`,
+        )
+      }
+      if (closingIssues.pageInfo.hasNextPage) {
+        if (!closingIssues.pageInfo.endCursor) {
+          throw wrapLinkedIssuesError(
+            [number],
+            new Error(
+              'Query returned no end cursor for the next pull request closing issues page',
+            ),
+          )
+        }
+        return { number, issues, nextCursor: closingIssues.pageInfo.endCursor }
+      }
+      return { number, issues }
+    })
+  }
+
+  private async loadLinkedIssues(
+    repository: Repository,
+    pullRequests: GraphPullRequest[],
+    withIssueBody: boolean,
+  ): Promise<Map<string, Issue[]>> {
+    if (pullRequests.length === 0) return new Map()
+    const keyFor = (number: number) =>
+      `${repository.owner}/${repository.name}#${number}`
+    const chunks = Array.from(
+      { length: Math.ceil(pullRequests.length / LINKED_ISSUES_BATCH_SIZE) },
+      (_, index) =>
+        pullRequests
+          .slice(
+            index * LINKED_ISSUES_BATCH_SIZE,
+            index * LINKED_ISSUES_BATCH_SIZE + LINKED_ISSUES_BATCH_SIZE,
+          )
+          .map((pullRequest) => pullRequest.number),
+    )
+    const firstPages = (
+      await mapConcurrent(chunks, DEFAULT_CONCURRENCY, (chunk) =>
+        this.fetchLinkedIssuesBatch(repository, chunk, withIssueBody),
+      )
+    ).flat()
+
+    const linkedIssues = new Map<string, Issue[]>()
+    const paginated: Array<{
+      number: number
+      issues: Issue[]
+      nextCursor: string
+    }> = []
+    for (const page of firstPages) {
+      if (page.nextCursor) {
+        paginated.push({
+          number: page.number,
+          issues: page.issues,
+          nextCursor: page.nextCursor,
+        })
+      } else {
+        linkedIssues.set(keyFor(page.number), page.issues)
+      }
+    }
+
+    if (paginated.length > 0) {
+      const remaining = await mapConcurrent(
+        paginated,
+        DEFAULT_CONCURRENCY,
+        async ({ number, issues, nextCursor }) => {
+          try {
+            const moreIssues = await findGitHubPullRequestLinkedIssues(
+              this.graphql,
+              {
+                repository,
+                number,
+                withIssueBody,
+                initialCursor: nextCursor,
+                logger: this.logger,
+              },
+            )
+            return [keyFor(number), [...issues, ...moreIssues]] as [
+              string,
+              Issue[],
+            ]
+          } catch (error) {
+            throw wrapLinkedIssuesError([number], error)
+          }
+        },
+      )
+      for (const [key, issues] of remaining) {
+        linkedIssues.set(key, issues)
+      }
+    }
+    return linkedIssues
   }
 
   async findPullRequestChangedFiles(params: {

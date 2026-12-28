@@ -23,6 +23,18 @@ export type RepositoryConfigRequest = {
   ref?: string
 }
 
+export type GraphLinkedIssue = {
+  number?: number | null
+  title?: string | null
+  url?: string | null
+  body?: string | null
+  createdAt?: string | null
+  closedAt?: string | null
+  repository?: { nameWithOwner?: string | null } | null
+  author?: { __typename?: string; login: string; url?: string } | null
+  labels?: { nodes?: Array<{ name?: string | null } | null> | null } | null
+}
+
 export type GraphPullRequest = {
   number: number
   title: string
