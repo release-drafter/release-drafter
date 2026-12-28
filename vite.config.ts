@@ -242,6 +242,39 @@ export default defineConfig({
         },
         entryFileNames: '[name].js',
         chunkFileNames: 'chunks/[name].js',
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor',
+              test: /[/\\]node_modules[/\\]/,
+              minShareCount: 2,
+              priority: 40,
+            },
+            {
+              name: 'core',
+              test: /[/\\]packages[/\\]core[/\\]/,
+              minShareCount: 2,
+              priority: 30,
+            },
+            {
+              name: 'github-adapter',
+              test: /[/\\]packages[/\\]github-adapter[/\\]/,
+              minShareCount: 2,
+              priority: 20,
+            },
+            {
+              name: 'gh-actions',
+              test: /[/\\]packages[/\\]gh-actions[/\\]/,
+              minShareCount: 2,
+              priority: 10,
+            },
+            {
+              name: 'shared',
+              minShareCount: 2,
+              priority: 0,
+            },
+          ],
+        },
         paths: (id) => (builtinModules.includes(id) ? `node:${id}` : id),
       },
     },

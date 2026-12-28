@@ -303,4 +303,25 @@ describe('createForgeAdapter', () => {
       ).resolves.toBe(expectedCommitish)
     },
   )
+
+  it('derives api.<tenant>.ghe.com endpoints for GitHub Enterprise Cloud Data Residency', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      expect(requestUrl(input)).toBe(
+        'https://api.octocorp.ghe.com/repos/release-drafter/release-drafter/releases?per_page=100',
+      )
+      return new Response('[]', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const created = createForgeAdapter({
+      forge: 'github',
+      token: 'ghe-token',
+      serverUrl: 'https://octocorp.ghe.com',
+      fetch,
+    })
+
+    await expect(created.listReleases({ repository })).resolves.toEqual([])
+    expect(fetch).toHaveBeenCalledOnce()
+  })
 })

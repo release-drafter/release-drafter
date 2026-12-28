@@ -242,6 +242,20 @@ categories:
     expectTypeOf<PublicTypes.ForgeName>().toEqualTypeOf<CliTypes.ForgeName>()
     expectTypeOf<PublicTypes.RestForgeAdapterLimits>().toEqualTypeOf<CliTypes.RestAdapterLimits>()
     expectTypeOf<PublicTypes.GitLabForgeAdapterLimits>().toEqualTypeOf<CliTypes.GitLabAdapterLimits>()
+    expectTypeOf<
+      Omit<PublicTypes.GitHubForgeAdapterOptions, 'forge'>
+    >().toEqualTypeOf<
+      Omit<CliTypes.GitHubAdapterOptions, 'octokit' | 'graphql'>
+    >()
+    expectTypeOf<
+      Omit<PublicTypes.GiteaForgeAdapterOptions, 'forge'>
+    >().toEqualTypeOf<CliTypes.RestAdapterOptions>()
+    expectTypeOf<
+      Omit<PublicTypes.ForgejoForgeAdapterOptions, 'forge'>
+    >().toEqualTypeOf<CliTypes.RestAdapterOptions>()
+    expectTypeOf<
+      Omit<PublicTypes.GitLabForgeAdapterOptions, 'forge'>
+    >().toEqualTypeOf<CliTypes.GitLabAdapterOptions>()
     expectTypeOf<PublicTypes.ParsedChangeCondition>().toEqualTypeOf<CoreTypes.ParsedChangeCondition>()
     expectTypeOf<PublicTypes.ParsedCategory>().toEqualTypeOf<CoreTypes.ParsedCategory>()
     expectTypeOf<PublicTypes.ParsedReplacer>().toEqualTypeOf<CoreTypes.ParsedReplacer>()

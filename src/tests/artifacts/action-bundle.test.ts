@@ -31,6 +31,7 @@ describe('bundled Action dependency graph', () => {
     const outputs = Array.isArray(result) ? result : [result]
     const bundledPackages = new Set<string>()
     const actionsCoreFiles = new Set<string>()
+    const chunkNames: string[] = []
     let noticesSource: string | undefined
 
     for (const output of outputs) {
@@ -45,6 +46,9 @@ describe('bundled Action dependency graph', () => {
           continue
         }
         if (chunk.type !== 'chunk') continue
+        if (chunk.fileName.startsWith('chunks/')) {
+          chunkNames.push(chunk.fileName)
+        }
         for (const id of chunk.moduleIds) {
           const pkg = extractPackageName(id)
           if (pkg) bundledPackages.add(pkg)
@@ -66,6 +70,17 @@ describe('bundled Action dependency graph', () => {
       'lib/file-command.js',
       'lib/utils.js',
     ])
+    const allowedChunkNames = new Set([
+      'chunks/core.js',
+      'chunks/gh-actions.js',
+      'chunks/github-adapter.js',
+      'chunks/shared.js',
+      'chunks/vendor.js',
+    ])
+    expect(chunkNames.length).toBeGreaterThan(0)
+    expect(chunkNames.filter((name) => !allowedChunkNames.has(name))).toEqual(
+      [],
+    )
     expect(noticesSource).toBeDefined()
     for (const pkg of bundledPackages) {
       if (pkg.startsWith('@release-drafter/')) continue

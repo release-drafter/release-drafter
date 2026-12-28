@@ -10,21 +10,57 @@ import type {
   DraftReleaseOptions,
   DraftReleaseResult,
   LoadConfigOptions,
-} from './types.js'
+} from './types.ts'
 
-export type * from './types.js'
+export type * from './types.ts'
 
 /** Constructs a bundled forge adapter from a stable structural option shape. */
 export const createForgeAdapter = (
   options: CreateForgeAdapterOptions,
-): BundledForgeAdapter =>
-  createCliForgeAdapter({
-    forge: options.forge,
-    options: {
-      ...options,
-      serverUrl: options.serverUrl ?? DEFAULT_SERVER_URLS[options.forge],
-    },
-  })
+): BundledForgeAdapter => {
+  switch (options.forge) {
+    case 'github': {
+      const { forge: _forge, ...adapterOptions } = options
+      return createCliForgeAdapter({
+        forge: 'github',
+        options: {
+          ...adapterOptions,
+          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.github,
+        },
+      })
+    }
+    case 'gitea': {
+      const { forge: _forge, ...adapterOptions } = options
+      return createCliForgeAdapter({
+        forge: 'gitea',
+        options: {
+          ...adapterOptions,
+          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.gitea,
+        },
+      })
+    }
+    case 'forgejo': {
+      const { forge: _forge, ...adapterOptions } = options
+      return createCliForgeAdapter({
+        forge: 'forgejo',
+        options: {
+          ...adapterOptions,
+          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.forgejo,
+        },
+      })
+    }
+    case 'gitlab': {
+      const { forge: _forge, ...adapterOptions } = options
+      return createCliForgeAdapter({
+        forge: 'gitlab',
+        options: {
+          ...adapterOptions,
+          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.gitlab,
+        },
+      })
+    }
+  }
+}
 
 /** Loads, validates, and normalizes standard configuration using the selected forge. */
 export const loadConfig = async (

@@ -395,16 +395,19 @@ describe('release write protection', () => {
     serverUrl: 'https://github.com',
   }
 
-  it('forces pull-request merge refs into dry-run mode', () => {
-    expect(
-      protectReleaseInput({
-        commitish: 'refs/pull/42/merge',
-        input: { publish: true },
-        logger,
-      }),
-    ).toEqual({ publish: false, dryRun: true })
-    expect(logger.warning).toHaveBeenCalled()
-  })
+  it.each(['refs/pull/42/merge', 'refs/merge-requests/42/merge'])(
+    'forces ephemeral merge ref %s into dry-run mode',
+    (commitish) => {
+      expect(
+        protectReleaseInput({
+          commitish,
+          input: { publish: true },
+          logger,
+        }),
+      ).toEqual({ publish: false, dryRun: true })
+      expect(logger.warning).toHaveBeenCalled()
+    },
+  )
 
   it('never invokes create or update writes during dry-run', async () => {
     const adapter = {

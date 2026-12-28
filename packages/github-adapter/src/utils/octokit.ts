@@ -8,6 +8,27 @@ const GitHubOctokitClient = OctokitCore.plugin(paginateRest, retryPlugin)
 
 export type GitHubOctokit = InstanceType<typeof GitHubOctokitClient>
 
+export const getGitHubHostedApiOrigin = (
+  serverUrl: string,
+): string | undefined => {
+  try {
+    const server = new URL(serverUrl)
+    if (
+      server.protocol !== 'https:' ||
+      server.port !== '' ||
+      trimTrailingSlashes(server.pathname) !== ''
+    ) {
+      return undefined
+    }
+    const hostname = server.hostname.toLowerCase()
+    if (hostname === 'github.com') return 'https://api.github.com'
+    if (hostname.endsWith('.ghe.com')) return `https://api.${hostname}`
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
 export const deriveEndpoints = (options: {
   serverUrl?: string
   apiUrl?: string
@@ -16,15 +37,14 @@ export const deriveEndpoints = (options: {
   const serverUrl = trimTrailingSlashes(
     options.serverUrl ?? 'https://github.com',
   )
-  const githubDotCom = serverUrl === 'https://github.com'
+  const hostedApiOrigin = getGitHubHostedApiOrigin(serverUrl)
   const apiUrl = trimTrailingSlashes(
-    options.apiUrl ??
-      (githubDotCom ? 'https://api.github.com' : `${serverUrl}/api/v3`),
+    options.apiUrl ?? hostedApiOrigin ?? `${serverUrl}/api/v3`,
   )
   const graphqlUrl = trimTrailingSlashes(
     options.graphqlUrl ??
-      (githubDotCom
-        ? 'https://api.github.com/graphql'
+      (hostedApiOrigin
+        ? `${hostedApiOrigin}/graphql`
         : `${serverUrl}/api/graphql`),
   )
   return { serverUrl, apiUrl, graphqlUrl }

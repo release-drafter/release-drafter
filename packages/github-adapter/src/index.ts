@@ -19,5 +19,6 @@ export {
   createGitHubGraphql,
   createGitHubOctokit,
   deriveEndpoints,
+  getGitHubHostedApiOrigin,
   type GitHubOctokit,
 } from './utils/octokit.ts'

@@ -9,6 +9,7 @@ import {
   trimTrailingSlashes,
 } from '@release-drafter/core'
 import {
+  getGitHubHostedApiOrigin,
   GitHubAdapter,
   type GitHubAdapterOptions,
 } from '@release-drafter/github-adapter'
@@ -25,7 +26,13 @@ import {
   type RestAdapterOptions,
 } from '@release-drafter/rest-adapter'
 
-export type { GitLabAdapterLimits, RestAdapterLimits }
+export type {
+  GitHubAdapterOptions,
+  GitLabAdapterLimits,
+  GitLabAdapterOptions,
+  RestAdapterLimits,
+  RestAdapterOptions,
+}
 
 export class UsageError extends Error {}
 
@@ -35,10 +42,27 @@ export type CliAdapter = ForgeAdapter &
   PullRequestReader &
   RepositoryConfigReader
 
-export type AdapterOptions =
-  | GitHubAdapterOptions
-  | RestAdapterOptions
-  | GitLabAdapterOptions
+export type CreateForgeAdapterParams =
+  | {
+      forge: 'github'
+      options: GitHubAdapterOptions
+      repository?: Repository
+    }
+  | {
+      forge: 'gitea'
+      options: RestAdapterOptions
+      repository?: Repository
+    }
+  | {
+      forge: 'forgejo'
+      options: RestAdapterOptions
+      repository?: Repository
+    }
+  | {
+      forge: 'gitlab'
+      options: GitLabAdapterOptions
+      repository?: Repository
+    }
 
 export const DEFAULT_SERVER_URLS: Record<ForgeName, string> = {
   github: 'https://github.com',
@@ -85,52 +109,30 @@ export const selectForge = (params: {
 
   const serverUrl = params.serverUrl ?? 'https://github.com'
   const server = new URL(serverUrl)
-  const serverHost = server.hostname.toLowerCase()
   const serverAuthority = server.host.toLowerCase()
-  const serverIsGitHub =
-    serverHost === 'github.com' &&
-    server.port === '' &&
-    trimTrailingSlashes(server.pathname) === ''
+  const hostedApiOrigin = getGitHubHostedApiOrigin(serverUrl)
+  const hostedApiUrl = hostedApiOrigin ? new URL(hostedApiOrigin) : undefined
   const apiIsGitHub =
     params.apiUrl === undefined ||
     matchesEndpoint(
       params.apiUrl,
-      serverIsGitHub ? 'https:' : server.protocol,
-      serverIsGitHub ? 'api.github.com' : serverAuthority,
-      serverIsGitHub ? '' : '/api/v3',
+      hostedApiUrl ? hostedApiUrl.protocol : server.protocol,
+      hostedApiUrl ? hostedApiUrl.host.toLowerCase() : serverAuthority,
+      hostedApiUrl ? '' : '/api/v3',
     )
   const graphqlIsGitHub =
     params.graphqlUrl === undefined ||
     matchesEndpoint(
       params.graphqlUrl,
-      serverIsGitHub ? 'https:' : server.protocol,
-      serverIsGitHub ? 'api.github.com' : serverAuthority,
-      serverIsGitHub ? '/graphql' : '/api/graphql',
+      hostedApiUrl ? hostedApiUrl.protocol : server.protocol,
+      hostedApiUrl ? hostedApiUrl.host.toLowerCase() : serverAuthority,
+      hostedApiUrl ? '/graphql' : '/api/graphql',
     )
   if (apiIsGitHub && graphqlIsGitHub) return 'github'
 
   throw new UsageError(
     'The custom endpoints are ambiguous. Pass --forge explicitly.',
   )
-}
-
-const getGitHubHostedApiOrigin = (
-  forge: ForgeName,
-  serverUrl: string,
-): string | undefined => {
-  if (forge !== 'github') return undefined
-  const server = new URL(serverUrl)
-  if (
-    server.protocol !== 'https:' ||
-    server.port !== '' ||
-    trimTrailingSlashes(server.pathname) !== ''
-  )
-    return undefined
-
-  const hostname = server.hostname.toLowerCase()
-  if (hostname === 'github.com') return 'https://api.github.com'
-  if (hostname.endsWith('.ghe.com')) return `https://api.${hostname}`
-  return undefined
 }
 
 export const resolveToken = (params: {
@@ -145,10 +147,10 @@ export const resolveToken = (params: {
   if (explicitToken) return explicitToken
 
   const server = new URL(params.serverUrl)
-  const hostedApiOrigin = getGitHubHostedApiOrigin(
-    params.forge,
-    params.serverUrl,
-  )
+  const hostedApiOrigin =
+    params.forge === 'github'
+      ? getGitHubHostedApiOrigin(params.serverUrl)
+      : undefined
   const expectedEndpointOrigin = hostedApiOrigin ?? server.origin.toLowerCase()
   const endpointsMatchCredentialOrigin = [params.apiUrl, params.graphqlUrl]
     .filter((endpoint): endpoint is string => endpoint !== undefined)
@@ -190,10 +192,10 @@ export const resolveForgeEndpoints = (params: {
   apiUrl?: string
   graphqlUrl?: string
 }): { apiUrl?: string; graphqlUrl?: string } => {
-  const hostedGitHubApiOrigin = getGitHubHostedApiOrigin(
-    params.forge,
-    params.serverUrl,
-  )
+  const hostedGitHubApiOrigin =
+    params.forge === 'github'
+      ? getGitHubHostedApiOrigin(params.serverUrl)
+      : undefined
   const isGheCom =
     hostedGitHubApiOrigin !== undefined &&
     new URL(params.serverUrl).hostname.toLowerCase() !== 'github.com'
@@ -216,22 +218,17 @@ export const getForgeAssetNameSanitizer = (
       ? sanitizeReleaseAssetName
       : (name: string) => name
 
-export const createForgeAdapter = ({
-  forge,
-  options,
-}: {
-  forge: ForgeName
-  options: AdapterOptions
-  repository?: Repository
-}): CliAdapter => {
-  switch (forge) {
+export const createForgeAdapter = (
+  params: CreateForgeAdapterParams,
+): CliAdapter => {
+  switch (params.forge) {
     case 'github':
-      return new GitHubAdapter(options as GitHubAdapterOptions)
+      return new GitHubAdapter(params.options)
     case 'gitea':
-      return new GiteaAdapter(options as RestAdapterOptions)
+      return new GiteaAdapter(params.options)
     case 'forgejo':
-      return new ForgejoAdapter(options as RestAdapterOptions)
+      return new ForgejoAdapter(params.options)
     case 'gitlab':
-      return new GitLabAdapter(options as GitLabAdapterOptions)
+      return new GitLabAdapter(params.options)
   }
 }

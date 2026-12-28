@@ -74,6 +74,9 @@ export const getOrLoadProjectDetails = (params: {
       cleanup()
       entry.activeWaiters -= 1
       if (entry.activeWaiters === 0 && !entry.settled) {
+        if (cache.get(cacheKey) === entry) {
+          cache.delete(cacheKey)
+        }
         entry.controller.abort(signal.reason)
       }
       reject(createAbortError(signal))
