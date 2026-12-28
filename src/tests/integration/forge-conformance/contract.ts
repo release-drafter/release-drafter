@@ -62,14 +62,18 @@ export const defineForgeAdapterConformance = ({
     })
 
     it('resolves branch, tag, pull request, and direct commitishes', async () => {
-      for (const testCase of fixture.commitishCases) {
-        await expect(
-          adapter.resolveCommitish({
-            repository,
-            commitish: testCase.commitish,
-          }),
-        ).resolves.toBe(testCase.expected)
-      }
+      const resolved = await Promise.all(
+        fixture.commitishCases.map(async ({ commitish }) => ({
+          commitish,
+          resolved: await adapter.resolveCommitish({ repository, commitish }),
+        })),
+      )
+      expect(resolved).toEqual(
+        fixture.commitishCases.map(({ commitish, expected }) => ({
+          commitish,
+          resolved: expected,
+        })),
+      )
     })
 
     it('finds complete normalized changes', async () => {

@@ -14,8 +14,12 @@ const SEED_PATH = '/etc/gitlab-ce-warm/seed.json'
 
 const HTTP_PORT = 8181
 const STARTUP_TIMEOUT_MS = 5 * 60_000
-// GitLab answers health checks only from localhost, so run them in the container.
-const READY_COMMAND = `curl --fail --silent http://127.0.0.1:${HTTP_PORT}/-/health | grep --quiet 'GitLab OK' && curl --fail --silent 'http://127.0.0.1:${HTTP_PORT}/-/readiness?all=1' >/dev/null`
+const READY_POLL_INTERVAL_SECONDS = '0.05'
+const READY_URL = `http://127.0.0.1:${HTTP_PORT}/-/readiness?all=1`
+const READY_TIMEOUT_EXIT_CODE = 124
+// Leave room inside the host deadline so the in-container loop can capture a
+// final readiness diagnostic before the host aborts `docker exec`.
+const DIAGNOSTIC_GRACE_MS = 3_000
 const artifactsDirectory = resolve(
   process.env.GITLAB_TEST_ARTIFACTS ?? 'artifacts/gitlab',
 )
@@ -28,6 +32,57 @@ type GitLabSeed = {
   mergeCommit: string
   mergeRequestUrl: string
   mergedAt: string | null
+}
+
+// GitLab answers readiness checks only from localhost, so poll in a single
+// in-container shell loop (readiness already implies liveness/health) and
+// output the seed file immediately once ready.
+export const buildGitLabReadyCommand = (timeoutMs: number): string => {
+  const budgetMs = Math.max(1, Math.trunc(timeoutMs))
+  return [
+    `deadline=$(($(date +%s%3N) + ${budgetMs}))`,
+    `until curl --fail --silent --connect-timeout 2 --max-time 10 '${READY_URL}' >/dev/null 2>&1; do`,
+    '  if [ "$(date +%s%3N)" -ge "$deadline" ]; then',
+    `    curl --silent --show-error --connect-timeout 1 --max-time 2 --write-out '\\nHTTP %{http_code}\\n' '${READY_URL}' 2>&1 || true`,
+    `    exit ${READY_TIMEOUT_EXIT_CODE}`,
+    '  fi',
+    `  sleep ${READY_POLL_INTERVAL_SECONDS}`,
+    'done',
+    `cat '${SEED_PATH}'`,
+  ].join('\n')
+}
+
+export const waitForGitLabReady = async (
+  instance: ForgeInstance,
+  remainingMs: number,
+  timeoutMs = STARTUP_TIMEOUT_MS,
+): Promise<GitLabSeed> => {
+  const inContainerTimeoutMs =
+    remainingMs > DIAGNOSTIC_GRACE_MS * 2
+      ? remainingMs - DIAGNOSTIC_GRACE_MS
+      : Math.max(1, Math.floor(remainingMs / 2))
+  const result = await instance.exec(
+    ['sh', '-c', buildGitLabReadyCommand(inContainerTimeoutMs)],
+    { timeoutMs: remainingMs },
+  )
+  if (result.exitCode === READY_TIMEOUT_EXIT_CODE) {
+    const detail = result.output.trim()
+    throw new Error(
+      `gitlab did not become ready within ${timeoutMs}ms${detail ? `: ${detail}` : ''}`,
+    )
+  }
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `Cannot read ${SEED_PATH} (exit ${result.exitCode}): ${result.output.trim()}`,
+    )
+  }
+  try {
+    return JSON.parse(result.output) as GitLabSeed
+  } catch (error) {
+    throw new Error(
+      `Invalid JSON in ${SEED_PATH}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
 }
 
 export type GitLabFixture = {
@@ -51,17 +106,14 @@ export const startGitLabFixture = async (): Promise<GitLabFixture> => {
   }
 
   try {
-    instance = await startForgeInstance(
-      'gitlab',
-      async (started) =>
-        (await started.exec(['sh', '-c', READY_COMMAND])).exitCode === 0,
-      STARTUP_TIMEOUT_MS,
-    )
-    const seedResult = await instance.exec(['cat', SEED_PATH])
-    if (seedResult.exitCode !== 0) {
-      throw new Error(`Cannot read ${SEED_PATH}: ${seedResult.output}`)
-    }
-    const seed = JSON.parse(seedResult.output) as GitLabSeed
+    const started = await startForgeInstance('gitlab', {
+      timeoutMs: STARTUP_TIMEOUT_MS,
+      logPath: containerLogPath,
+      wait: (candidate, remainingMs) =>
+        waitForGitLabReady(candidate, remainingMs, STARTUP_TIMEOUT_MS),
+    })
+    instance = started.instance
+    const seed = started.ready
     const serverUrl = instance.serverUrl
     console.log(
       `GitLab ready ${((performance.now() - startedAt) / 1_000).toFixed(1)}s after the suite started`,

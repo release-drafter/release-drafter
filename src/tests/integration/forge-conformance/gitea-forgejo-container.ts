@@ -85,16 +85,16 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
   }
 
   try {
-    const runningContainer = await startForgeInstance(
-      flavor,
-      async (started) =>
+    const { instance: runningContainer } = await startForgeInstance(flavor, {
+      timeoutMs: 180_000,
+      logPath: containerLogPath,
+      ready: async (started) =>
         (
           await fetch(`${started.serverUrl}/api/v1/version`, {
             signal: AbortSignal.timeout(5_000),
           })
         ).ok,
-      180_000,
-    )
+    })
     instance = runningContainer
 
     const serverUrl = runningContainer.serverUrl
