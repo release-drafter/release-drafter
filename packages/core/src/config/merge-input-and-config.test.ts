@@ -165,6 +165,60 @@ describe('latest configuration', () => {
   })
 })
 
+describe('discussion-category-name configuration', () => {
+  it('preserves and trims discussion-category-name from config', () => {
+    const result = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        'discussion-category-name': '  Announcements  ',
+      }),
+      input: commonConfigSchema.assert({}),
+      logger,
+    })
+    expect(result['discussion-category-name']).toBe('Announcements')
+  })
+
+  it('allows input discussion-category-name to override config and logs info', () => {
+    logger.info.mockClear()
+    const result = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        'discussion-category-name': 'General',
+      }),
+      input: commonConfigSchema.assert({
+        'discussion-category-name': 'Announcements',
+      }),
+      logger,
+    })
+    expect(result['discussion-category-name']).toBe('Announcements')
+    expect(logger.info).toHaveBeenCalledWith(
+      'Input\'s discussion-category-name "Announcements" overrides config\'s discussion-category-name "General"',
+    )
+  })
+
+  it('keeps config discussion-category-name when input is blank and drops blank config values', () => {
+    const preserved = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        'discussion-category-name': 'Announcements',
+      }),
+      input: commonConfigSchema.assert({ 'discussion-category-name': '   ' }),
+      logger,
+    })
+    expect(preserved['discussion-category-name']).toBe('Announcements')
+
+    const dropped = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        'discussion-category-name': '   ',
+      }),
+      input: commonConfigSchema.assert({}),
+      logger,
+    })
+    expect(dropped['discussion-category-name']).toBeUndefined()
+  })
+})
+
 describe('parsed configuration validation', () => {
   it.each([
     { config: {}, error: "'commitish' is required" },

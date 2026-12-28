@@ -65,6 +65,12 @@ const drafterInputs = defineActionInputs<DrafterActionInput>()({
     required: false,
     default: '',
   },
+  'discussion-category-name': {
+    description:
+      'GitHub Discussion category name to create and link a discussion to when publishing a release.\nOnly applies when `publish` is `true` and requires `discussions: write` permission.\n',
+    required: false,
+    default: '',
+  },
   prerelease: {
     description:
       'Creates a prerelease and includes changes since the previous prerelease when one exists. Default: `false`.\n',

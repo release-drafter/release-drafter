@@ -1393,7 +1393,6 @@ describe('draftRelease', () => {
     expect(forge.listReleases).not.toHaveBeenCalled()
     expect(forge.createRelease).not.toHaveBeenCalled()
   })
-
   it('updates the canonical draft and warns when multiple matching drafts exist', async () => {
     const olderDraft = release({
       id: 10,
@@ -1434,6 +1433,104 @@ describe('draftRelease', () => {
     expect(forge.createRelease).not.toHaveBeenCalled()
     expect(testLogger.warning).toHaveBeenCalledWith(
       expect.stringContaining('Found 2 matching draft releases.'),
+    )
+  })
+
+  it('sends discussionCategoryName only on the final publish step during two-step asset uploads without a draft notice', async () => {
+    const info = vi.fn<(message: string) => void>()
+    const warning = vi.fn<(error: string | Error) => void>()
+    const testLogger: Logger = {
+      debug: vi.fn<(message: string) => void>(),
+      info,
+      warning,
+      error: vi.fn<(error: string | Error) => void>(),
+    }
+    const created = release({ id: 'draft-1', tagName: 'v1.0.1', draft: true })
+    const published = release({
+      id: 'draft-1',
+      tagName: 'v1.0.1',
+      draft: false,
+    })
+    const createRelease = vi
+      .fn<ForgeAdapter['createRelease']>()
+      .mockResolvedValue(created)
+    const updateRelease = vi
+      .fn<ForgeAdapter['updateRelease']>()
+      .mockResolvedValue(published)
+    const uploadReleaseAssets = vi
+      .fn<NonNullable<ForgeAdapter['uploadReleaseAssets']>>()
+      .mockResolvedValue(undefined)
+    const forge: ForgeAdapter = {
+      ...adapter({ draftReleases: true, releases: [release()] }),
+      createRelease,
+      updateRelease,
+      uploadReleaseAssets,
+    }
+    const assets = new Map([['app.zip', '/tmp/app.zip']])
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: {
+        ...orchestrationConfig(),
+        'discussion-category-name': 'Announcements',
+      },
+      input: { publish: true },
+      logger: testLogger,
+      repository,
+      assets,
+    })
+
+    const draftPayload = createRelease.mock.calls[0]?.[0].payload
+    expect(draftPayload?.draft).toBe(true)
+    expect(draftPayload?.discussionCategoryName).toBeUndefined()
+    expect(updateRelease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        release: created,
+        payload: expect.objectContaining({
+          draft: false,
+          discussionCategoryName: 'Announcements',
+        }),
+      }),
+    )
+    expect(result.releasePayload.draft).toBe(false)
+    expect(result.releasePayload.discussionCategoryName).toBe('Announcements')
+    expect(
+      info.mock.calls.some(([message]) =>
+        message.includes("Ignoring 'discussion-category-name'"),
+      ),
+    ).toBe(false)
+    expect(warning).not.toHaveBeenCalled()
+  })
+
+  it('omits discussionCategoryName and logs a notice on draft-only runs', async () => {
+    const info = vi.fn<(message: string) => void>()
+    const testLogger: Logger = {
+      debug: vi.fn<(message: string) => void>(),
+      info,
+      warning: vi.fn<(error: string | Error) => void>(),
+      error: vi.fn<(error: string | Error) => void>(),
+    }
+    const forge = adapter({ draftReleases: true, releases: [release()] })
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: {
+        ...orchestrationConfig(),
+        'discussion-category-name': 'Announcements',
+      },
+      input: { publish: false },
+      logger: testLogger,
+      repository,
+    })
+
+    expect(result.releasePayload.draft).toBe(true)
+    expect(result.releasePayload.discussionCategoryName).toBeUndefined()
+    expect(
+      vi.mocked(forge.createRelease).mock.calls[0]?.[0].payload
+        .discussionCategoryName,
+    ).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(
+      "Ignoring 'discussion-category-name' (\"Announcements\") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.",
     )
   })
 })

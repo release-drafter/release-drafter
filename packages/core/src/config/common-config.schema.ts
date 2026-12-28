@@ -7,6 +7,10 @@ export const commonConfigDefinition = {
    */
   'latest?': "boolean | 'legacy'",
   /**
+   * The name of the GitHub Discussion category to create and link a discussion to when publishing a release. GitHub-only; only applies when `publish` is `true` and requires `discussions: write` permission.
+   */
+  'discussion-category-name?': 'string',
+  /**
    * Whether to draft a prerelease, with changes since another prerelease (if applicable). Default `false`.
    */
   'prerelease?': 'boolean',

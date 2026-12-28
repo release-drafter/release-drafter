@@ -374,6 +374,7 @@ export const draftRelease = async (params: {
     pullRequests,
     repository,
     targetCommitish,
+    suppressDraftDiscussionCategoryNotice: publishAfterUpload,
   })
   const plan = buildReleasePlan({
     draftRelease: adapter.capabilities.draftReleases
@@ -405,7 +406,13 @@ export const draftRelease = async (params: {
       })
       if (publishAfterUpload) {
         logger.info('Publishing release...')
-        finalReleasePayload = { ...releasePayload, draft: false }
+        const discussionCategoryName =
+          config['discussion-category-name']?.trim() || undefined
+        finalReleasePayload = {
+          ...releasePayload,
+          draft: false,
+          ...(discussionCategoryName ? { discussionCategoryName } : {}),
+        }
         release = await adapter.updateRelease({
           repository,
           release,

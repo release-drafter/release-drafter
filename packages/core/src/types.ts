@@ -271,6 +271,7 @@ export type ReleasePayload = {
   prerelease: boolean
   makeLatest: LatestReleaseSetting
   draft: boolean
+  discussionCategoryName?: string
   resolvedVersion?: string
   majorVersion?: string | null
   minorVersion?: string | null

@@ -127,13 +127,19 @@ categories:
       repository,
       target: 'custom.json',
       ref: 'release',
-      overrides: { commitish: 'next', prerelease: true, latest: false },
+      overrides: {
+        commitish: 'next',
+        prerelease: true,
+        latest: false,
+        'discussion-category-name': 'Announcements',
+      },
     })
 
     expect(config).toMatchObject({
       commitish: 'next',
       prerelease: true,
       latest: false,
+      'discussion-category-name': 'Announcements',
     })
     expect(adapter.getDefaultBranch).not.toHaveBeenCalled()
     expect(adapter.getRepositoryConfig).toHaveBeenCalledWith({

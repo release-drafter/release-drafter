@@ -10,6 +10,7 @@ export const actionInputNames = defineActionInputNames<ActionInput>()([
   'from',
   'publish',
   'latest',
+  'discussion-category-name',
   'prerelease',
   'prerelease-identifier',
   'include-pre-releases',

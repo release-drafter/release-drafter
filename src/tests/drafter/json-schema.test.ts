@@ -33,6 +33,9 @@ describe('JSON schema', () => {
     expect(latest?.anyOf).toHaveLength(2)
     expect(prerelease).toMatchObject({ type: 'boolean' })
     expect(includePreReleases).toMatchObject({ type: 'boolean' })
+    expect(
+      drafterSchema.properties?.['discussion-category-name'],
+    ).toMatchObject({ type: 'string' })
   })
 
   it('should not emit a non-standard id keyword on the autolabeler schema', () => {

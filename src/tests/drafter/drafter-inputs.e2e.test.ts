@@ -645,5 +645,59 @@ describe('drafter e2e', () => {
         expect(mocks.core.setFailed).not.toHaveBeenCalled()
       })
     })
+
+    describe('with discussion-category-name input', () => {
+      it('sends discussion_category_name when publish is true', async () => {
+        await mockContext('push')
+        await mockInput('publish', 'true')
+        await mockInput('discussion-category-name', 'Announcements')
+        mocks.config.mockReturnValue('config')
+        const scope = nockGetAndPostReleases({
+          fetchedReleases: ['release'],
+        })
+        const gqlScope = mockGraphqlQuery({
+          payload: 'graphql-comparison-no-prs',
+        })
+        await runDrafter()
+        expect(mocks.postReleaseBody.mock.lastCall).toEqual([
+          expect.objectContaining({
+            draft: false,
+            discussion_category_name: 'Announcements',
+          }),
+        ])
+        expect(scope.isDone()).toBe(true)
+        expect(gqlScope.isDone()).toBe(true)
+        expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      })
+
+      it('omits discussion_category_name and logs an info notice when publish is false', async () => {
+        await mockContext('push')
+        await mockInput('publish', 'false')
+        await mockInput('discussion-category-name', 'Announcements')
+        mocks.config.mockReturnValue('config')
+        const scope = nockGetAndPostReleases({
+          fetchedReleases: ['release'],
+        })
+        const gqlScope = mockGraphqlQuery({
+          payload: 'graphql-comparison-no-prs',
+        })
+        await runDrafter()
+        const body = (
+          mocks.postReleaseBody.mock.lastCall as
+            | [Record<string, unknown>]
+            | undefined
+        )?.[0]
+        expect(body?.draft).toBe(true)
+        expect(Object.hasOwn(body ?? {}, 'discussion_category_name')).toBe(
+          false,
+        )
+        expect(mocks.core.info).toHaveBeenCalledWith(
+          "Ignoring 'discussion-category-name' (\"Announcements\") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.",
+        )
+        expect(scope.isDone()).toBe(true)
+        expect(gqlScope.isDone()).toBe(true)
+        expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      })
+    })
   })
 })

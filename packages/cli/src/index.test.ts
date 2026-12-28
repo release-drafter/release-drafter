@@ -557,6 +557,65 @@ describe('option mapping', () => {
       option === 'publish' ? call.input.publish : call.config[option]
     expect(forwarded).toBe(value)
   })
+
+  it('forwards --discussion-category-name and emits discussion_category_name in JSON output when publishing', async () => {
+    const result = await invoke(
+      [
+        'acme/widgets',
+        '--to',
+        'main',
+        '--publish',
+        'true',
+        '--discussion-category-name',
+        'Announcements',
+        '--json',
+      ],
+      {
+        draftResult: {
+          plan: {
+            action: 'create',
+            releasePayload: {
+              ...payload,
+              draft: false,
+              discussionCategoryName: 'Announcements',
+            },
+          },
+          release: { id: 1, tagName: 'v1.0.0', draft: false },
+          releasePayload: {
+            ...payload,
+            draft: false,
+            discussionCategoryName: 'Announcements',
+          },
+          labels: [],
+          pullRequests: [],
+        },
+      },
+    )
+
+    expect(result.code).toBe(0)
+    expect(
+      result.draft.mock.calls[0][0].config['discussion-category-name'],
+    ).toBe('Announcements')
+    expect(JSON.parse(result.stdout.text())).toMatchObject({
+      draft: false,
+      discussion_category_name: 'Announcements',
+    })
+  })
+
+  it('rejects --discussion-category-name with check-pr', async () => {
+    const result = await invoke([
+      'check-pr',
+      'acme/widgets',
+      '42',
+      '--discussion-category-name',
+      'Announcements',
+    ])
+
+    expect(result.code).toBe(2)
+    expect(result.stderr.text()).toContain(
+      'Release drafting options cannot be used with check-pr.',
+    )
+  })
 })
 
 describe('forge and endpoint selection', () => {

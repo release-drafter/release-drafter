@@ -1276,6 +1276,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     payload,
   }: CreateReleaseRequest): Promise<Release> {
     // GitHub's GraphQL Mutation type has no release create/update mutations.
+    const discussionCategoryName = this.toDiscussionCategoryName(payload)
     const response = await this.octokit.request(
       'POST /repos/{owner}/{repo}/releases',
       {
@@ -1285,6 +1286,9 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         draft: payload.draft,
         prerelease: payload.prerelease,
         make_latest: this.toMakeLatest(payload),
+        ...(discussionCategoryName
+          ? { discussion_category_name: discussionCategoryName }
+          : {}),
         name: payload.name,
         tag_name: payload.tag,
         target_commitish: payload.targetCommitish,
@@ -1298,6 +1302,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     release,
     payload,
   }: UpdateReleaseRequest): Promise<Release> {
+    const discussionCategoryName = this.toDiscussionCategoryName(payload)
     const response = await this.octokit.request(
       'PATCH /repos/{owner}/{repo}/releases/{release_id}',
       {
@@ -1308,6 +1313,9 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         draft: payload.draft,
         prerelease: payload.prerelease,
         make_latest: this.toMakeLatest(payload),
+        ...(discussionCategoryName
+          ? { discussion_category_name: discussionCategoryName }
+          : {}),
         ...(payload.name || release.name
           ? { name: payload.name || release.name || undefined }
           : {}),
@@ -1334,6 +1342,14 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     if (payload.prerelease) return 'false'
     if (payload.makeLatest === 'legacy') return 'legacy'
     return payload.makeLatest ? 'true' : 'false'
+  }
+
+  private toDiscussionCategoryName(
+    payload: ReleasePayload,
+  ): string | undefined {
+    const categoryName = payload.discussionCategoryName?.trim()
+    if (!categoryName || payload.draft) return undefined
+    return categoryName
   }
 
   async getRepositoryConfig(request: RepositoryConfigRequest): Promise<string> {

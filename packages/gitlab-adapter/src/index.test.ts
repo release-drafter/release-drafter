@@ -1081,6 +1081,7 @@ describe('GitLabAdapter', () => {
       prerelease: false,
       makeLatest: true,
       draft: false,
+      discussionCategoryName: 'Announcements',
     }
     const transientFetch = vi.fn<typeof globalThis.fetch>(async () =>
       json({ message: 'busy' }, { status: 503 }),
@@ -1274,6 +1275,7 @@ describe('GitLabAdapter', () => {
       prerelease: false,
       makeLatest: true,
       draft: false,
+      discussionCategoryName: 'Announcements',
     }
     await expect(
       instance.createRelease({ repository, payload }),

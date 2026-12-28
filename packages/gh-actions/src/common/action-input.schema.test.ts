@@ -15,6 +15,13 @@ describe('action input schemas', () => {
     expect(
       drafterActionInputSchema.assert({
         token: 'ghs_test',
+        'discussion-category-name': 'Announcements',
+      }),
+    ).toMatchObject({ 'discussion-category-name': 'Announcements' })
+
+    expect(
+      drafterActionInputSchema.assert({
+        token: 'ghs_test',
         publish: true,
         'dry-run': true,
       }),
