@@ -24,6 +24,11 @@ on:
     branches:
       - main
 
+# Serialize draft updates so concurrent runs do not race to create duplicate drafts.
+concurrency:
+  group: release-drafter-${{ github.ref }}
+  cancel-in-progress: false
+
 # Permissions for the default token.
 permissions:
   contents: write
@@ -38,6 +43,14 @@ jobs:
           # This default loads .github/release-drafter.yml.
           config-name: release-drafter.yml
 ```
+
+The `concurrency` block prevents overlapping runs from racing to create duplicate
+draft releases, and `cancel-in-progress: false` lets an active update finish
+instead of cancelling it mid-write. If your workflow also runs on events with a
+different `github.ref` (such as `release`) or shares a single draft across
+triggers, use a fixed `group` name such as `release-drafter`. If multiple
+matching drafts already exist, Release Drafter updates the most recently created
+matching draft and logs a warning so you can delete the duplicates manually.
 
 ### Token permissions
 

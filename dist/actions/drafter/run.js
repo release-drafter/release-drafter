@@ -1165,7 +1165,18 @@ ${renderTemplate({
 }, compareVersions = (v1, v2) => {
 	let n1 = validateAndParse(v1), n2 = validateAndParse(v2), p1 = n1.pop(), p2 = n2.pop(), r = compareSegments(n1, n2);
 	return r === 0 ? p1 && p2 ? compareSegments(p1.split("."), p2.split(".")) : p1 || p2 ? p1 ? -1 : 1 : 0 : r;
-}, sortReleases = (params) => [...params.releases].sort((first, second) => {
+}, compareCodeUnitsDesc = (first, second) => first === second ? 0 : first > second ? -1 : 1, compareReleaseIdsDesc = (first, second) => {
+	let firstIsNumber = typeof first == "number" && Number.isFinite(first), secondIsNumber = typeof second == "number" && Number.isFinite(second);
+	return firstIsNumber && secondIsNumber ? Number(second) - Number(first) : firstIsNumber === secondIsNumber ? compareCodeUnitsDesc(String(first), String(second)) : secondIsNumber ? 1 : -1;
+}, sortDraftReleases = (releases) => [...releases].sort((first, second) => {
+	let firstCreatedAt = Date.parse(first.createdAt ?? ""), secondCreatedAt = Date.parse(second.createdAt ?? ""), firstHasCreatedAt = Number.isFinite(firstCreatedAt), secondHasCreatedAt = Number.isFinite(secondCreatedAt);
+	if (firstHasCreatedAt !== secondHasCreatedAt) return secondHasCreatedAt ? 1 : -1;
+	if (firstHasCreatedAt && firstCreatedAt !== secondCreatedAt) return secondCreatedAt - firstCreatedAt;
+	let idOrder = compareReleaseIdsDesc(first.id, second.id);
+	if (idOrder !== 0) return idOrder;
+	let tagOrder = compareCodeUnitsDesc(first.tagName, second.tagName);
+	return tagOrder === 0 ? compareCodeUnitsDesc(first.name ?? "", second.name ?? "") : tagOrder;
+}), sortReleases = (params) => [...params.releases].sort((first, second) => {
 	try {
 		let semverOrder = compareVersions(stripTagPrefix(first.tagName, params.tagPrefix), stripTagPrefix(second.tagName, params.tagPrefix));
 		if (semverOrder !== 0) return semverOrder;
@@ -1183,9 +1194,15 @@ ${renderTemplate({
 			return coercedVersion ? satisfies(coercedVersion, parsedRange, { loose: !0 }) : (logger.warning(`Failed to coerce semver version for "${release.tagName}" : will be excluded from releases considered for drafting.`), !1);
 		}
 		return !0;
-	}), draftReleases = releases.filter((release) => config.prerelease ? release.prerelease : !release.prerelease), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease));
+	}), draftReleases = releases.filter((release) => release.draft && (config.prerelease ? release.prerelease : !release.prerelease)), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease)), draftRelease;
+	if (draftReleases.length > 1) {
+		let [selectedDraft, ...duplicateDrafts] = sortDraftReleases(draftReleases);
+		draftRelease = selectedDraft;
+		let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
+		logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
+	} else draftRelease = draftReleases[0];
 	return {
-		draftRelease: draftReleases.find((release) => release.draft),
+		draftRelease,
 		lastRelease: sortReleases({
 			releases: publishedReleases,
 			tagPrefix: config["tag-prefix"]
