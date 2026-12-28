@@ -3,7 +3,9 @@ import {
   draftRelease,
   formatErrorMessage,
   mergeInputAndConfig,
+  parseFilePatterns,
   type ReleaseInput,
+  resolveReleaseAssets,
 } from '@release-drafter/core'
 import { parseActionInputs } from '../common/action-contract.ts'
 import { context } from '../common/context.ts'
@@ -34,12 +36,21 @@ export async function run(): Promise<void> {
       defaultCommitish: context.ref || (context.payload.ref as string),
       logger: actionLogger,
     })
+    const adapter = getGitHubAdapter(input.token)
+    const repository = getRepository()
+    const releaseInput = toReleaseInput(input)
+    const assets = await resolveReleaseAssets(
+      parseFilePatterns(input.files),
+      input['if-no-files-found'],
+      { logger: actionLogger },
+    )
     const result = await draftRelease({
-      adapter: getGitHubAdapter(input.token),
+      adapter,
       config,
-      input: toReleaseInput(input),
+      input: releaseInput,
       logger: actionLogger,
-      repository: getRepository(),
+      repository,
+      ...(assets.size > 0 ? { assets } : {}),
     })
     setActionOutput(result)
   } catch (error) {

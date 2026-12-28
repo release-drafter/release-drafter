@@ -1,5 +1,14 @@
 import type { Octokit, OctokitOptions } from '@octokit/core'
-import { parseRetryAfterMs } from '@release-drafter/core'
+import {
+  computeRetryDelayMs,
+  getHeaderValue,
+  isAbortError,
+  normalizeDelayMs,
+  normalizeRetries,
+  parseRateLimitDelayMs,
+  parseRetryAfterMs,
+  waitWithAbort,
+} from '@release-drafter/core'
 
 type RetryPluginOptions = {
   enabled?: boolean
@@ -15,33 +24,6 @@ const DEFAULT_RETRY_AFTER_BASE_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 60_000
 const TRANSIENT_GRAPHQL_ERROR_PATTERN =
   /Something went wrong while executing your query/
-
-const normalizeRetries = (value: unknown, fallback: number): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return Math.max(0, Math.floor(value))
-}
-
-const normalizeDelayMs = (value: unknown, fallback: number): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return fallback
-  }
-  return value
-}
-
-const getRetryAfterHeader = (
-  headers: Record<string, unknown> | undefined,
-): string | undefined => {
-  if (!headers) return undefined
-  for (const [key, value] of Object.entries(headers)) {
-    if (
-      key.toLowerCase() === 'retry-after' &&
-      (typeof value === 'string' || typeof value === 'number')
-    ) {
-      return String(value)
-    }
-  }
-  return undefined
-}
 
 const getErrorStatus = (error: unknown): number | undefined => {
   if (typeof error !== 'object' || error === null) return undefined
@@ -60,9 +42,6 @@ const getErrorHeaders = (
     ? (headers as Record<string, unknown>)
     : undefined
 }
-
-const isAbortError = (error: unknown): boolean =>
-  error instanceof Error && error.name === 'AbortError'
 
 const isGraphqlRequest = (options: {
   method?: string
@@ -83,38 +62,6 @@ const isTransientGraphqlResponse = (response: unknown): boolean => {
   })
 }
 
-const waitWithAbort = (
-  delayMs: number,
-  signal?: AbortSignal,
-): Promise<void> => {
-  if (signal?.aborted) {
-    return Promise.reject(signal.reason)
-  }
-  if (delayMs <= 0) return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(signal?.reason)
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      resolve()
-    }, delayMs)
-    signal?.addEventListener('abort', onAbort, { once: true })
-  })
-}
-
-const computeRetryDelayMs = (params: {
-  attempt: number
-  retryAfterMs: number | undefined
-  baseDelayMs: number
-  maxDelayMs: number
-}): number => {
-  const rawDelay =
-    params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs
-  return Math.min(Math.max(0, rawDelay), params.maxDelayMs)
-}
-
 export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
   const retryOptions = octokitOptions.retry as RetryPluginOptions | undefined
   if (retryOptions?.enabled === false) return
@@ -123,6 +70,7 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
     retryOptions?.retries,
     DEFAULT_REQUEST_RETRIES,
   )
+  const allowRateLimited403 = retryOptions?.doNotRetry === undefined
   const doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY)
   const baseDelayMs = normalizeDelayMs(
     retryOptions?.retryAfterBaseValue,
@@ -150,8 +98,9 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
           attempt < retries
         ) {
           const retryAfterMs = parseRetryAfterMs(
-            getRetryAfterHeader(
+            getHeaderValue(
               response.headers as Record<string, unknown> | undefined,
+              'retry-after',
             ),
           )
           const delayMs = computeRetryDelayMs({
@@ -172,20 +121,23 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
           throw error
         }
         const status = getErrorStatus(error)
+        const errorHeaders = getErrorHeaders(error)
+        const rateLimitDelayMs = parseRateLimitDelayMs(errorHeaders, status)
+        const isRetryable403RateLimit =
+          allowRateLimited403 &&
+          status === 403 &&
+          rateLimitDelayMs !== undefined
         if (
           status === undefined ||
           status < 400 ||
-          doNotRetry.has(status) ||
+          (doNotRetry.has(status) && !isRetryable403RateLimit) ||
           attempt >= retries
         ) {
           throw error
         }
-        const retryAfterMs = parseRetryAfterMs(
-          getRetryAfterHeader(getErrorHeaders(error)),
-        )
         const delayMs = computeRetryDelayMs({
           attempt,
-          retryAfterMs,
+          retryAfterMs: rateLimitDelayMs,
           baseDelayMs,
           maxDelayMs,
         })

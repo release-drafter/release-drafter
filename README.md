@@ -975,6 +975,34 @@ corresponding values in `release-drafter.yml`.
 | `commitish`             | The release target. Use a branch, commit SHA, fully qualified tag, or pull request ref. Release Drafter resolves tag and pull request refs to commit SHAs. A pull request merge ref forces dry-run mode because its merge commit is temporary. |
 | `header`                | Text to add before the template body.                                                                                                                                                                                                          |
 | `footer`                | Text to add after the template body.                                                                                                                                                                                                           |
+| `files`                 | Newline-separated glob patterns of files to upload as release assets. See [Upload release assets](#upload-release-assets).                                                                                                                     |
+| `if-no-files-found`     | The desired behavior if a pattern in `files` matches no files: `warn` (default), `error`, or `ignore`.                                                                                                                                         |
+
+## Upload release assets
+
+Set `files` to attach build outputs to the drafted release. Each line is a glob
+pattern relative to the working directory (negation patterns starting with `!`
+are not supported).
+
+- Matched files upload under their file name and replace any existing asset with
+  the same name, so every run refreshes the draft's assets.
+- Directories and broken symlinks are skipped, and duplicate asset names fail
+  before the release is updated.
+- Use `if-no-files-found` (`warn` by default, `error`, or `ignore`) to control
+  what happens when a pattern matches no files.
+- With `publish: true`, assets are uploaded to the draft before publishing it
+  (use `if-no-files-found: error` to avoid publishing a release with missing
+  assets). With `dry-run: true`, matched files are only logged.
+
+```yaml
+steps:
+  # Earlier steps build or download the files into artifacts/.
+  - uses: release-drafter/release-drafter@v8
+    with:
+      files: |
+        artifacts/**/*.zip
+        artifacts/checksums.txt
+```
 
 ## Action outputs
 

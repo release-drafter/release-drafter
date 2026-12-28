@@ -938,4 +938,158 @@ describe('draftRelease', () => {
     expect(forge.findChanges).not.toHaveBeenCalled()
     expect(forge.resolveCommitish).not.toHaveBeenCalled()
   })
+
+  it('drafts, uploads assets, and publishes on draft-capable forges when publish is true', async () => {
+    const order: string[] = []
+    const created = release({ id: 'draft-1', tagName: 'v1.0.1', draft: true })
+    const published = release({
+      id: 'draft-1',
+      tagName: 'v1.0.1',
+      draft: false,
+    })
+    const createRelease = vi.fn<ForgeAdapter['createRelease']>(async () => {
+      order.push('create-draft')
+      return created
+    })
+    const updateRelease = vi.fn<ForgeAdapter['updateRelease']>(async () => {
+      order.push('publish')
+      return published
+    })
+    const uploadReleaseAssets = vi.fn<
+      NonNullable<ForgeAdapter['uploadReleaseAssets']>
+    >(async () => {
+      order.push('upload')
+    })
+    const forge: ForgeAdapter = {
+      ...adapter({ draftReleases: true, releases: [release()] }),
+      createRelease,
+      updateRelease,
+      uploadReleaseAssets,
+    }
+    const assets = new Map([['app.zip', '/tmp/app.zip']])
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { publish: true },
+      logger,
+      repository,
+      assets,
+    })
+
+    expect(order).toEqual(['create-draft', 'upload', 'publish'])
+    expect(createRelease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({ draft: true }),
+      }),
+    )
+    expect(uploadReleaseAssets).toHaveBeenCalledWith({
+      assets,
+      release: created,
+      repository,
+      isNewRelease: true,
+    })
+    expect(updateRelease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        release: created,
+        payload: expect.objectContaining({ draft: false }),
+      }),
+    )
+    expect(result.release).toBe(published)
+    expect(result.releasePayload.draft).toBe(false)
+  })
+
+  it('creates/updates and then uploads assets on forges without draft releases when publish is true', async () => {
+    const order: string[] = []
+    const created = release({ id: 'v1.0.1', tagName: 'v1.0.1', draft: false })
+    const createRelease = vi.fn<ForgeAdapter['createRelease']>(async () => {
+      order.push('create')
+      return created
+    })
+    const updateRelease = vi.fn<ForgeAdapter['updateRelease']>()
+    const uploadReleaseAssets = vi.fn<
+      NonNullable<ForgeAdapter['uploadReleaseAssets']>
+    >(async () => {
+      order.push('upload')
+    })
+    const forge: ForgeAdapter = {
+      ...adapter({ draftReleases: false, releases: [release()] }),
+      createRelease,
+      updateRelease,
+      uploadReleaseAssets,
+    }
+    const assets = new Map([['app.zip', '/tmp/app.zip']])
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { publish: true },
+      logger,
+      repository,
+      assets,
+    })
+
+    expect(order).toEqual(['create', 'upload'])
+    expect(updateRelease).not.toHaveBeenCalled()
+    expect(uploadReleaseAssets).toHaveBeenCalledWith({
+      assets,
+      release: created,
+      repository,
+      isNewRelease: true,
+    })
+    expect(result.release).toBe(created)
+    expect(result.releasePayload.draft).toBe(false)
+  })
+
+  it('logs matched assets without writing on no-draft forges when publish is false', async () => {
+    const info = vi.fn<(message: string) => void>()
+    const testLogger: Logger = {
+      debug: vi.fn<(message: string) => void>(),
+      info,
+      warning: vi.fn<(error: string | Error) => void>(),
+      error: vi.fn<(error: string | Error) => void>(),
+    }
+    const uploadReleaseAssets =
+      vi.fn<NonNullable<ForgeAdapter['uploadReleaseAssets']>>()
+    const forge: ForgeAdapter = {
+      ...adapter({ draftReleases: false, releases: [release()] }),
+      uploadReleaseAssets,
+    }
+    const assets = new Map([['app.zip', '/tmp/app.zip']])
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { publish: false },
+      logger: testLogger,
+      repository,
+      assets,
+    })
+
+    expect(result.plan.action).toBe('dry-run')
+    expect(uploadReleaseAssets).not.toHaveBeenCalled()
+    expect(info).toHaveBeenCalledWith(
+      '[dry-run] Would upload release assets: /tmp/app.zip',
+    )
+  })
+
+  it('rejects non-dry-run asset uploads before any forge calls when adapter omits uploadReleaseAssets', async () => {
+    const forge = adapter({ draftReleases: true, releases: [release()] })
+
+    await expect(
+      draftRelease({
+        adapter: forge,
+        config: orchestrationConfig(),
+        input: { publish: false },
+        logger,
+        repository,
+        assets: new Map([['app.zip', '/tmp/app.zip']]),
+      }),
+    ).rejects.toThrow(
+      'This forge adapter does not support uploading release assets.',
+    )
+
+    expect(forge.listReleases).not.toHaveBeenCalled()
+    expect(forge.createRelease).not.toHaveBeenCalled()
+  })
 })

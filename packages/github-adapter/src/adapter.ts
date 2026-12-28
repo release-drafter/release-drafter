@@ -11,6 +11,7 @@ import type {
   Repository,
   ResolveCommitishRequest,
   UpdateReleaseRequest,
+  UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
   extractLabelNames,
@@ -20,6 +21,7 @@ import {
   stripBranchRefPrefix,
 } from '@release-drafter/core'
 import { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
+import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
   FindRecentMergedPullRequestsDocument,
@@ -165,7 +167,10 @@ const hasExpectedPullRequestAssociation = ({
   pullRequestKeysForCommit(commit).has(expectedPullRequestKey)
 
 export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
-  readonly capabilities = { draftReleases: true } as const
+  readonly capabilities = {
+    draftReleases: true,
+    releaseAssets: true,
+  } as const
   readonly serverUrl: string
   readonly apiUrl: string
   readonly graphqlUrl: string
@@ -1315,6 +1320,14 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       },
     )
     return normalizeRelease(response.data)
+  }
+
+  async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
+    await uploadGitHubReleaseAssets({
+      ...params,
+      octokit: this.octokit,
+      logger: this.logger,
+    })
   }
 
   private toMakeLatest(payload: ReleasePayload): 'true' | 'false' | 'legacy' {

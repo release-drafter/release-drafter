@@ -2,17 +2,25 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   compareCommitsStably,
   comparePullRequestsStably,
+  computeRetryDelayMs,
   decodeBase64Content,
   extractLabelNames,
   formatErrorMessage,
+  getHeaderValue,
+  getNextLinkUrl,
+  isAbortError,
   mapConcurrent,
+  normalizeDelayMs,
+  normalizeRetries,
   paginateBounded,
+  parseRateLimitDelayMs,
   parseRetryAfterMs,
   readBoundedBody,
   redactToken,
   stripBranchRefPrefix,
   stripTagPrefix,
   trimTrailingSlashes,
+  waitWithAbort,
 } from './adapter-utils.ts'
 
 describe('adapter utilities', () => {
@@ -62,6 +70,69 @@ describe('adapter utilities', () => {
     expect(parseRetryAfterMs('5', now)).toBe(5_000)
     expect(parseRetryAfterMs('Mon, 01 Jun 2026 12:00:07 GMT', now)).toBe(7_000)
     expect(parseRetryAfterMs('invalid', now)).toBeUndefined()
+  })
+
+  it('handles shared retry, header, rate-limit, link, and abort helpers', async () => {
+    const now = Date.UTC(2026, 5, 1, 12, 0, 0)
+    const resetSec = Math.floor(now / 1_000) + 12
+
+    expect(getHeaderValue({ 'Retry-After': 3 }, 'retry-after')).toBe('3')
+    expect(getHeaderValue(undefined, 'retry-after')).toBeUndefined()
+
+    expect(
+      parseRateLimitDelayMs(
+        { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSec) },
+        403,
+        now,
+      ),
+    ).toBe(12_000)
+    expect(
+      parseRateLimitDelayMs(
+        { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSec) },
+        502,
+        now,
+      ),
+    ).toBeUndefined()
+    expect(
+      parseRateLimitDelayMs(
+        {
+          'x-ratelimit-remaining': '0',
+          'x-ratelimit-reset': `1${'0'.repeat(308)}`,
+        },
+        403,
+        now,
+      ),
+    ).toBeUndefined()
+
+    expect(normalizeRetries(2.9, 3)).toBe(2)
+    expect(normalizeRetries(Number.NaN, 3)).toBe(3)
+    expect(normalizeDelayMs(-5, 1_000)).toBe(1_000)
+    expect(normalizeDelayMs(250, 1_000)).toBe(250)
+    expect(
+      computeRetryDelayMs({
+        attempt: 1,
+        retryAfterMs: undefined,
+        baseDelayMs: 1_000,
+        maxDelayMs: 60_000,
+      }),
+    ).toBe(4_000)
+
+    expect(
+      getNextLinkUrl(
+        '<https://api.github.com/items?page=2>; rel="next", <https://api.github.com/items?page=5>; rel="last"',
+      ),
+    ).toBe('https://api.github.com/items?page=2')
+    expect(getNextLinkUrl(undefined)).toBeUndefined()
+
+    const abortErr = Object.assign(new Error('aborted'), { name: 'AbortError' })
+    expect(isAbortError(abortErr)).toBe(true)
+    expect(isAbortError(new Error('other'))).toBe(false)
+
+    await expect(waitWithAbort(0)).resolves.toBeUndefined()
+    const controller = new AbortController()
+    const waitPromise = waitWithAbort(60_000, controller.signal)
+    controller.abort(abortErr)
+    await expect(waitPromise).rejects.toBe(abortErr)
   })
 
   it('maps items concurrently while preserving order and rejecting invalid concurrency', async () => {

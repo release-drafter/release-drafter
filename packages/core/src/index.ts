@@ -25,5 +25,6 @@ export {
 export { resolveVersionKeyIncrement } from './release/resolve-version-increment.ts'
 export { sortChanges } from './release/sort-changes.ts'
 export { VersionDescriptor } from './release/version-descriptor.ts'
+export * from './release-assets.ts'
 export * from './release-orchestration.ts'
 export * from './types.ts'

@@ -90,6 +90,18 @@ inputs:
       Filter releases whose tag names satisfy this SemVer range.
     required: false
     default: ''
+  files:
+    description: |
+      Newline-separated glob patterns of files to upload as release assets.
+      An existing asset with the same name is replaced.
+    required: false
+    default: ''
+  if-no-files-found:
+    description: |
+      The desired behavior if a pattern in `files` matches no files.
+      Valid options: 'warn', 'error', 'ignore'. Default: 'warn'.
+    required: false
+    default: warn
 outputs:
   id:
     description: The ID of the release that was created or updated.

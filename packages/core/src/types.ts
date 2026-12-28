@@ -101,6 +101,7 @@ export type Repository = {
 
 export type ForgeCapabilities = {
   draftReleases: boolean
+  releaseAssets?: boolean
 }
 
 export type RefComparison = {
@@ -157,6 +158,20 @@ export type UpdateReleaseRequest = {
   repository: Repository
   release: Release
   payload: ReleasePayload
+}
+
+export type IfNoFilesFound = 'warn' | 'error' | 'ignore'
+
+export type UploadReleaseAssetsRequest = {
+  repository: Repository
+  release: Release
+  /** Map of asset upload name to local file path. */
+  assets: ReadonlyMap<string, string>
+  isNewRelease?: boolean
+  concurrency?: number
+  maxRetries?: number
+  retryBaseDelayMs?: number
+  signal?: AbortSignal
 }
 
 export type ParsedChangeCondition = Omit<

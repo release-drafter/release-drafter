@@ -108,6 +108,18 @@ const drafterInputs = defineActionInputs<DrafterActionInput>()({
     required: false,
     default: '',
   },
+  files: {
+    description:
+      'Newline-separated glob patterns of files to upload as release assets.\nAn existing asset with the same name is replaced.\n',
+    required: false,
+    default: '',
+  },
+  'if-no-files-found': {
+    description:
+      "The desired behavior if a pattern in `files` matches no files.\nValid options: 'warn', 'error', 'ignore'. Default: 'warn'.\n",
+    required: false,
+    default: 'warn',
+  },
 })
 
 const drafterOutputs = {

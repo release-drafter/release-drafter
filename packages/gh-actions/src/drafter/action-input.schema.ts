@@ -6,6 +6,10 @@ import {
   sharedActionInputDefinition,
 } from '../common/shared-input.schema.ts'
 
+const ifNoFilesFoundSchema = type('string.lower').to(
+  "'warn' | 'error' | 'ignore'",
+)
+
 export const actionInputSchema = type({
   ...sharedActionInputDefinition,
   ...commonConfigDefinition,
@@ -15,6 +19,10 @@ export const actionInputSchema = type({
   'tag?': 'string',
   'version?': 'string',
   publish: actionBooleanSchema.default(false),
+  /** Newline-separated glob patterns of files to upload as release assets. */
+  'files?': 'string',
+  /** Behavior when a pattern in `files` matches no files. */
+  'if-no-files-found': ifNoFilesFoundSchema.default('warn'),
   'dry-run?': actionBooleanSchema,
   'latest?': actionLatestSchema,
   'prerelease?': actionBooleanSchema,
