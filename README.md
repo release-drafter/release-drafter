@@ -54,53 +54,28 @@ so you can delete the extras manually.
 
 ### Token permissions
 
-The workflow above uses the default `GITHUB_TOKEN`; no personal access token is
-needed for a single-repository workflow. Keep `permissions` as narrow as the
-features you enable. Pass a fine-grained personal access token or GitHub App
-token via the `token` input when you need cross-repository access (such as
-external `config-name`, `_extends`, or an organization `.github` fallback
-repository). GitHub automatically grants **Metadata: Read-only** on selected
+Single-repository workflows use the default `GITHUB_TOKEN`; pass a fine-grained
+personal access token or GitHub App token via `token` when reading configs from
+another repository (`config-name`, `_extends`, or an organization `.github`
+fallback). GitHub automatically grants **Metadata: Read-only** on selected
 repositories.
 
-| Permission    | Access | Required when                                                                                                                                                                                             |
-| ------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contents      | Read   | Loading configuration via the Contents API (`config-name`, `_extends`, `.github` fallback, Check PR — not needed for `file:`), listing releases, comparing commits, and inspecting direct-commit history. |
-| Contents      | Write  | Creating or updating draft/published releases and uploading or replacing release assets via `files` (not needed with `dry-run: true`).                                                                    |
-| Pull requests | Read   | Querying commit `associatedPullRequests`, recent merged pull requests, pull request refs, changed files (`when.paths` or Autolabeler `files`), and prior merged pull requests for `$NEW_CONTRIBUTORS`.    |
-| Pull requests | Write  | Adding or removing labels in Autolabeler (also covers reading changed files and existing labels for `sync-labels: true`).                                                                                 |
-| Discussions   | Write  | Creating and linking a GitHub Discussion with `discussion-category-name` and `publish: true`.                                                                                                             |
-| Issues        | Read   | Reading closed issues with `include-issues: true` or closing linked issues (`closingIssuesReferences`) with `use-linked-issues: true` (including target repositories for cross-repository linked issues). |
+| Permission    | Access | Required for                                                                                                                                                                                                     |
+| ------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contents      | Read   | All actions loading config via the Contents API (not needed with `file:`), plus Drafter release listing and commit comparison.                                                                                   |
+| Contents      | Write  | Drafter creating/updating releases and uploading `files` assets (only `contents: read` is needed with `dry-run: true`).                                                                                          |
+| Pull requests | Read   | Drafter (even on `push`, for `associatedPullRequests`, PR refs, `when.paths`, and `$NEW_CONTRIBUTORS`), CLI `check-pr`, and Autolabeler `dry-run: true` when using `files`, `sync-labels: true`, or `pr-number`. |
+| Pull requests | Write  | Autolabeler adding/removing labels (also covers reading changed files and existing labels for `sync-labels: true`).                                                                                              |
+| Discussions   | Write  | Drafter publishing with `discussion-category-name` and `publish: true`.                                                                                                                                          |
+| Issues        | Read   | Drafter with `include-issues: true` or `use-linked-issues: true` (including target repos for cross-repo linked issues).                                                                                          |
 
-By action:
-
-- **Release Drafter**: `contents: write` (`contents: read` with `dry-run: true`)
-  and `pull-requests: read` — even on `push` events, because commit hydration
-  queries `associatedPullRequests`. Add `discussions: write` when using
-  `discussion-category-name` with `publish: true`, and `issues: read` when
-  `use-linked-issues: true` or `include-issues: true` is enabled.
-- **Autolabeler**: `contents: read` (unless using `file:`) and
-  `pull-requests: write` (in `dry-run: true` mode, `pull-requests: read`
-  suffices when using `files`, `sync-labels: true`, or `pr-number`, and no
-  `pull-requests` permission is needed otherwise).
-- **Check PR**: `contents: read` only (unless using `file:`). The CLI `check-pr`
-  command also needs `pull-requests: read` to fetch PR metadata via REST.
-
-The GitHub GraphQL API uses the same underlying repository permissions as REST;
-there is no separate GraphQL permission. Unless `use-linked-issues: true` or
-`include-issues: true` is enabled, no `issues` permission is needed:
-Autolabeler's label endpoints and `$NEW_CONTRIBUTORS`'s `is:pr is:merged`
-search operate only on pull requests, so `pull-requests` covers both. Classic
-personal access tokens need `repo` (private) or `public_repo` (public). Do not
-grant administration, secrets, Actions, or workflow-file permissions solely for
-release drafting.
-
-Workflows triggered by `pull_request` from forks receive a read-only
-`GITHUB_TOKEN`. Release Drafter normally runs on `push` to the default branch,
-and Check PR works on fork `pull_request` events because it only needs
-`contents: read`. For labeling fork pull requests with Autolabeler, see
-[`autolabeler/README.md`](autolabeler/README.md#labeling-fork-pull-requests-with-workflow_run)
-or use `pull_request_target` without checking out or executing untrusted PR
-code.
+GraphQL uses the same permissions as REST, and `pull-requests` covers
+Autolabeler's label endpoints and `$NEW_CONTRIBUTORS` without needing `issues`.
+Classic PATs need `repo` (private) or `public_repo` (public). Fork
+`pull_request` workflows receive a read-only `GITHUB_TOKEN`: Check PR works on
+forks (`contents: read`), while Autolabeler on forks requires
+[`pr-number`](autolabeler/README.md#using-pr-number) with `workflow_run` or
+`pull_request_target` (without checking out or executing untrusted PR code).
 
 ## Configuration
 
@@ -344,21 +319,11 @@ Customize `$CHANGE_AUTHORS` with `change-author-template` (`$AUTHOR`,
 multiline author list, use `$AUTHOR` with a newline separator:
 
 ```yaml
-categories:
-  - title: bug
-    when:
-      label: bug
-  - title: todo
-category-template: ''
 change-template: |-
-  - type: $CHANGE_CATEGORY
-    message: |-
-      $CHANGE_TITLE
-    reference: $CHANGE_REFERENCE
-    authors:
-      $CHANGE_AUTHORS
+  * $CHANGE_TITLE ($CHANGE_REFERENCE)
+    $CHANGE_AUTHORS
 change-author-template: '- $AUTHOR'
-change-authors-separator: "\n    "
+change-authors-separator: "\n  "
 ```
 
 Filtering `$CHANGE_AUTHORS`:
@@ -900,16 +865,16 @@ effective fallbacks when omitted from both the action input and
 | `version`                  | `""`                  | Overrides the calculated release version.                                                                                                                                                                                       |
 | `from`                     | `""`                  | Ref, tag, branch, or commit SHA used as the change comparison baseline. Does not select the release version or draft release to update.                                                                                         |
 | `publish`                  | `false`               | Publishes the created or updated release immediately (for example, from an earlier version-detection step such as [`salsify/action-detect-and-tag-new-version`](https://github.com/salsify/action-detect-and-tag-new-version)). |
-| `latest`                   | `true`                | Controls whether GitHub marks a published release as latest (`true`, `false`, or `legacy`).                                                                                                                                     |
-| `discussion-category-name` | `""`                  | GitHub Discussion category to create and link when publishing a release. Applies only when `publish: true`; requires `discussions: write`.                                                                                      |
-| `prerelease`               | `false`               | Creates a prerelease and considers both published stable releases and prereleases when selecting the highest eligible baseline.                                                                                                 |
-| `prerelease-identifier`    | `""`                  | Prerelease identifier (`alpha`, `beta`, `rc`). Always enables `prerelease`.                                                                                                                                                     |
-| `include-pre-releases`     | `false`               | Expands the eligible published release set for stable drafts to also include prereleases. Has no effect when `prerelease` is `true`.                                                                                            |
-| `commitish`                | current workflow ref  | Release target: branch, commit SHA, fully qualified tag, or pull request ref. Tag and PR refs resolve to commit SHAs; PR merge refs force `dry-run` mode.                                                                       |
-| `header`                   | `""`                  | Text added before `template`.                                                                                                                                                                                                   |
-| `footer`                   | `""`                  | Text added after `template`.                                                                                                                                                                                                    |
+| `latest`                   | `true`                | Overrides [`latest`](#configuration-options) (`true`, `false`, or `legacy`).                                                                                                                                                    |
+| `discussion-category-name` | `""`                  | Overrides [`discussion-category-name`](#configuration-options) (applies only when `publish: true`; requires `discussions: write`).                                                                                              |
+| `prerelease`               | `false`               | Overrides [`prerelease`](#configuration-options).                                                                                                                                                                               |
+| `prerelease-identifier`    | `""`                  | Overrides [`prerelease-identifier`](#configuration-options). Always enables `prerelease`.                                                                                                                                       |
+| `include-pre-releases`     | `false`               | Overrides [`include-pre-releases`](#configuration-options).                                                                                                                                                                     |
+| `commitish`                | current workflow ref  | Overrides [`commitish`](#configuration-options).                                                                                                                                                                                |
+| `header`                   | `""`                  | Overrides [`header`](#configuration-options).                                                                                                                                                                                   |
+| `footer`                   | `""`                  | Overrides [`footer`](#configuration-options).                                                                                                                                                                                   |
 | `dry-run`                  | `false`               | Prevents write operations and logs the proposed release operation.                                                                                                                                                              |
-| `filter-by-range`          | `"*"`                 | SemVer range for filtering candidate releases (including drafts) by coercing each original tag name.                                                                                                                            |
+| `filter-by-range`          | `"*"`                 | Overrides [`filter-by-range`](#configuration-options).                                                                                                                                                                          |
 | `files`                    | `""`                  | Newline-separated glob patterns of files to upload as release assets. See [Upload release assets](#upload-release-assets).                                                                                                      |
 | `if-no-files-found`        | `warn`                | Behavior when a `files` pattern matches nothing: `warn`, `error`, or `ignore`.                                                                                                                                                  |
 
@@ -990,55 +955,12 @@ Example gating a downstream step on `labels`:
 
 ## Autolabeler
 
-The Autolabeler action applies labels to pull requests based on changed `files`
-(globs) and `branch`, `title`, or `body` regular expressions, and can remove
-stale configured labels with `sync-labels: true`.
-
-```yaml
-name: Auto Label
-
-on:
-  pull_request:
-    types: [opened, reopened, synchronize, edited]
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  auto_label:
-    runs-on: ubuntu-slim
-    steps:
-      - uses: release-drafter/release-drafter/autolabeler@v8
-```
-
-Example `.github/release-drafter.yml` rules:
-
-```yml
-sync-labels: true
-autolabeler:
-  - labels: ['documentation']
-    files:
-      - '*.md'
-  - labels: ['bug']
-    title:
-      - '/^fix/i'
-```
-
-| Input         | Default               | Description                                                                                                    |
-| ------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `token`       | `${{ github.token }}` | Access token for GitHub API requests.                                                                          |
-| `config-name` | `release-drafter.yml` | Configuration target. Relative paths start in `.github/`.                                                      |
-| `dry-run`     | `false`               | Logs proposed label additions and removals without modifying the PR.                                           |
-| `pr-number`   | `""`                  | Pull request number to fetch and label via API, enabling use on `workflow_run` and `workflow_dispatch` events. |
-
-Outputs: `number` (evaluated pull request number) and `labels` (comma-separated
-list of matched labels).
-
-See [`autolabeler/README.md`](autolabeler/README.md) for full rule evaluation
-(`stop-on-match`, `fallback`, `sync-labels`), `pr-number` security details, and
-the `workflow_run` recipe for labeling fork pull requests without
-`pull_request_target`.
+The Autolabeler action (`release-drafter/release-drafter/autolabeler@v8`)
+applies pull request labels from `files` globs and `branch`, `title`, or `body`
+matchers, optionally removes stale configured labels with `sync-labels: true`,
+and supports `pr-number` for `workflow_dispatch` and `workflow_run` events. See
+[`autolabeler/README.md`](autolabeler/README.md) for workflow setup, rule
+configuration (`stop-on-match`, `fallback`, `sync-labels`), inputs, and outputs.
 
 ## Check pull requests
 
