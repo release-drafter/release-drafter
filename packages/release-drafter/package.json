@@ -42,7 +42,6 @@
     }
   },
   "scripts": {
-    "prepack": "node ../../src/scripts/third-party-notices.ts",
     "test:run": "vp test run"
   },
   "dependencies": {

@@ -233,7 +233,7 @@ describe('createForgeAdapter', () => {
     {
       forge: 'gitlab',
       draftReleases: false,
-      url: 'https://gitlab.com/api/v4/projects/release-drafter%2Frelease-drafter/releases?page=1&per_page=50',
+      url: 'https://gitlab.com/api/v4/projects/release-drafter%2Frelease-drafter/releases?page=1&per_page=100',
       header: 'private-token',
       authorization: 'facade-token',
     },

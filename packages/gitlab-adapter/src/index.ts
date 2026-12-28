@@ -299,12 +299,15 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         normalizeMergeRequest(request, mergeRequest),
       ]),
     )
+    const pullRequests = [...normalizedByKey.values()].sort(
+      comparePullRequestsStably,
+    )
 
     if (request.includeChangedFiles) {
       await mapConcurrent(
-        [...normalizedByKey.entries()],
+        pullRequests,
         client.limits.concurrency,
-        async ([, mergeRequest]) => {
+        async (mergeRequest) => {
           const changesCount = mergeRequests
             .get(mergeRequestKey(repositoryKey(request), mergeRequest.number))
             ?.changes_count?.trim()
@@ -347,35 +350,80 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       )
     }
 
-    const pullRequests = [...normalizedByKey.values()].sort(
-      comparePullRequestsStably,
-    )
     const newContributorLogins = new Set<string>()
     if (request.includeNewContributors) {
+      const pullRequestsByLogin = new Map<string, PullRequest[]>()
+      for (const pullRequest of pullRequests) {
+        const login = pullRequest.author?.login
+        if (!login) continue
+        const existing = pullRequestsByLogin.get(login)
+        if (existing) {
+          existing.push(pullRequest)
+        } else {
+          pullRequestsByLogin.set(login, [pullRequest])
+        }
+      }
+      const pendingContributorLookups: Array<
+        readonly [login: string, number: number]
+      > = []
+      for (const [login, authorPullRequests] of pullRequestsByLogin) {
+        const hasKnownFirstContribution = authorPullRequests.some(
+          (pullRequest) =>
+            mergeRequests.get(
+              mergeRequestKey(repositoryKey(request), pullRequest.number),
+            )?.first_contribution === true,
+        )
+        if (hasKnownFirstContribution) {
+          newContributorLogins.add(login)
+          continue
+        }
+        const earliestMergedAt = authorPullRequests[0]?.mergedAt
+        for (const pullRequest of authorPullRequests) {
+          if (pullRequest.mergedAt !== earliestMergedAt) break
+          const firstContribution = mergeRequests.get(
+            mergeRequestKey(repositoryKey(request), pullRequest.number),
+          )?.first_contribution
+          if (firstContribution === undefined) {
+            pendingContributorLookups.push([login, pullRequest.number])
+          }
+        }
+      }
+
+      const contributorWarnings = new Map<string, string>()
       await mapConcurrent(
-        pullRequests,
+        pendingContributorLookups,
         client.limits.concurrency,
-        async (pullRequest) => {
-          const login = pullRequest.author?.login
-          if (!login) return
+        async ([login, number]) => {
           try {
             const expanded = (
-              await client.mergeRequest(project, pullRequest.number, budget)
+              await client.mergeRequest(project, number, budget)
             ).data
             if (expanded.first_contribution === true) {
               newContributorLogins.add(login)
-            } else if (expanded.first_contribution === undefined) {
-              client.logger.warning(
+            } else if (
+              expanded.first_contribution === undefined &&
+              !contributorWarnings.has(login)
+            ) {
+              contributorWarnings.set(
+                login,
                 `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
               )
             }
           } catch (error) {
-            client.logger.warning(
-              `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
-            )
+            if (!contributorWarnings.has(login)) {
+              contributorWarnings.set(
+                login,
+                `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
+              )
+            }
           }
         },
       )
+      for (const [login, message] of contributorWarnings) {
+        if (!newContributorLogins.has(login)) {
+          client.logger.warning(message)
+        }
+      }
     }
     return {
       commits,

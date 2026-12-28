@@ -81,25 +81,24 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	}, {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}], failures = [], evaluations = [];
-	for (let snapshot of snapshots) {
-		info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`);
-		try {
-			let config = mergeInputAndConfig({
-				config: await dependencies.getConfig(input["config-name"], input.token, snapshot.ref),
-				input: {},
-				defaultCommitish: pullRequest.baseRef,
-				logger: actionLogger
-			}), evaluation = evaluatePullRequest(pullRequest, config.categories);
-			if (evaluations.push(evaluation), !evaluation.valid) throw logMatchingRules(pullRequest, config.categories), Error(`No configured changelog or version-resolver category matches the title or labels of pull request #${pullRequest.number}. Path-only conditions and fallback categories cannot pass Check PR.`);
-			info(evaluation.skipped ? `${snapshot.name}: skipping excluded pull request #${pullRequest.number}.` : `${snapshot.name}: pull request #${pullRequest.number} matches the configuration.`);
-		} catch (error$1) {
-			let message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error$1)}`;
-			failures.push(message), error(message, {
-				...error$1 instanceof ConfigError ? error$1.annotation(context.repo, snapshots[1].ref) : {},
-				title: `${snapshot.name}: Check PR failed`
-			});
-		}
+	}], configResults = await Promise.allSettled(snapshots.map(async (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
+	for (let [index, snapshot] of snapshots.entries()) try {
+		let result = configResults[index];
+		if (result.status === "rejected") throw result.reason;
+		let config = mergeInputAndConfig({
+			config: result.value,
+			input: {},
+			defaultCommitish: pullRequest.baseRef,
+			logger: actionLogger
+		}), evaluation = evaluatePullRequest(pullRequest, config.categories);
+		if (evaluations.push(evaluation), !evaluation.valid) throw logMatchingRules(pullRequest, config.categories), Error(`No configured changelog or version-resolver category matches the title or labels of pull request #${pullRequest.number}. Path-only conditions and fallback categories cannot pass Check PR.`);
+		info(evaluation.skipped ? `${snapshot.name}: skipping excluded pull request #${pullRequest.number}.` : `${snapshot.name}: pull request #${pullRequest.number} matches the configuration.`);
+	} catch (error$1) {
+		let message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error$1)}`;
+		failures.push(message), error(message, {
+			...error$1 instanceof ConfigError ? error$1.annotation(context.repo, snapshots[1].ref) : {},
+			title: `${snapshot.name}: Check PR failed`
+		});
 	}
 	if (evaluations.length === snapshots.length && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(evaluations[0].labels) }), failures.length > 0) throw Error(failures.join("\n"));
 }

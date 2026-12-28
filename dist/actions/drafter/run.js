@@ -1,6 +1,6 @@
 import { $ as siteOf, At as warning, B as checkDigest, C as union1k1fv9g0ordwelApply, Ct as mapConcurrent, D as union70lvwf156dqqyNode, E as union70lvwf156dqqyApply, Et as trimTrailingSlashes, G as describeShape, J as failsIn, O as union70lvwf156dqqyTransform, Ot as info, Q as freeze, S as union1k1fv9g0ordwelAllows, St as formatErrorMessage, T as union70lvwf156dqqyAllows, Tt as stripTagPrefix, U as checkInput, V as checkFacts, W as contextualValidatorPrototype, Z as failsWith, _ as writeActionOutputs, _t as throwOnDefault, a as getGitHubAdapterOptions, at as addMorphErrs, b as sharedActionInputDefinition, c as getGitHubOctokit, d as createGitHubOctokit, et as unfrozenMeta, f as deriveEndpoints, ft as missingTextOf, g as parseActionInputs, h as defineActionInputNames, ht as setPrototypeOf, i as actionLogger, it as Traversal, j as create1qlp00v14uo0jp, k as noopLogger, kt as setFailed, l as getRepository, lt as failsVal, m as context, mt as setOwnValue, o as getGitHubClientCacheKey, ot as computeDefaultValueMorph, p as fetchGitHubRepositoryConfig, pt as runtimeConfig, st as copyOf, u as createGitHubGraphql, ut as keepOwn, v as actionBooleanSchema, vt as transformedInApply, w as union1k1fv9g0ordwelTransform, wt as stripBranchRefPrefix, x as intersectionva77sf1b4nkweAllows, xt as extractLabelNames, y as actionLatestSchema, yt as transformsValid, z as applyNodeErrors } from "../../chunks/config.js";
 import { A as changeTitle, C as isIncludedByPreCategories, D as changeDate, E as semverIncrementPriority, M as commitAuthors, N as pullRequestKey$1, O as changeForCategory, P as splitCommitMessage, S as highestSemverIncrement, T as needsPullRequestChangedFiles, _ as evaluateCategories, a as COERCE, b as getChangelogCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeReference, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as evaluateChanges, x as getVersionResolverCategories, y as filterChangesByPreCategories } from "../../chunks/get-release-drafter-config.js";
-import { a as ResolveCommitishDocument, i as PollCommitAssociationsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolvePullRequestCommitishDocument, r as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
+import { a as PollCommitAssociationsDocument, i as HydrateComparisonCommitsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolveCommitishDocument, r as HydrateComparisonCommitsByIdsDocument, s as ResolvePullRequestCommitishDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
 import { glob, readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -869,6 +869,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 }, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithLabels = async (params) => {
 	let { adapter, commits, config, input, lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
+	let targetCommitishPromise = params.targetCommitish === void 0 ? adapter.resolveCommitish({
+		repository,
+		commitish: config.commitish
+	}) : Promise.resolve(params.targetCommitish);
+	targetCommitishPromise.catch(() => {});
 	let changes = sortChanges({
 		changes: selectChanges({
 			commits,
@@ -955,10 +960,7 @@ ${renderTemplate({
 		}),
 		tag,
 		body,
-		targetCommitish: await adapter.resolveCommitish({
-			repository,
-			commitish: config.commitish
-		}),
+		targetCommitish: await targetCommitishPromise,
 		prerelease: config.prerelease,
 		makeLatest: config.latest,
 		draft: !input.publish,
@@ -1075,14 +1077,10 @@ ${renderTemplate({
 		...input,
 		dryRun: !0
 	});
-	let releases = await adapter.listReleases({ repository }), { draftRelease, lastRelease } = selectPreviousReleases({
-		config,
-		logger,
-		releases
-	}), comparisonBase = input.from ?? (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0), pullRequestTemplate = config["pr-template"] ?? config["change-template"], { commits, newContributorLogins, newCommitContributors = [], pullRequests } = comparisonBase ? await adapter.findChanges({
+	let pullRequestTemplate = config["pr-template"] ?? config["change-template"], findChangesForBase = (baseRef) => adapter.findChanges({
 		repository,
 		comparison: {
-			baseRef: comparisonBase,
+			baseRef,
 			headRef: config.commitish
 		},
 		pullRequestFields: {
@@ -1100,12 +1098,37 @@ ${renderTemplate({
 			config.footer
 		].some((template) => template?.includes("$NEW_CONTRIBUTORS")),
 		includeCommits: config["include-commits"]
-	}) : (logger.warning("A previous (published) release is required to find changes"), {
-		commits: [],
-		newContributorLogins: new Set(),
-		newCommitContributors: [],
-		pullRequests: []
+	}), releases, draftRelease, lastRelease, changeSet, targetCommitish;
+	if (input.from) [releases, changeSet, targetCommitish] = await Promise.all([
+		adapter.listReleases({ repository }),
+		findChangesForBase(input.from),
+		adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		})
+	]), {draftRelease, lastRelease} = selectPreviousReleases({
+		config,
+		logger,
+		releases
 	});
+	else {
+		releases = await adapter.listReleases({ repository }), {draftRelease, lastRelease} = selectPreviousReleases({
+			config,
+			logger,
+			releases
+		});
+		let comparisonBase = lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0;
+		comparisonBase ? [changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase), adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		})]) : (logger.warning("A previous (published) release is required to find changes"), changeSet = {
+			commits: [],
+			newContributorLogins: new Set(),
+			newCommitContributors: [],
+			pullRequests: []
+		});
+	}
+	let { commits, newContributorLogins, newCommitContributors = [], pullRequests } = changeSet;
 	if (pullRequests.length > 0 && logger.info(`Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(", ")}`), config["include-commits"]) {
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
@@ -1120,7 +1143,8 @@ ${renderTemplate({
 		newContributorLogins,
 		newCommitContributors,
 		pullRequests,
-		repository
+		repository,
+		targetCommitish
 	}), plan = buildReleasePlan({
 		draftRelease: adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === releasePayload.tag),
 		input,
@@ -1192,7 +1216,26 @@ ${renderTemplate({
 		number: pullRequest.number,
 		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
 	}) : commit.associatedPullRequests
-}), sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKey }) => pullRequestKeysForCommit(commit).has(expectedPullRequestKey), GitHubAdapter = class {
+}), sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
+	let errors = typeof error == "object" && error && "errors" in error ? error.errors : void 0;
+	if (!Array.isArray(errors)) return [];
+	let failed = new Set();
+	for (let entry of errors) {
+		let path = typeof entry == "object" && entry && "path" in entry ? entry.path : void 0;
+		if (!Array.isArray(path) || path[0] !== "repository") continue;
+		let match = typeof path[1] == "string" ? /^pr(\d+)$/.exec(path[1]) : null, number = match ? numbers[Number(match[1])] : void 0;
+		number !== void 0 && failed.add(number);
+	}
+	return [...failed];
+}, recoverPartialCommitNodes = (error) => {
+	if (typeof error != "object" || !error || !("errors" in error)) return;
+	let { errors, data } = error;
+	if (Array.isArray(errors) && errors.length !== 0 && errors.every((entry) => {
+		if (typeof entry != "object" || !entry) return !1;
+		let { type, path } = entry;
+		return type === "NOT_FOUND" && Array.isArray(path) && path[0] === "nodes";
+	})) return data?.nodes ?? [];
+}, wrapChangedFilesError = (numbers, cause) => Error(numbers.length === 1 ? `Failed to list changed files for pull request #${numbers[0]}.` : `Failed to list changed files for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKey }) => pullRequestKeysForCommit(commit).has(expectedPullRequestKey), GitHubAdapter = class {
 	capabilities = { draftReleases: !0 };
 	serverUrl;
 	apiUrl;
@@ -1229,7 +1272,7 @@ ${renderTemplate({
 		return branch;
 	}
 	async findChanges(params) {
-		let { repository, comparison } = params, comparisonOids = [];
+		let { repository, comparison } = params, comparisonCommits = [];
 		for await (let response of this.octokit.paginate.iterator("GET /repos/{owner}/{repo}/compare/{basehead}", {
 			owner: repository.owner,
 			repo: repository.name,
@@ -1237,14 +1280,20 @@ ${renderTemplate({
 			per_page: 100
 		})) {
 			let data = response.data;
-			comparisonOids.push(...data.commits.map((commit) => commit.sha));
+			for (let commit of data.commits) {
+				let nodeId = commit.node_id?.trim();
+				comparisonCommits.push({
+					sha: commit.sha,
+					...nodeId ? { nodeId } : {}
+				});
+			}
 		}
-		if (comparisonOids.length === 0) return {
+		if (comparisonCommits.length === 0) return {
 			commits: [],
 			pullRequests: [],
 			newContributorLogins: new Set()
 		};
-		let graphCommits = await this.hydrateComparisonCommits(params, comparisonOids), commitsByOid = new Map(graphCommits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
+		let comparisonOids = comparisonCommits.map((commit) => commit.sha), graphCommits = await this.hydrateComparisonCommits(params, comparisonCommits), commitsByOid = new Map(graphCommits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
 		if (missingOids.length > 0) throw Error(`GitHub GraphQL did not return data for ${missingOids.length} comparison commits: ${missingOids.join(", ")}`);
 		let orderedGraphCommits = comparisonOids.map((oid) => commitsByOid.get(oid)), repositoryName = `${repository.owner}/${repository.name}`, isBranchRef = comparison.headRef.startsWith("refs/heads/"), isPullRequestRef = comparison.headRef.startsWith("refs/pull/"), emptyAssociationsCanBeClassifiedAsUnassociated = !1, matchingRecentPullRequests = [];
 		if (isPullRequestRef) this.logger.debug(`Skipping recent pull request recovery for ephemeral ref ${comparison.headRef}.`);
@@ -1274,23 +1323,58 @@ ${renderTemplate({
 		let pullRequestsByKey = new Map();
 		for (let commit of orderedGraphCommits) for (let pullRequest of commit.associatedPullRequests?.nodes ?? []) pullRequest && pullRequestsByKey.set(pullRequestKey(pullRequest), pullRequest);
 		for (let pullRequest of matchingRecentPullRequests) pullRequestsByKey.set(pullRequestKey(pullRequest), pullRequest);
-		let graphPullRequests = [...pullRequestsByKey.values()].filter((pullRequest) => pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged), changedFiles = params.includeChangedFiles ? await this.loadChangedFiles(repository, graphPullRequests) : new Map(), pullRequests = graphPullRequests.map((pullRequest) => ({
-			...normalizePullRequest(pullRequest),
-			...params.includeChangedFiles ? { changedFiles: changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [] } : {}
-		})), newContributorLogins = params.includeNewContributors ? await this.findNewContributorLogins(repository, graphPullRequests) : new Set(), commits = orderedGraphCommits.map(normalizeCommit);
+		let graphPullRequests = [...pullRequestsByKey.values()].filter((pullRequest) => pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged), commits = orderedGraphCommits.map(normalizeCommit);
 		if (emptyAssociationsCanBeClassifiedAsUnassociated) {
 			let directCommitCount = 0;
 			for (let commit of commits) commit.associationStatus === "unresolved" && (commit.associationStatus = "unassociated", directCommitCount += 1);
 			this.logger.debug(`Classified ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} with empty pull request associations as unassociated.`);
 		}
+		let [changedFiles, { newContributorLogins, newCommitContributors }] = await Promise.all([params.includeChangedFiles ? this.loadChangedFiles(repository, graphPullRequests) : Promise.resolve(new Map()), params.includeNewContributors ? this.findNewContributors(params, graphPullRequests, commits) : Promise.resolve({
+			newContributorLogins: new Set(),
+			newCommitContributors: []
+		})]);
 		return {
 			commits,
-			pullRequests,
+			pullRequests: graphPullRequests.map((pullRequest) => ({
+				...normalizePullRequest(pullRequest),
+				...params.includeChangedFiles ? { changedFiles: changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [] } : {}
+			})),
 			newContributorLogins,
-			newCommitContributors: params.includeCommits && params.includeNewContributors ? await this.findNewCommitContributors(params, commits) : []
+			newCommitContributors
 		};
 	}
-	async hydrateComparisonCommits(params, comparisonOids) {
+	async hydrateComparisonCommits(params, comparisonCommits) {
+		let nodeIds = comparisonCommits.flatMap((commit) => commit.nodeId ? [commit.nodeId] : []), comparisonOids = comparisonCommits.map((commit) => commit.sha);
+		if (nodeIds.length === comparisonCommits.length) {
+			let commits = await this.hydrateComparisonCommitsByNodeIds(params, comparisonOids, nodeIds), commitsByOid = new Map(commits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
+			if (missingOids.length === 0) return commits;
+			let fallbackCommits = await this.hydrateComparisonCommitsByHistory(params, missingOids);
+			for (let commit of fallbackCommits) commitsByOid.set(commit.oid, commit);
+			return [...commitsByOid.values()];
+		}
+		return this.hydrateComparisonCommitsByHistory(params, comparisonOids);
+	}
+	async hydrateComparisonCommitsByNodeIds(params, comparisonOids, nodeIds) {
+		let needed = new Set(comparisonOids), found = new Map(), pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit), batchSize = Math.min(Math.max(1, params.historyLimit), COMMIT_HYDRATION_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit)), chunks = Array.from({ length: Math.ceil(nodeIds.length / batchSize) }, (_, index) => nodeIds.slice(index * batchSize, index * batchSize + batchSize)), pages = await mapConcurrent(chunks, DEFAULT_CONCURRENCY, async (ids) => {
+			try {
+				return (await this.graphql(HydrateComparisonCommitsByIdsDocument.toString(), {
+					ids,
+					pullRequestLimit,
+					withPullRequestBody: params.pullRequestFields.body,
+					withPullRequestURL: params.pullRequestFields.url,
+					withBaseRefName: params.pullRequestFields.baseRefName,
+					withHeadRefName: params.pullRequestFields.headRefName
+				})).nodes ?? [];
+			} catch (error) {
+				let partialNodes = recoverPartialCommitNodes(error);
+				if (partialNodes) return partialNodes;
+				throw error;
+			}
+		});
+		for (let nodes of pages) for (let node of nodes) node && (!node.__typename || node.__typename === "Commit") && node.oid && needed.has(node.oid) && found.set(node.oid, node);
+		return [...found.values()];
+	}
+	async hydrateComparisonCommitsByHistory(params, comparisonOids) {
 		let needed = new Set(comparisonOids), found = new Map(), cursor = null, shouldContinue = !0;
 		for (; shouldContinue;) {
 			let object = (await this.graphql(HydrateComparisonCommitsDocument.toString(), {
@@ -1299,7 +1383,7 @@ ${renderTemplate({
 				headRef: `${params.comparison.headRef}^{commit}`,
 				cursor,
 				historyLimit: Math.min(Math.max(1, params.historyLimit), 100),
-				pullRequestLimit: Math.min(Math.max(1, params.pullRequestLimit), 100),
+				pullRequestLimit: clampPullRequestLimit(params.pullRequestLimit),
 				withPullRequestBody: params.pullRequestFields.body,
 				withPullRequestURL: params.pullRequestFields.url,
 				withBaseRefName: params.pullRequestFields.baseRefName,
@@ -1392,10 +1476,11 @@ ${renderTemplate({
 		return this.logger.warning(`GitHub still returned contradictory pull request data after ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3} seconds. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
 	}
 	async refreshCommitAssociations(params, commits, commitsById, signal) {
-		let newlyAssociatedCount = 0, nodeIds = commits.flatMap((commit) => commit.id ? [commit.id] : []), returnedNodeIds = new Set();
-		for (let offset = 0; offset < nodeIds.length; offset += ASSOCIATION_POLL_BATCH_SIZE) {
-			let ids = nodeIds.slice(offset, offset + ASSOCIATION_POLL_BATCH_SIZE), data = await this.graphql(PollCommitAssociationsDocument.toString(), {
+		let newlyAssociatedCount = 0, nodeIds = commits.flatMap((commit) => commit.id ? [commit.id] : []), returnedNodeIds = new Set(), pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit), batchSize = Math.min(ASSOCIATION_POLL_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit));
+		for (let offset = 0; offset < nodeIds.length; offset += batchSize) {
+			let ids = nodeIds.slice(offset, offset + batchSize), data = await this.graphql(PollCommitAssociationsDocument.toString(), {
 				ids,
+				pullRequestLimit,
 				withPullRequestBody: params.pullRequestFields.body,
 				withPullRequestURL: params.pullRequestFields.url,
 				withBaseRefName: params.pullRequestFields.baseRefName,
@@ -1432,19 +1517,64 @@ ${renderTemplate({
 			});
 		}
 	}
-	async loadChangedFiles(repository, pullRequests) {
-		let entries = await mapConcurrent(pullRequests, this.changedFilesConcurrency, async (pullRequest) => {
-			try {
-				let paths = await this.findPullRequestChangedFiles({
-					repository,
-					number: pullRequest.number
-				});
-				return [`${repository.owner}/${repository.name}#${pullRequest.number}`, paths];
-			} catch (error) {
-				throw Error(`Failed to list changed files for pull request #${pullRequest.number}.`, { cause: error });
+	async fetchChangedFilesBatch(repository, numbers) {
+		let variables = {
+			owner: repository.owner,
+			name: repository.name,
+			...Object.fromEntries(numbers.map((number, index) => [`number${index}`, number]))
+		}, data;
+		try {
+			data = await this.graphql(`query findPullRequestsChangedFiles($owner: String!, $name: String!, ${numbers.map((_, index) => `$number${index}: Int!`).join(", ")}) {
+        repository(owner: $owner, name: $name) {
+          ${numbers.map((_, index) => `pr${index}: pullRequest(number: $number${index}) { files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } } }`).join("\n")}
+        }
+      }`, variables);
+		} catch (error) {
+			let failedNumbers = findErroredPullRequestNumbers(error, numbers);
+			throw wrapChangedFilesError(failedNumbers.length > 0 ? failedNumbers : numbers, error);
+		}
+		return numbers.map((number, index) => {
+			let files = data?.repository?.[`pr${index}`]?.files;
+			if (!files) throw wrapChangedFilesError([number], Error("Query returned no pull request file connection"));
+			let paths = (files.nodes ?? []).flatMap((file) => file?.path ? [file.path] : []);
+			if (files.pageInfo.hasNextPage) {
+				if (!files.pageInfo.endCursor) throw wrapChangedFilesError([number], Error("Query returned no end cursor for the next pull request file page"));
+				return {
+					number,
+					paths,
+					nextCursor: files.pageInfo.endCursor
+				};
 			}
+			return {
+				number,
+				paths
+			};
 		});
-		return new Map(entries);
+	}
+	async loadChangedFiles(repository, pullRequests) {
+		if (pullRequests.length === 0) return new Map();
+		let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, chunks = Array.from({ length: Math.ceil(pullRequests.length / CHANGED_FILES_BATCH_SIZE) }, (_, index) => pullRequests.slice(index * CHANGED_FILES_BATCH_SIZE, index * CHANGED_FILES_BATCH_SIZE + CHANGED_FILES_BATCH_SIZE).map((pullRequest) => pullRequest.number)), firstPages = (await mapConcurrent(chunks, this.changedFilesConcurrency, (chunk) => this.fetchChangedFilesBatch(repository, chunk))).flat(), changedFiles = new Map(), paginated = [];
+		for (let page of firstPages) page.nextCursor ? paginated.push({
+			number: page.number,
+			paths: page.paths,
+			nextCursor: page.nextCursor
+		}) : changedFiles.set(keyFor(page.number), page.paths);
+		if (paginated.length > 0) {
+			let remaining = await mapConcurrent(paginated, this.changedFilesConcurrency, async ({ number, paths, nextCursor }) => {
+				try {
+					let morePaths = await findGitHubPullRequestChangedFiles(this.graphql, {
+						repository,
+						number,
+						initialCursor: nextCursor
+					});
+					return [keyFor(number), [...paths, ...morePaths]];
+				} catch (error) {
+					throw wrapChangedFilesError([number], error);
+				}
+			});
+			for (let [key, paths] of remaining) changedFiles.set(key, paths);
+		}
+		return changedFiles;
 	}
 	async findPullRequestChangedFiles(params) {
 		return findGitHubPullRequestChangedFiles(this.graphql, params);
@@ -1464,50 +1594,57 @@ ${renderTemplate({
 			labels: extractLabelNames(response.data.labels)
 		};
 	}
-	async findNewContributorLogins(repository, pullRequests) {
+	async searchPreviousContributions(repository, entries) {
+		let chunks = Array.from({ length: Math.ceil(entries.length / CONTRIBUTOR_SEARCH_BATCH_SIZE) }, (_, index) => entries.slice(index * CONTRIBUTOR_SEARCH_BATCH_SIZE, index * CONTRIBUTOR_SEARCH_BATCH_SIZE + CONTRIBUTOR_SEARCH_BATCH_SIZE));
+		return (await mapConcurrent(chunks, this.contributorConcurrency, async (chunk) => {
+			let variables = Object.fromEntries(chunk.map(([login, cutoff], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`])), data = await this.graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
+          ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
+        }`, variables);
+			return chunk.map((_, index) => data[`author${index}`]?.issueCount === 0);
+		})).flat();
+	}
+	async findNewContributors(params, pullRequests, commits) {
 		let firstMergedAtByLogin = new Map();
 		for (let pullRequest of pullRequests) {
 			if (pullRequest.author?.__typename !== "User" || !pullRequest.mergedAt) continue;
 			let previous = firstMergedAtByLogin.get(pullRequest.author.login);
 			(!previous || pullRequest.mergedAt < previous) && firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt);
 		}
-		let candidates = [...firstMergedAtByLogin], chunks = Array.from({ length: Math.ceil(candidates.length / 20) }, (_, index) => candidates.slice(index * 20, index * 20 + 20)), results = await mapConcurrent(chunks, this.contributorConcurrency, async (chunk) => {
-			let variables = Object.fromEntries(chunk.map(([login, mergedAt], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${mergedAt}`])), data = await this.graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
-          ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
-        }`, variables);
-			return chunk.flatMap(([login], index) => data[`author${index}`]?.issueCount === 0 ? [login] : []);
-		});
-		return new Set(results.flat());
-	}
-	async findNewCommitContributors(params, commits) {
 		let earliestCommitByLogin = new Map();
-		for (let commit of commits) {
+		if (params.includeCommits) for (let commit of commits) {
 			if (commit.associationStatus !== "unassociated" || !commit.author?.login || !commit.committedAt) continue;
 			let previous = earliestCommitByLogin.get(commit.author.login);
 			(!previous || commit.committedAt < previous) && earliestCommitByLogin.set(commit.author.login, commit.committedAt);
 		}
-		let noPriorPullRequest = await this.findNewContributorLogins(params.repository, [...earliestCommitByLogin].map(([login, committedAt]) => ({
-			number: 0,
-			title: "",
-			mergedAt: committedAt,
-			author: {
-				__typename: "User",
-				login
-			}
-		}))), candidates = [...noPriorPullRequest].slice(0, params.historyLimit);
-		return noPriorPullRequest.size > candidates.length && this.logger.warning(`Skipped new-contributor checks for ${noPriorPullRequest.size - candidates.length} direct commit authors beyond the history-limit of ${params.historyLimit}.`), (await mapConcurrent(candidates, this.contributorConcurrency, async (login) => {
-			try {
-				return (await this.octokit.request("GET /repos/{owner}/{repo}/commits", {
-					owner: params.repository.owner,
-					repo: params.repository.name,
-					sha: params.comparison.baseRef,
-					author: login,
-					per_page: 1
-				})).data.length === 0 ? { login } : void 0;
-			} catch (error) {
-				this.logger.warning(`Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`);
-			}
-		})).filter((author) => author !== void 0);
+		let searchEntries = [], prSearchIndex = new Map();
+		for (let [login, mergedAt] of firstMergedAtByLogin) prSearchIndex.set(login, searchEntries.length), searchEntries.push([login, mergedAt]);
+		let commitSearchIndex = new Map();
+		for (let [login, committedAt] of earliestCommitByLogin) {
+			let firstMergedAt = firstMergedAtByLogin.get(login);
+			firstMergedAt && firstMergedAt < committedAt || (firstMergedAt === committedAt ? commitSearchIndex.set(login, prSearchIndex.get(login)) : (commitSearchIndex.set(login, searchEntries.length), searchEntries.push([login, committedAt])));
+		}
+		let hasZeroPrior = await this.searchPreviousContributions(params.repository, searchEntries), newContributorLogins = new Set([...prSearchIndex].flatMap(([login, index]) => hasZeroPrior[index] ? [login] : []));
+		if (!params.includeCommits || commitSearchIndex.size === 0) return {
+			newContributorLogins,
+			newCommitContributors: []
+		};
+		let noPriorPullRequest = [...commitSearchIndex].flatMap(([login, index]) => hasZeroPrior[index] ? [login] : []), candidates = noPriorPullRequest.slice(0, params.historyLimit);
+		return noPriorPullRequest.length > candidates.length && this.logger.warning(`Skipped new-contributor checks for ${noPriorPullRequest.length - candidates.length} direct commit authors beyond the history-limit of ${params.historyLimit}.`), {
+			newContributorLogins,
+			newCommitContributors: (await mapConcurrent(candidates, this.contributorConcurrency, async (login) => {
+				try {
+					return (await this.octokit.request("GET /repos/{owner}/{repo}/commits", {
+						owner: params.repository.owner,
+						repo: params.repository.name,
+						sha: params.comparison.baseRef,
+						author: login,
+						per_page: 1
+					})).data.length === 0 ? { login } : void 0;
+				} catch (error) {
+					this.logger.warning(`Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`);
+				}
+			})).filter((author) => author !== void 0)
+		};
 	}
 	async resolveCommitish({ repository, commitish }) {
 		if (commitish.startsWith("refs/heads/")) return stripBranchRefPrefix(commitish);

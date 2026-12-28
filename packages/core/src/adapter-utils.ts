@@ -156,9 +156,17 @@ export const paginateBounded = async <Item>(params: {
   pageSize: number
   overflowMessage?: string
   fetchPage: (page: number) => Promise<BoundedPageResult<Item>>
+  shouldStop?: (items: readonly Item[], allItems: readonly Item[]) => boolean
 }): Promise<Item[]> => {
-  const { label, maxPages, maxItems, pageSize, overflowMessage, fetchPage } =
-    params
+  const {
+    label,
+    maxPages,
+    maxItems,
+    pageSize,
+    overflowMessage,
+    fetchPage,
+    shouldStop,
+  } = params
   const items: Item[] = []
   let advertisedTotal: number | undefined
 
@@ -172,7 +180,7 @@ export const paginateBounded = async <Item>(params: {
         )
       }
       advertisedTotal = total
-      if (total > maxItems) {
+      if (!shouldStop && total > maxItems) {
         throw new Error(
           overflowMessage ??
             `${label} pagination advertised ${total} items, above the ${maxItems} item limit`,
@@ -186,12 +194,15 @@ export const paginateBounded = async <Item>(params: {
       )
     }
     items.push(...response.items)
+    if (advertisedTotal !== undefined && items.length > advertisedTotal) {
+      throw new Error(
+        `${label} pagination received ${items.length} items, above the advertised total of ${advertisedTotal}`,
+      )
+    }
+    if (shouldStop?.(response.items, items)) {
+      return items
+    }
     if (advertisedTotal !== undefined) {
-      if (items.length > advertisedTotal) {
-        throw new Error(
-          `${label} pagination received ${items.length} items, above the advertised total of ${advertisedTotal}`,
-        )
-      }
       if (items.length === advertisedTotal) return items
       if (response.items.length === 0) {
         throw new Error(

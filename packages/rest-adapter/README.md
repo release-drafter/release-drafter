@@ -37,10 +37,11 @@ item, or request limit is reached before the final page.
 If the configured history limit cannot confirm a new contributor, the adapter
 emits a warning. It does not mark the pull request author as new.
 
-The adapter sends contributor `historyLimit` values as the requested page size.
-The value is not a total item limit. The adapter's item, page, and request limits
-still apply. Valid total count headers take precedence over short pages. This
-supports servers that return fewer items than the requested page size.
+The adapter paginates contributor history with its configured `pageSize` limit
+(default 50) and stops early as soon as a prior contribution is proven. The
+adapter's item, page, and request limits still apply. Valid total count headers
+take precedence over short pages. This supports servers that return fewer items
+than the requested page size.
 
 The default limits permit 499 comparison commits within the 500-request
 operation limit. They also permit 1,000 changed files, which matches the item

@@ -216,8 +216,8 @@ var CommitParser = class {
 			note.text = trimNewLines(note.text);
 		});
 		let referencesSet = new Set();
-		commit.references = commit.references.filter((reference) => {
-			let uid = `${reference.action} ${reference.raw}`.toLocaleLowerCase(), ok = !referencesSet.has(uid);
+		commit.references = commit.references.filter(({ action, owner, repository, prefix, issue }) => {
+			let uid = `${action || ""} ${owner || ""}/${repository || ""}${prefix}${issue}`.toLowerCase(), ok = !referencesSet.has(uid);
 			return ok && referencesSet.add(uid), ok;
 		});
 	}
@@ -810,15 +810,18 @@ function satisfies(version, range, options = {}) {
 }
 // packages/core/src/config/parse-categories.ts
 var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558", withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`, normalizeConventional = (conventional, logger) => {
-	if (conventional) return conventional === !0 ? {
+	if (!conventional) return;
+	if (conventional === !0) return {
 		types: [],
 		scopes: [],
 		breaking: void 0
-	} : (Object.keys(conventional).length === 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
-		types: [...conventional.types || [], ...conventional.type ? [conventional.type] : []],
-		scopes: [...conventional.scopes || [], ...conventional.scope ? [conventional.scope] : []],
-		breaking: conventional.breaking
-	});
+	};
+	let types = [...conventional.types || [], ...conventional.type ? [conventional.type] : []], scopes = [...conventional.scopes || [], ...conventional.scope ? [conventional.scope] : []], breaking = conventional.breaking;
+	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
+		types,
+		scopes,
+		breaking
+	};
 };
 function parseCategories(categories, deprecatedConfig, logger) {
 	let parsedCategories = structuredClone(categories.categories ?? []).map((cat) => {

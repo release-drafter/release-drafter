@@ -7,6 +7,7 @@ import {
   defaultServerConditions,
   type ViteUserConfig,
 } from 'vite-plus'
+import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
 
 const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
 export const createWorkspaceConfig = (workspaceRoot: string) => {
@@ -68,7 +69,10 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
               { pattern: '!node_modules/.vite-temp/**', base: 'workspace' },
               { pattern: '!node_modules/.cache/**', base: 'workspace' },
             ],
-            output: ['dist/**'],
+            output:
+              packageName === 'release-drafter'
+                ? ['dist/**', 'THIRD_PARTY_NOTICES']
+                : ['dist/**'],
           },
         },
       },
@@ -77,7 +81,14 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
       cwd: workspaceRoot,
       entry: entries,
       plugins:
-        packageName === 'release-drafter' ? [precompile.rolldown()] : undefined,
+        packageName === 'release-drafter'
+          ? [
+              precompile.rolldown(),
+              thirdPartyNoticesPlugin({
+                outputPath: resolve(workspaceRoot, 'THIRD_PARTY_NOTICES'),
+              }),
+            ]
+          : undefined,
       define:
         packageName === 'release-drafter'
           ? { __RELEASE_DRAFTER_VERSION__: JSON.stringify(workspaceVersion) }

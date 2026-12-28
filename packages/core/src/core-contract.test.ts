@@ -825,4 +825,117 @@ describe('draftRelease', () => {
         .mock.calls.map(([request]) => request.repository),
     ).toEqual(repositories)
   })
+
+  it('runs listReleases, findChanges, and resolveCommitish concurrently when input.from is set', async () => {
+    let started = 0
+    let releaseGate!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve
+    })
+    const markStarted = () => {
+      started += 1
+      if (started === 3) releaseGate()
+    }
+
+    const forge = adapter({
+      draftReleases: true,
+      releases: [release({ tagName: 'v1.0.0' })],
+    })
+    vi.mocked(forge.listReleases).mockImplementation(async () => {
+      markStarted()
+      await gate
+      return [release({ tagName: 'v1.0.0' })]
+    })
+    vi.mocked(forge.findChanges).mockImplementation(async () => {
+      markStarted()
+      await gate
+      return {
+        commits: [],
+        pullRequests: [],
+        newContributorLogins: new Set<string>(),
+      }
+    })
+    vi.mocked(forge.resolveCommitish).mockImplementation(
+      async ({ commitish }) => {
+        markStarted()
+        await gate
+        return commitish
+      },
+    )
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { publish: false, dryRun: true, from: 'v0.1.0' },
+      logger,
+      repository,
+    })
+
+    expect(started).toBe(3)
+    expect(forge.resolveCommitish).toHaveBeenCalledTimes(1)
+    expect(result.releasePayload.targetCommitish).toBe('main')
+  })
+
+  it('runs findChanges and resolveCommitish concurrently after listReleases when input.from is unset', async () => {
+    let startedAfterList = 0
+    let releaseGate!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve
+    })
+    const markStarted = () => {
+      startedAfterList += 1
+      if (startedAfterList === 2) releaseGate()
+    }
+
+    const forge = adapter({
+      draftReleases: true,
+      releases: [release({ tagName: 'v1.0.0' })],
+    })
+    vi.mocked(forge.findChanges).mockImplementation(async () => {
+      markStarted()
+      await gate
+      return {
+        commits: [],
+        pullRequests: [],
+        newContributorLogins: new Set<string>(),
+      }
+    })
+    vi.mocked(forge.resolveCommitish).mockImplementation(
+      async ({ commitish }) => {
+        markStarted()
+        await gate
+        return commitish
+      },
+    )
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { publish: false, dryRun: true },
+      logger,
+      repository,
+    })
+
+    expect(startedAfterList).toBe(2)
+    expect(forge.resolveCommitish).toHaveBeenCalledTimes(1)
+    expect(result.releasePayload.targetCommitish).toBe('main')
+  })
+
+  it('does not call findChanges or resolveCommitish when listReleases fails without input.from', async () => {
+    const forge = adapter({ draftReleases: true, releases: [] })
+    vi.mocked(forge.listReleases).mockRejectedValue(new Error('list failed'))
+
+    await expect(
+      draftRelease({
+        adapter: forge,
+        config: orchestrationConfig(),
+        input: { publish: false, dryRun: true },
+        logger,
+        repository,
+      }),
+    ).rejects.toThrow('list failed')
+
+    expect(forge.findChanges).not.toHaveBeenCalled()
+    expect(forge.resolveCommitish).not.toHaveBeenCalled()
+  })
 })

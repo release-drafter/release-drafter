@@ -50,7 +50,7 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		fallback.body
 	].some((matchers) => matchers.length > 0)) throw Error("An Autolabeler fallback rule must not specify matchers.");
 }, parseConfig = (params) => {
-	let config = structuredClone(applyAutolabelerDefaults(params.config));
+	let config = applyAutolabelerDefaults(params.config);
 	validateConfig(config);
 	let autolabeler = config.autolabeler.map((rule) => {
 		try {
@@ -69,11 +69,7 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		...config,
 		autolabeler
 	};
-}, test = (matcher, value) => (matcher.lastIndex = 0, matcher.test(value)), matchesFiles = (patterns, files) => {
-	if (patterns.length === 0) return !1;
-	let matches = createPathMatcher(patterns);
-	return files.some(matches);
-}, matchLabels = (params) => {
+}, test = (matcher, value) => (matcher.lastIndex = 0, matcher.test(value)), matchesFiles = (patterns, files) => patterns.length === 0 || files.length === 0 ? !1 : files.some(createPathMatcher(patterns)), matchLabels = (params) => {
 	let { config, pullRequest } = params, labels = new Set(), matches = [];
 	for (let rule of config.autolabeler) {
 		if (rule.fallback) continue;
@@ -137,15 +133,22 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 // packages/gh-actions/src/autolabeler/run.ts
 await async function() {
 	try {
-		let input = parseActionInputs(actionInputNames, actionInputSchema), config = await getConfig(input["config-name"], input.token);
+		let input = parseActionInputs(actionInputNames, actionInputSchema);
 		if (info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`), context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
-		let octokit = getGitHubOctokit(input.token), payload = context.payload, result = matchLabels({
+		let config = await getConfig(input["config-name"], input.token), octokit = getGitHubOctokit(input.token), payload = context.payload, needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+			repository: getRepository(),
+			number: payload.number
+		}) : Promise.resolve([]), config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
+			...context.repo,
+			issue_number: payload.number,
+			per_page: 100
+		}) : Promise.resolve([])]);
+		if (filesResult.status === "rejected") throw filesResult.reason;
+		if (currentLabelsResult.status === "rejected") throw currentLabelsResult.reason;
+		let files = filesResult.value, currentLabels = currentLabelsResult.value, result = matchLabels({
 			config,
 			pullRequest: {
-				files: await findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
-					repository: getRepository(),
-					number: payload.number
-				}),
+				files,
 				branch: payload.pull_request.head.ref,
 				title: payload.pull_request.title,
 				body: payload.pull_request.body
@@ -154,11 +157,7 @@ await async function() {
 		for (let match of result.matches) info(`Found label for ${match.matcher}: '${match.label}'`);
 		let labelsToRemove = [];
 		if (config["sync-labels"]) {
-			let currentLabels = await octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
-				...context.repo,
-				issue_number: payload.number,
-				per_page: 100
-			}), managedLabels = new Set(config.autolabeler.flatMap((rule) => rule.labels.map((label) => label.toLowerCase()))), selectedLabels = new Set(result.labels.map((label) => label.toLowerCase()));
+			let managedLabels = new Set(config.autolabeler.flatMap((rule) => rule.labels.map((label) => label.toLowerCase()))), selectedLabels = new Set(result.labels.map((label) => label.toLowerCase()));
 			for (let { name } of currentLabels) managedLabels.has(name.toLowerCase()) && !selectedLabels.has(name.toLowerCase()) && labelsToRemove.push(name);
 		}
 		result.labels.length > 0 && (input["dry-run"] ? info(`[dry-run] Would add labels [${result.labels.join(", ")}] to PR #${payload.number}`) : await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {

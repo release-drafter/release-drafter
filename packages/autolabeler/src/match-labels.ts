@@ -22,9 +22,8 @@ const matchesFiles = (
   patterns: readonly string[],
   files: readonly string[],
 ) => {
-  if (patterns.length === 0) return false
-  const matches = createPathMatcher(patterns)
-  return files.some(matches)
+  if (patterns.length === 0 || files.length === 0) return false
+  return files.some(createPathMatcher(patterns))
 }
 
 /** Evaluates rules in configuration order, stopping on request or adding a fallback. */

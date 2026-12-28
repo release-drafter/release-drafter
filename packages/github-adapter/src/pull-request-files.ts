@@ -5,10 +5,14 @@ import type { GitHubOctokit } from './utils/octokit.ts'
 /** Lists changed file paths for a pull request using paginated GraphQL. */
 export const findGitHubPullRequestChangedFiles = async (
   graphql: GitHubOctokit['graphql'],
-  params: { repository: Repository; number: number },
+  params: {
+    repository: Repository
+    number: number
+    initialCursor?: string | null
+  },
 ): Promise<string[]> => {
   const paths: string[] = []
-  let cursor: string | null = null
+  let cursor: string | null = params.initialCursor ?? null
   let shouldContinue = true
   while (shouldContinue) {
     const data: {

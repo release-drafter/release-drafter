@@ -67,7 +67,7 @@ const applyConditionSchemaDefaults = (conditionSchema: SchemaNode) => {
 // `_extends` is normalized by the raw config-file schema and stripped while
 // the config chain is composed. Add the same input schema here so editors
 // validate the raw YAML users write.
-function generateDrafterJSONSchema(): JsonSchema.Object {
+export function generateDrafterJSONSchema(): JsonSchema.Object {
   const schema = drafterConfigSchema
     .merge({ '_extends?': extendsDeclarationInputSchema })
     .configure({
@@ -109,7 +109,7 @@ function generateDrafterJSONSchema(): JsonSchema.Object {
   return schema
 }
 
-function generateAutolabelerJSONSchema(): JsonSchema.Object {
+export function generateAutolabelerJSONSchema(): JsonSchema.Object {
   const schema = autolabelerConfigSchema
     .merge({ '_extends?': extendsDeclarationInputSchema })
     .configure({
@@ -168,16 +168,7 @@ async function writeFormatted(filePath: string, content: unknown) {
 if (import.meta.url === pathToFileURL(resolve(process.argv[1] ?? '')).href) {
   const drafterSchema = generateDrafterJSONSchema()
   const autolabelerSchema = generateAutolabelerJSONSchema()
-  if (process.argv.includes('--print')) {
-    process.stdout.write(
-      JSON.stringify({
-        drafter: drafterSchema,
-        autolabeler: autolabelerSchema,
-      }),
-    )
-  } else {
-    await writeFormatted(drafterFilePath, drafterSchema)
-    await writeFormatted(alternateDrafterFilePath, drafterSchema)
-    await writeFormatted(autolabelerFilePath, autolabelerSchema)
-  }
+  await writeFormatted(drafterFilePath, drafterSchema)
+  await writeFormatted(alternateDrafterFilePath, drafterSchema)
+  await writeFormatted(autolabelerFilePath, autolabelerSchema)
 }

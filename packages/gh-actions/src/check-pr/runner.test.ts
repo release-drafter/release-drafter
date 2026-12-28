@@ -272,4 +272,153 @@ describe('check PR runner', () => {
       'Condition 1: title matches, labels do not match. Path predicates are ignored.',
     )
   })
+
+  it('fetches base and proposed configs concurrently while preserving base-then-proposed logs and output', async () => {
+    const startedRefs: string[] = []
+    let releaseBase!: () => void
+    let releaseProposed!: () => void
+    const baseReady = new Promise<void>((resolve) => {
+      releaseBase = resolve
+    })
+    const proposedReady = new Promise<void>((resolve) => {
+      releaseProposed = resolve
+    })
+
+    const value = dependencies('feat: concurrent', [], {
+      payload: payload('feat: concurrent', ['base', 'proposed']),
+      getConfig: vi.fn<RunnerDependencies['getConfig']>(
+        async (_name, _token, ref) => {
+          startedRefs.push(ref ?? '')
+          if (startedRefs.length === 2) {
+            // Resolve proposed first, then base, to verify deterministic ordering.
+            releaseProposed()
+            queueMicrotask(releaseBase)
+          }
+          if (ref === 'main') {
+            await baseReady
+            return parseConfig({
+              categories: [{ title: 'Base', when: { label: 'base' } }],
+            })
+          }
+          await proposedReady
+          return parseConfig({
+            categories: [{ title: 'Proposed', when: { label: 'proposed' } }],
+          })
+        },
+      ),
+    })
+
+    await expect(checkPullRequest(value)).resolves.toBeUndefined()
+    expect(startedRefs).toEqual(['main', 'refs/pull/42/head'])
+    expect(core.setOutput).toHaveBeenCalledWith('labels', '["base"]')
+
+    const messages = vi.mocked(core.info).mock.calls.map(([message]) => message)
+    const baseLoadIndex = messages.indexOf(
+      'Base configuration: loading release-drafter.yml (repository ref: main).',
+    )
+    const proposedLoadIndex = messages.indexOf(
+      'Proposed configuration: loading release-drafter.yml (repository ref: refs/pull/42/head).',
+    )
+    const baseMatchIndex = messages.indexOf(
+      'Base configuration: pull request #42 matches the configuration.',
+    )
+    const proposedMatchIndex = messages.indexOf(
+      'Proposed configuration: pull request #42 matches the configuration.',
+    )
+    expect(baseLoadIndex).toBeGreaterThanOrEqual(0)
+    expect(proposedLoadIndex).toBeGreaterThan(baseLoadIndex)
+    expect(baseMatchIndex).toBeGreaterThan(proposedLoadIndex)
+    expect(proposedMatchIndex).toBeGreaterThan(baseMatchIndex)
+  })
+
+  it('reports failures in base-then-proposed order even when proposed rejects before base', async () => {
+    const startedRefs: string[] = []
+    let releaseBase!: () => void
+    let releaseProposed!: () => void
+    const baseReady = new Promise<void>((resolve) => {
+      releaseBase = resolve
+    })
+    const proposedReady = new Promise<void>((resolve) => {
+      releaseProposed = resolve
+    })
+
+    const value = dependencies('feat: concurrent failure', [], {
+      getConfig: vi.fn<RunnerDependencies['getConfig']>(
+        async (_name, _token, ref) => {
+          startedRefs.push(ref ?? '')
+          if (startedRefs.length === 2) {
+            releaseProposed()
+            queueMicrotask(releaseBase)
+          }
+          if (ref === 'main') {
+            await baseReady
+            throw new Error('base config broken')
+          }
+          await proposedReady
+          throw new Error('proposed config broken')
+        },
+      ),
+    })
+
+    await expect(checkPullRequest(value)).rejects.toThrow(
+      'Base configuration (main): base config broken\nProposed configuration (refs/pull/42/head): proposed config broken',
+    )
+    expect(startedRefs).toEqual(['main', 'refs/pull/42/head'])
+    expect(
+      vi.mocked(core.error).mock.calls.map(([message]) => message),
+    ).toEqual([
+      'Base configuration (main): base config broken',
+      'Proposed configuration (refs/pull/42/head): proposed config broken',
+    ])
+    expect(core.setOutput).not.toHaveBeenCalled()
+  })
+
+  it('logs base match before proposed error when proposed rejects first', async () => {
+    const startedRefs: string[] = []
+    let releaseBase!: () => void
+    let releaseProposed!: () => void
+    const baseReady = new Promise<void>((resolve) => {
+      releaseBase = resolve
+    })
+    const proposedReady = new Promise<void>((resolve) => {
+      releaseProposed = resolve
+    })
+
+    const value = dependencies('feat: title', [], {
+      getConfig: vi.fn<RunnerDependencies['getConfig']>(
+        async (_name, _token, ref) => {
+          startedRefs.push(ref ?? '')
+          if (startedRefs.length === 2) {
+            releaseProposed()
+            queueMicrotask(releaseBase)
+          }
+          if (ref === 'main') {
+            await baseReady
+            return parseConfig({
+              categories: [
+                {
+                  title: 'Features',
+                  when: { conventional: { type: 'feat' } },
+                },
+              ],
+            })
+          }
+          await proposedReady
+          throw new Error('proposed failed fast')
+        },
+      ),
+    })
+
+    await expect(checkPullRequest(value)).rejects.toThrow(
+      'Proposed configuration (refs/pull/42/head): proposed failed fast',
+    )
+    expect(core.info).toHaveBeenCalledWith(
+      'Base configuration: pull request #42 matches the configuration.',
+    )
+    expect(core.error).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(core.info).mock.invocationCallOrder.at(-1)).toBeLessThan(
+      vi.mocked(core.error).mock.invocationCallOrder[0],
+    )
+    expect(core.setOutput).not.toHaveBeenCalled()
+  })
 })
