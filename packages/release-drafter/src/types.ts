@@ -181,6 +181,18 @@ export interface UpdateReleaseRequest {
   payload: ReleasePayload
 }
 
+export interface UploadReleaseAssetsRequest {
+  repository: Repository
+  release: Release
+  /** Map of asset upload name to local file path. */
+  assets: ReadonlyMap<string, string>
+  isNewRelease?: boolean
+  concurrency?: number
+  maxRetries?: number
+  retryBaseDelayMs?: number
+  signal?: AbortSignal
+}
+
 /**
  * Forge operations required by Release Drafter.
  *
@@ -190,12 +202,14 @@ export interface UpdateReleaseRequest {
 export interface ForgeAdapter {
   readonly capabilities: {
     draftReleases: boolean
+    releaseAssets?: boolean
   }
   listReleases(params: ListReleasesRequest): Promise<Release[]>
   findChanges(params: FindChangesRequest): Promise<ChangeSet>
   resolveCommitish(params: ResolveCommitishRequest): Promise<string>
   createRelease(params: CreateReleaseRequest): Promise<Release>
   updateRelease(params: UpdateReleaseRequest): Promise<Release>
+  uploadReleaseAssets?(params: UploadReleaseAssetsRequest): Promise<void>
 }
 
 export type ForgeName = 'github' | 'gitea' | 'forgejo' | 'gitlab'
@@ -212,6 +226,7 @@ interface CommonForgeAdapterOptions {
 
 export interface RestForgeAdapterLimits {
   timeoutMs: number
+  uploadTimeoutMs: number
   maxResponseBytes: number
   maxComparisonBytes: number
   maxComparisonCommits: number
@@ -407,4 +422,6 @@ export interface DraftReleaseOptions {
   input: ReleaseInput
   repository: Repository
   logger?: Logger
+  /** Optional map of asset upload name to local file path. */
+  assets?: ReadonlyMap<string, string>
 }

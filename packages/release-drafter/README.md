@@ -68,6 +68,8 @@ Options:
       --publish [true|false]   Publish the release when true (default: false)
       --prerelease [true|false]
       --latest [true|false|legacy]
+      --files <glob>           Release asset glob(s); repeatable or multiline
+      --if-no-files-found <m>  Unmatched --files: warn (default), error, ignore
       --json                   Write one JSON result document to stdout
       --forge <name>           github, gitea, forgejo, or gitlab
       --server-url <url>       Forge web URL
@@ -91,6 +93,20 @@ GitLab Releases do not support drafts or prerelease semantics. For GitLab,
 `--publish false` calculates and returns the proposed release without writing
 it. `--publish true` creates or updates a non-prerelease release. A prerelease
 payload is rejected before any GitLab request is sent.
+
+Use `--files` to upload local build outputs as release assets across GitHub,
+Gitea, Forgejo, and GitLab. Repeat `--files` or pass newline-separated glob
+patterns relative to the current working directory. Use `--if-no-files-found`
+(`warn` by default, `error`, or `ignore`) to control how unmatched patterns are
+handled.
+
+- On GitHub, Gitea, and Forgejo, `--publish true` with `--files` drafts the
+  release, uploads assets, and then publishes the release.
+- On GitLab, `--publish true` with `--files` creates or updates the release,
+  uploads each file to the project's Generic Package Registry (under package
+  `release-assets`), and attaches a `package` release asset link.
+- In `--dry-run` mode (or GitLab with `--publish false`), matched files are
+  logged to stderr without writing anything.
 
 ### Examples
 
@@ -132,6 +148,16 @@ npx release-drafter owner/repo \
   --publish false \
   --prerelease false \
   --latest true
+```
+
+Upload release assets with repeatable globs:
+
+```sh
+npx release-drafter owner/repo \
+  --publish true \
+  --files 'dist/*.zip' \
+  --files 'dist/checksums.txt' \
+  --if-no-files-found error
 ```
 
 ### Check a pull request
@@ -325,6 +351,9 @@ forge-neutral:
 - `repository` identifies the target. The package does not read the target from
   GitHub Actions state.
 - `logger` is optional. Omitting it uses a no-op logger.
+- `assets` is optional. Pass a `Map<string, string>` of upload names to local
+  file paths to upload release assets through adapters that implement
+  `uploadReleaseAssets`.
 
 `loadConfig(options)` loads `.github/release-drafter.yml` from the repository's
 default branch through the supplied adapter. It supports the same YAML/JSON

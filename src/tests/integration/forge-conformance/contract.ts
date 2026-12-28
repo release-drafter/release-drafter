@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import type {
   FindChangesRequest,
   ForgeAdapter,
@@ -29,6 +32,9 @@ export type ForgeConformanceExtensions = {
   getRepositoryConfig?: () => Promise<string>
   expectedRepositoryConfig?: string
   inspectReleaseBody?: (release: Release) => Promise<string>
+  inspectReleaseAssets?: (
+    release: Release,
+  ) => Promise<ReadonlyArray<{ name: string; content: string }>>
   deleteRelease?: (release: Release) => Promise<void>
 }
 
@@ -146,6 +152,66 @@ export const defineForgeAdapterConformance = ({
         }
       }
     })
+
+    // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
+    if (extensions.inspectReleaseAssets && adapter.uploadReleaseAssets) {
+      it('uploads and replaces release assets', async () => {
+        const dir = await mkdtemp(
+          path.join(tmpdir(), 'release-drafter-conformance-assets-'),
+        )
+        let created: Release | undefined
+        try {
+          const helloFile = path.join(dir, 'hello.txt')
+          const notesFile = path.join(dir, 'notes.txt')
+          await writeFile(helloFile, 'v1 content')
+          await writeFile(notesFile, 'release notes')
+
+          created = await adapter.createRelease({
+            repository,
+            payload: fixture.createPayload,
+          })
+
+          await adapter.uploadReleaseAssets!({
+            repository,
+            release: created,
+            assets: new Map([
+              ['hello.txt', helloFile],
+              ['notes.txt', notesFile],
+            ]),
+            isNewRelease: true,
+          })
+
+          const initialAssets = await extensions.inspectReleaseAssets!(created)
+          expect(
+            [...initialAssets].sort((a, b) => a.name.localeCompare(b.name)),
+          ).toEqual([
+            { name: 'hello.txt', content: 'v1 content' },
+            { name: 'notes.txt', content: 'release notes' },
+          ])
+
+          await writeFile(helloFile, 'v2 content')
+          await adapter.uploadReleaseAssets!({
+            repository,
+            release: created,
+            assets: new Map([['hello.txt', helloFile]]),
+            isNewRelease: false,
+          })
+
+          const replacedAssets = await extensions.inspectReleaseAssets!(created)
+          expect(
+            [...replacedAssets].sort((a, b) => a.name.localeCompare(b.name)),
+          ).toEqual([
+            { name: 'hello.txt', content: 'v2 content' },
+            { name: 'notes.txt', content: 'release notes' },
+          ])
+        } finally {
+          await rm(dir, { recursive: true, force: true })
+          if (created && extensions.deleteRelease) {
+            await extensions.deleteRelease(created)
+          }
+        }
+      })
+    }
 
     // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
     if (extensions.getDefaultBranch) {

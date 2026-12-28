@@ -63,6 +63,7 @@ export const draftRelease = async (
     input: options.input,
     logger: options.logger ?? releaseDrafterCore.noopLogger,
     repository: options.repository,
+    ...(options.assets ? { assets: options.assets } : {}),
   })) as DraftReleaseResult
 
   return {

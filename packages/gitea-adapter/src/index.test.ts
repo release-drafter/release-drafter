@@ -21,7 +21,10 @@ describe('Gitea profile', () => {
       return new Response(JSON.stringify({ total_commits: 0, commits: [] }))
     })
     const adapter = new GiteaAdapter({ token: 'gitea-token', fetch })
-    expect(adapter.capabilities).toEqual({ draftReleases: true })
+    expect(adapter.capabilities).toEqual({
+      draftReleases: true,
+      releaseAssets: true,
+    })
     expect(giteaProfile.qualifiedRefMode).toBe('normalize')
     expect(giteaProfile.response.pullRequestList.authorParameter).toBe('poster')
     await expect(

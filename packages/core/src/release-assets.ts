@@ -1,6 +1,8 @@
 import { glob, open, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  computeRetryDelayMs,
+  createAbortError,
   isAbortError,
   parseRateLimitDelayMs,
   waitWithAbort,
@@ -43,6 +45,72 @@ export const waitForRetry = async (
     return !signal.aborted
   } catch {
     return false
+  }
+}
+
+export type RetryAssetOperationParams = {
+  description: string
+  maxRetries: number
+  retryBaseDelayMs: number
+  maxRetryDelayMs?: number
+  signal: AbortSignal
+  logger: Logger
+  getRetryInfo: (
+    error: unknown,
+  ) => { status?: number; headers?: Record<string, unknown> } | undefined
+  operation: (attempt: number) => Promise<void>
+  onRetry?: (attempt: number) => Promise<void>
+  transformFinalError?: (error: unknown) => unknown
+}
+
+export const retryAssetOperation = async (
+  params: RetryAssetOperationParams,
+): Promise<void> => {
+  const {
+    description,
+    maxRetries,
+    retryBaseDelayMs,
+    maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
+    signal,
+    logger,
+    getRetryInfo,
+    operation,
+    onRetry,
+    transformFinalError,
+  } = params
+
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await operation(attempt)
+      return
+    } catch (error) {
+      const retryInfo = isAbortError(error) ? undefined : getRetryInfo(error)
+      const retryable =
+        retryInfo !== undefined &&
+        isRetryableUploadStatus(retryInfo.status, retryInfo.headers)
+      if (!retryable || attempt >= maxRetries) {
+        throw transformFinalError ? transformFinalError(error) : error
+      }
+      if (signal.aborted) return
+      const delayMs = computeRetryDelayMs({
+        attempt,
+        retryAfterMs: parseRateLimitDelayMs(
+          retryInfo.headers,
+          retryInfo.status,
+        ),
+        baseDelayMs: retryBaseDelayMs,
+        maxDelayMs: maxRetryDelayMs,
+      })
+      logger.warning(
+        `${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
+      )
+      const shouldContinue = await waitForRetry(delayMs, signal)
+      if (!shouldContinue) return
+      if (onRetry) {
+        await onRetry(attempt)
+        if (signal.aborted) return
+      }
+    }
   }
 }
 
@@ -277,7 +345,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   } = params
   if (items.length === 0) return
   if (signal?.aborted) {
-    throw signal.reason
+    throw createAbortError(signal)
   }
 
   const normalizedConcurrency =
@@ -336,6 +404,6 @@ export const runConcurrentAssetUploads = async <Item>(params: {
     throw errors[firstErrorIndex]
   }
   if (signal?.aborted) {
-    throw signal.reason
+    throw createAbortError(signal)
   }
 }

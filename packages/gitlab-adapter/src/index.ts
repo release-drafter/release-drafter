@@ -20,6 +20,7 @@ import {
   stripBranchRefPrefix,
   trimTrailingSlashes,
   type UpdateReleaseRequest,
+  type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
   GitLabClient,
@@ -27,11 +28,17 @@ import {
   type GitLabMergeRequest,
   type GitLabRelease,
 } from './gitlab-client.ts'
+import { uploadGitLabReleaseAssets } from './release-assets.ts'
 import {
   defaultGitLabAdapterLimits,
   type GitLabAdapterOptions,
 } from './types.ts'
 
+export {
+  GITLAB_RELEASE_ASSETS_PACKAGE_NAME,
+  sanitizeGitLabPackageFileName,
+  sanitizeGitLabPackageVersion,
+} from './release-assets.ts'
 export {
   defaultGitLabAdapterLimits,
   type GitLabAdapterLimits,
@@ -153,7 +160,10 @@ const normalizeRelease = (release: GitLabRelease): Release => {
 }
 
 export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
-  readonly capabilities = { draftReleases: false } as const
+  readonly capabilities = {
+    draftReleases: false,
+    releaseAssets: true,
+  } as const
 
   constructor(private readonly options: GitLabAdapterOptions) {}
 
@@ -562,5 +572,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       client.budget(),
     )
     return normalizeRelease(response.data)
+  }
+
+  async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
+    await uploadGitLabReleaseAssets(this.client(params.repository), params)
   }
 }

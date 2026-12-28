@@ -14,6 +14,12 @@ type RestEndpointProfile = {
   pull(repository: Repository, number: number): string
   releases(repository: Repository): string
   release(repository: Repository, id: string | number): string
+  releaseAssets(repository: Repository, releaseId: string | number): string
+  releaseAsset(
+    repository: Repository,
+    releaseId: string | number,
+    assetId: string | number,
+  ): string
 }
 
 type RestResponseProfile = {
@@ -38,6 +44,7 @@ type RestResponseProfile = {
 export type RestForgeProfile = {
   readonly capabilities: {
     draftReleases: boolean
+    releaseAssets?: boolean
   }
   readonly qualifiedRefMode: 'normalize' | 'preserve'
   readonly apiPath: string
@@ -48,6 +55,7 @@ export type RestForgeProfile = {
 
 export type RestAdapterLimits = {
   timeoutMs: number
+  uploadTimeoutMs: number
   maxResponseBytes: number
   maxComparisonBytes: number
   maxComparisonCommits: number
@@ -128,6 +136,11 @@ export type RestRelease = {
   html_url?: string | null
   url?: string | null
   upload_url?: string | null
+}
+
+export type RestReleaseAsset = {
+  id?: string | number
+  name?: string | null
 }
 
 export type RestRepository = {

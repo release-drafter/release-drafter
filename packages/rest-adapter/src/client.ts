@@ -1,4 +1,6 @@
 import {
+  type BoundedPageInfo,
+  createAbortError,
   formatErrorMessage,
   type Logger,
   mapConcurrent,
@@ -20,6 +22,7 @@ export { mapConcurrent }
 
 export const defaultRestAdapterLimits: RestAdapterLimits = {
   timeoutMs: 10_000,
+  uploadTimeoutMs: 300_000,
   maxResponseBytes: 2 * 1024 * 1024,
   maxComparisonBytes: 10 * 1024 * 1024,
   maxComparisonCommits: 499,
@@ -29,6 +32,22 @@ export const defaultRestAdapterLimits: RestAdapterLimits = {
   maxChangedFiles: 1_000,
   maxRequestsPerOperation: 500,
   concurrency: 4,
+}
+
+export class RestHttpError extends Error {
+  readonly status: number
+  readonly headers: Record<string, string>
+
+  constructor(
+    message: string,
+    status: number,
+    headers: Record<string, string>,
+  ) {
+    super(message)
+    this.name = 'RestHttpError'
+    this.status = status
+    this.headers = headers
+  }
 }
 
 export class RequestBudget {
@@ -89,47 +108,54 @@ export class RestClient {
     }
   }
 
-  newBudget() {
-    return new RequestBudget(this.limits.maxRequestsPerOperation)
+  newBudget(maximum = this.limits.maxRequestsPerOperation) {
+    return new RequestBudget(maximum)
   }
 
   url(repository: Repository, path: string) {
     return `${deriveApiUrl(this.profile, this.options, repository)}${path}`
   }
 
-  async requestJson<T>(params: {
+  private async executeRequest<T>(params: {
     repository: Repository
     path: string
     budget: RequestBudget
-    method?: 'GET' | 'POST' | 'PATCH'
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
     query?: Record<string, string | number | boolean | undefined>
-    body?: unknown
+    headers?: Record<string, string>
+    body?: string | FormData
+    timeoutMs: number
     maxBytes?: number
     notFound?: 'return-undefined' | 'throw'
-  }): Promise<{ data: T; headers: Headers } | undefined> {
+    signal?: AbortSignal
+  }): Promise<{ data: T; headers: Headers; status: number } | undefined> {
+    if (params.signal?.aborted) {
+      throw createAbortError(params.signal)
+    }
     params.budget.take()
     const url = new URL(this.url(params.repository, params.path))
     for (const [name, value] of Object.entries(params.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value))
     }
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), this.limits.timeoutMs)
-    const method = params.method ?? 'GET'
+    const timeoutController = new AbortController()
+    const timeout = setTimeout(
+      () => timeoutController.abort(),
+      params.timeoutMs,
+    )
+    const requestSignal = params.signal
+      ? AbortSignal.any([timeoutController.signal, params.signal])
+      : timeoutController.signal
     const maxBytes = params.maxBytes ?? this.limits.maxResponseBytes
     try {
       const response = await this.fetch(url, {
-        method,
-        signal: controller.signal,
+        method: params.method,
+        signal: requestSignal,
         headers: {
           Accept: 'application/json',
           Authorization: this.profile.authHeader(this.token),
-          ...(params.body === undefined
-            ? {}
-            : { 'Content-Type': 'application/json' }),
+          ...params.headers,
         },
-        ...(params.body === undefined
-          ? {}
-          : { body: JSON.stringify(params.body) }),
+        ...(params.body === undefined ? {} : { body: params.body }),
       })
       const bytes = await readBoundedBody(response, maxBytes, 'REST')
       const text = new TextDecoder().decode(bytes)
@@ -138,30 +164,98 @@ export class RestClient {
       }
       if (!response.ok) {
         const safeBody = redactToken(text, this.token).slice(0, 500)
-        throw new Error(
-          `REST ${method} request failed with ${response.status}${safeBody ? `: ${safeBody}` : ''}`,
+        throw new RestHttpError(
+          `REST ${params.method} request failed with ${response.status}${safeBody ? `: ${safeBody}` : ''}`,
+          response.status,
+          Object.fromEntries(response.headers.entries()),
         )
       }
-      if (!text) return { data: undefined as T, headers: response.headers }
+      if (!text) {
+        return {
+          data: undefined as T,
+          headers: response.headers,
+          status: response.status,
+        }
+      }
       try {
-        return { data: JSON.parse(text) as T, headers: response.headers }
+        return {
+          data: JSON.parse(text) as T,
+          headers: response.headers,
+          status: response.status,
+        }
       } catch (error) {
         throw new Error(
-          `REST ${method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
+          `REST ${params.method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
         )
       }
     } catch (error) {
-      const timedOut = controller.signal.aborted
+      if (error instanceof RestHttpError) throw error
+      if (params.signal?.aborted && !timeoutController.signal.aborted) {
+        throw createAbortError(params.signal)
+      }
+      const timedOut = timeoutController.signal.aborted
       const detail = redactToken(formatErrorMessage(error), this.token)
       if (detail.startsWith('REST ')) throw new Error(detail)
       throw new Error(
         timedOut
-          ? `REST ${method} request timed out after ${this.limits.timeoutMs}ms`
-          : `REST ${method} request failed: ${detail}`,
+          ? `REST ${params.method} request timed out after ${params.timeoutMs}ms`
+          : `REST ${params.method} request failed: ${detail}`,
       )
     } finally {
       clearTimeout(timeout)
     }
+  }
+
+  async requestJson<T>(params: {
+    repository: Repository
+    path: string
+    budget: RequestBudget
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+    query?: Record<string, string | number | boolean | undefined>
+    body?: unknown
+    maxBytes?: number
+    notFound?: 'return-undefined' | 'throw'
+    signal?: AbortSignal
+  }): Promise<{ data: T; headers: Headers } | undefined> {
+    const result = await this.executeRequest<T>({
+      repository: params.repository,
+      path: params.path,
+      budget: params.budget,
+      method: params.method ?? 'GET',
+      query: params.query,
+      headers:
+        params.body === undefined
+          ? undefined
+          : { 'Content-Type': 'application/json' },
+      body: params.body === undefined ? undefined : JSON.stringify(params.body),
+      timeoutMs: this.limits.timeoutMs,
+      maxBytes: params.maxBytes,
+      notFound: params.notFound,
+      signal: params.signal,
+    })
+    return result ? { data: result.data, headers: result.headers } : undefined
+  }
+
+  async uploadFormData<T>(params: {
+    repository: Repository
+    path: string
+    budget: RequestBudget
+    query?: Record<string, string | number | boolean | undefined>
+    formData: FormData
+    maxBytes?: number
+    signal?: AbortSignal
+  }): Promise<{ data: T; headers: Headers; status: number }> {
+    return (await this.executeRequest<T>({
+      repository: params.repository,
+      path: params.path,
+      budget: params.budget,
+      method: 'POST',
+      query: params.query,
+      body: params.formData,
+      timeoutMs: this.limits.uploadTimeoutMs,
+      maxBytes: params.maxBytes,
+      signal: params.signal,
+    })) as { data: T; headers: Headers; status: number }
   }
 
   async paginate<T>(params: {
@@ -171,7 +265,13 @@ export class RestClient {
     query?: Record<string, string | number | boolean | undefined>
     maxItems?: number
     pageSize?: number
-    shouldStop?: (items: readonly T[], allItems: readonly T[]) => boolean
+    allowTotalChange?: boolean
+    signal?: AbortSignal
+    shouldStop?: (
+      items: readonly T[],
+      allItems: readonly T[],
+      pageInfo: BoundedPageInfo,
+    ) => boolean
   }): Promise<T[]> {
     const maximum = params.maxItems ?? this.limits.maxItemsPerList
     const pageSize = params.pageSize ?? this.limits.pageSize
@@ -186,12 +286,14 @@ export class RestClient {
       maxPages: this.limits.maxPages,
       maxItems: maximum,
       pageSize,
+      allowTotalChange: params.allowTotalChange,
       shouldStop: params.shouldStop,
       fetchPage: async (page) => {
         const response = await this.requestJson<T[]>({
           repository: params.repository,
           path: params.path,
           budget: params.budget,
+          signal: params.signal,
           query: {
             ...params.query,
             [pagination.pageParameter]: page,

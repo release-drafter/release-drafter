@@ -1,4 +1,4 @@
-import { $ as failsWith, At as isAbortError, B as lowercaseString, Bt as info, C as union1k1fv9g0ordwelApply, Ct as transformedInApply, D as union70lvwf156dqqyNode, Dt as extractLabelNames, E as union70lvwf156dqqyApply, Et as computeRetryDelayMs, Ft as stripBranchRefPrefix, G as checkInput, H as checkDigest, It as stripTagPrefix, K as contextualValidatorPrototype, Lt as trimTrailingSlashes, M as domainahiy0c0rn7cmrAllows, Mt as normalizeDelayMs, Nt as normalizeRetries, O as union70lvwf156dqqyTransform, Ot as formatErrorMessage, Pt as parseRateLimitDelayMs, Rt as waitWithAbort, S as union1k1fv9g0ordwelAllows, St as throwOnDefault, T as union70lvwf156dqqyAllows, U as checkFacts, V as applyNodeErrors, Vt as setFailed, X as failsIn, _ as writeActionOutputs, _t as pipeApplied, a as getGitHubAdapterOptions, b as sharedActionInputDefinition, bt as setPrototypeOf, c as getGitHubOctokit, ct as addErrors, d as createGitHubOctokit, dt as copyOf, et as freeze, f as deriveEndpoints, g as parseActionInputs, gt as missingTextOf, h as defineActionInputNames, i as actionLogger, j as create1qlp00v14uo0jp, jt as mapConcurrent, k as noopLogger, kt as getNextLinkUrl, l as getRepository, lt as addMorphErrs, m as context, mt as keepOwn, nt as type, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as failsVal, q as describeShape, rt as unfrozenMeta, st as Traversal, tt as siteOf, u as createGitHubGraphql, ut as computeDefaultValueMorph, v as actionBooleanSchema, vt as runtimeConfig, w as union1k1fv9g0ordwelTransform, wt as transformsValid, x as intersectionva77sf1b4nkweAllows, y as actionLatestSchema, yt as setOwnValue } from "../../chunks/config.js";
+import { $ as failsWith, At as getNextLinkUrl, B as lowercaseString, C as union1k1fv9g0ordwelApply, Ct as transformedInApply, D as union70lvwf156dqqyNode, Dt as createAbortError, E as union70lvwf156dqqyApply, Et as computeRetryDelayMs, Ft as parseRateLimitDelayMs, G as checkInput, H as checkDigest, Ht as setFailed, It as stripBranchRefPrefix, K as contextualValidatorPrototype, Lt as stripTagPrefix, M as domainahiy0c0rn7cmrAllows, Mt as mapConcurrent, Nt as normalizeDelayMs, O as union70lvwf156dqqyTransform, Ot as extractLabelNames, Pt as normalizeRetries, Rt as trimTrailingSlashes, S as union1k1fv9g0ordwelAllows, St as throwOnDefault, T as union70lvwf156dqqyAllows, U as checkFacts, V as applyNodeErrors, Vt as info, X as failsIn, _ as writeActionOutputs, _t as pipeApplied, a as getGitHubAdapterOptions, b as sharedActionInputDefinition, bt as setPrototypeOf, c as getGitHubOctokit, ct as addErrors, d as createGitHubOctokit, dt as copyOf, et as freeze, f as deriveEndpoints, g as parseActionInputs, gt as missingTextOf, h as defineActionInputNames, i as actionLogger, j as create1qlp00v14uo0jp, jt as isAbortError, k as noopLogger, kt as formatErrorMessage, l as getRepository, lt as addMorphErrs, m as context, mt as keepOwn, nt as type, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as failsVal, q as describeShape, rt as unfrozenMeta, st as Traversal, tt as siteOf, u as createGitHubGraphql, ut as computeDefaultValueMorph, v as actionBooleanSchema, vt as runtimeConfig, w as union1k1fv9g0ordwelTransform, wt as transformsValid, x as intersectionva77sf1b4nkweAllows, y as actionLatestSchema, yt as setOwnValue, zt as waitWithAbort } from "../../chunks/config.js";
 import { A as changeTitle, C as isIncludedByPreCategories, D as changeDate, E as semverIncrementPriority, M as commitAuthors, N as pullRequestKey$1, O as changeForCategory, P as splitCommitMessage, S as highestSemverIncrement, T as needsPullRequestChangedFiles, _ as evaluateCategories, a as COERCE, b as getChangelogCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeReference, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as evaluateChanges, x as getVersionResolverCategories, y as filterChangesByPreCategories } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -998,6 +998,23 @@ ${renderTemplate({
 	} catch {
 		return !1;
 	}
+}, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
+	for (let attempt = 0;; attempt += 1) try {
+		await operation(attempt);
+		return;
+	} catch (error) {
+		let retryInfo = isAbortError(error) ? void 0 : getRetryInfo(error);
+		if (!(retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		if (signal.aborted) return;
+		let delayMs = computeRetryDelayMs({
+			attempt,
+			retryAfterMs: parseRateLimitDelayMs(retryInfo.headers, retryInfo.status),
+			baseDelayMs: retryBaseDelayMs,
+			maxDelayMs: maxRetryDelayMs
+		});
+		if (logger.warning(`${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
+	}
 }, getReadableFileSize = async (file) => {
 	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
 	let handle = await open(file, "r");
@@ -1078,7 +1095,7 @@ ${renderTemplate({
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = 5, signal, worker } = params;
 	if (items.length === 0) return;
-	if (signal?.aborted) throw signal.reason;
+	if (signal?.aborted) throw createAbortError(signal);
 	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
 		failed = !0, retryController.abort(signal?.reason);
 	};
@@ -1106,7 +1123,7 @@ ${renderTemplate({
 	}
 	let firstErrorIndex = hasError.indexOf(!0);
 	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
-	if (signal?.aborted) throw signal.reason;
+	if (signal?.aborted) throw createAbortError(signal);
 }, semver = /^[v^~<>=]*?(\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+))?(?:-([\da-z\-]+(?:\.[\da-z\-]+)*))?(?:\+[\da-z\-]+(?:\.[\da-z\-]+)*)?)?)?$/i, validateAndParse = (version) => {
 	if (typeof version != "string") throw TypeError("Invalid argument expected string");
 	let match = version.match(semver);
@@ -1314,7 +1331,7 @@ ${renderTemplate({
 }, getErrorHeaders = (error) => {
 	let headers = error?.response?.headers;
 	return typeof headers == "object" && headers ? headers : void 0;
-}, isRetryableUploadError = (error) => !isAbortError(error) && isRetryableUploadStatus(getErrorStatus(error), getErrorHeaders(error)), buildAssetUploadUrl = (uploadUrl, name) => {
+}, buildAssetUploadUrl = (uploadUrl, name) => {
 	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
 	return url.searchParams.set("name", name), url.toString();
 }, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), listReleaseAssets = async (params) => {
@@ -1360,10 +1377,18 @@ ${renderTemplate({
 	}
 }, uploadAssetWithRetries = async (params) => {
 	let { file, name, uploadUrl, octokit, owner, repo, releaseId, logger, maxRetries, retryBaseDelayMs, retrySignal, uploadSignal } = params, size = params.initialSize;
-	for (let attempt = 0;; attempt += 1) {
-		let fileStream = createReadStream(file);
-		try {
-			let response;
+	await retryAssetOperation({
+		description: `Uploading release asset ${name}`,
+		maxRetries,
+		retryBaseDelayMs,
+		signal: retrySignal,
+		logger,
+		getRetryInfo: (error) => ({
+			status: getErrorStatus(error),
+			headers: getErrorHeaders(error)
+		}),
+		operation: async () => {
+			let fileStream = createReadStream(file), response;
 			try {
 				response = await octokit.request({
 					method: "POST",
@@ -1382,26 +1407,18 @@ ${renderTemplate({
 				fileStream.destroyed || fileStream.destroy();
 			}
 			if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
-			return;
-		} catch (error) {
-			if (!isRetryableUploadError(error) || attempt >= maxRetries) throw error;
-			if (retrySignal.aborted) return;
-			let status = getErrorStatus(error), delayMs = computeRetryDelayMs({
-				attempt,
-				retryAfterMs: parseRateLimitDelayMs(getErrorHeaders(error), status),
-				baseDelayMs: retryBaseDelayMs,
-				maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS
-			});
-			if (logger.warning(`Uploading release asset ${name} failed (status ${status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, retrySignal) || (size = await getReadableFileSize(file), retrySignal.aborted) || (await deleteAssetsByName({
+		},
+		onRetry: async () => {
+			size = await getReadableFileSize(file), retrySignal.aborted || await deleteAssetsByName({
 				octokit,
 				owner,
 				repo,
 				releaseId,
 				name,
 				signal: retrySignal
-			}), retrySignal.aborted)) return;
+			});
 		}
-	}
+	});
 }, collectExistingAssetIds = (existingAssetIds, name) => {
 	let matched = new Set();
 	for (let key of getMatchingAssetKeys(name)) {
@@ -1414,7 +1431,7 @@ ${renderTemplate({
 	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
 	let entries = [...assets];
 	if (entries.length === 0) return;
-	if (signal?.aborted) throw signal.reason;
+	if (signal?.aborted) throw createAbortError(signal);
 	assertUniqueUploadAssetNames(entries, sanitizeReleaseAssetName);
 	let owner = repository.owner, repo = repository.name, releaseId = Number(release.id), existingAssetIds = new Map();
 	if (!isNewRelease) {

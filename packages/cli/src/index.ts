@@ -8,15 +8,19 @@ import {
   evaluatePullRequest,
   type ForgeAdapter,
   formatErrorMessage,
+  type IfNoFilesFound,
   type LatestReleaseSetting,
   type LocalConfigFileReader,
   type Logger,
   loadConfig,
   mergeInputAndConfig,
   type ParsedConfig,
+  parseFilePatterns,
   type PullRequestReader,
   type ReleaseInput,
   type Repository,
+  resolveReleaseAssets,
+  sanitizeReleaseAssetName,
   trimTrailingSlashes,
 } from '@release-drafter/core'
 import { ForgejoAdapter } from '@release-drafter/forgejo-adapter'
@@ -28,6 +32,7 @@ import {
 import {
   GitLabAdapter,
   type GitLabAdapterOptions,
+  sanitizeGitLabPackageFileName,
 } from '@release-drafter/gitlab-adapter'
 import type { RestAdapterOptions } from '@release-drafter/rest-adapter'
 export const CLI_PACKAGE_NAME = '@release-drafter/cli' as const
@@ -60,6 +65,7 @@ export type DraftFunction = (params: {
   input: ReleaseInput
   logger: Logger
   repository: Repository
+  assets?: ReadonlyMap<string, string>
 }) => Promise<DraftReleaseResult>
 
 export type CliDependencies = {
@@ -91,6 +97,8 @@ type ParsedOptions = {
   publish: boolean
   prerelease?: boolean
   latest?: LatestReleaseSetting
+  files: string[]
+  ifNoFilesFound: IfNoFilesFound
   json: boolean
   serverUrl: string
   apiUrl?: string
@@ -118,6 +126,8 @@ Options:
       --publish [true|false]   Publish the release when true (default: false)
       --prerelease [true|false]
       --latest [true|false|legacy]
+      --files <glob>           Release asset glob(s); repeatable or multiline
+      --if-no-files-found <m>  Unmatched --files: warn (default), error, ignore
       --json                   Write one JSON result document to stdout
       --forge <name>           github, gitea, forgejo, or gitlab
       --server-url <url>       Forge web URL
@@ -183,6 +193,8 @@ const OPTION_DEFINITIONS = {
   publish: { type: 'string' },
   prerelease: { type: 'string' },
   latest: { type: 'string' },
+  files: { type: 'string', multiple: true },
+  'if-no-files-found': { type: 'string' },
   json: { type: 'boolean', default: false },
   forge: { type: 'string' },
   'server-url': { type: 'string' },
@@ -220,6 +232,19 @@ const parseOptionalLatest = (
   } catch {
     throw new UsageError('--latest must be true, false, or legacy.')
   }
+}
+
+const parseIfNoFilesFound = (value: string | undefined): IfNoFilesFound => {
+  if (value === undefined) return 'warn'
+  const normalized = value.toLowerCase()
+  if (
+    normalized === 'warn' ||
+    normalized === 'error' ||
+    normalized === 'ignore'
+  ) {
+    return normalized
+  }
+  throw new UsageError('--if-no-files-found must be warn, error, or ignore.')
 }
 
 const parseUrl = (value: string | undefined, option: string) => {
@@ -394,7 +419,9 @@ const parseCommandLine = (argv: readonly string[]) => {
       values['dry-run'] ||
       values.publish !== undefined ||
       values.prerelease !== undefined ||
-      values.latest !== undefined)
+      values.latest !== undefined ||
+      (values.files !== undefined && values.files.length > 0) ||
+      values['if-no-files-found'] !== undefined)
   )
     throw new UsageError(
       'Release drafting options cannot be used with check-pr.',
@@ -423,6 +450,8 @@ const parseCommandLine = (argv: readonly string[]) => {
     // Existing parse handling for a mixed-type input (`boolean | 'legacy'`).
     // Generalize if another input needs the same pattern.
     latest: parseOptionalLatest(values.latest),
+    files: parseFilePatterns(values.files),
+    ifNoFilesFound: parseIfNoFilesFound(values['if-no-files-found']),
     json: values.json,
     serverUrl,
     apiUrl,
@@ -714,12 +743,27 @@ export async function runCli(
         ? { version: options.releaseVersion }
         : {}),
     }
+    const assetNameSanitizer =
+      options.forge === 'gitlab'
+        ? sanitizeGitLabPackageFileName
+        : options.forge === 'github'
+          ? sanitizeReleaseAssetName
+          : (name: string) => name
+    const assets =
+      options.files.length > 0
+        ? await resolveReleaseAssets(options.files, options.ifNoFilesFound, {
+            cwd,
+            logger,
+            sanitizeName: assetNameSanitizer,
+          })
+        : new Map<string, string>()
     const result = await draft({
       adapter,
       config,
       input,
       logger,
       repository: options.repository,
+      ...(assets.size > 0 ? { assets } : {}),
     })
     if (options.json) {
       writeLine(stdout, JSON.stringify(resultDocument(result)))

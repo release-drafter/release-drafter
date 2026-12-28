@@ -12,5 +12,5 @@ export const FORGE_IMAGES = {
   // applied, built by https://github.com/jetersen/gitlab-ce-warm from
   // seeds/release-drafter.sh.
   gitlab:
-    'ghcr.io/jetersen/gitlab-ce-warm:19.4.1-ce.0-release-drafter@sha256:d4d558a1ad380ecd56f9babb399b56d92d272b93e61eb3d5df0d90c232b87b6c',
+    'ghcr.io/jetersen/gitlab-ce-warm:19.7.0-ce.0-release-drafter@sha256:320337bd693006974644de85f159bc30ace725d2e3700ee2a367225a786627bc',
 } as const

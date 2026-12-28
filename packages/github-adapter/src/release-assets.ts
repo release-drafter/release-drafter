@@ -2,24 +2,20 @@ import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import {
   assertUniqueUploadAssetNames,
-  computeRetryDelayMs,
+  createAbortError,
   DEFAULT_UPLOAD_CONCURRENCY,
-  DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
   DEFAULT_UPLOAD_RETRIES,
   DEFAULT_UPLOAD_RETRY_BASE_MS,
   getNextLinkUrl,
   getReadableFileSize,
-  isAbortError,
-  isRetryableUploadStatus,
   type Logger,
   noopLogger,
   normalizeDelayMs,
   normalizeRetries,
-  parseRateLimitDelayMs,
+  retryAssetOperation,
   runConcurrentAssetUploads,
   sanitizeReleaseAssetName,
   type UploadReleaseAssetsRequest,
-  waitForRetry,
 } from '@release-drafter/core'
 import type { GitHubOctokit } from './utils/octokit.ts'
 
@@ -39,11 +35,6 @@ const getErrorHeaders = (
   return typeof headers === 'object' && headers !== null
     ? (headers as Record<string, unknown>)
     : undefined
-}
-
-const isRetryableUploadError = (error: unknown): boolean => {
-  if (isAbortError(error)) return false
-  return isRetryableUploadStatus(getErrorStatus(error), getErrorHeaders(error))
 }
 
 /** Build the concrete GitHub release asset upload URL for an asset name. */
@@ -180,9 +171,18 @@ const uploadAssetWithRetries = async (params: {
   } = params
   let size = params.initialSize
 
-  for (let attempt = 0; ; attempt += 1) {
-    const fileStream = createReadStream(file)
-    try {
+  await retryAssetOperation({
+    description: `Uploading release asset ${name}`,
+    maxRetries,
+    retryBaseDelayMs,
+    signal: retrySignal,
+    logger,
+    getRetryInfo: (error) => ({
+      status: getErrorStatus(error),
+      headers: getErrorHeaders(error),
+    }),
+    operation: async () => {
+      const fileStream = createReadStream(file)
       let response: { status: number }
       try {
         response = await octokit.request({
@@ -206,24 +206,8 @@ const uploadAssetWithRetries = async (params: {
           `Unexpected status ${response.status} while uploading release asset "${name}".`,
         )
       }
-      return
-    } catch (error) {
-      if (!isRetryableUploadError(error) || attempt >= maxRetries) {
-        throw error
-      }
-      if (retrySignal.aborted) return
-      const status = getErrorStatus(error)
-      const delayMs = computeRetryDelayMs({
-        attempt,
-        retryAfterMs: parseRateLimitDelayMs(getErrorHeaders(error), status),
-        baseDelayMs: retryBaseDelayMs,
-        maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
-      })
-      logger.warning(
-        `Uploading release asset ${name} failed (status ${status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
-      )
-      const shouldContinue = await waitForRetry(delayMs, retrySignal)
-      if (!shouldContinue) return
+    },
+    onRetry: async () => {
       // Verify the local file is still readable before deleting any server-side
       // asset left behind (incomplete `'starter'` or finalized `'uploaded'`).
       size = await getReadableFileSize(file)
@@ -236,9 +220,8 @@ const uploadAssetWithRetries = async (params: {
         name,
         signal: retrySignal,
       })
-      if (retrySignal.aborted) return
-    }
-  }
+    },
+  })
 }
 
 const collectExistingAssetIds = (
@@ -287,7 +270,7 @@ export const uploadGitHubReleaseAssets = async (
   }
   const entries = [...assets]
   if (entries.length === 0) return
-  if (signal?.aborted) throw signal.reason
+  if (signal?.aborted) throw createAbortError(signal)
   assertUniqueUploadAssetNames(entries, sanitizeReleaseAssetName)
 
   const owner = repository.owner
