@@ -160,6 +160,16 @@ describe('draftRelease', () => {
     expect(coreDraftRelease).toHaveBeenCalledWith({ ...options, logger })
   })
 
+  it('forwards optional release assets when provided', async () => {
+    const assets = new Map([['app.zip', '/tmp/app.zip']])
+
+    await draftRelease({ ...options, assets })
+
+    expect(coreDraftRelease).toHaveBeenCalledWith(
+      expect.objectContaining({ assets }),
+    )
+  })
+
   it('exposes self-contained forge-neutral input and output types', () => {
     expectTypeOf(draftRelease).parameter(0).toEqualTypeOf<DraftReleaseOptions>()
     expectTypeOf(draftRelease).returns.toEqualTypeOf<

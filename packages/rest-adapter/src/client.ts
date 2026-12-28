@@ -31,6 +31,22 @@ export const defaultRestAdapterLimits: RestAdapterLimits = {
   concurrency: 4,
 }
 
+export class RestHttpError extends Error {
+  readonly status: number
+  readonly headers: Record<string, string>
+
+  constructor(
+    message: string,
+    status: number,
+    headers: Record<string, string>,
+  ) {
+    super(message)
+    this.name = 'RestHttpError'
+    this.status = status
+    this.headers = headers
+  }
+}
+
 export class RequestBudget {
   private used = 0
 
@@ -62,6 +78,9 @@ const deriveApiUrl = (
   const serverUrl = options.serverUrl ?? repository.serverUrl
   return `${trimTrailingSlashes(serverUrl)}${profile.apiPath}`
 }
+
+const createAbortError = (signal: AbortSignal): unknown =>
+  signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' })
 
 export class RestClient {
   readonly limits: RestAdapterLimits
@@ -101,25 +120,35 @@ export class RestClient {
     repository: Repository
     path: string
     budget: RequestBudget
-    method?: 'GET' | 'POST' | 'PATCH'
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
     query?: Record<string, string | number | boolean | undefined>
     body?: unknown
     maxBytes?: number
     notFound?: 'return-undefined' | 'throw'
+    signal?: AbortSignal
   }): Promise<{ data: T; headers: Headers } | undefined> {
+    if (params.signal?.aborted) {
+      throw createAbortError(params.signal)
+    }
     params.budget.take()
     const url = new URL(this.url(params.repository, params.path))
     for (const [name, value] of Object.entries(params.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value))
     }
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), this.limits.timeoutMs)
+    const timeoutController = new AbortController()
+    const timeout = setTimeout(
+      () => timeoutController.abort(),
+      this.limits.timeoutMs,
+    )
+    const requestSignal = params.signal
+      ? AbortSignal.any([timeoutController.signal, params.signal])
+      : timeoutController.signal
     const method = params.method ?? 'GET'
     const maxBytes = params.maxBytes ?? this.limits.maxResponseBytes
     try {
       const response = await this.fetch(url, {
         method,
-        signal: controller.signal,
+        signal: requestSignal,
         headers: {
           Accept: 'application/json',
           Authorization: this.profile.authHeader(this.token),
@@ -138,8 +167,10 @@ export class RestClient {
       }
       if (!response.ok) {
         const safeBody = redactToken(text, this.token).slice(0, 500)
-        throw new Error(
+        throw new RestHttpError(
           `REST ${method} request failed with ${response.status}${safeBody ? `: ${safeBody}` : ''}`,
+          response.status,
+          Object.fromEntries(response.headers.entries()),
         )
       }
       if (!text) return { data: undefined as T, headers: response.headers }
@@ -151,13 +182,99 @@ export class RestClient {
         )
       }
     } catch (error) {
-      const timedOut = controller.signal.aborted
+      if (error instanceof RestHttpError) throw error
+      if (params.signal?.aborted && !timeoutController.signal.aborted) {
+        throw createAbortError(params.signal)
+      }
+      const timedOut = timeoutController.signal.aborted
       const detail = redactToken(formatErrorMessage(error), this.token)
       if (detail.startsWith('REST ')) throw new Error(detail)
       throw new Error(
         timedOut
           ? `REST ${method} request timed out after ${this.limits.timeoutMs}ms`
           : `REST ${method} request failed: ${detail}`,
+      )
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  async uploadFormData<T>(params: {
+    repository: Repository
+    path: string
+    budget: RequestBudget
+    query?: Record<string, string | number | boolean | undefined>
+    formData: FormData
+    maxBytes?: number
+    signal?: AbortSignal
+  }): Promise<{ data: T; headers: Headers; status: number }> {
+    if (params.signal?.aborted) {
+      throw createAbortError(params.signal)
+    }
+    params.budget.take()
+    const url = new URL(this.url(params.repository, params.path))
+    for (const [name, value] of Object.entries(params.query ?? {})) {
+      if (value !== undefined) url.searchParams.set(name, String(value))
+    }
+    const timeoutController = new AbortController()
+    const timeout = setTimeout(
+      () => timeoutController.abort(),
+      this.limits.timeoutMs,
+    )
+    const requestSignal = params.signal
+      ? AbortSignal.any([timeoutController.signal, params.signal])
+      : timeoutController.signal
+    const maxBytes = params.maxBytes ?? this.limits.maxResponseBytes
+    try {
+      const response = await this.fetch(url, {
+        method: 'POST',
+        signal: requestSignal,
+        headers: {
+          Accept: 'application/json',
+          Authorization: this.profile.authHeader(this.token),
+        },
+        body: params.formData,
+      })
+      const bytes = await readBoundedBody(response, maxBytes, 'REST')
+      const text = new TextDecoder().decode(bytes)
+      if (!response.ok) {
+        const safeBody = redactToken(text, this.token).slice(0, 500)
+        throw new RestHttpError(
+          `REST POST request failed with ${response.status}${safeBody ? `: ${safeBody}` : ''}`,
+          response.status,
+          Object.fromEntries(response.headers.entries()),
+        )
+      }
+      if (!text) {
+        return {
+          data: undefined as T,
+          headers: response.headers,
+          status: response.status,
+        }
+      }
+      try {
+        return {
+          data: JSON.parse(text) as T,
+          headers: response.headers,
+          status: response.status,
+        }
+      } catch (error) {
+        throw new Error(
+          `REST POST response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
+        )
+      }
+    } catch (error) {
+      if (error instanceof RestHttpError) throw error
+      if (params.signal?.aborted && !timeoutController.signal.aborted) {
+        throw createAbortError(params.signal)
+      }
+      const timedOut = timeoutController.signal.aborted
+      const detail = redactToken(formatErrorMessage(error), this.token)
+      if (detail.startsWith('REST ')) throw new Error(detail)
+      throw new Error(
+        timedOut
+          ? `REST POST request timed out after ${this.limits.timeoutMs}ms`
+          : `REST POST request failed: ${detail}`,
       )
     } finally {
       clearTimeout(timeout)
@@ -171,6 +288,7 @@ export class RestClient {
     query?: Record<string, string | number | boolean | undefined>
     maxItems?: number
     pageSize?: number
+    signal?: AbortSignal
     shouldStop?: (items: readonly T[], allItems: readonly T[]) => boolean
   }): Promise<T[]> {
     const maximum = params.maxItems ?? this.limits.maxItemsPerList
@@ -192,6 +310,7 @@ export class RestClient {
           repository: params.repository,
           path: params.path,
           budget: params.budget,
+          signal: params.signal,
           query: {
             ...params.query,
             [pagination.pageParameter]: page,

@@ -577,6 +577,8 @@ describe('GitHub-compatible REST mechanics', () => {
       pull: endpoints.pull(repository, 7),
       releases: endpoints.releases(repository),
       release: endpoints.release(repository, 9),
+      releaseAssets: endpoints.releaseAssets(repository, 9),
+      releaseAsset: endpoints.releaseAsset(repository, 9, 12),
     }).toEqual({
       commitPull: '/repos/octo/project/commits/a%2Fb/pull',
       commits: '/repos/octo/project/commits',
@@ -586,6 +588,8 @@ describe('GitHub-compatible REST mechanics', () => {
       pull: '/repos/octo/project/pulls/7',
       releases: '/repos/octo/project/releases',
       release: '/repos/octo/project/releases/9',
+      releaseAssets: '/repos/octo/project/releases/9/assets',
+      releaseAsset: '/repos/octo/project/releases/9/assets/12',
     })
   })
 

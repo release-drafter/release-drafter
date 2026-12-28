@@ -64,6 +64,41 @@ defineForgeAdapterConformance({
       'name-template: "v$RESOLVED_VERSION"\ntemplate: "$CHANGES"\n',
     inspectReleaseBody: async (release) =>
       (await releaseApi<{ description: string }>(release)).description,
+    inspectReleaseAssets: async (release) => {
+      const linksResponse = await fetch(
+        `${fixture.serverUrl}/api/v4/projects/${project}/releases/${encodeURIComponent(release.tagName)}/assets/links`,
+        {
+          signal: AbortSignal.timeout(30_000),
+          headers: {
+            'Private-Token': fixture.token,
+            Accept: 'application/json',
+          },
+        },
+      )
+      if (!linksResponse.ok) {
+        throw new Error(
+          `GitLab list release links failed with ${linksResponse.status}: ${await linksResponse.text()}`,
+        )
+      }
+      const links = (await linksResponse.json()) as Array<{
+        name: string
+        url: string
+      }>
+      return Promise.all(
+        links.map(async (link) => {
+          const response = await fetch(link.url, {
+            signal: AbortSignal.timeout(30_000),
+            headers: { 'Private-Token': fixture.token },
+          })
+          if (!response.ok) {
+            throw new Error(
+              `GitLab download ${link.name} failed with ${response.status}: ${await response.text()}`,
+            )
+          }
+          return { name: link.name, content: await response.text() }
+        }),
+      )
+    },
     deleteRelease: (release) => releaseApi(release, 'DELETE'),
   },
 })

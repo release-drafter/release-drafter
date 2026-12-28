@@ -1,7 +1,11 @@
-import type {
-  DraftReleaseResult,
-  LocalConfigFileReader,
-  PullRequestValidationData,
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import {
+  type DraftReleaseResult,
+  draftRelease,
+  type LocalConfigFileReader,
+  type PullRequestValidationData,
 } from '@release-drafter/core'
 import { beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import type {
@@ -235,6 +239,10 @@ describe('usage and informational commands', () => {
       name: 'invalid latest boolean',
       argv: ['acme/widgets', '--latest=yes'],
     },
+    {
+      name: 'invalid if-no-files-found value',
+      argv: ['acme/widgets', '--if-no-files-found', 'skip'],
+    },
   ])('returns usage code 2 for $name', async ({ argv }) => {
     const result = await invoke(argv)
 
@@ -446,6 +454,14 @@ describe('check-pr', () => {
     {
       name: 'release drafting option',
       argv: ['check-pr', 'acme/widgets', '17', '--dry-run'],
+    },
+    {
+      name: 'release files option',
+      argv: ['check-pr', 'acme/widgets', '17', '--files', 'dist/*.zip'],
+    },
+    {
+      name: 'if-no-files-found option',
+      argv: ['check-pr', 'acme/widgets', '17', '--if-no-files-found', 'error'],
     },
   ])('rejects $name before creating an adapter', async ({ argv }) => {
     const result = await invoke(argv)
@@ -1204,6 +1220,220 @@ describe('output and release result mapping', () => {
       expect(document.id).toBe(expected?.id)
       expect(document.html_url).toBe(expected?.url)
       expect(document.upload_url).toBe(expected?.uploadUrl)
+    },
+  )
+})
+
+describe('release asset options', () => {
+  it('resolves repeatable and multiline --files against cwd and forwards assets to draft', async () => {
+    const dir = await mkdtemp(
+      path.join(tmpdir(), 'release-drafter-cli-assets-'),
+    )
+    try {
+      await mkdir(path.join(dir, 'dist'), { recursive: true })
+      const zipPath = path.join(dir, 'dist', 'app.zip')
+      const txtPath = path.join(dir, 'checksums.txt')
+      await writeFile(zipPath, 'zip')
+      await writeFile(txtPath, 'sha256')
+
+      const result = await invoke(
+        [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--files',
+          'dist/*.zip\n\n',
+          '--files',
+          'checksums.txt',
+        ],
+        { cwd: dir },
+      )
+
+      expect(result.code).toBe(0)
+      expect(result.draft).toHaveBeenCalledOnce()
+      const forwardedAssets = result.draft.mock.calls[0][0].assets
+      expect(forwardedAssets).toBeInstanceOf(Map)
+      expect([...(forwardedAssets?.entries() ?? [])]).toEqual([
+        ['app.zip', zipPath],
+        ['checksums.txt', txtPath],
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('honors --if-no-files-found warn, ignore, and error modes', async () => {
+    const dir = await mkdtemp(
+      path.join(tmpdir(), 'release-drafter-cli-missing-'),
+    )
+    try {
+      const warned = await invoke(
+        ['acme/widgets', '--to', 'main', '--files', 'missing/*.zip'],
+        { cwd: dir },
+      )
+      expect(warned.code).toBe(0)
+      expect(warned.stderr.text()).toContain(
+        'warning: No files matched "missing/*.zip".',
+      )
+      expect(warned.draft.mock.calls[0][0].assets).toBeUndefined()
+
+      const ignored = await invoke(
+        [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--files',
+          'missing/*.zip',
+          '--if-no-files-found',
+          'ignore',
+        ],
+        { cwd: dir },
+      )
+      expect(ignored.code).toBe(0)
+      expect(ignored.stderr.text()).not.toContain('No files matched')
+
+      const errored = await invoke(
+        [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--files',
+          'missing/*.zip',
+          '--if-no-files-found',
+          'error',
+        ],
+        { cwd: dir },
+      )
+      expect(errored.code).toBe(1)
+      expect(errored.stderr.text()).toContain(
+        'error: No files matched "missing/*.zip".',
+      )
+      expect(errored.draft).not.toHaveBeenCalled()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    { forge: 'github' as const, draftReleases: true },
+    { forge: 'gitea' as const, draftReleases: true },
+    { forge: 'forgejo' as const, draftReleases: true },
+    { forge: 'gitlab' as const, draftReleases: false },
+  ])(
+    'wires --files with --publish and --dry-run through core draftRelease for $forge',
+    async ({ forge, draftReleases }) => {
+      const dir = await mkdtemp(
+        path.join(tmpdir(), `release-drafter-cli-${forge}-`),
+      )
+      try {
+        const assetFile = path.join(dir, 'artifact.bin')
+        await writeFile(assetFile, 'binary')
+
+        const makeForgeAdapter = () => {
+          const uploadReleaseAssets = vi.fn<
+            NonNullable<CliAdapter['uploadReleaseAssets']>
+          >(async () => {})
+          const createRelease = vi.fn<CliAdapter['createRelease']>(
+            async ({ payload: releasePayload }) => ({
+              id: forge === 'gitlab' ? releasePayload.tag : 101,
+              tagName: releasePayload.tag,
+              name: releasePayload.name,
+              draft: releasePayload.draft,
+            }),
+          )
+          const updateRelease = vi.fn<CliAdapter['updateRelease']>(
+            async ({ release, payload: releasePayload }) => ({
+              ...release,
+              draft: releasePayload.draft,
+            }),
+          )
+          const adapter = {
+            capabilities: { draftReleases, releaseAssets: true },
+            getDefaultBranch: vi.fn<() => Promise<string>>(async () => 'main'),
+            getRepositoryConfig: vi.fn<() => Promise<string>>(
+              async () => BASE_CONFIG,
+            ),
+            getPullRequest: vi.fn<CliAdapter['getPullRequest']>(),
+            listReleases: vi.fn<CliAdapter['listReleases']>(async () => []),
+            findChanges: vi.fn<CliAdapter['findChanges']>(async () => ({
+              commits: [],
+              pullRequests: [],
+              newContributorLogins: new Set<string>(),
+            })),
+            resolveCommitish: vi.fn<CliAdapter['resolveCommitish']>(
+              async ({ commitish }) => commitish,
+            ),
+            createRelease,
+            updateRelease,
+            uploadReleaseAssets,
+          } satisfies CliAdapter
+          return { adapter, createRelease, updateRelease, uploadReleaseAssets }
+        }
+
+        // Publish run
+        const publishState = makeForgeAdapter()
+        const publishResult = await invoke(
+          [
+            'acme/widgets',
+            '--forge',
+            forge,
+            '--to',
+            'main',
+            '--tag',
+            'v1.0.0',
+            '--publish',
+            'true',
+            '--files',
+            'artifact.bin',
+            '--json',
+          ],
+          {
+            cwd: dir,
+            adapter: publishState.adapter,
+            draft: draftRelease,
+          },
+        )
+        expect(publishResult.code).toBe(0)
+        expect(publishState.uploadReleaseAssets).toHaveBeenCalledOnce()
+        expect(publishState.createRelease).toHaveBeenCalledWith(
+          expect.objectContaining({
+            payload: expect.objectContaining({ draft: draftReleases }),
+          }),
+        )
+        expect(publishState.updateRelease).toHaveBeenCalledTimes(
+          draftReleases ? 1 : 0,
+        )
+        expect(JSON.parse(publishResult.stdout.text()).draft).toBe(false)
+
+        // Dry-run
+        const dryRunState = makeForgeAdapter()
+        const dryRunResult = await invoke(
+          [
+            'acme/widgets',
+            '--forge',
+            forge,
+            '--to',
+            'main',
+            '--tag',
+            'v1.0.0',
+            '--dry-run',
+            '--files',
+            'artifact.bin',
+          ],
+          {
+            cwd: dir,
+            adapter: dryRunState.adapter,
+            draft: draftRelease,
+          },
+        )
+        expect(dryRunResult.code).toBe(0)
+        expect(dryRunState.uploadReleaseAssets).not.toHaveBeenCalled()
+        expect(dryRunResult.stderr.text()).toContain(
+          `[dry-run] Would upload release assets: ${assetFile}`,
+        )
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
     },
   )
 })

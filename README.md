@@ -993,6 +993,10 @@ are not supported).
 - With `publish: true`, assets are uploaded to the draft before publishing it
   (use `if-no-files-found: error` to avoid publishing a release with missing
   assets). With `dry-run: true`, matched files are only logged.
+- The CLI also supports `--files` (repeatable or newline-separated) and
+  `--if-no-files-found` across GitHub, Gitea, Forgejo, and GitLab. See
+  [`packages/release-drafter/README.md`](packages/release-drafter/README.md)
+  for CLI usage.
 
 ```yaml
 steps:

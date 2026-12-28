@@ -21,7 +21,10 @@ describe('Forgejo profile', () => {
       return new Response(JSON.stringify({ total_commits: 0, commits: [] }))
     })
     const adapter = new ForgejoAdapter({ token: 'forgejo-token', fetch })
-    expect(adapter.capabilities).toEqual({ draftReleases: true })
+    expect(adapter.capabilities).toEqual({
+      draftReleases: true,
+      releaseAssets: true,
+    })
     expect(forgejoProfile.qualifiedRefMode).toBe('preserve')
     expect(forgejoProfile.response.pullRequestList.authorParameter).toBe(
       'poster',

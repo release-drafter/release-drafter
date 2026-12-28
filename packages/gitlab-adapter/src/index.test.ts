@@ -1253,7 +1253,10 @@ describe('GitLabAdapter', () => {
       )
     })
     const instance = adapter(fetch)
-    expect(instance.capabilities).toEqual({ draftReleases: false })
+    expect(instance.capabilities).toEqual({
+      draftReleases: false,
+      releaseAssets: true,
+    })
     await expect(instance.listReleases({ repository })).resolves.toEqual([
       expect.objectContaining({
         id: 'v1',

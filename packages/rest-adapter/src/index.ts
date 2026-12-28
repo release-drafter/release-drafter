@@ -1,27 +1,42 @@
+import { openAsBlob } from 'node:fs'
 import {
+  assertUniqueUploadAssetNames,
   type ChangeSet,
   type Commit,
   commitAuthorKey,
   compareCommitsStably,
   comparePullRequestsStably,
+  computeRetryDelayMs,
   type CreateReleaseRequest,
   decodeBase64Content,
+  DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
+  DEFAULT_UPLOAD_RETRIES,
+  DEFAULT_UPLOAD_RETRY_BASE_MS,
   extractLabelNames,
   type FindChangesRequest,
   type ForgeAdapter,
   formatErrorMessage,
   type GetPullRequestRequest,
+  getReadableFileSize,
+  isAbortError,
+  isRetryableUploadStatus,
   type ListReleasesRequest,
+  normalizeDelayMs,
+  normalizeRetries,
+  parseRateLimitDelayMs,
   type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
   type Repository,
   type ResolveCommitishRequest,
+  runConcurrentAssetUploads,
   stripBranchRefPrefix,
   type UpdateReleaseRequest,
+  type UploadReleaseAssetsRequest,
+  waitForRetry,
 } from '@release-drafter/core'
-import { mapConcurrent, RestClient } from './client.ts'
+import { mapConcurrent, RestClient, RestHttpError } from './client.ts'
 import type {
   PullRequestEntry,
   RestAdapterOptions,
@@ -29,6 +44,7 @@ import type {
   RestForgeProfile,
   RestPullRequest,
   RestRelease,
+  RestReleaseAsset,
   RestRepository,
   RestRepositoryContents,
   RestUser,
@@ -169,6 +185,7 @@ export interface GitHubCompatibleRestAdapterRuntime
     path: string
     ref?: string
   }): Promise<string>
+  uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void>
 }
 
 export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime {
@@ -677,6 +694,221 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     })
     return normalizeRelease(response?.data ?? {})
   }
+
+  private async listReleaseAssets(params: {
+    repository: Repository
+    releaseId: string | number
+    budget: ReturnType<RestClient['newBudget']>
+    signal?: AbortSignal
+  }): Promise<Array<{ id: string | number; name: string }>> {
+    const seenIds = new Set<string>()
+    const rawAssets = await this.client.paginate<RestReleaseAsset>({
+      repository: params.repository,
+      path: this.profile.endpoints.releaseAssets(
+        params.repository,
+        params.releaseId,
+      ),
+      budget: params.budget,
+      signal: params.signal,
+      shouldStop: (pageItems) => {
+        if (pageItems.length === 0) return true
+        let addedAny = false
+        for (const asset of pageItems) {
+          if (asset.id === undefined) continue
+          const idKey = String(asset.id)
+          if (!seenIds.has(idKey)) {
+            seenIds.add(idKey)
+            addedAny = true
+          }
+        }
+        return !addedAny
+      },
+    })
+    const deduped = new Map<string, { id: string | number; name: string }>()
+    for (const asset of rawAssets) {
+      if (asset.id === undefined || !asset.name) continue
+      const idKey = String(asset.id)
+      if (!deduped.has(idKey)) {
+        deduped.set(idKey, { id: asset.id, name: asset.name })
+      }
+    }
+    return [...deduped.values()]
+  }
+
+  private async deleteReleaseAssetIgnoring404(params: {
+    repository: Repository
+    releaseId: string | number
+    assetId: string | number
+    budget: ReturnType<RestClient['newBudget']>
+    signal?: AbortSignal
+  }): Promise<void> {
+    await this.client.requestJson({
+      repository: params.repository,
+      path: this.profile.endpoints.releaseAsset(
+        params.repository,
+        params.releaseId,
+        params.assetId,
+      ),
+      budget: params.budget,
+      method: 'DELETE',
+      notFound: 'return-undefined',
+      signal: params.signal,
+    })
+  }
+
+  private async deleteReleaseAssetsByName(params: {
+    repository: Repository
+    releaseId: string | number
+    name: string
+    budget: ReturnType<RestClient['newBudget']>
+    signal?: AbortSignal
+  }): Promise<void> {
+    const targetName = params.name.toLowerCase()
+    const assets = await this.listReleaseAssets({
+      repository: params.repository,
+      releaseId: params.releaseId,
+      budget: params.budget,
+      signal: params.signal,
+    })
+    for (const asset of assets) {
+      if (params.signal?.aborted) return
+      if (asset.name.toLowerCase() === targetName) {
+        await this.deleteReleaseAssetIgnoring404({
+          repository: params.repository,
+          releaseId: params.releaseId,
+          assetId: asset.id,
+          budget: params.budget,
+          signal: params.signal,
+        })
+      }
+    }
+  }
+
+  async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
+    const {
+      assets,
+      release,
+      repository,
+      isNewRelease = false,
+      concurrency = this.client.limits.concurrency,
+      signal,
+    } = params
+    const maxRetries = normalizeRetries(
+      params.maxRetries,
+      DEFAULT_UPLOAD_RETRIES,
+    )
+    const retryBaseDelayMs = normalizeDelayMs(
+      params.retryBaseDelayMs,
+      DEFAULT_UPLOAD_RETRY_BASE_MS,
+    )
+    const entries = [...assets]
+    if (entries.length === 0) return
+    assertUniqueUploadAssetNames(entries, (name) => name)
+
+    const budget = this.client.newBudget()
+    const existingAssetIds = new Map<string, Array<string | number>>()
+    if (!isNewRelease) {
+      const existingAssets = await this.listReleaseAssets({
+        repository,
+        releaseId: release.id,
+        budget,
+        signal,
+      })
+      for (const asset of existingAssets) {
+        const key = asset.name.toLowerCase()
+        const ids = existingAssetIds.get(key)
+        if (ids) {
+          ids.push(asset.id)
+        } else {
+          existingAssetIds.set(key, [asset.id])
+        }
+      }
+    }
+
+    await runConcurrentAssetUploads({
+      items: entries,
+      concurrency,
+      signal,
+      worker: async ([name, file], _index, context) => {
+        await getReadableFileSize(file)
+        if (context.isFailed()) return
+        const matchingIds = existingAssetIds.get(name.toLowerCase()) ?? []
+        if (matchingIds.length > 0) {
+          this.client.logger.info(`Replacing release asset ${name}...`)
+          for (const assetId of matchingIds) {
+            if (context.isFailed()) return
+            await this.deleteReleaseAssetIgnoring404({
+              repository,
+              releaseId: release.id,
+              assetId,
+              budget,
+              signal: context.signal,
+            })
+          }
+        }
+        if (context.isFailed()) return
+        this.client.logger.info(`Uploading ${file} as release asset ${name}...`)
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            const blob = await openAsBlob(file, {
+              type: 'application/octet-stream',
+            })
+            const formData = new FormData()
+            formData.append('attachment', blob, name)
+            const response = await this.client.uploadFormData<RestReleaseAsset>(
+              {
+                repository,
+                path: this.profile.endpoints.releaseAssets(
+                  repository,
+                  release.id,
+                ),
+                budget,
+                query: { name },
+                formData,
+                signal,
+              },
+            )
+            if (response.status !== 201) {
+              throw new Error(
+                `Unexpected status ${response.status} while uploading release asset "${name}".`,
+              )
+            }
+            return
+          } catch (error) {
+            const retryable =
+              !isAbortError(error) &&
+              error instanceof RestHttpError &&
+              isRetryableUploadStatus(error.status, error.headers)
+            if (!retryable || attempt >= maxRetries) {
+              throw error
+            }
+            if (context.signal.aborted) return
+            const delayMs = computeRetryDelayMs({
+              attempt,
+              retryAfterMs: parseRateLimitDelayMs(error.headers, error.status),
+              baseDelayMs: retryBaseDelayMs,
+              maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
+            })
+            this.client.logger.warning(
+              `Uploading release asset ${name} failed (status ${error.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
+            )
+            const shouldContinue = await waitForRetry(delayMs, context.signal)
+            if (!shouldContinue) return
+            await getReadableFileSize(file)
+            if (context.signal.aborted) return
+            await this.deleteReleaseAssetsByName({
+              repository,
+              releaseId: release.id,
+              name,
+              budget,
+              signal: context.signal,
+            })
+            if (context.signal.aborted) return
+          }
+        }
+      },
+    })
+  }
 }
 
 /** Creates a bounded REST adapter from an explicit forge protocol profile. */
@@ -711,6 +943,14 @@ export const createRestEndpoints = () => {
     releases: (repository: Repository) => `${repoPath(repository)}/releases`,
     release: (repository: Repository, id: string | number) =>
       `${repoPath(repository)}/releases/${encoded(id)}`,
+    releaseAssets: (repository: Repository, releaseId: string | number) =>
+      `${repoPath(repository)}/releases/${encoded(releaseId)}/assets`,
+    releaseAsset: (
+      repository: Repository,
+      releaseId: string | number,
+      assetId: string | number,
+    ) =>
+      `${repoPath(repository)}/releases/${encoded(releaseId)}/assets/${encoded(assetId)}`,
   } satisfies RestForgeProfile['endpoints']
 }
 
@@ -719,7 +959,7 @@ export const createGiteaCompatibleRestProfile = (
   qualifiedRefMode: RestForgeProfile['qualifiedRefMode'],
 ) =>
   ({
-    capabilities: { draftReleases: true },
+    capabilities: { draftReleases: true, releaseAssets: true },
     qualifiedRefMode,
     apiPath: '/api/v1',
     authHeader: (token: string) => `token ${token}`,

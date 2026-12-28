@@ -43,6 +43,25 @@ for (const fixture of Object.values(inject('restForgeFixtures'))) {
             `${repoPath}/releases/${release.id}`,
           )
         ).body,
+      inspectReleaseAssets: async (release) => {
+        const assets = await forgeApi<
+          Array<{ name: string; browser_download_url: string }>
+        >(fixture, `${repoPath}/releases/${release.id}/assets`)
+        return Promise.all(
+          assets.map(async (asset) => {
+            const response = await fetch(asset.browser_download_url, {
+              headers: { Authorization: `token ${fixture.token}` },
+              signal: AbortSignal.timeout(30_000),
+            })
+            if (!response.ok) {
+              throw new Error(
+                `${fixture.flavor} download ${asset.name} failed with ${response.status}`,
+              )
+            }
+            return { name: asset.name, content: await response.text() }
+          }),
+        )
+      },
       deleteRelease: (release: Release) =>
         forgeApi<undefined>(
           fixture as RestForgeFixture,

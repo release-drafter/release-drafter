@@ -1,31 +1,45 @@
 import {
+  assertUniqueUploadAssetNames,
   type ChangeSet,
   type Commit,
   compareCommitsStably,
   comparePullRequestsStably,
+  computeRetryDelayMs,
   type CreateReleaseRequest,
   decodeBase64Content,
+  DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
   extractLabelNames,
   type FindChangesRequest,
   type ForgeAdapter,
   formatErrorMessage,
   type GetPullRequestRequest,
+  getReadableFileSize,
+  isAbortError,
+  isRetryableUploadStatus,
   type ListReleasesRequest,
   mapConcurrent,
+  normalizeDelayMs,
+  normalizeRetries,
+  parseRateLimitDelayMs,
   type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
   type ResolveCommitishRequest,
+  runConcurrentAssetUploads,
   stripBranchRefPrefix,
   trimTrailingSlashes,
   type UpdateReleaseRequest,
+  type UploadReleaseAssetsRequest,
+  waitForRetry,
 } from '@release-drafter/core'
 import {
   GitLabClient,
   type GitLabCommit,
+  GitLabHttpError,
   type GitLabMergeRequest,
   type GitLabRelease,
+  type GitLabReleaseAssetLink,
 } from './gitlab-client.ts'
 import {
   defaultGitLabAdapterLimits,
@@ -40,6 +54,84 @@ export {
 } from './types.ts'
 export const GITLAB_ADAPTER_PACKAGE_NAME =
   '@release-drafter/gitlab-adapter' as const
+export const GITLAB_RELEASE_ASSETS_PACKAGE_NAME = 'release-assets' as const
+
+/**
+ * Sanitize a release tag for GitLab Generic Packages `package_version`
+ * (`\A(\.?[\w+-]+\.?)+\z` without consecutive dots).
+ */
+export const sanitizeGitLabPackageVersion = (tagName: string): string => {
+  const normalized = tagName.normalize('NFD').replace(/\p{Mn}/gu, '')
+  let value = normalized.replace(/[^a-zA-Z0-9._+-]+/g, '-')
+  value = value.replace(/\.{2,}/g, '.')
+  value = value.replace(/-{2,}/g, '-')
+  value = value.replace(/^[.-]+|[.-]+$/g, '')
+  if (!value || !/[a-zA-Z0-9_+-]/.test(value)) return '0.0.0'
+  return value
+}
+
+/**
+ * Sanitize a local filename for GitLab Generic Packages `file_name` and
+ * Release Links `direct_asset_path` (`[a-zA-Z0-9._-]+`, without `..`).
+ */
+export const sanitizeGitLabPackageFileName = (name: string): string => {
+  const normalized = name.normalize('NFD').replace(/\p{Mn}/gu, '')
+  const firstDot = normalized.indexOf('.')
+  const needsDefaultPrefix =
+    firstDot !== -1 && !/[a-zA-Z0-9_-]/.test(normalized.slice(0, firstDot))
+  let value = normalized.replace(/[^a-zA-Z0-9_-]+/g, '.')
+  value = value.replace(/\.{2,}/g, '.')
+  value = value.replace(/^\.+|\.+$/g, '')
+  if (!value) return 'default'
+  return needsDefaultPrefix ? `default.${value}` : value
+}
+
+const findMatchingLinkIds = (
+  links: readonly GitLabReleaseAssetLink[],
+  target: {
+    name: string
+    fileName: string
+    packageUrl: string
+    directAssetPath: string
+  },
+): number[] => {
+  const targetNames = new Set([
+    target.name.toLowerCase(),
+    target.fileName.toLowerCase(),
+  ])
+  const matched = new Set<number>()
+  for (const link of links) {
+    if (link.id === undefined) continue
+    const linkName = link.name?.toLowerCase()
+    if (
+      (linkName !== undefined && targetNames.has(linkName)) ||
+      link.url === target.packageUrl ||
+      link.direct_asset_path === target.directAssetPath
+    ) {
+      matched.add(link.id)
+    }
+  }
+  return [...matched]
+}
+
+const formatPackageRegistryUploadError = (
+  name: string,
+  error: GitLabHttpError,
+): Error => {
+  if (error.status === 403) {
+    return new Error(
+      `Failed to upload release asset "${name}" to GitLab Generic Package Registry (status 403). Ensure the Package Registry is enabled for this project and that the token has "api" or "write_package_registry" scope. ${error.message}`,
+      { cause: error },
+    )
+  }
+  if (error.status === 404) {
+    return new Error(
+      `Failed to upload release asset "${name}" to GitLab Generic Package Registry (status 404). Ensure the Package Registry is enabled for this project. ${error.message}`,
+      { cause: error },
+    )
+  }
+  return error
+}
 
 const repositoryKey = (request: FindChangesRequest) =>
   `${request.repository.owner}/${request.repository.name}`
@@ -153,7 +245,10 @@ const normalizeRelease = (release: GitLabRelease): Release => {
 }
 
 export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
-  readonly capabilities = { draftReleases: false } as const
+  readonly capabilities = {
+    draftReleases: false,
+    releaseAssets: true,
+  } as const
 
   constructor(private readonly options: GitLabAdapterOptions) {}
 
@@ -562,5 +657,184 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       client.budget(),
     )
     return normalizeRelease(response.data)
+  }
+
+  async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
+    const { assets, release, repository, isNewRelease = false, signal } = params
+    const entries = [...assets]
+    if (entries.length === 0) return
+    assertUniqueUploadAssetNames(entries, sanitizeGitLabPackageFileName)
+
+    const client = this.client(repository)
+    const project = client.project(repository)
+    const budget = client.budget()
+    const packageName = GITLAB_RELEASE_ASSETS_PACKAGE_NAME
+    const packageVersion = sanitizeGitLabPackageVersion(release.tagName)
+    const concurrency = params.concurrency ?? client.limits.concurrency
+    const maxRetries = normalizeRetries(
+      params.maxRetries,
+      client.limits.retries,
+    )
+    const retryBaseDelayMs = normalizeDelayMs(
+      params.retryBaseDelayMs,
+      client.limits.retryBaseDelayMs,
+    )
+
+    const existingLinks = isNewRelease
+      ? []
+      : await client.releaseAssetLinks(project, release.tagName, budget, signal)
+
+    await runConcurrentAssetUploads({
+      items: entries,
+      concurrency,
+      signal,
+      worker: async ([name, file], _index, context) => {
+        await getReadableFileSize(file)
+        if (context.isFailed()) return
+
+        const fileName = sanitizeGitLabPackageFileName(name)
+        const packageUrl = client.genericPackageUrl(
+          project,
+          packageName,
+          packageVersion,
+          fileName,
+        )
+        const directAssetPath = `/${fileName}`
+
+        client.logger.info(`Uploading ${file} as release asset ${name}...`)
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            const response = await client.uploadGenericPackageFile({
+              project,
+              packageName,
+              packageVersion,
+              fileName,
+              file,
+              budget,
+              signal,
+            })
+            if (response.status !== 201) {
+              throw new Error(
+                `Unexpected status ${response.status} while uploading release asset "${name}".`,
+              )
+            }
+            break
+          } catch (error) {
+            const retryable =
+              !isAbortError(error) &&
+              error instanceof GitLabHttpError &&
+              isRetryableUploadStatus(error.status, error.headers)
+            if (!retryable || attempt >= maxRetries) {
+              if (error instanceof GitLabHttpError) {
+                throw formatPackageRegistryUploadError(name, error)
+              }
+              throw error
+            }
+            if (context.signal.aborted) return
+            const delayMs = computeRetryDelayMs({
+              attempt,
+              retryAfterMs: parseRateLimitDelayMs(error.headers, error.status),
+              baseDelayMs: retryBaseDelayMs,
+              maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
+            })
+            client.logger.warning(
+              `Uploading release asset ${name} failed (status ${error.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
+            )
+            const shouldContinue = await waitForRetry(delayMs, context.signal)
+            if (!shouldContinue) return
+            await getReadableFileSize(file)
+            if (context.signal.aborted) return
+          }
+        }
+
+        if (context.isFailed()) return
+
+        const initialMatchingIds = findMatchingLinkIds(existingLinks, {
+          name,
+          fileName,
+          packageUrl,
+          directAssetPath,
+        })
+        if (initialMatchingIds.length > 0) {
+          client.logger.info(`Replacing release asset ${name}...`)
+          for (const linkId of initialMatchingIds) {
+            if (context.isFailed()) return
+            await client.deleteReleaseAssetLink(
+              project,
+              release.tagName,
+              linkId,
+              budget,
+              context.signal,
+            )
+          }
+        }
+        if (context.isFailed()) return
+
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            const response = await client.createReleaseAssetLink(
+              project,
+              release.tagName,
+              {
+                name,
+                url: packageUrl,
+                link_type: 'package',
+                direct_asset_path: directAssetPath,
+              },
+              budget,
+              signal,
+            )
+            if (response.status !== 201) {
+              throw new Error(
+                `Unexpected status ${response.status} while attaching release asset link "${name}".`,
+              )
+            }
+            return
+          } catch (error) {
+            const retryable =
+              !isAbortError(error) &&
+              error instanceof GitLabHttpError &&
+              isRetryableUploadStatus(error.status, error.headers)
+            if (!retryable || attempt >= maxRetries) {
+              throw error
+            }
+            if (context.signal.aborted) return
+            const delayMs = computeRetryDelayMs({
+              attempt,
+              retryAfterMs: parseRateLimitDelayMs(error.headers, error.status),
+              baseDelayMs: retryBaseDelayMs,
+              maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
+            })
+            client.logger.warning(
+              `Attaching release asset link ${name} failed (status ${error.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
+            )
+            const shouldContinue = await waitForRetry(delayMs, context.signal)
+            if (!shouldContinue) return
+            const currentLinks = await client.releaseAssetLinks(
+              project,
+              release.tagName,
+              budget,
+              context.signal,
+            )
+            for (const linkId of findMatchingLinkIds(currentLinks, {
+              name,
+              fileName,
+              packageUrl,
+              directAssetPath,
+            })) {
+              if (context.signal.aborted) return
+              await client.deleteReleaseAssetLink(
+                project,
+                release.tagName,
+                linkId,
+                budget,
+                context.signal,
+              )
+            }
+            if (context.signal.aborted) return
+          }
+        }
+      },
+    })
   }
 }
