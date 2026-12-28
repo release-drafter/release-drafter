@@ -25,7 +25,7 @@ const DEFAULT_MAX_RETRY_DELAY_MS = 60_000
 const TRANSIENT_GRAPHQL_ERROR_PATTERN =
   /Something went wrong while executing your query/
 
-const getErrorStatus = (error: unknown): number | undefined => {
+export const getErrorStatus = (error: unknown): number | undefined => {
   if (typeof error !== 'object' || error === null) return undefined
   const { status } = error as { status?: unknown }
   return typeof status === 'number' && Number.isFinite(status)
@@ -33,7 +33,7 @@ const getErrorStatus = (error: unknown): number | undefined => {
     : undefined
 }
 
-const getErrorHeaders = (
+export const getErrorHeaders = (
   error: unknown,
 ): Record<string, unknown> | undefined => {
   const response = (error as { response?: unknown } | null)?.response

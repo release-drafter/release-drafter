@@ -1,43 +1,17 @@
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import {
-  assertUniqueUploadAssetNames,
-  DEFAULT_UPLOAD_CONCURRENCY,
-  DEFAULT_UPLOAD_RETRIES,
-  DEFAULT_UPLOAD_RETRY_BASE_MS,
-  getReadableFileSize,
   type Logger,
   noopLogger,
-  retryAssetOperation,
-  runConcurrentAssetUploads,
   sanitizeReleaseAssetName,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
-  createAbortError,
   getNextLinkUrl,
-  normalizeDelayMs,
-  normalizeRetries,
+  uploadSinglePhaseReleaseAssets,
 } from '@release-drafter/core/adapter'
 import type { GitHubOctokit } from './utils/octokit.ts'
-
-const getErrorStatus = (error: unknown): number | undefined => {
-  if (typeof error !== 'object' || error === null) return undefined
-  const { status } = error as { status?: unknown }
-  return typeof status === 'number' && Number.isFinite(status)
-    ? status
-    : undefined
-}
-
-const getErrorHeaders = (
-  error: unknown,
-): Record<string, unknown> | undefined => {
-  const response = (error as { response?: unknown } | null)?.response
-  const headers = (response as { headers?: unknown } | null)?.headers
-  return typeof headers === 'object' && headers !== null
-    ? (headers as Record<string, unknown>)
-    : undefined
-}
+import { getErrorHeaders, getErrorStatus } from './utils/retry.ts'
 
 /** Build the concrete GitHub release asset upload URL for an asset name. */
 export const buildAssetUploadUrl = (
@@ -96,149 +70,6 @@ const listReleaseAssets = async (params: {
   return assets
 }
 
-const deleteAssetIgnoring404 = async (params: {
-  octokit: GitHubOctokit
-  owner: string
-  repo: string
-  assetId: number
-  signal?: AbortSignal
-}): Promise<void> => {
-  try {
-    await params.octokit.request(
-      'DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}',
-      {
-        owner: params.owner,
-        repo: params.repo,
-        asset_id: params.assetId,
-        ...(params.signal ? { request: { signal: params.signal } } : {}),
-      },
-    )
-  } catch (error) {
-    if (getErrorStatus(error) !== 404) throw error
-  }
-}
-
-const deleteAssetsByName = async (params: {
-  octokit: GitHubOctokit
-  owner: string
-  repo: string
-  releaseId: number
-  name: string
-  signal?: AbortSignal
-}): Promise<void> => {
-  const targetNames = getMatchingAssetKeys(params.name)
-  const assets = await listReleaseAssets(params)
-  for (const asset of assets) {
-    if (params.signal?.aborted) return
-    if (targetNames.has(asset.name.toLowerCase())) {
-      await deleteAssetIgnoring404({
-        octokit: params.octokit,
-        owner: params.owner,
-        repo: params.repo,
-        assetId: asset.id,
-        signal: params.signal,
-      })
-    }
-  }
-}
-
-const uploadAssetWithRetries = async (params: {
-  file: string
-  name: string
-  initialSize: number
-  uploadUrl: string
-  octokit: GitHubOctokit
-  owner: string
-  repo: string
-  releaseId: number
-  logger: Logger
-  maxRetries: number
-  retryBaseDelayMs: number
-  retrySignal: AbortSignal
-  uploadSignal?: AbortSignal
-}): Promise<void> => {
-  const {
-    file,
-    name,
-    uploadUrl,
-    octokit,
-    owner,
-    repo,
-    releaseId,
-    logger,
-    maxRetries,
-    retryBaseDelayMs,
-    retrySignal,
-    uploadSignal,
-  } = params
-  let size = params.initialSize
-
-  await retryAssetOperation({
-    description: `Uploading release asset ${name}`,
-    maxRetries,
-    retryBaseDelayMs,
-    signal: retrySignal,
-    logger,
-    getRetryInfo: (error) => ({
-      status: getErrorStatus(error),
-      headers: getErrorHeaders(error),
-    }),
-    operation: async () => {
-      const fileStream = createReadStream(file)
-      let response: { status: number }
-      try {
-        response = await octokit.request({
-          method: 'POST',
-          url: uploadUrl,
-          data: Readable.toWeb(fileStream),
-          headers: {
-            'content-type': 'application/octet-stream',
-            'content-length': size,
-          },
-          request: {
-            retries: 0,
-            ...(uploadSignal ? { signal: uploadSignal } : {}),
-          },
-        })
-      } finally {
-        if (!fileStream.destroyed) fileStream.destroy()
-      }
-      if (response.status !== 201) {
-        throw new Error(
-          `Unexpected status ${response.status} while uploading release asset "${name}".`,
-        )
-      }
-    },
-    onRetry: async () => {
-      // Verify the local file is still readable before deleting any server-side
-      // asset left behind (incomplete `'starter'` or finalized `'uploaded'`).
-      size = await getReadableFileSize(file)
-      if (retrySignal.aborted) return
-      await deleteAssetsByName({
-        octokit,
-        owner,
-        repo,
-        releaseId,
-        name,
-        signal: retrySignal,
-      })
-    },
-  })
-}
-
-const collectExistingAssetIds = (
-  existingAssetIds: Map<string, number[]>,
-  name: string,
-): number[] => {
-  const matched = new Set<number>()
-  for (const key of getMatchingAssetKeys(name)) {
-    const ids = existingAssetIds.get(key)
-    if (!ids) continue
-    for (const id of ids) matched.add(id)
-  }
-  return [...matched]
-}
-
 export type UploadGitHubReleaseAssetsParams = UploadReleaseAssetsRequest & {
   octokit: GitHubOctokit
   logger?: Logger
@@ -252,94 +83,65 @@ export type UploadGitHubReleaseAssetsParams = UploadReleaseAssetsRequest & {
 export const uploadGitHubReleaseAssets = async (
   params: UploadGitHubReleaseAssetsParams,
 ): Promise<void> => {
-  const {
-    assets,
-    octokit,
-    release,
-    repository,
-    isNewRelease = false,
-    concurrency = DEFAULT_UPLOAD_CONCURRENCY,
-    signal,
-  } = params
-  const logger = params.logger ?? noopLogger
-  const maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES)
-  const retryBaseDelayMs = normalizeDelayMs(
-    params.retryBaseDelayMs,
-    DEFAULT_UPLOAD_RETRY_BASE_MS,
-  )
+  const { assets, octokit, release, repository } = params
   if (!release.uploadUrl) {
     throw new Error(`Release ${release.id} has no upload URL.`)
   }
-  const entries = [...assets]
-  if (entries.length === 0) return
-  if (signal?.aborted) throw createAbortError(signal)
-  assertUniqueUploadAssetNames(entries, sanitizeReleaseAssetName)
-
   const owner = repository.owner
   const repo = repository.name
   const releaseId = Number(release.id)
-  const existingAssetIds = new Map<string, number[]>()
-  if (!isNewRelease) {
-    const existingAssets = await listReleaseAssets({
-      octokit,
-      owner,
-      repo,
-      releaseId,
-      signal,
-    })
-    for (const asset of existingAssets) {
-      const key = asset.name.toLowerCase()
-      const ids = existingAssetIds.get(key)
-      if (ids) {
-        ids.push(asset.id)
-      } else {
-        existingAssetIds.set(key, [asset.id])
-      }
-    }
-  }
-
   const uploadUrlTemplate = release.uploadUrl
 
-  await runConcurrentAssetUploads({
-    items: entries,
-    concurrency,
-    signal,
-    worker: async ([name, file], _index, context) => {
-      // Verify readability and size first, so an unreadable file never removes
-      // the asset it replaces.
-      const size = await getReadableFileSize(file)
-      if (context.isFailed()) return
-      const matchingIds = collectExistingAssetIds(existingAssetIds, name)
-      if (matchingIds.length > 0) {
-        logger.info(`Replacing release asset ${name}...`)
-        for (const assetId of matchingIds) {
-          if (context.isFailed()) return
-          await deleteAssetIgnoring404({
-            octokit,
+  await uploadSinglePhaseReleaseAssets<number>({
+    assets,
+    isNewRelease: params.isNewRelease,
+    concurrency: params.concurrency,
+    maxRetries: params.maxRetries,
+    retryBaseDelayMs: params.retryBaseDelayMs,
+    signal: params.signal,
+    logger: params.logger ?? noopLogger,
+    sanitizeName: sanitizeReleaseAssetName,
+    getMatchingKeys: getMatchingAssetKeys,
+    listAssets: ({ signal }) =>
+      listReleaseAssets({ octokit, owner, repo, releaseId, signal }),
+    deleteAssetIgnoring404: async (assetId, signal) => {
+      try {
+        await octokit.request(
+          'DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}',
+          {
             owner,
             repo,
-            assetId,
-            signal: context.signal,
-          })
-        }
+            asset_id: assetId,
+            request: { signal },
+          },
+        )
+      } catch (error) {
+        if (getErrorStatus(error) !== 404) throw error
       }
-      if (context.isFailed()) return
-      logger.info(`Uploading ${file} as release asset ${name}...`)
-      await uploadAssetWithRetries({
-        file,
-        name,
-        initialSize: size,
-        uploadUrl: buildAssetUploadUrl(uploadUrlTemplate, name),
-        octokit,
-        owner,
-        repo,
-        releaseId,
-        logger,
-        maxRetries,
-        retryBaseDelayMs,
-        retrySignal: context.signal,
-        uploadSignal: signal,
-      })
     },
+    uploadAsset: async ({ name, file, size, signal }) => {
+      const fileStream = createReadStream(file)
+      try {
+        return await octokit.request({
+          method: 'POST',
+          url: buildAssetUploadUrl(uploadUrlTemplate, name),
+          data: Readable.toWeb(fileStream),
+          headers: {
+            'content-type': 'application/octet-stream',
+            'content-length': size,
+          },
+          request: {
+            retries: 0,
+            ...(signal ? { signal } : {}),
+          },
+        })
+      } finally {
+        if (!fileStream.destroyed) fileStream.destroy()
+      }
+    },
+    getRetryInfo: (error) => ({
+      status: getErrorStatus(error),
+      headers: getErrorHeaders(error),
+    }),
   })
 }

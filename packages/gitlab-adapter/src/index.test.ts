@@ -1926,6 +1926,96 @@ describe('GitLabAdapter', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
+  it('skips malformed out-of-window closed issues while still rejecting malformed in-window issues', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = pathOf(input)
+      if (path.includes('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [commit('a', '2026-01-02T00:00:00Z')],
+        })
+      }
+      if (path.includes('/commits/a/merge_requests')) return json([])
+      if (path.includes('/issues')) {
+        return json(
+          [
+            {
+              iid: 1,
+              title: '',
+              state: 'closed',
+              confidential: false,
+              closed_at: '2025-12-31T00:00:00Z',
+            },
+            {
+              iid: 2,
+              title: '',
+              state: 'closed',
+              confidential: false,
+              closed_at: null,
+            },
+            {
+              iid: 3,
+              title: 'Valid in-window issue',
+              state: 'closed',
+              confidential: false,
+              closed_at: '2026-01-02T12:00:00Z',
+            },
+          ],
+          {},
+          { 'x-total': '3' },
+        )
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const result = await adapter(fetch).findChanges(
+      request({
+        includeIssues: true,
+        since: '2026-01-01T00:00:00Z',
+        until: '2026-01-03T00:00:00Z',
+      }),
+    )
+    expect(result.issues?.map(({ number }) => number)).toEqual([3])
+
+    const invalidInWindowFetch = vi.fn<typeof globalThis.fetch>(
+      async (input) => {
+        const path = pathOf(input)
+        if (path.includes('/repository/compare')) {
+          return json({
+            compare_timeout: false,
+            commits: [commit('a', '2026-01-02T00:00:00Z')],
+          })
+        }
+        if (path.includes('/commits/a/merge_requests')) return json([])
+        if (path.includes('/issues')) {
+          return json(
+            [
+              {
+                iid: 4,
+                title: '',
+                state: 'closed',
+                confidential: false,
+                closed_at: '2026-01-02T12:00:00Z',
+              },
+            ],
+            {},
+            { 'x-total': '1' },
+          )
+        }
+        throw new Error(`Unexpected ${path}`)
+      },
+    )
+    await expect(
+      adapter(invalidInWindowFetch).findChanges(
+        request({
+          includeIssues: true,
+          since: '2026-01-01T00:00:00Z',
+          until: '2026-01-03T00:00:00Z',
+        }),
+      ),
+    ).rejects.toThrow('GitLab issue #4 omitted its title')
+  })
+
   it('populates parentCount from commit parent_ids when present', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const urlPath = pathOf(input)

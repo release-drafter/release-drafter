@@ -16,7 +16,11 @@ import type {
   UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import { noopLogger, stripBranchRefPrefix } from '@release-drafter/core'
-import { extractLabelNames, mapConcurrent } from '@release-drafter/core/adapter'
+import {
+  createEmptyChangeSet,
+  mapConcurrent,
+  validatePullRequestMetadata,
+} from '@release-drafter/core/adapter'
 import { findGitHubClosedIssues } from './closed-issues.ts'
 import {
   backfillRecentPullRequestAssociations,
@@ -293,26 +297,19 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     }
     const effectiveSince = params.since ?? baseCommitDate
     if (comparisonCommits.length === 0) {
-      if (!params.includeIssues) {
-        return {
-          commits: [],
-          pullRequests: [],
-          newContributorLogins: new Set(),
-        }
-      }
-      const issues = await findGitHubClosedIssues({
-        graphql: this.graphql,
-        logger: this.logger,
-        request: params,
-        since: effectiveSince,
-      })
-      return {
-        commits: [],
-        pullRequests: [],
+      const issues = params.includeIssues
+        ? await findGitHubClosedIssues({
+            graphql: this.graphql,
+            logger: this.logger,
+            request: params,
+            since: effectiveSince,
+          })
+        : undefined
+      return createEmptyChangeSet({
+        includeIssues: params.includeIssues,
         issues,
-        newContributorLogins: new Set(),
-        newCommitContributors: [],
-      }
+        includeEmptyNewCommitContributors: params.includeIssues,
+      })
     }
     const comparisonOids = comparisonCommits.map((commit) => commit.sha)
 
@@ -1018,19 +1015,14 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         pull_number: number,
       },
     )
-    const title = response.data.title?.trim()
-    const baseRefName = response.data.base?.ref?.trim()
-    if (!title)
-      throw new Error(`Pull request #${number} returned a blank title`)
-    if (!baseRefName)
-      throw new Error(`Pull request #${number} returned a blank base branch`)
-
-    return {
+    return validatePullRequestMetadata({
+      label: `Pull request #${number}`,
       number,
-      title,
-      baseRefName,
-      labels: extractLabelNames(response.data.labels),
-    }
+      title: response.data.title,
+      baseRefName: response.data.base?.ref,
+      baseFieldLabel: 'base branch',
+      labels: response.data.labels,
+    })
   }
 
   async resolveCommitish({

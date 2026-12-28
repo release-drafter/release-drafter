@@ -3,6 +3,7 @@ import {
   getReadableFileSize,
   retryAssetOperation,
   runConcurrentAssetUploads,
+  sanitizeAssetFilename,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
@@ -48,23 +49,12 @@ export const sanitizeGitLabPackageVersion = (tagName: string): string => {
  * Sanitize a local filename for GitLab Generic Packages `file_name`
  * (`[a-zA-Z0-9._-]+`, without `..`).
  */
-export const sanitizeGitLabPackageFileName = (name: string): string => {
-  const normalized = name.normalize('NFD').replace(/\p{Mn}/gu, '')
-  const firstDot = normalized.indexOf('.')
-  const needsDefaultPrefix =
-    firstDot !== -1 && !/[a-zA-Z0-9_-]/.test(normalized.slice(0, firstDot))
-  let value = normalized.replace(/[^a-zA-Z0-9_-]+/g, '.')
-  value = value.replace(/\.{2,}/g, '.')
-  value = value.replace(/^\.+|\.+$/g, '')
-  if (!value) return 'default'
-  value = needsDefaultPrefix ? `default.${value}` : value
-  if (value.length > GITLAB_MAX_PACKAGE_SEGMENT_LENGTH) {
-    value = value
-      .slice(0, GITLAB_MAX_PACKAGE_SEGMENT_LENGTH)
-      .replace(/\.+$/g, '')
-  }
-  return value || 'default'
-}
+export const sanitizeGitLabPackageFileName = (name: string): string =>
+  sanitizeAssetFilename(name, {
+    allowedCharPattern: /[a-zA-Z0-9_-]/,
+    disallowedRunsPattern: /[^a-zA-Z0-9_-]+/g,
+    maxLength: GITLAB_MAX_PACKAGE_SEGMENT_LENGTH,
+  })
 
 const toGitLabDirectAssetPath = (fileName: string): string | undefined => {
   const candidate = `/${fileName}`

@@ -6,8 +6,6 @@ import {
   formatErrorMessage,
   type GetPullRequestRequest,
   type Issue,
-  isEmptyTimestampWindow,
-  isTimestampInWindow,
   type ListReleasesRequest,
   type PullRequest,
   type PullRequestReader,
@@ -20,12 +18,14 @@ import {
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
+  collectClosedIssuesInWindow,
   compareCommitsStably,
-  compareIssuesStably,
   comparePullRequestsStably,
+  createConcurrencyLimiter,
+  createEmptyChangeSet,
   decodeBase64Content,
-  extractLabelNames,
   mapConcurrent,
+  validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
 import {
   GitLabClient,
@@ -60,25 +60,6 @@ export {
 } from './types.ts'
 export const GITLAB_ADAPTER_PACKAGE_NAME =
   '@release-drafter/gitlab-adapter' as const
-
-const createConcurrencyLimiter = (limit: number) => {
-  let active = 0
-  const waiting: Array<() => void> = []
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    if (active >= limit) {
-      await new Promise<void>((resolve) => {
-        waiting.push(resolve)
-      })
-    }
-    active += 1
-    try {
-      return await task()
-    } finally {
-      active -= 1
-      waiting.shift()?.()
-    }
-  }
-}
 
 export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
@@ -177,26 +158,14 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       .map((commit) => normalizeCommit(request.repository, commit))
       .sort(compareCommitsStably)
     if (commits.length === 0) {
-      if (!request.includeIssues) {
-        return {
-          commits: [],
-          pullRequests: [],
-          newContributorLogins: new Set(),
-        }
-      }
-      const issues = await this.findClosedIssues(
-        client,
-        project,
-        request,
-        budget,
-      )
-      return {
-        commits: [],
-        pullRequests: [],
+      const issues = request.includeIssues
+        ? await this.findClosedIssues(client, project, request, budget)
+        : undefined
+      return createEmptyChangeSet({
+        includeIssues: request.includeIssues,
         issues,
-        newContributorLogins: new Set(),
-        newCommitContributors: [],
-      }
+        includeEmptyNewCommitContributors: request.includeIssues,
+      })
     }
 
     const associated = await mapConcurrent(
@@ -481,28 +450,24 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         request.comparison.baseRef,
         budget,
       ))
-    if (!since) {
-      client.logger.warning(
-        `Skipping closed issues because no baseline timestamp could be determined for ${request.comparison.baseRef}.`,
-      )
-      return []
-    }
-    const window = { since, until: request.until }
-    if (isEmptyTimestampWindow(window)) return []
-    const rawIssues = await client.issues(project, budget, {
-      updatedAfter: since,
+    return collectClosedIssuesInWindow({
+      since,
+      until: request.until,
+      baseRef: request.comparison.baseRef,
+      logger: client.logger,
+      loadIssues: async (window) => {
+        const rawIssues = await client.issues(project, budget, {
+          updatedAfter: window.since,
+        })
+        return rawIssues.filter(
+          (issue) =>
+            issue.confidential !== true &&
+            (!issue.state || issue.state === 'closed'),
+        )
+      },
+      getClosedAt: (issue) => issue.closed_at,
+      normalize: (issue) => normalizeIssue(request, issue),
     })
-    const issuesByIid = new Map<number, Issue>()
-    for (const issue of rawIssues) {
-      if (issue.confidential === true) continue
-      if (issue.state && issue.state !== 'closed') continue
-      if (!isTimestampInWindow(issue.closed_at, window)) continue
-      const normalized = normalizeIssue(request, issue)
-      if (!issuesByIid.has(normalized.number)) {
-        issuesByIid.set(normalized.number, normalized)
-      }
-    }
-    return [...issuesByIid.values()].sort(compareIssuesStably)
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
@@ -528,21 +493,17 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         client.budget(),
       )
     ).data
-    const title = mergeRequest.title?.trim()
-    const baseRefName = mergeRequest.target_branch?.trim()
-    if (mergeRequest.iid !== number)
-      throw new Error(`Merge request !${number} returned a different iid`)
-    if (!title)
-      throw new Error(`Merge request !${number} returned a blank title`)
-    if (!baseRefName)
-      throw new Error(`Merge request !${number} returned a blank target branch`)
-
-    return {
+    return validatePullRequestMetadata({
+      label: `Merge request !${number}`,
       number,
-      title,
-      baseRefName,
-      labels: extractLabelNames(mergeRequest.labels),
-    }
+      returnedNumber: mergeRequest.iid,
+      verifyNumber: true,
+      numberFieldLabel: 'iid',
+      title: mergeRequest.title,
+      baseRefName: mergeRequest.target_branch,
+      baseFieldLabel: 'target branch',
+      labels: mergeRequest.labels,
+    })
   }
 
   async resolveCommitish({
