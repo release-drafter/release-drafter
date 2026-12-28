@@ -51,6 +51,7 @@ export const buildReleasePayloadWithMetadata = async (
   releasePayload: ReleasePayload
   labels: string[]
   pullRequests: number[]
+  issues: number[]
 }> => {
   const {
     adapter,
@@ -236,8 +237,11 @@ export const buildReleasePayloadWithMetadata = async (
     `  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`,
   )
 
+  const expectedRepository =
+    `${repository.owner}/${repository.name}`.toLowerCase()
   const matchedLabels = new Set<string>()
   const includedPullRequestNumbers = new Set<number>()
+  const includedIssueNumbers = new Set<number>()
   for (const change of changes) {
     if (change.type === 'commit') continue
     const evaluation = evaluations.get(change)
@@ -246,13 +250,28 @@ export const buildReleasePayloadWithMetadata = async (
     for (const pullRequest of pullRequestsForChange(change)) {
       includedPullRequestNumbers.add(pullRequest.number)
     }
+    if (
+      change.type === 'issue' &&
+      (!change.issue.repository ||
+        change.issue.repository.toLowerCase() === expectedRepository)
+    ) {
+      includedIssueNumbers.add(change.issue.number)
+    }
   }
   const labels = [...matchedLabels].sort()
   const includedPullRequests = [...includedPullRequestNumbers].sort(
     (first, second) => first - second,
   )
+  const includedIssues = [...includedIssueNumbers].sort(
+    (first, second) => first - second,
+  )
 
-  return { releasePayload, labels, pullRequests: includedPullRequests }
+  return {
+    releasePayload,
+    labels,
+    pullRequests: includedPullRequests,
+    issues: includedIssues,
+  }
 }
 
 export const buildReleasePayload = async (

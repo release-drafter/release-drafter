@@ -152,9 +152,9 @@ compatibility rather than the installed runtime version.
 ### Workspace layout and commands
 
 The public action entrypoints are `action.yml`, `drafter/action.yml`,
-`autolabeler/action.yml`, and `check-pr/action.yml`. The tracked bundles are
-under `dist/actions/*/run.js`. Workspace packages provide internal code
-boundaries without changing the public action paths.
+`autolabeler/action.yml`, `check-pr/action.yml`, and `comment/action.yml`. The
+tracked bundles are under `dist/actions/*/run.js`. Workspace packages provide
+internal code boundaries without changing the public action paths.
 
 Edit authored Action fields such as names, branding, and runtime entrypoints in
 `src/scripts/action-metadata/**/*.yml`. Input and output definitions live in

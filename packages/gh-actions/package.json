@@ -50,6 +50,14 @@
       "release-drafter-source": "./src/check-pr/index.ts",
       "import": "./dist/check-pr/index.js"
     },
+    "./comment": {
+      "types": {
+        "release-drafter-source": "./src/comment/index.ts",
+        "default": "./dist/comment/index.d.ts"
+      },
+      "release-drafter-source": "./src/comment/index.ts",
+      "import": "./dist/comment/index.js"
+    },
     "./config": {
       "types": {
         "release-drafter-source": "./src/config.ts",

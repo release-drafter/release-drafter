@@ -1,4 +1,4 @@
-import { $ as describePredicate, A as failsBranches, B as unreadErrors, F as freeze, H as ThrownIssues, J as allowsUntracked, K as addMorphErrs, L as siteOf, M as failsKeyWith, N as failsListed, P as failsWith, Q as copyOf, R as type, S as checkDigest, U as TransformErrors, V as Issues, W as Traversal, Y as arrayPathKeyOf, a as normalizeRange, at as pipeChecked, b as applyErrors, ct as runtimeScope, dt as silentCtx, et as failsVal, ft as throwOnDefault, gt as CommitParser, ht as $, i as load, j as failsIn, k as failsAt, lt as setOwnValue, mt as transformsValid, nt as listedIssue, pt as transformedInApply, q as allowsInContext, r as YAMLException, st as runtimeConfig, w as checkHeld, x as applyNodeErrors } from "./vendor.js";
+import { A as failsBranches, B as type, F as freeze, G as TransformErrors, H as unreadErrors, I as holdHoles, J as addMorphErrs, K as Traversal, M as failsKeyWith, N as failsListed, P as failsWith, S as checkDigest, U as Issues, W as ThrownIssues, X as allowsUntracked, Y as allowsInContext, Z as arrayPathKeyOf, _t as $, a as normalizeRange, b as applyErrors, dt as setOwnValue, et as copyOf, gt as transformsValid, ht as transformedInApply, i as load, it as listedIssue, j as failsIn, k as failsAt, lt as runtimeConfig, mt as throwOnDefault, nt as failsVal, pt as silentCtx, r as YAMLException, st as pipeChecked, tt as describePredicate, ut as runtimeScope, vt as CommitParser, w as checkHeld, x as applyNodeErrors, z as siteOf } from "./vendor.js";
 import { open, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { constants } from "node:fs";
@@ -341,16 +341,16 @@ var subMillisecondRemainder = (timestamp) => {
 		case !0: return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "boolean");
-}, create1vh395w0jelxgl = (allows, apply) => {
+}, create1im2u2i1q7st4m = (allows, apply, id, holes = []) => {
 	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : applyErrors(apply, data, runtimeConfig, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail, Traversal);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, validator;
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, holdHoles(validator, id, holes);
 }, intersection1rfsk611exfzqaApply = (data, ctx) => data instanceof Object || Object(data) === data ? predicate1vhgqp21v2yfm0Apply$6(data, ctx) : !failsWith(ctx, data, "domain", "an object"), predicate1vhgqp21v2yfm0Apply$6 = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
 }, held = (validator, ...inputs) => {
 	if (inputs.includes(void 0)) throw Error("A precompiled validator reads a value that isn't set");
 	return validator;
-}, nonArrayObject = (value, ctx) => typeof value == "object" && !Array.isArray(value) || ctx.mustBe("an object"), plainObject = held(create1vh395w0jelxgl((data) => !(!(data instanceof Object || Object(data) === data) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection1rfsk611exfzqaApply), function() {
+}, nonArrayObject = (value, ctx) => typeof value == "object" && !Array.isArray(value) || ctx.mustBe("an object"), plainObject = held(create1im2u2i1q7st4m((data) => !(!(data instanceof Object || Object(data) === data) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection1rfsk611exfzqaApply), function() {
 	return hole1rmk9hu1qbyv9h = arguments[0], !0;
 }(nonArrayObject)), commonConfigDefinition = {
 	"latest?": "boolean | 'legacy'",
@@ -558,9 +558,9 @@ var subMillisecondRemainder = (timestamp) => {
 }, predicate1vhgqp21v2yfm0Apply$3 = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
-}, intersection9vnb5803vfke5Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "pattern", "a string") && !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title-template", "a string") : !failsWith(ctx, data, "domain", "an object"), create1u4lwxh08sz9pd = (allows, transform) => {
+}, intersection9vnb5803vfke5Allows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "pattern", "a string") && !failsIn(ctx, intersection5et56k08qt8isAllows, data, "title-template", "a string") : !failsWith(ctx, data, "domain", "an object"), create9k6fte0r58xor = (allows, id, holes = [], transform) => {
 	let validator = (data, pipedFromCtx, onFail) => allows(data) ? transform ? transform(data) : data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, validator;
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, holdHoles(validator, id, holes);
 }, union4l1g7x1n1ktm4Allows = (data, ctx) => !failsWith(ctx, data, "union", "never"), union1q4sc5402zeon2Allows = (data, ctx) => {
 	switch (data) {
 		case "change-body":
@@ -623,7 +623,7 @@ var subMillisecondRemainder = (timestamp) => {
 }, predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
-}, created9 = create1vh395w0jelxgl(intersection1hdj7kw07nmp3yAllows, intersection1hdj7kw07nmp3yApply), configSchema = ((p0, p1, p2, p3) => (checkHeld(p0), checkHeld(p1), checkHeld(p2), checkDigest(p3, "uj7l3sfgmv"), created9))(plainObject, held(create1vh395w0jelxgl(intersectionlg52om1gq634aAllows, intersectionlg52om1gq634aApply), plainObject, held(create1vh395w0jelxgl(intersectionow2dlu0h9hw3hAllows, intersectionow2dlu0h9hw3hApply), plainObject, held(create1vh395w0jelxgl(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), plainObject))), held(create1vh395w0jelxgl(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), plainObject), commonConfigDefinition), union96hiyp16pyfspAllows = (data, ctx) => {
+}, created9 = create1im2u2i1q7st4m(intersection1hdj7kw07nmp3yAllows, intersection1hdj7kw07nmp3yApply), configSchema = ((p0, p1, p2, p3) => (checkHeld(p0), checkHeld(p1), checkHeld(p2), checkDigest(p3, "uj7l3sfgmv"), created9))(plainObject, held(create1im2u2i1q7st4m(intersectionlg52om1gq634aAllows, intersectionlg52om1gq634aApply), plainObject, held(create1im2u2i1q7st4m(intersectionow2dlu0h9hw3hAllows, intersectionow2dlu0h9hw3hApply), plainObject, held(create1im2u2i1q7st4m(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), plainObject))), held(create1im2u2i1q7st4m(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), plainObject), commonConfigDefinition), union96hiyp16pyfspAllows = (data, ctx) => {
 	switch (data) {
 		case "append":
 		case "override":
@@ -705,9 +705,9 @@ var subMillisecondRemainder = (timestamp) => {
 		return addMorphErrs(ctx, result), ctx.fin(onFail);
 	}
 	return result;
-}, create1qlp00v14uo0jp = (make, parts) => {
+}, createrp4f0d09qbxa5 = (make, parts, id, holes = []) => {
 	let rootApply = make(parts), validator = (data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = parts.allows, validator;
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = parts.allows, holdHoles(validator, id, holes);
 }, hole7c4hlz094a3hv, predicate1mg9z540rlqegvAllows = (data, ctx) => hole7c4hlz094a3hv(data, ctx), intersectionhmwjq90qdh5o6 = [(data, ctx) => !!predicate1mg9z540rlqegvAllows(data, ctx), (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole7c4hlz094a3hv(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole7c4hlz094a3hv })), data) : !ctx.failFast || ctx.errN === errN;
@@ -747,7 +747,7 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, mergeStrategiesSchema = held(create1vh395w0jelxgl(intersection1lv8za61j2lvbfAllows, intersection1lv8za61j2lvbfApply), plainObject), extendsObjectSchema = held(create1vh395w0jelxgl((data) => !(!(data instanceof Object || Object(data) === data) || !structure145yrsm0z9u9coAllows$1(data)), intersectionyp21k212u2ri5Apply), mergeStrategiesSchema, plainObject), extendsDeclarationInputSchema = held(create1vh395w0jelxgl((data) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersectionl5psuz11lt5sfAllows(data) : data === null, unionz76tvp15zuzihApply), extendsObjectSchema, plainObject, mergeStrategiesSchema), configFileSchema = held(create1qlp00v14uo0jp(apply15u7he602tqor9, morph15xtw5x0qsq92eNode), held(create1qlp00v14uo0jp(apply1ix18tg1da6ssk, morphyvnhtr03o5nnqNode), extendsDeclarationInputSchema, function() {
+}, mergeStrategiesSchema = held(create1im2u2i1q7st4m(intersection1lv8za61j2lvbfAllows, intersection1lv8za61j2lvbfApply), plainObject), extendsObjectSchema = held(create1im2u2i1q7st4m((data) => !(!(data instanceof Object || Object(data) === data) || !structure145yrsm0z9u9coAllows$1(data)), intersectionyp21k212u2ri5Apply), mergeStrategiesSchema, plainObject), extendsDeclarationInputSchema = held(create1im2u2i1q7st4m((data) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersectionl5psuz11lt5sfAllows(data) : data === null, unionz76tvp15zuzihApply), extendsObjectSchema, plainObject, mergeStrategiesSchema), configFileSchema = held(createrp4f0d09qbxa5(apply15u7he602tqor9, morph15xtw5x0qsq92eNode), held(createrp4f0d09qbxa5(apply1ix18tg1da6ssk, morphyvnhtr03o5nnqNode), extendsDeclarationInputSchema, function() {
 	return hole16i9eia1nrwmq0 = arguments[0], !0;
 }((value) => {
 	if (!(value == null || typeof value == "string" && value.trim() === "")) return typeof value == "string" ? {
@@ -1382,4 +1382,4 @@ var noopLogger = {
 	});
 	return await Promise.all(workers), outputs;
 };
-export { changeUrl as $, commonConfigDefinition as A, getVersionResolverCategories as B, create1qlp00v14uo0jp as C, create1u4lwxh08sz9pd as D, intersectionjwoce80uu70f1Node as E, hole1rmk9hu1qbyv9h as F, semverIncrementPriority as G, isIncludedByPreCategories as H, evaluateCategories as I, formatErrorMessage as J, createPathMatcher as K, evaluateChanges as L, held as M, create1vh395w0jelxgl as N, intersectionovbqhc0t5nbksAllows as O, unionmzsp1a11bklzeAllows as P, changeTitle as Q, filterChangesByPreCategories as R, trimTrailingSlashes as S, intersectionjwoce80uu70f1Allows as T, matchesCategoryCondition as U, highestSemverIncrement as V, needsPullRequestChangedFiles as W, changeForCategory as X, changeDate as Y, changeReference as Z, mergeInputAndConfig as _, normalizeDelayMs as a, pullRequestsForChange as at, stripBranchRefPrefix as b, parseRetryAfterMs as c, isEmptyTimestampWindow as ct, getNextLinkUrl as d, commitAuthorKey as et, decodeBase64Content as f, ConfigLoadError as g, validateDrafterConfig as h, isAbortError as i, pullRequestKey as it, plainObject as j, intersection5et56k08qt8isAllows as k, waitWithAbort as l, isTimestampInWindow as lt, loadConfigChain as m, computeRetryDelayMs as n, comparePullRequestsByMergeOrder as nt, normalizeRetries as o, splitCommitMessage as ot, noopLogger as p, stringToRegex as q, createAbortError as r, issueKey as rt, parseRateLimitDelayMs as s, compareOptionalTimestamps as st, mapConcurrent as t, commitAuthors as tt, getHeaderValue as u, parseTimestampMs as ut, mergeSingularAndPlural as v, domainahiy0c0rn7cmrAllows as w, stripTagRefPrefix as x, createNodeLocalConfigFileReader as y, getChangelogCategories as z };
+export { changeUrl as $, commonConfigDefinition as A, getVersionResolverCategories as B, createrp4f0d09qbxa5 as C, create9k6fte0r58xor as D, intersectionjwoce80uu70f1Node as E, hole1rmk9hu1qbyv9h as F, semverIncrementPriority as G, isIncludedByPreCategories as H, evaluateCategories as I, formatErrorMessage as J, createPathMatcher as K, evaluateChanges as L, held as M, create1im2u2i1q7st4m as N, intersectionovbqhc0t5nbksAllows as O, unionmzsp1a11bklzeAllows as P, changeTitle as Q, filterChangesByPreCategories as R, trimTrailingSlashes as S, intersectionjwoce80uu70f1Allows as T, matchesCategoryCondition as U, highestSemverIncrement as V, needsPullRequestChangedFiles as W, changeForCategory as X, changeDate as Y, changeReference as Z, mergeInputAndConfig as _, normalizeDelayMs as a, pullRequestsForChange as at, stripBranchRefPrefix as b, parseRetryAfterMs as c, isEmptyTimestampWindow as ct, getNextLinkUrl as d, commitAuthorKey as et, decodeBase64Content as f, ConfigLoadError as g, validateDrafterConfig as h, isAbortError as i, pullRequestKey as it, plainObject as j, intersection5et56k08qt8isAllows as k, waitWithAbort as l, isTimestampInWindow as lt, loadConfigChain as m, computeRetryDelayMs as n, comparePullRequestsByMergeOrder as nt, normalizeRetries as o, splitCommitMessage as ot, noopLogger as p, stringToRegex as q, createAbortError as r, issueKey as rt, parseRateLimitDelayMs as s, compareOptionalTimestamps as st, mapConcurrent as t, commitAuthors as tt, getHeaderValue as u, parseTimestampMs as ut, mergeSingularAndPlural as v, domainahiy0c0rn7cmrAllows as w, stripTagRefPrefix as x, createNodeLocalConfigFileReader as y, getChangelogCategories as z };

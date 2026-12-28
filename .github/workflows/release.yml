@@ -178,6 +178,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      html_url: ${{ steps.release.outputs.html_url }}
+      pull_requests: ${{ steps.release.outputs.pull_requests }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,6 +244,41 @@ jobs:
             const issue_number = Number(process.env.RELEASE_PR)
             await github.rest.issues.addLabels({ ...context.repo, issue_number, labels: ['autorelease: tagged'] })
             await github.rest.issues.removeLabel({ ...context.repo, issue_number, name: 'autorelease: pending' })
+
+  comment_resolved_issues:
+    name: Comment on resolved issues
+    needs: publish
+    if: >-
+      !cancelled() &&
+      needs.publish.outputs.tag_name != '' &&
+      needs.publish.outputs.html_url != '' &&
+      needs.publish.outputs.pull_requests != '' &&
+      needs.publish.outputs.pull_requests != '[]'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    concurrency:
+      group: release-comments-${{ needs.publish.outputs.tag_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Comment on resolved issues
+        uses: ./comment
+        with:
+          pull-requests: ${{ needs.publish.outputs.pull_requests }}
+          tag-name: ${{ needs.publish.outputs.tag_name }}
+          release-url: ${{ needs.publish.outputs.html_url }}
+          comment-template: |
+            :tada: This issue has been resolved in $RELEASE_LINK :tada:
+
+            Released with **Release Drafter** :package::rocket:
 
   update_release_draft:
     name: Update release draft

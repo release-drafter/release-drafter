@@ -564,6 +564,7 @@ export const draftRelease = async (params: {
     releasePayload,
     labels,
     pullRequests: includedPullRequests,
+    issues: includedIssues,
   } = await buildReleasePayloadWithMetadata({
     adapter,
     commits,
@@ -609,5 +610,6 @@ export const draftRelease = async (params: {
     releasePayload: finalReleasePayload,
     labels,
     pullRequests: includedPullRequests,
+    issues: includedIssues,
   }
 }

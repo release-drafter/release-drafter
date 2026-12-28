@@ -14,6 +14,7 @@ describe('Drafter action outputs', () => {
     setActionOutput({
       labels: ['api/user', 'feature'],
       pullRequests: [2, 10],
+      issues: [12, 34],
       plan: {
         action: 'create',
         releasePayload: {
@@ -65,6 +66,7 @@ describe('Drafter action outputs', () => {
       ['body', 'release body'],
       ['labels', '["api/user","feature"]'],
       ['pull_requests', '[2,10]'],
+      ['issues', '[12,34]'],
     ])
   })
   it('sets empty JSON arrays in dry-run mode without a persisted release', () => {
@@ -82,9 +84,11 @@ describe('Drafter action outputs', () => {
       releasePayload,
       labels: [],
       pullRequests: [],
+      issues: [],
     })
     expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
     expect(core.setOutput).toHaveBeenCalledWith('pull_requests', '[]')
+    expect(core.setOutput).toHaveBeenCalledWith('issues', '[]')
   })
 
   it('serializes labels from standalone closed issues with empty pull_requests', async () => {
@@ -148,5 +152,6 @@ describe('Drafter action outputs', () => {
 
     expect(core.setOutput).toHaveBeenCalledWith('labels', '["enhancement"]')
     expect(core.setOutput).toHaveBeenCalledWith('pull_requests', '[]')
+    expect(core.setOutput).toHaveBeenCalledWith('issues', '[501]')
   })
 })

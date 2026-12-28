@@ -2,6 +2,7 @@ import { TraversalError } from 'arktype'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { actionInputSchema as autolabelerActionInputSchema } from '../autolabeler/action-input.schema.ts'
 import { actionInputSchema as checkPrActionInputSchema } from '../check-pr/action-input.schema.ts'
+import { actionInputSchema as commentActionInputSchema } from '../comment/action-input.schema.ts'
 import { actionInputSchema as drafterActionInputSchema } from '../drafter/action-input.schema.ts'
 import { resolveActionToken } from './shared-input.schema.ts'
 
@@ -157,6 +158,40 @@ describe('action input schemas', () => {
     expect(resolveActionToken({})).toEqual({ token: 'ambient-token' })
   })
 
+  it('parses comment action inputs with defaults and validates dry-run', () => {
+    expect(
+      commentActionInputSchema.assert({
+        token: 'ghs_test',
+        'tag-name': 'v8.0.0',
+      }),
+    ).toMatchObject({
+      'pull-requests': '[]',
+      'dry-run': false,
+    })
+
+    expect(
+      commentActionInputSchema.assert({
+        token: 'ghs_test',
+        'pull-requests': '[1]',
+        issues: '[10]',
+        'tag-name': 'v8.0.0',
+        'comment-template': 'Released in $RELEASE_LINK',
+        'dry-run': 'True',
+      }),
+    ).toMatchObject({
+      'pull-requests': '[1]',
+      issues: '[10]',
+      'comment-template': 'Released in $RELEASE_LINK',
+      'dry-run': true,
+    })
+
+    expect(() =>
+      commentActionInputSchema.assert({
+        token: 'ghs_test',
+        'tag-name': '',
+      }),
+    ).toThrow(TraversalError)
+  })
   it('throws TraversalError with guidance when token is empty', () => {
     for (const schema of [
       drafterActionInputSchema,
@@ -168,5 +203,12 @@ describe('action input schemas', () => {
         "Unable to find a token. Please see input 'token'.",
       )
     }
+    expect(() =>
+      commentActionInputSchema.assert({
+        token: '',
+        'pull-requests': '[]',
+        'tag-name': 'v8.0.0',
+      }),
+    ).toThrow("Unable to find a token. Please see input 'token'.")
   })
 })

@@ -9,6 +9,7 @@ export const setActionOutput = ({
   releasePayload,
   labels,
   pullRequests,
+  issues,
 }: DraftReleaseResult): void => {
   core.info('Set action outputs...')
   const outputName = release?.name ?? releasePayload.name
@@ -30,6 +31,7 @@ export const setActionOutput = ({
     body: releasePayload.body,
     labels: JSON.stringify(labels),
     pull_requests: JSON.stringify(pullRequests),
+    issues: JSON.stringify(issues),
   })
   core.info('Outputs set!')
 }

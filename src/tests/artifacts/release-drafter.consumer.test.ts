@@ -271,7 +271,10 @@ describe(
       ) => Promise<DraftReleaseResult> = draftRelease
       const assertPullRequests = (result: DraftReleaseResult): number[] =>
         result.pullRequests
+      const assertIssues = (result: DraftReleaseResult): number[] =>
+        result.issues
       void assertPullRequests
+      void assertIssues
       declare const adapter: ForgeAdapter
       declare const logger: Logger
       const injectable = { adapter, logger } satisfies Partial<DraftReleaseOptions>

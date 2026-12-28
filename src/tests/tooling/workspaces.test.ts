@@ -21,6 +21,10 @@ import {
   actionOutputNames as checkPrOutputNames,
 } from '#gh-actions/check-pr/action-metadata.ts'
 import {
+  actionInputNames as commentInputNames,
+  actionOutputNames as commentOutputNames,
+} from '#gh-actions/comment/action-metadata.ts'
+import {
   actionInputNames as drafterInputNames,
   actionOutputNames as drafterOutputNames,
 } from '#gh-actions/drafter/action-metadata.ts'
@@ -70,6 +74,7 @@ describe('workspace foundation', () => {
         'packages/gh-actions/src/autolabeler/index.ts',
       ),
       'check-pr/index': resolve('packages/gh-actions/src/check-pr/index.ts'),
+      'comment/index': resolve('packages/gh-actions/src/comment/index.ts'),
       config: resolve('packages/gh-actions/src/config.ts'),
     })
     expect(core.pack.inputOptions.external('arktype')).toBe(true)
@@ -113,7 +118,12 @@ describe('workspace foundation', () => {
           recursive: true,
         },
       )
-      for (const directory of ['drafter', 'autolabeler', 'check-pr']) {
+      for (const directory of [
+        'drafter',
+        'autolabeler',
+        'check-pr',
+        'comment',
+      ]) {
         mkdirSync(join(root, directory))
       }
       execFileSync(
@@ -147,6 +157,7 @@ describe('workspace foundation', () => {
     const drafterAction = readAction('drafter/action.yml')
     const autolabelerAction = readAction('autolabeler/action.yml')
     const checkPrAction = readAction('check-pr/action.yml')
+    const commentAction = readAction('comment/action.yml')
     const normalizeMain = (metadata: ActionMetadata) => ({
       ...metadata,
       runs: { ...metadata.runs, main: '<normalized>' },
@@ -169,6 +180,10 @@ describe('workspace foundation', () => {
       using: 'node24',
       main: '../dist/actions/check-pr/run.js',
     })
+    expect(commentAction.runs).toMatchObject({
+      using: 'node24',
+      main: '../dist/actions/comment/run.js',
+    })
     expect(rootAction.inputs.from).toMatchObject({ required: false })
     expect(rootAction.inputs).toEqual(actionManifests.drafter.inputs)
     expect(rootAction.outputs).toEqual(actionManifests.drafter.outputs)
@@ -178,6 +193,8 @@ describe('workspace foundation', () => {
     )
     expect(checkPrAction.inputs).toEqual(actionManifests.checkPr.inputs)
     expect(checkPrAction.outputs).toEqual(actionManifests.checkPr.outputs)
+    expect(commentAction.inputs).toEqual(actionManifests.comment.inputs)
+    expect(commentAction.outputs).toEqual(actionManifests.comment.outputs)
     expect(Object.keys(rootAction.inputs).sort()).toEqual(
       [...drafterInputNames].sort(),
     )
@@ -195,6 +212,12 @@ describe('workspace foundation', () => {
     )
     expect(Object.keys(checkPrAction.outputs ?? {}).sort()).toEqual(
       [...checkPrOutputNames].sort(),
+    )
+    expect(Object.keys(commentAction.inputs).sort()).toEqual(
+      [...commentInputNames].sort(),
+    )
+    expect(Object.keys(commentAction.outputs ?? {}).sort()).toEqual(
+      [...commentOutputNames].sort(),
     )
   })
 

@@ -328,4 +328,6 @@ export type DraftReleaseResult = {
   labels: string[]
   /** Unique, sorted numbers of included merged pull requests. */
   pullRequests: number[]
+  /** Unique, sorted numbers of included same-repository issues. */
+  issues: number[]
 }

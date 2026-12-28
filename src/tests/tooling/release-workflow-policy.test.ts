@@ -14,6 +14,7 @@ type ReleaseJob = {
   needs?: string | string[]
   environment?: string
   permissions?: Record<string, string>
+  outputs?: Record<string, string>
   concurrency?: { group: string; 'cancel-in-progress': boolean }
   steps: ReleaseStep[]
 }
@@ -185,4 +186,92 @@ describe('release workflow policy', () => {
       workflow.jobs.publish.concurrency,
     )
   })
+
+  it('comments on resolved issues in a separate post-publish job with minimal GITHUB_TOKEN permissions', () => {
+    expect(workflow.jobs.publish.outputs).toEqual({
+      tag_name: `\${{ steps.release.outputs.tag_name }}`,
+      html_url: `\${{ steps.release.outputs.html_url }}`,
+      pull_requests: `\${{ steps.release.outputs.pull_requests }}`,
+    })
+
+    const commentJob = workflow.jobs.comment_resolved_issues
+    expect(commentJob).toBeDefined()
+    expect(commentJob.needs).toBe('publish')
+    expect(commentJob.environment).toBeUndefined()
+    expect(commentJob.permissions).toEqual({
+      contents: 'read',
+      issues: 'write',
+      'pull-requests': 'read',
+    })
+    expect(commentJob.concurrency).toEqual({
+      group: `release-comments-\${{ needs.publish.outputs.tag_name }}`,
+      'cancel-in-progress': false,
+    })
+    expect(JSON.stringify(commentJob)).not.toContain('secrets.')
+    expect(JSON.stringify(commentJob)).not.toContain('RELEASER_APP')
+
+    const checkout = commentJob.steps.find((step) =>
+      step.uses?.startsWith('actions/checkout@'),
+    )
+    expect(checkout?.uses).toMatch(/^actions\/checkout@[a-f0-9]{40}$/u)
+    expect(checkout?.with).toEqual({
+      ref: `\${{ github.sha }}`,
+      'persist-credentials': false,
+    })
+
+    const commentStep = commentJob.steps.find(
+      (step) => step.uses === './comment',
+    )
+    expect(commentStep).toBeDefined()
+    expect(commentStep?.with).toEqual({
+      'pull-requests': `\${{ needs.publish.outputs.pull_requests }}`,
+      'tag-name': `\${{ needs.publish.outputs.tag_name }}`,
+      'release-url': `\${{ needs.publish.outputs.html_url }}`,
+      'comment-template':
+        ':tada: This issue has been resolved in $RELEASE_LINK :tada:\n\nReleased with **Release Drafter** :package::rocket:\n',
+    })
+  })
+
+  it.each([
+    [
+      false,
+      'v8.0.0',
+      'https://github.com/release-drafter/release-drafter/releases/tag/v8.0.0',
+      '[2031]',
+      true,
+    ],
+    [
+      true,
+      'v8.0.0',
+      'https://github.com/release-drafter/release-drafter/releases/tag/v8.0.0',
+      '[2031]',
+      false,
+    ],
+    [false, '', 'https://example.com/r', '[2031]', false],
+    [false, 'v8.0.0', '', '[2031]', false],
+    [false, 'v8.0.0', 'https://example.com/r', '', false],
+    [false, 'v8.0.0', 'https://example.com/r', '[]', false],
+  ])(
+    'gates release commenting for cancelled=%s tag=%j url=%j pull_requests=%j',
+    (isCancelled, tagName, htmlUrl, pullRequests, expected) => {
+      const condition = workflow.jobs.comment_resolved_issues.if ?? ''
+      // Explicit !cancelled() allows notifications to run when publication
+      // succeeded and populated outputs even if a later maintenance step failed.
+      expect(condition).toContain('!cancelled()')
+      expect(
+        runInNewContext(condition, {
+          cancelled: () => isCancelled,
+          needs: {
+            publish: {
+              outputs: {
+                tag_name: tagName,
+                html_url: htmlUrl,
+                pull_requests: pullRequests,
+              },
+            },
+          },
+        }),
+      ).toBe(expected)
+    },
+  )
 })

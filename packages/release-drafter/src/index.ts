@@ -99,6 +99,7 @@ export const draftRelease = async (
     releasePayload: result.releasePayload,
     labels: result.labels,
     pullRequests: result.pullRequests,
+    issues: result.issues,
   }
 }
 

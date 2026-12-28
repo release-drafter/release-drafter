@@ -81,6 +81,7 @@ export default defineConfig({
             'drafter/action.yml',
             'autolabeler/action.yml',
             'check-pr/action.yml',
+            'comment/action.yml',
           ],
         },
       },
@@ -229,6 +230,7 @@ export default defineConfig({
         'actions/drafter/run': 'packages/gh-actions/src/drafter/run.ts',
         'actions/autolabeler/run': 'packages/gh-actions/src/autolabeler/run.ts',
         'actions/check-pr/run': 'packages/gh-actions/src/check-pr/run.ts',
+        'actions/comment/run': 'packages/gh-actions/src/comment/run.ts',
       },
       output: {
         format: 'es',

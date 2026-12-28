@@ -52,6 +52,7 @@ const createResult = (): DraftReleaseResult => ({
   releasePayload: payload,
   labels: [],
   pullRequests: [],
+  issues: [],
 })
 
 const capture = () => {
@@ -628,6 +629,7 @@ describe('option mapping', () => {
           },
           labels: [],
           pullRequests: [],
+          issues: [],
         },
       },
     )
@@ -1131,19 +1133,26 @@ describe('output and release result mapping', () => {
   })
 
   it.each([
-    { action: 'create' as const, labels: [], pullRequests: [] },
+    { action: 'create' as const, labels: [], pullRequests: [], issues: [] },
     {
       action: 'update' as const,
       labels: ['api/user', 'comma,quote"'],
       pullRequests: [2, 10],
+      issues: [12, 34],
     },
-    { action: 'dry-run' as const, labels: ['api/user'], pullRequests: [42] },
+    {
+      action: 'dry-run' as const,
+      labels: ['api/user'],
+      pullRequests: [42],
+      issues: [99],
+    },
   ])(
-    'includes labels and pull_requests arrays in $action JSON output',
-    async ({ action, labels, pullRequests }) => {
+    'includes labels, pull_requests, and issues arrays in $action JSON output',
+    async ({ action, labels, pullRequests, issues }) => {
       const draftResult = createResult()
       draftResult.labels = labels
       draftResult.pullRequests = pullRequests
+      draftResult.issues = issues
       draftResult.plan =
         action === 'update'
           ? {
@@ -1158,6 +1167,7 @@ describe('output and release result mapping', () => {
         action,
         labels,
         pull_requests: pullRequests,
+        issues,
       })
     },
   )
@@ -1204,6 +1214,7 @@ describe('output and release result mapping', () => {
         releasePayload: payload,
         labels: [],
         pullRequests: [],
+        issues: [],
       },
     })
 
@@ -1245,6 +1256,7 @@ describe('output and release result mapping', () => {
           releasePayload: payload,
           labels: [],
           pullRequests: [],
+          issues: [],
         },
       })
 
@@ -1304,6 +1316,7 @@ describe('output and release result mapping', () => {
         releasePayload: payload,
         labels: [],
         pullRequests: [],
+        issues: [],
       },
       expected: undefined,
     },
