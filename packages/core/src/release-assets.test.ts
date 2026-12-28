@@ -10,6 +10,7 @@ import {
   isRetryableUploadStatus,
   parseFilePatterns,
   resolveReleaseAssets,
+  retryAssetOperation,
   runConcurrentAssetUploads,
   sanitizeReleaseAssetName,
   waitForRetry,
@@ -311,6 +312,58 @@ describe('core release-assets', () => {
       ).rejects.toBe(abortReason)
 
       expect(observedSignal?.aborted).toBe(true)
+    })
+  })
+
+  describe('retryAssetOperation', () => {
+    it('retries retryable failures, runs onRetry cleanup, and transforms final errors', async () => {
+      const logger = createLogger()
+      const controller = new AbortController()
+      let attempts = 0
+      const cleanups: number[] = []
+
+      await retryAssetOperation({
+        description: 'Uploading release asset app.zip',
+        maxRetries: 2,
+        retryBaseDelayMs: 0,
+        signal: controller.signal,
+        logger,
+        getRetryInfo: (error) =>
+          error instanceof Error && 'status' in error
+            ? { status: (error as { status: number }).status }
+            : undefined,
+        operation: async () => {
+          attempts += 1
+          if (attempts === 1) {
+            throw Object.assign(new Error('bad gateway'), { status: 502 })
+          }
+        },
+        onRetry: async (attempt) => {
+          cleanups.push(attempt)
+        },
+      })
+
+      expect(attempts).toBe(2)
+      expect(cleanups).toEqual([0])
+      expect(logger.warning).toHaveBeenCalledWith(
+        'Uploading release asset app.zip failed (status 502); retrying in 0ms (attempt 1/2)...',
+      )
+
+      await expect(
+        retryAssetOperation({
+          description: 'Uploading release asset app.zip',
+          maxRetries: 0,
+          retryBaseDelayMs: 0,
+          signal: controller.signal,
+          logger,
+          getRetryInfo: () => ({ status: 403 }),
+          transformFinalError: (error) =>
+            new Error(`wrapped: ${(error as Error).message}`),
+          operation: async () => {
+            throw new Error('forbidden')
+          },
+        }),
+      ).rejects.toThrow('wrapped: forbidden')
     })
   })
 })

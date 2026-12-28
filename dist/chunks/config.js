@@ -108,7 +108,7 @@ var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|
 	let retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"), now);
 	if (retryAfterMs !== void 0) return retryAfterMs;
 	if (status !== 403 && status !== 429) return;
-	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
+	let remaining = (getHeaderValue(headers, "x-ratelimit-remaining") ?? getHeaderValue(headers, "ratelimit-remaining"))?.trim(), reset = (getHeaderValue(headers, "x-ratelimit-reset") ?? getHeaderValue(headers, "ratelimit-reset"))?.trim();
 	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
 		let resetMs = Number(reset) * 1e3;
 		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - now);

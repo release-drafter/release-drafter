@@ -998,6 +998,23 @@ ${renderTemplate({
 	} catch {
 		return !1;
 	}
+}, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
+	for (let attempt = 0;; attempt += 1) try {
+		await operation(attempt);
+		return;
+	} catch (error) {
+		let retryInfo = isAbortError(error) ? void 0 : getRetryInfo(error);
+		if (!(retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		if (signal.aborted) return;
+		let delayMs = computeRetryDelayMs({
+			attempt,
+			retryAfterMs: parseRateLimitDelayMs(retryInfo.headers, retryInfo.status),
+			baseDelayMs: retryBaseDelayMs,
+			maxDelayMs: maxRetryDelayMs
+		});
+		if (logger.warning(`${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
+	}
 }, getReadableFileSize = async (file) => {
 	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
 	let handle = await open(file, "r");
@@ -1314,7 +1331,7 @@ ${renderTemplate({
 }, getErrorHeaders = (error) => {
 	let headers = error?.response?.headers;
 	return typeof headers == "object" && headers ? headers : void 0;
-}, isRetryableUploadError = (error) => !isAbortError(error) && isRetryableUploadStatus(getErrorStatus(error), getErrorHeaders(error)), buildAssetUploadUrl = (uploadUrl, name) => {
+}, buildAssetUploadUrl = (uploadUrl, name) => {
 	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
 	return url.searchParams.set("name", name), url.toString();
 }, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), listReleaseAssets = async (params) => {
@@ -1360,10 +1377,18 @@ ${renderTemplate({
 	}
 }, uploadAssetWithRetries = async (params) => {
 	let { file, name, uploadUrl, octokit, owner, repo, releaseId, logger, maxRetries, retryBaseDelayMs, retrySignal, uploadSignal } = params, size = params.initialSize;
-	for (let attempt = 0;; attempt += 1) {
-		let fileStream = createReadStream(file);
-		try {
-			let response;
+	await retryAssetOperation({
+		description: `Uploading release asset ${name}`,
+		maxRetries,
+		retryBaseDelayMs,
+		signal: retrySignal,
+		logger,
+		getRetryInfo: (error) => ({
+			status: getErrorStatus(error),
+			headers: getErrorHeaders(error)
+		}),
+		operation: async () => {
+			let fileStream = createReadStream(file), response;
 			try {
 				response = await octokit.request({
 					method: "POST",
@@ -1382,26 +1407,18 @@ ${renderTemplate({
 				fileStream.destroyed || fileStream.destroy();
 			}
 			if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
-			return;
-		} catch (error) {
-			if (!isRetryableUploadError(error) || attempt >= maxRetries) throw error;
-			if (retrySignal.aborted) return;
-			let status = getErrorStatus(error), delayMs = computeRetryDelayMs({
-				attempt,
-				retryAfterMs: parseRateLimitDelayMs(getErrorHeaders(error), status),
-				baseDelayMs: retryBaseDelayMs,
-				maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS
-			});
-			if (logger.warning(`Uploading release asset ${name} failed (status ${status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, retrySignal) || (size = await getReadableFileSize(file), retrySignal.aborted) || (await deleteAssetsByName({
+		},
+		onRetry: async () => {
+			size = await getReadableFileSize(file), retrySignal.aborted || await deleteAssetsByName({
 				octokit,
 				owner,
 				repo,
 				releaseId,
 				name,
 				signal: retrySignal
-			}), retrySignal.aborted)) return;
+			});
 		}
-	}
+	});
 }, collectExistingAssetIds = (existingAssetIds, name) => {
 	let matched = new Set();
 	for (let key of getMatchingAssetKeys(name)) {

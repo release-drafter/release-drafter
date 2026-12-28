@@ -6,10 +6,8 @@ import {
   commitAuthorKey,
   compareCommitsStably,
   comparePullRequestsStably,
-  computeRetryDelayMs,
   type CreateReleaseRequest,
   decodeBase64Content,
-  DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
   DEFAULT_UPLOAD_RETRIES,
   DEFAULT_UPLOAD_RETRY_BASE_MS,
   extractLabelNames,
@@ -18,23 +16,20 @@ import {
   formatErrorMessage,
   type GetPullRequestRequest,
   getReadableFileSize,
-  isAbortError,
-  isRetryableUploadStatus,
   type ListReleasesRequest,
   normalizeDelayMs,
   normalizeRetries,
-  parseRateLimitDelayMs,
   type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
   type Repository,
   type ResolveCommitishRequest,
+  retryAssetOperation,
   runConcurrentAssetUploads,
   stripBranchRefPrefix,
   type UpdateReleaseRequest,
   type UploadReleaseAssetsRequest,
-  waitForRetry,
 } from '@release-drafter/core'
 import { mapConcurrent, RestClient, RestHttpError } from './client.ts'
 import type {
@@ -699,6 +694,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     repository: Repository
     releaseId: string | number
     budget: ReturnType<RestClient['newBudget']>
+    allowTotalChange?: boolean
     signal?: AbortSignal
   }): Promise<Array<{ id: string | number; name: string }>> {
     const seenIds = new Set<string>()
@@ -709,8 +705,16 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
         params.releaseId,
       ),
       budget: params.budget,
+      allowTotalChange: params.allowTotalChange,
       signal: params.signal,
-      shouldStop: (pageItems) => {
+      shouldStop: (pageItems, _allItems, pageInfo) => {
+        if (
+          pageInfo.page === 1 &&
+          !pageInfo.totalHeader?.trim() &&
+          pageItems.length > this.client.limits.pageSize
+        ) {
+          return true
+        }
         if (pageItems.length === 0) return true
         let addedAny = false
         for (const asset of pageItems) {
@@ -761,6 +765,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     releaseId: string | number
     name: string
     budget: ReturnType<RestClient['newBudget']>
+    allowTotalChange?: boolean
     signal?: AbortSignal
   }): Promise<void> {
     const targetName = params.name.toLowerCase()
@@ -768,6 +773,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       repository: params.repository,
       releaseId: params.releaseId,
       budget: params.budget,
+      allowTotalChange: params.allowTotalChange,
       signal: params.signal,
     })
     for (const asset of assets) {
@@ -805,7 +811,9 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     if (entries.length === 0) return
     assertUniqueUploadAssetNames(entries, (name) => name)
 
-    const budget = this.client.newBudget()
+    const budget = this.client.newBudget(
+      this.client.limits.maxRequestsPerOperation + (entries.length - 1) * 10,
+    )
     const existingAssetIds = new Map<string, Array<string | number>>()
     if (!isNewRelease) {
       const existingAssets = await this.listReleaseAssets({
@@ -848,8 +856,17 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
         }
         if (context.isFailed()) return
         this.client.logger.info(`Uploading ${file} as release asset ${name}...`)
-        for (let attempt = 0; ; attempt += 1) {
-          try {
+        await retryAssetOperation({
+          description: `Uploading release asset ${name}`,
+          maxRetries,
+          retryBaseDelayMs,
+          signal: context.signal,
+          logger: this.client.logger,
+          getRetryInfo: (error) =>
+            error instanceof RestHttpError
+              ? { status: error.status, headers: error.headers }
+              : undefined,
+          operation: async () => {
             const blob = await openAsBlob(file, {
               type: 'application/octet-stream',
             })
@@ -873,27 +890,8 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
                 `Unexpected status ${response.status} while uploading release asset "${name}".`,
               )
             }
-            return
-          } catch (error) {
-            const retryable =
-              !isAbortError(error) &&
-              error instanceof RestHttpError &&
-              isRetryableUploadStatus(error.status, error.headers)
-            if (!retryable || attempt >= maxRetries) {
-              throw error
-            }
-            if (context.signal.aborted) return
-            const delayMs = computeRetryDelayMs({
-              attempt,
-              retryAfterMs: parseRateLimitDelayMs(error.headers, error.status),
-              baseDelayMs: retryBaseDelayMs,
-              maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
-            })
-            this.client.logger.warning(
-              `Uploading release asset ${name} failed (status ${error.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
-            )
-            const shouldContinue = await waitForRetry(delayMs, context.signal)
-            if (!shouldContinue) return
+          },
+          onRetry: async () => {
             await getReadableFileSize(file)
             if (context.signal.aborted) return
             await this.deleteReleaseAssetsByName({
@@ -901,11 +899,11 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
               releaseId: release.id,
               name,
               budget,
+              allowTotalChange: true,
               signal: context.signal,
             })
-            if (context.signal.aborted) return
-          }
-        }
+          },
+        })
       },
     })
   }

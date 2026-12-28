@@ -49,7 +49,12 @@ for (const fixture of Object.values(inject('restForgeFixtures'))) {
         >(fixture, `${repoPath}/releases/${release.id}/assets`)
         return Promise.all(
           assets.map(async (asset) => {
-            const response = await fetch(asset.browser_download_url, {
+            const parsed = new URL(asset.browser_download_url)
+            const downloadUrl = new URL(
+              `${parsed.pathname}${parsed.search}`,
+              fixture.serverUrl,
+            )
+            const response = await fetch(downloadUrl, {
               headers: { Authorization: `token ${fixture.token}` },
               signal: AbortSignal.timeout(30_000),
             })

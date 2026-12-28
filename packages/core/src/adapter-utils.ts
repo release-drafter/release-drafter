@@ -109,8 +109,14 @@ export const parseRateLimitDelayMs = (
   )
   if (retryAfterMs !== undefined) return retryAfterMs
   if (status !== 403 && status !== 429) return undefined
-  const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
-  const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
+  const remaining = (
+    getHeaderValue(headers, 'x-ratelimit-remaining') ??
+    getHeaderValue(headers, 'ratelimit-remaining')
+  )?.trim()
+  const reset = (
+    getHeaderValue(headers, 'x-ratelimit-reset') ??
+    getHeaderValue(headers, 'ratelimit-reset')
+  )?.trim()
   if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
     const resetMs = Number(reset) * 1_000
     if (Number.isFinite(resetMs)) {
@@ -145,6 +151,9 @@ export const computeRetryDelayMs = (params: {
 
 export const isAbortError = (error: unknown): boolean =>
   error instanceof Error && error.name === 'AbortError'
+
+export const createAbortError = (signal: AbortSignal): unknown =>
+  signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' })
 
 export const waitWithAbort = (
   delayMs: number,
@@ -239,20 +248,32 @@ export type BoundedPageResult<Item> = {
   hasNextPage?: boolean
 }
 
+export type BoundedPageInfo = {
+  page: number
+  totalHeader?: string | null
+  hasNextPage?: boolean
+}
+
 export const paginateBounded = async <Item>(params: {
   label: string
   maxPages: number
   maxItems: number
   pageSize: number
+  allowTotalChange?: boolean
   overflowMessage?: string
   fetchPage: (page: number) => Promise<BoundedPageResult<Item>>
-  shouldStop?: (items: readonly Item[], allItems: readonly Item[]) => boolean
+  shouldStop?: (
+    items: readonly Item[],
+    allItems: readonly Item[],
+    pageInfo: BoundedPageInfo,
+  ) => boolean
 }): Promise<Item[]> => {
   const {
     label,
     maxPages,
     maxItems,
     pageSize,
+    allowTotalChange = false,
     overflowMessage,
     fetchPage,
     shouldStop,
@@ -264,7 +285,11 @@ export const paginateBounded = async <Item>(params: {
     const response = await fetchPage(page)
     const total = parseTotalCountHeader(response.totalHeader)
     if (total !== undefined) {
-      if (advertisedTotal !== undefined && advertisedTotal !== total) {
+      if (
+        advertisedTotal !== undefined &&
+        advertisedTotal !== total &&
+        !allowTotalChange
+      ) {
         throw new Error(
           `${label} pagination total changed from ${advertisedTotal} to ${total}`,
         )
@@ -284,16 +309,32 @@ export const paginateBounded = async <Item>(params: {
       )
     }
     items.push(...response.items)
-    if (advertisedTotal !== undefined && items.length > advertisedTotal) {
+    if (
+      !allowTotalChange &&
+      advertisedTotal !== undefined &&
+      items.length > advertisedTotal
+    ) {
       throw new Error(
         `${label} pagination received ${items.length} items, above the advertised total of ${advertisedTotal}`,
       )
     }
-    if (shouldStop?.(response.items, items)) {
+    if (
+      shouldStop?.(response.items, items, {
+        page,
+        totalHeader: response.totalHeader,
+        hasNextPage: response.hasNextPage,
+      })
+    ) {
       return items
     }
     if (advertisedTotal !== undefined) {
-      if (items.length === advertisedTotal) return items
+      if (
+        allowTotalChange
+          ? items.length >= advertisedTotal || response.items.length === 0
+          : items.length === advertisedTotal
+      ) {
+        return items
+      }
       if (response.items.length === 0) {
         throw new Error(
           `${label} pagination was incomplete: expected ${advertisedTotal} items but received ${items.length}`,

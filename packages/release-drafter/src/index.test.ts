@@ -268,6 +268,7 @@ describe('createForgeAdapter', () => {
       })
 
       expect(created.capabilities.draftReleases).toBe(draftReleases)
+      expect(created.capabilities.releaseAssets).toBe(true)
       await expect(created.listReleases({ repository })).resolves.toEqual([])
       expect(fetch).toHaveBeenCalledOnce()
     },

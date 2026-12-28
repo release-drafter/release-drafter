@@ -4,6 +4,7 @@ export type GitLabFetch = typeof globalThis.fetch
 
 export type GitLabAdapterLimits = {
   timeoutMs: number
+  uploadTimeoutMs: number
   maxResponseBytes: number
   maxComparisonBytes: number
   maxComparisonCommits: number
@@ -30,6 +31,7 @@ export type GitLabAdapterOptions = {
 
 export const defaultGitLabAdapterLimits: GitLabAdapterLimits = {
   timeoutMs: 10_000,
+  uploadTimeoutMs: 300_000,
   maxResponseBytes: 2 * 1024 * 1024,
   maxComparisonBytes: 10 * 1024 * 1024,
   maxComparisonCommits: 499,

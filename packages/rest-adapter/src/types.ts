@@ -55,6 +55,7 @@ export type RestForgeProfile = {
 
 export type RestAdapterLimits = {
   timeoutMs: number
+  uploadTimeoutMs: number
   maxResponseBytes: number
   maxComparisonBytes: number
   maxComparisonCommits: number

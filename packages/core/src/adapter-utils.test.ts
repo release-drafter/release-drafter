@@ -3,6 +3,7 @@ import {
   compareCommitsStably,
   comparePullRequestsStably,
   computeRetryDelayMs,
+  createAbortError,
   decodeBase64Content,
   extractLabelNames,
   formatErrorMessage,
@@ -88,6 +89,20 @@ describe('adapter utilities', () => {
     ).toBe(12_000)
     expect(
       parseRateLimitDelayMs(
+        { 'RateLimit-Remaining': '0', 'RateLimit-Reset': String(resetSec) },
+        429,
+        now,
+      ),
+    ).toBe(12_000)
+    expect(
+      parseRateLimitDelayMs(
+        { 'ratelimit-remaining': '0', 'ratelimit-reset': String(resetSec) },
+        403,
+        now,
+      ),
+    ).toBe(12_000)
+    expect(
+      parseRateLimitDelayMs(
         { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSec) },
         502,
         now,
@@ -127,6 +142,15 @@ describe('adapter utilities', () => {
     const abortErr = Object.assign(new Error('aborted'), { name: 'AbortError' })
     expect(isAbortError(abortErr)).toBe(true)
     expect(isAbortError(new Error('other'))).toBe(false)
+
+    const defaultAbortController = new AbortController()
+    defaultAbortController.abort()
+    expect(isAbortError(createAbortError(defaultAbortController.signal))).toBe(
+      true,
+    )
+    const customAbortController = new AbortController()
+    customAbortController.abort(abortErr)
+    expect(createAbortError(customAbortController.signal)).toBe(abortErr)
 
     await expect(waitWithAbort(0)).resolves.toBeUndefined()
     const controller = new AbortController()
@@ -283,5 +307,46 @@ describe('adapter utilities', () => {
     ).rejects.toThrow(
       'Test pagination reached the 2 page limit before proving completion',
     )
+  })
+
+  it('allows total count drift across pages when allowTotalChange is enabled', async () => {
+    const grown = await paginateBounded({
+      label: 'Test',
+      maxPages: 5,
+      maxItems: 10,
+      pageSize: 2,
+      allowTotalChange: true,
+      fetchPage: async (page) =>
+        page === 1
+          ? { items: ['a', 'b'], totalHeader: '3' }
+          : { items: ['c', 'd'], totalHeader: '4' },
+    })
+    expect(grown).toEqual(['a', 'b', 'c', 'd'])
+
+    const shrunk = await paginateBounded({
+      label: 'Test',
+      maxPages: 5,
+      maxItems: 10,
+      pageSize: 2,
+      allowTotalChange: true,
+      fetchPage: async (page) =>
+        page === 1
+          ? { items: ['a', 'b'], totalHeader: '4' }
+          : { items: [], totalHeader: '1' },
+    })
+    expect(shrunk).toEqual(['a', 'b'])
+
+    const emptiedEarly = await paginateBounded({
+      label: 'Test',
+      maxPages: 5,
+      maxItems: 10,
+      pageSize: 2,
+      allowTotalChange: true,
+      fetchPage: async (page) =>
+        page === 1
+          ? { items: ['a'], totalHeader: '3' }
+          : { items: [], totalHeader: '3' },
+    })
+    expect(emptiedEarly).toEqual(['a'])
   })
 })

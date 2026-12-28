@@ -57,6 +57,13 @@ describe('GitLab release asset helpers', () => {
     expect(sanitizeGitLabPackageVersion('café/v1.0')).toBe('cafe-v1.0')
     expect(sanitizeGitLabPackageVersion('...')).toBe('0.0.0')
     expect(sanitizeGitLabPackageVersion('///')).toBe('0.0.0')
+    expect(sanitizeGitLabPackageVersion(`${'a'.repeat(254)}.b`)).toBe(
+      'a'.repeat(254),
+    )
+    expect(sanitizeGitLabPackageVersion(`${'a'.repeat(254)}-b`)).toBe(
+      'a'.repeat(254),
+    )
+    expect(sanitizeGitLabPackageVersion('v'.repeat(300))).toHaveLength(255)
   })
 
   it('sanitizes filenames for GitLab Generic Packages and direct_asset_path', () => {
@@ -71,6 +78,12 @@ describe('GitLab release asset helpers', () => {
     expect(sanitizeGitLabPackageFileName('.env')).toBe('default.env')
     expect(sanitizeGitLabPackageFileName('日本語.zip')).toBe('default.zip')
     expect(sanitizeGitLabPackageFileName('....')).toBe('default')
+    expect(sanitizeGitLabPackageFileName(`${'a'.repeat(254)}.zip`)).toBe(
+      'a'.repeat(254),
+    )
+    expect(sanitizeGitLabPackageFileName(`.${'a'.repeat(260)}`)).toHaveLength(
+      255,
+    )
   })
 })
 
@@ -102,6 +115,12 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       const method = init?.method ?? 'GET'
       const headers = new Headers(init?.headers)
       expect(headers.get('private-token')).toBe('gitlab-token')
+      if (
+        method === 'GET' &&
+        url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+      ) {
+        return json({ id: 42 })
+      }
       if (method === 'PUT') {
         const blob = init?.body as Blob
         requests.push({
@@ -139,13 +158,13 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     })
 
     const expectedPackageUrl =
-      'https://gitlab.example/api/v4/projects/group%2Fsubgroup%2Fproject/packages/generic/release-assets/release-v1.2.3/app.zip'
+      'https://gitlab.example/api/v4/projects/42/packages/generic/release-assets/release-v1.2.3/app.zip'
     expect(requests).toEqual([
       {
         method: 'PUT',
         pathname:
-          '/api/v4/projects/group%2Fsubgroup%2Fproject/packages/generic/release-assets/release-v1.2.3/app.zip',
-        contentType: 'application/octet-stream',
+          '/api/v4/projects/42/packages/generic/release-assets/release-v1.2.3/app.zip',
+        contentType: null,
         body: 'zip content',
       },
       {
@@ -176,14 +195,25 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('lists paginated existing links, replaces conflicting links ignoring 404, and creates sanitized link', async () => {
+  it('lists paginated existing links and package files, deletes old package files and conflicting direct_asset_url links ignoring 404, and creates sanitized link', async () => {
     const spacedFile = path.join(dir, 'dist', 'My App.zip')
     await writeFile(spacedFile, 'spaced zip')
     const deletedPaths: string[] = []
+    const packageQueries: Array<{
+      type: string | null
+      name: string | null
+      version: string | null
+    }> = []
     let linkBody: unknown
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
       const url = new URL(requestUrl(input))
       const method = init?.method ?? 'GET'
+      if (
+        method === 'GET' &&
+        url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+      ) {
+        return json({ id: 42 })
+      }
       if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
         const page = url.searchParams.get('page')
         if (page === '1') {
@@ -202,9 +232,56 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
               id: 3,
               name: 'legacy-name',
               url: 'https://old/3',
-              direct_asset_path: '/My.App.zip',
+              direct_asset_url:
+                'https://gitlab.example/group/subgroup/project/-/releases/v1.2.3/downloads/My.App.zip',
             },
           ],
+          {},
+          { 'x-total': '3' },
+        )
+      }
+      if (method === 'GET' && url.pathname.endsWith('/packages')) {
+        packageQueries.push({
+          type: url.searchParams.get('package_type'),
+          name: url.searchParams.get('package_name'),
+          version: url.searchParams.get('package_version'),
+        })
+        return json(
+          [
+            {
+              id: 70,
+              name: 'release-assets',
+              version: 'v1.2.3',
+              package_type: 'generic',
+            },
+            {
+              id: 71,
+              name: 'release-assets-other',
+              version: 'v1.2.3',
+              package_type: 'generic',
+            },
+          ],
+          {},
+          { 'x-total': '2' },
+        )
+      }
+      if (
+        method === 'GET' &&
+        url.pathname.endsWith('/packages/70/package_files')
+      ) {
+        const page = url.searchParams.get('page')
+        if (page === '1') {
+          return json(
+            [
+              { id: 701, file_name: 'My.App.zip' },
+              { id: 702, file_name: 'other.zip' },
+            ],
+            {},
+            { 'x-total': '3', 'x-next-page': '2' },
+          )
+        }
+        return json(
+          [{ id: 703, file_name: 'My.App.zip' }],
           {},
           { 'x-total': '3' },
         )
@@ -214,7 +291,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       }
       if (method === 'DELETE') {
         deletedPaths.push(url.pathname)
-        if (url.pathname.endsWith('/1')) {
+        if (url.pathname.endsWith('/1') || url.pathname.endsWith('/701')) {
           return json({ message: '404 Not found' }, { status: 404 })
         }
         return new Response(null, { status: 204 })
@@ -240,16 +317,119 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       isNewRelease: false,
     })
 
+    expect(packageQueries).toEqual([
+      { type: 'generic', name: 'release-assets', version: 'v1.2.3' },
+    ])
     expect(deletedPaths).toEqual([
+      '/api/v4/projects/42/packages/70/package_files/701',
+      '/api/v4/projects/42/packages/70/package_files/703',
       '/api/v4/projects/group%2Fsubgroup%2Fproject/releases/v1.2.3/assets/links/1',
       '/api/v4/projects/group%2Fsubgroup%2Fproject/releases/v1.2.3/assets/links/3',
     ])
     expect(linkBody).toEqual({
       name: 'My App.zip',
-      url: 'https://gitlab.example/api/v4/projects/group%2Fsubgroup%2Fproject/packages/generic/release-assets/v1.2.3/My.App.zip',
+      url: 'https://gitlab.example/api/v4/projects/42/packages/generic/release-assets/v1.2.3/My.App.zip',
       link_type: 'package',
       direct_asset_path: '/My.App.zip',
     })
+  })
+
+  it('logs a warning and continues with PUT when package file lookup or deletion returns 403', async () => {
+    const appFile = path.join(dir, 'dist', 'app.zip')
+
+    const forbiddenLookupAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const url = new URL(requestUrl(input))
+        const method = init?.method ?? 'GET'
+        if (
+          method === 'GET' &&
+          url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+        ) {
+          return json({ id: 42 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
+          return json([])
+        }
+        if (method === 'GET' && url.pathname.endsWith('/packages')) {
+          return json({ message: '403 Forbidden' }, { status: 403 })
+        }
+        if (method === 'PUT') {
+          return json({ message: '201 Created' }, { status: 201 })
+        }
+        if (method === 'POST') {
+          return json({ id: 9 }, { status: 201 })
+        }
+        throw new Error(`Unexpected ${method} ${url.href}`)
+      }),
+    })
+
+    await forbiddenLookupAdapter.uploadReleaseAssets({
+      assets: new Map([['app.zip', appFile]]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: false,
+    })
+    expect(logger.warning).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Could not list existing GitLab Generic Package files before upload (status 403)',
+      ),
+    )
+
+    logger.warning.mockClear()
+    const forbiddenDeleteAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const url = new URL(requestUrl(input))
+        const method = init?.method ?? 'GET'
+        if (
+          method === 'GET' &&
+          url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+        ) {
+          return json({ id: 42 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
+          return json([])
+        }
+        if (method === 'GET' && url.pathname.endsWith('/packages')) {
+          return json([
+            {
+              id: 80,
+              name: 'release-assets',
+              version: 'v1.2.3',
+              package_type: 'generic',
+            },
+          ])
+        }
+        if (method === 'GET' && url.pathname.endsWith('/package_files')) {
+          return json([{ id: 801, file_name: 'app.zip' }])
+        }
+        if (method === 'DELETE' && url.pathname.includes('/package_files/')) {
+          return json({ message: '403 Protected' }, { status: 403 })
+        }
+        if (method === 'PUT') {
+          return json({ message: '201 Created' }, { status: 201 })
+        }
+        if (method === 'POST') {
+          return json({ id: 10 }, { status: 201 })
+        }
+        throw new Error(`Unexpected ${method} ${url.href}`)
+      }),
+    })
+
+    await forbiddenDeleteAdapter.uploadReleaseAssets({
+      assets: new Map([['app.zip', appFile]]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: false,
+    })
+    expect(logger.warning).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Could not delete existing GitLab Generic Package file for app.zip (status 403)',
+      ),
+    )
   })
 
   it('surfaces actionable errors when Package Registry returns 403 or 404', async () => {
@@ -258,8 +438,10 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     const forbiddenAdapter = new GitLabAdapter({
       token: 'gitlab-token',
       logger,
-      fetch: vi.fn<typeof globalThis.fetch>(async () =>
-        json({ message: '403 Forbidden gitlab-token' }, { status: 403 }),
+      fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) =>
+        init?.method === 'PUT'
+          ? json({ message: '403 Forbidden gitlab-token' }, { status: 403 })
+          : json({ id: 42 }),
       ),
     })
 
@@ -278,8 +460,10 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     const notFoundAdapter = new GitLabAdapter({
       token: 'gitlab-token',
       logger,
-      fetch: vi.fn<typeof globalThis.fetch>(async () =>
-        json({ message: '404 Project Not Found' }, { status: 404 }),
+      fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) =>
+        init?.method === 'PUT'
+          ? json({ message: '404 Project Not Found' }, { status: 404 })
+          : json({ id: 42 }),
       ),
     })
 
@@ -294,25 +478,51 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     ).rejects.toThrow(/Package Registry is enabled.*404/)
   })
 
-  it('retries transient 429/502 errors on both package PUT and release link POST with cleanup', async () => {
+  it('retries transient 429/502 errors on both package PUT and release link POST with cleanup and GitLab RateLimit headers', async () => {
     const appFile = path.join(dir, 'dist', 'app.zip')
     let putAttempts = 0
     let postAttempts = 0
-    const deletedLinks: string[] = []
+    let linkListPage = 0
+    const deletedPaths: string[] = []
 
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
       const url = new URL(requestUrl(input))
       const method = init?.method ?? 'GET'
+      if (
+        method === 'GET' &&
+        url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+      ) {
+        return json({ id: 42 })
+      }
       if (method === 'PUT') {
         putAttempts += 1
         if (putAttempts === 1) {
           return json(
             { message: 'Too Many Requests' },
             { status: 429 },
-            { 'retry-after': '0' },
+            {
+              'RateLimit-Remaining': '0',
+              'RateLimit-Reset': String(Math.floor(Date.now() / 1_000)),
+            },
           )
         }
         return json({ message: '201 Created' }, { status: 201 })
+      }
+      if (method === 'GET' && url.pathname.endsWith('/packages')) {
+        return json([
+          {
+            id: 90,
+            name: 'release-assets',
+            version: 'v1.2.3',
+            package_type: 'generic',
+          },
+        ])
+      }
+      if (
+        method === 'GET' &&
+        url.pathname.endsWith('/packages/90/package_files')
+      ) {
+        return json([{ id: 901, file_name: 'app.zip' }])
       }
       if (method === 'POST') {
         postAttempts += 1
@@ -322,10 +532,25 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         return json({ id: 22 }, { status: 201 })
       }
       if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
-        return json([{ id: 21, name: 'app.zip', url: 'https://old' }])
+        linkListPage += 1
+        if (linkListPage === 1) {
+          return json(
+            [
+              { id: 20, name: 'other.zip', url: 'https://other' },
+              { id: 21, name: 'app.zip', url: 'https://old' },
+            ],
+            {},
+            { 'x-total': '3', 'x-next-page': '2' },
+          )
+        }
+        return json(
+          [{ id: 23, name: 'extra.zip', url: 'https://extra' }],
+          {},
+          { 'x-total': '4' },
+        )
       }
       if (method === 'DELETE') {
-        deletedLinks.push(url.pathname)
+        deletedPaths.push(url.pathname)
         return new Response(null, { status: 204 })
       }
       throw new Error(`Unexpected ${method} ${url.href}`)
@@ -335,7 +560,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       token: 'gitlab-token',
       fetch,
       logger,
-      limits: { retries: 2, retryBaseDelayMs: 1 },
+      limits: { pageSize: 2, retries: 2, retryBaseDelayMs: 1 },
     })
 
     await adapter.uploadReleaseAssets({
@@ -348,10 +573,104 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
 
     expect(putAttempts).toBe(2)
     expect(postAttempts).toBe(2)
-    expect(deletedLinks).toEqual([
+    expect(deletedPaths).toEqual([
+      '/api/v4/projects/42/packages/90/package_files/901',
       '/api/v4/projects/group%2Fsubgroup%2Fproject/releases/v1.2.3/assets/links/21',
     ])
     expect(logger.warning).toHaveBeenCalledTimes(2)
+  })
+
+  it('supports 0-byte uploads, uploadTimeoutMs, and proportional request budgets', async () => {
+    const emptyFile = path.join(dir, 'dist', 'empty.bin')
+    await writeFile(emptyFile, '')
+    let uploadedSize: number | undefined
+    const zeroByteAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+        if ((init?.method ?? 'GET') === 'GET') {
+          return json({ id: 42 })
+        }
+        if (init?.method === 'PUT') {
+          uploadedSize = (init.body as Blob).size
+          return json({ message: '201 Created' }, { status: 201 })
+        }
+        return json({ id: 1 }, { status: 201 })
+      }),
+    })
+    await zeroByteAdapter.uploadReleaseAssets({
+      assets: new Map([['empty.bin', emptyFile]]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: true,
+    })
+    expect(uploadedSize).toBe(0)
+
+    const timeoutAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      limits: { timeoutMs: 5_000, uploadTimeoutMs: 25, retries: 0 },
+      fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+        if ((init?.method ?? 'GET') === 'GET') {
+          return json({ id: 42 })
+        }
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () =>
+              reject(
+                Object.assign(new Error('Aborted'), { name: 'AbortError' }),
+              ),
+            { once: true },
+          )
+        })
+      }),
+    })
+    await expect(
+      timeoutAdapter.uploadReleaseAssets({
+        assets: new Map([['empty.bin', emptyFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+      }),
+    ).rejects.toThrow('GitLab PUT request timed out after 25ms')
+
+    const budgetAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      limits: { maxRequestsPerOperation: 1, retries: 0 },
+      fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+        if ((init?.method ?? 'GET') === 'GET') {
+          return json({ id: 42 })
+        }
+        if (init?.method === 'PUT') {
+          return json({ message: '201 Created' }, { status: 201 })
+        }
+        return json({ id: 1 }, { status: 201 })
+      }),
+    })
+    await expect(
+      budgetAdapter.uploadReleaseAssets({
+        assets: new Map([['empty.bin', emptyFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+      }),
+    ).rejects.toThrow(
+      'GitLab request limit of 1 was exceeded for one operation',
+    )
+
+    const secondFile = path.join(dir, 'dist', 'second.bin')
+    await writeFile(secondFile, 'data')
+    await budgetAdapter.uploadReleaseAssets({
+      assets: new Map([
+        ['empty.bin', emptyFile],
+        ['second.bin', secondFile],
+      ]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: true,
+    })
   })
 
   it('rejects non-201 statuses, colliding names, unreadable files, and external aborts', async () => {
@@ -402,11 +721,27 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       }),
     ).rejects.toBe(abortReason)
 
+    const missingProjectIdAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      fetch: vi.fn<typeof globalThis.fetch>(async () => json({})),
+    })
+    await expect(
+      missingProjectIdAdapter.uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+      }),
+    ).rejects.toThrow('GitLab project response omitted a valid numeric id')
+
     const status200PutAdapter = new GitLabAdapter({
       token: 'gitlab-token',
       logger,
-      fetch: vi.fn<typeof globalThis.fetch>(async () =>
-        json({ ok: true }, { status: 200 }),
+      fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) =>
+        (init?.method ?? 'GET') === 'GET'
+          ? json({ id: 42 })
+          : json({ ok: true }, { status: 200 }),
       ),
     })
     await expect(
@@ -424,9 +759,11 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       token: 'gitlab-token',
       logger,
       fetch: vi.fn<typeof globalThis.fetch>(async (_input, init) =>
-        init?.method === 'PUT'
-          ? json({ message: '201 Created' }, { status: 201 })
-          : json({ id: 1 }, { status: 200 }),
+        (init?.method ?? 'GET') === 'GET'
+          ? json({ id: 42 })
+          : init?.method === 'PUT'
+            ? json({ message: '201 Created' }, { status: 201 })
+            : json({ id: 1 }, { status: 200 }),
       ),
     })
     await expect(

@@ -1309,6 +1309,139 @@ describe('release asset options', () => {
         'error: No files matched "missing/*.zip".',
       )
       expect(errored.draft).not.toHaveBeenCalled()
+
+      const upperWarn = await invoke(
+        [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--files',
+          'missing/*.zip',
+          '--if-no-files-found',
+          'WARN',
+        ],
+        { cwd: dir },
+      )
+      expect(upperWarn.code).toBe(0)
+      expect(upperWarn.stderr.text()).toContain(
+        'warning: No files matched "missing/*.zip".',
+      )
+
+      const upperIgnore = await invoke(
+        [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--files',
+          'missing/*.zip',
+          '--if-no-files-found',
+          'IGNORE',
+        ],
+        { cwd: dir },
+      )
+      expect(upperIgnore.code).toBe(0)
+      expect(upperIgnore.stderr.text()).not.toContain('No files matched')
+
+      const upperError = await invoke(
+        [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--files',
+          'missing/*.zip',
+          '--if-no-files-found',
+          'ERROR',
+        ],
+        { cwd: dir },
+      )
+      expect(upperError.code).toBe(1)
+      expect(upperError.stderr.text()).toContain(
+        'error: No files matched "missing/*.zip".',
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('applies forge-specific asset filename sanitizers for collision detection', async () => {
+    const dir = await mkdtemp(
+      path.join(tmpdir(), 'release-drafter-cli-sanitizer-'),
+    )
+    try {
+      await mkdir(path.join(dir, 'plus'), { recursive: true })
+      await mkdir(path.join(dir, 'space'), { recursive: true })
+      await writeFile(path.join(dir, 'plus', 'app+1.zip'), 'plus')
+      await writeFile(path.join(dir, 'plus', 'app.1.zip'), 'dot')
+      await writeFile(path.join(dir, 'space', 'My App.zip'), 'space')
+      await writeFile(path.join(dir, 'space', 'My.App.zip'), 'dot')
+
+      // app+1.zip + app.1.zip collides on gitlab only
+      const plusResults = await Promise.all(
+        (['github', 'gitea', 'forgejo', 'gitlab'] as const).map(
+          async (forge) => {
+            const result = await invoke(
+              [
+                'acme/widgets',
+                '--forge',
+                forge,
+                '--to',
+                'main',
+                '--files',
+                'plus/*.zip',
+              ],
+              { cwd: dir },
+            )
+            return {
+              forge,
+              code: result.code,
+              draftCalls: result.draft.mock.calls.length,
+              hasCollision: result.stderr
+                .text()
+                .includes('both normalize to "app.1.zip"'),
+            }
+          },
+        ),
+      )
+      expect(plusResults).toEqual([
+        { forge: 'github', code: 0, draftCalls: 1, hasCollision: false },
+        { forge: 'gitea', code: 0, draftCalls: 1, hasCollision: false },
+        { forge: 'forgejo', code: 0, draftCalls: 1, hasCollision: false },
+        { forge: 'gitlab', code: 1, draftCalls: 0, hasCollision: true },
+      ])
+
+      // My App.zip + My.App.zip collides on github and gitlab only
+      const spaceResults = await Promise.all(
+        (['github', 'gitea', 'forgejo', 'gitlab'] as const).map(
+          async (forge) => {
+            const result = await invoke(
+              [
+                'acme/widgets',
+                '--forge',
+                forge,
+                '--to',
+                'main',
+                '--files',
+                'space/*.zip',
+              ],
+              { cwd: dir },
+            )
+            return {
+              forge,
+              code: result.code,
+              draftCalls: result.draft.mock.calls.length,
+              hasCollision: result.stderr
+                .text()
+                .includes('both normalize to "My.App.zip"'),
+            }
+          },
+        ),
+      )
+      expect(spaceResults).toEqual([
+        { forge: 'github', code: 1, draftCalls: 0, hasCollision: true },
+        { forge: 'gitea', code: 0, draftCalls: 1, hasCollision: false },
+        { forge: 'forgejo', code: 0, draftCalls: 1, hasCollision: false },
+        { forge: 'gitlab', code: 1, draftCalls: 0, hasCollision: true },
+      ])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

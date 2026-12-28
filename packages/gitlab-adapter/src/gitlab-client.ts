@@ -1,5 +1,6 @@
 import { openAsBlob } from 'node:fs'
 import {
+  createAbortError,
   formatErrorMessage,
   type Logger,
   noopLogger,
@@ -90,7 +91,18 @@ export type GitLabReleaseAssetLink = {
   name?: string | null
   url?: string | null
   direct_asset_path?: string | null
+  direct_asset_url?: string | null
   link_type?: string | null
+}
+export type GitLabPackage = {
+  id?: number
+  name?: string | null
+  version?: string | null
+  package_type?: string | null
+}
+export type GitLabPackageFile = {
+  id?: number
+  file_name?: string | null
 }
 type GitLabTag = { commit?: GitLabCommit | null }
 type GitLabComparison = {
@@ -116,9 +128,6 @@ const requestMetadata = (headers: Headers) => {
 const hasNextPage = (response: Expanded<unknown[]>) =>
   Boolean(response.headers['x-next-page']?.trim()) ||
   /rel="next"/.test(response.headers.link ?? '')
-
-const createAbortError = (signal: AbortSignal): unknown =>
-  signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' })
 
 const GITLAB_MAX_PAGE_SIZE = 100
 
@@ -157,8 +166,8 @@ export class GitLabClient {
     }
   }
 
-  budget(): RequestBudget {
-    return { used: 0, maximum: this.limits.maxRequestsPerOperation }
+  budget(maximum = this.limits.maxRequestsPerOperation): RequestBudget {
+    return { used: 0, maximum }
   }
 
   project(repository: Repository) {
@@ -342,10 +351,8 @@ export class GitLabClient {
         params.fileName,
       ),
     )
-    const blob = await openAsBlob(params.file, {
-      type: 'application/octet-stream',
-    })
-    const timeoutSignal = AbortSignal.timeout(this.limits.timeoutMs)
+    const blob = await openAsBlob(params.file)
+    const timeoutSignal = AbortSignal.timeout(this.limits.uploadTimeoutMs)
     const signal = params.signal
       ? AbortSignal.any([timeoutSignal, params.signal])
       : timeoutSignal
@@ -357,7 +364,6 @@ export class GitLabClient {
         headers: {
           Accept: 'application/json',
           'PRIVATE-TOKEN': this.token,
-          'Content-Type': 'application/octet-stream',
         },
         body: blob,
       })
@@ -389,17 +395,18 @@ export class GitLabClient {
       const timedOut = timeoutSignal.aborted
       throw new Error(
         timedOut
-          ? `GitLab PUT request timed out after ${this.limits.timeoutMs}ms`
+          ? `GitLab PUT request timed out after ${this.limits.uploadTimeoutMs}ms`
           : `GitLab PUT request failed: ${detail}`,
       )
     }
   }
 
-  projectDetails(project: string, budget: RequestBudget) {
-    return this.request<{ default_branch?: string }>(
+  projectDetails(project: string, budget: RequestBudget, signal?: AbortSignal) {
+    return this.request<{ id?: number; default_branch?: string }>(
       'GET',
       this.projectPath(project),
       budget,
+      { signal },
     )
   }
 
@@ -456,12 +463,14 @@ export class GitLabClient {
     maximum = this.limits.maxItemsPerList,
     pageSize = this.limits.pageSize,
     overflowMessage?: string,
+    allowTotalChange?: boolean,
   ) {
     return paginateBounded({
       label: 'GitLab',
       maxPages: this.limits.maxPages,
       maxItems: maximum,
       pageSize,
+      allowTotalChange,
       overflowMessage,
       fetchPage: async (page) => {
         const response = await fetchPage(page)
@@ -559,17 +568,102 @@ export class GitLabClient {
     tag: string,
     budget: RequestBudget,
     signal?: AbortSignal,
+    allowTotalChange?: boolean,
   ) {
-    return this.paginated((page) =>
-      this.request<GitLabReleaseAssetLink[]>(
-        'GET',
-        `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}/assets/links`,
-        budget,
-        {
-          searchParams: { page, per_page: this.limits.pageSize },
-          signal,
-        },
-      ),
+    return this.paginated(
+      (page) =>
+        this.request<GitLabReleaseAssetLink[]>(
+          'GET',
+          `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}/assets/links`,
+          budget,
+          {
+            searchParams: { page, per_page: this.limits.pageSize },
+            signal,
+          },
+        ),
+      this.limits.maxItemsPerList,
+      this.limits.pageSize,
+      undefined,
+      allowTotalChange,
+    )
+  }
+
+  async genericPackages(
+    project: string,
+    packageName: string,
+    packageVersion: string,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+    allowTotalChange?: boolean,
+  ): Promise<GitLabPackage[]> {
+    const packages = await this.paginated(
+      (page) =>
+        this.request<GitLabPackage[]>(
+          'GET',
+          `${this.projectPath(project)}/packages`,
+          budget,
+          {
+            searchParams: {
+              package_type: 'generic',
+              package_name: packageName,
+              package_version: packageVersion,
+              page,
+              per_page: this.limits.pageSize,
+            },
+            signal,
+          },
+        ),
+      this.limits.maxItemsPerList,
+      this.limits.pageSize,
+      undefined,
+      allowTotalChange,
+    )
+    return packages.filter(
+      (pkg) =>
+        pkg.id !== undefined &&
+        (pkg.package_type === undefined || pkg.package_type === 'generic') &&
+        pkg.name === packageName &&
+        pkg.version === packageVersion,
+    )
+  }
+
+  packageFiles(
+    project: string,
+    packageId: number,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+    allowTotalChange?: boolean,
+  ) {
+    return this.paginated(
+      (page) =>
+        this.request<GitLabPackageFile[]>(
+          'GET',
+          `${this.projectPath(project)}/packages/${encodeURIComponent(String(packageId))}/package_files`,
+          budget,
+          {
+            searchParams: { page, per_page: this.limits.pageSize },
+            signal,
+          },
+        ),
+      this.limits.maxItemsPerList,
+      this.limits.pageSize,
+      undefined,
+      allowTotalChange,
+    )
+  }
+
+  deletePackageFile(
+    project: string,
+    packageId: number,
+    packageFileId: number,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+  ) {
+    return this.request<void>(
+      'DELETE',
+      `${this.projectPath(project)}/packages/${encodeURIComponent(String(packageId))}/package_files/${encodeURIComponent(String(packageFileId))}`,
+      budget,
+      { notFound: 'return-undefined', signal },
     )
   }
 

@@ -83,7 +83,92 @@ defineForgeAdapterConformance({
       const links = (await linksResponse.json()) as Array<{
         name: string
         url: string
+        direct_asset_url?: string
       }>
+      const encodedTag = encodeURIComponent(release.tagName)
+      for (const link of links) {
+        if (!link.direct_asset_url) {
+          throw new Error(
+            `GitLab release link ${link.name} omitted direct_asset_url`,
+          )
+        }
+        const expectedSuffix = `/-/releases/${encodedTag}/downloads/${link.name}`
+        if (!new URL(link.direct_asset_url).pathname.endsWith(expectedSuffix)) {
+          throw new Error(
+            `GitLab release link ${link.name} had unexpected direct_asset_url ${link.direct_asset_url} (expected suffix ${expectedSuffix})`,
+          )
+        }
+      }
+
+      const packagesResponse = await fetch(
+        `${fixture.serverUrl}/api/v4/projects/${project}/packages?package_type=generic&package_name=release-assets&package_version=${encodeURIComponent(release.tagName)}`,
+        {
+          signal: AbortSignal.timeout(30_000),
+          headers: {
+            'Private-Token': fixture.token,
+            Accept: 'application/json',
+          },
+        },
+      )
+      if (!packagesResponse.ok) {
+        throw new Error(
+          `GitLab list generic packages failed with ${packagesResponse.status}: ${await packagesResponse.text()}`,
+        )
+      }
+      const packages = (await packagesResponse.json()) as Array<{
+        id: number
+        name: string
+        version: string
+      }>
+      const matchingPackages = packages.filter(
+        (pkg) =>
+          pkg.name === 'release-assets' && pkg.version === release.tagName,
+      )
+      if (matchingPackages.length !== 1) {
+        throw new Error(
+          `Expected 1 GitLab generic package for release-assets@${release.tagName}, found ${matchingPackages.length}`,
+        )
+      }
+      const packageFilesResponse = await fetch(
+        `${fixture.serverUrl}/api/v4/projects/${project}/packages/${matchingPackages[0].id}/package_files`,
+        {
+          signal: AbortSignal.timeout(30_000),
+          headers: {
+            'Private-Token': fixture.token,
+            Accept: 'application/json',
+          },
+        },
+      )
+      if (!packageFilesResponse.ok) {
+        throw new Error(
+          `GitLab list package files failed with ${packageFilesResponse.status}: ${await packageFilesResponse.text()}`,
+        )
+      }
+      const packageFiles = (await packageFilesResponse.json()) as Array<{
+        id: number
+        file_name: string
+      }>
+      const countsByFileName = new Map<string, number>()
+      for (const file of packageFiles) {
+        countsByFileName.set(
+          file.file_name,
+          (countsByFileName.get(file.file_name) ?? 0) + 1,
+        )
+      }
+      for (const link of links) {
+        const count = countsByFileName.get(link.name) ?? 0
+        if (count !== 1) {
+          throw new Error(
+            `Expected exactly 1 GitLab package file for ${link.name}, found ${count}`,
+          )
+        }
+      }
+      if (packageFiles.length !== links.length) {
+        throw new Error(
+          `Expected ${links.length} GitLab package files, found ${packageFiles.length}`,
+        )
+      }
+
       return Promise.all(
         links.map(async (link) => {
           const response = await fetch(link.url, {

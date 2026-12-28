@@ -235,8 +235,15 @@ const parseOptionalLatest = (
 }
 
 const parseIfNoFilesFound = (value: string | undefined): IfNoFilesFound => {
-  if (value === undefined || value === 'warn') return 'warn'
-  if (value === 'error' || value === 'ignore') return value
+  if (value === undefined) return 'warn'
+  const normalized = value.toLowerCase()
+  if (
+    normalized === 'warn' ||
+    normalized === 'error' ||
+    normalized === 'ignore'
+  ) {
+    return normalized
+  }
   throw new UsageError('--if-no-files-found must be warn, error, or ignore.')
 }
 

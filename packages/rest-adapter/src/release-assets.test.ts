@@ -213,6 +213,112 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       isNewRelease: false,
     })
     expect(unpaginatedCalls).toBe(2)
+
+    // When an unpaginated server ignores limit and returns > pageSize items on
+    // page 1 without x-total-count (and N > maxItems / 2), stop on page 1 so
+    // page 2 does not overflow maxItemsPerList.
+    let largeUnpaginatedCalls = 0
+    const largeUnpaginatedFetch = vi.fn<typeof globalThis.fetch>(
+      async (input, init) => {
+        const method = init?.method ?? 'GET'
+        const url = new URL(requestUrl(input))
+        if (method === 'GET') {
+          largeUnpaginatedCalls += 1
+          return json([
+            { id: 30, name: 'one.zip' },
+            { id: 31, name: 'two.zip' },
+            { id: 32, name: 'three.zip' },
+          ])
+        }
+        if (method === 'POST') {
+          return json(
+            { id: 33, name: url.searchParams.get('name') },
+            { status: 201 },
+          )
+        }
+        throw new Error(`Unexpected ${method}`)
+      },
+    )
+    const largeUnpaginatedAdapter = createGitHubCompatibleRestAdapter(profile, {
+      token: 'secret-token',
+      fetch: largeUnpaginatedFetch,
+      logger,
+      limits: { pageSize: 2, maxItemsPerList: 5 },
+    })
+    await largeUnpaginatedAdapter.uploadReleaseAssets({
+      assets: new Map([['app.zip', appFile]]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: false,
+    })
+    expect(largeUnpaginatedCalls).toBe(1)
+  })
+
+  it('handles concurrent total-count drift during retry cleanup and supports 0-byte uploads', async () => {
+    const emptyFile = path.join(dir, 'dist', 'empty.bin')
+    await writeFile(emptyFile, '')
+    let postAttempts = 0
+    let getPage = 0
+    const uploadedSizes: number[] = []
+    const deleted: string[] = []
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url = new URL(requestUrl(input))
+      const method = init?.method ?? 'GET'
+      if (method === 'POST') {
+        postAttempts += 1
+        const formData = init?.body as FormData
+        const file = formData.get('attachment') as File
+        uploadedSizes.push(file.size)
+        if (postAttempts === 1) {
+          return json({ message: 'Bad Gateway' }, { status: 502 })
+        }
+        return json({ id: 50, name: 'empty.bin' }, { status: 201 })
+      }
+      if (method === 'GET') {
+        getPage += 1
+        if (getPage === 1) {
+          return json(
+            [
+              { id: 48, name: 'other.bin' },
+              { id: 49, name: 'empty.bin' },
+            ],
+            {},
+            { 'x-total-count': '3' },
+          )
+        }
+        return json(
+          [{ id: 51, name: 'extra.bin' }],
+          {},
+          { 'x-total-count': '4' },
+        )
+      }
+      if (method === 'DELETE') {
+        deleted.push(url.pathname)
+        return new Response(null, { status: 204 })
+      }
+      throw new Error(`Unexpected ${method}`)
+    })
+
+    const adapter = createGitHubCompatibleRestAdapter(profile, {
+      token: 'secret-token',
+      fetch,
+      logger,
+      limits: { pageSize: 2 },
+    })
+
+    await adapter.uploadReleaseAssets({
+      assets: new Map([['empty.bin', emptyFile]]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: true,
+      retryBaseDelayMs: 0,
+    })
+
+    expect(postAttempts).toBe(2)
+    expect(uploadedSizes).toEqual([0, 0])
+    expect(deleted).toEqual([
+      '/api/v1/repos/octo/project/releases/42/assets/49',
+    ])
   })
 
   it('retries transient 429, 502, and rate-limited 403 errors with cleanup and respects Retry-After', async () => {
@@ -431,7 +537,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       token: 'secret-token',
       fetch: timeoutFetch,
       logger,
-      limits: { timeoutMs: 25 },
+      limits: { timeoutMs: 5_000, uploadTimeoutMs: 25 },
     })
 
     await expect(
@@ -443,5 +549,40 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
         maxRetries: 0,
       }),
     ).rejects.toThrow('REST POST request timed out after 25ms')
+
+    const budgetFetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      const method = init?.method ?? 'GET'
+      if (method === 'GET') return json([])
+      return json({ id: 1, name: 'app.zip' }, { status: 201 })
+    })
+    const tightBudgetAdapter = createGitHubCompatibleRestAdapter(profile, {
+      token: 'secret-token',
+      fetch: budgetFetch,
+      logger,
+      limits: { maxRequestsPerOperation: 1 },
+    })
+    await expect(
+      tightBudgetAdapter.uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: false,
+      }),
+    ).rejects.toThrow('REST request limit of 1 cannot satisfy 1 more requests')
+
+    const file2 = path.join(dir, 'dist', 'app2.zip')
+    const file3 = path.join(dir, 'dist', 'app3.zip')
+    await writeFile(file2, 'zip2')
+    await writeFile(file3, 'zip3')
+    await tightBudgetAdapter.uploadReleaseAssets({
+      assets: new Map([
+        ['app.zip', appFile],
+        ['app2.zip', file2],
+        ['app3.zip', file3],
+      ]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: false,
+    })
   })
 })

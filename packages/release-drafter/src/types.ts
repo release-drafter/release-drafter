@@ -226,6 +226,7 @@ interface CommonForgeAdapterOptions {
 
 export interface RestForgeAdapterLimits {
   timeoutMs: number
+  uploadTimeoutMs: number
   maxResponseBytes: number
   maxComparisonBytes: number
   maxComparisonCommits: number
