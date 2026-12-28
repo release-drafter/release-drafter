@@ -757,6 +757,9 @@ describe('GitHubAdapter', () => {
       .mockResolvedValueOnce({
         repository: { pullRequests: { nodes: [] } },
       })
+      .mockResolvedValueOnce({
+        repository: { pr0: { stack: null } },
+      })
 
     const result = await adapter(octokit).findChanges(findChangesRequest())
 
@@ -842,6 +845,9 @@ describe('GitHubAdapter', () => {
         },
       })
       .mockResolvedValueOnce({
+        repository: { pr0: { stack: null }, pr1: { stack: null } },
+      })
+      .mockResolvedValueOnce({
         nodes: [
           {
             id: 'commit-id',
@@ -870,7 +876,7 @@ describe('GitHubAdapter', () => {
 
     expect(result.pullRequests.map(({ number }) => number)).toEqual([1])
     expect(octokit.graphql).toHaveBeenNthCalledWith(
-      3,
+      4,
       expect.stringContaining('pollCommitAssociations'),
       expect.objectContaining({
         ids: ['commit-id'],
@@ -922,6 +928,9 @@ describe('GitHubAdapter', () => {
             ],
           },
         },
+      })
+      .mockResolvedValueOnce({
+        repository: { pr0: { stack: null } },
       })
       .mockResolvedValueOnce({
         nodes: [
@@ -980,6 +989,11 @@ describe('GitHubAdapter', () => {
     )
     expect(octokit.graphql).toHaveBeenNthCalledWith(
       3,
+      expect.stringContaining('probePullRequestStacks'),
+      expect.objectContaining({ number0: 1 }),
+    )
+    expect(octokit.graphql).toHaveBeenNthCalledWith(
+      4,
       expect.stringContaining('pollCommitAssociations'),
       expect.objectContaining({
         ids: ['commit-id'],
@@ -987,11 +1001,11 @@ describe('GitHubAdapter', () => {
       }),
     )
     expect(octokit.graphql).toHaveBeenNthCalledWith(
-      4,
+      5,
       expect.stringContaining('pollCommitAssociations'),
       expect.objectContaining({ ids: ['sibling-id'] }),
     )
-    expect(octokit.graphql).toHaveBeenCalledTimes(4)
+    expect(octokit.graphql).toHaveBeenCalledTimes(5)
     expect(result.commits[1]).toMatchObject({
       associationStatus: 'associated',
       associatedPullRequests: [
@@ -1042,6 +1056,7 @@ describe('GitHubAdapter', () => {
           pullRequests: { nodes: [pullRequest(1, 'matching-oid')] },
         },
       })
+      .mockResolvedValueOnce({ repository: { pr0: { stack: null } } })
       .mockResolvedValueOnce({ nodes: [] })
 
     const result = await new GitHubAdapter({
@@ -1096,6 +1111,7 @@ describe('GitHubAdapter', () => {
           pullRequests: { nodes: [pullRequest(1, 'matching-oid')] },
         },
       })
+      .mockResolvedValueOnce({ repository: { pr0: { stack: null } } })
       .mockResolvedValueOnce({
         nodes: [
           {
@@ -1163,6 +1179,7 @@ describe('GitHubAdapter', () => {
           },
         },
       })
+      .mockResolvedValueOnce({ repository: { pr0: { stack: null } } })
       .mockResolvedValue({
         nodes: [
           {
@@ -1260,6 +1277,9 @@ describe('GitHubAdapter', () => {
       })
       .mockResolvedValueOnce({
         repository: { pullRequests: { nodes: [] } },
+      })
+      .mockResolvedValueOnce({
+        repository: { pr0: { stack: null } },
       })
       .mockResolvedValueOnce({
         repository: {
@@ -1669,6 +1689,7 @@ describe('GitHub adapter response boundaries', () => {
     ])
     vi.mocked(octokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: { pr0: { stack: null } } })
       .mockResolvedValueOnce({ repository: null })
     await expect(
       adapter(octokit).findChanges(
@@ -1707,6 +1728,7 @@ describe('GitHub adapter response boundaries', () => {
     ])
     vi.mocked(octokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: {} })
       .mockResolvedValueOnce(
         Object.fromEntries(
           Array.from({ length: 20 }, (_, index) => [
@@ -1729,7 +1751,7 @@ describe('GitHub adapter response boundaries', () => {
       ),
     )
     expect(octokit.graphql).toHaveBeenNthCalledWith(
-      3,
+      4,
       expect.stringContaining('findPreviousContributions'),
       expect.objectContaining({
         query0:
@@ -1737,7 +1759,7 @@ describe('GitHub adapter response boundaries', () => {
       }),
     )
     expect(octokit.graphql).toHaveBeenNthCalledWith(
-      4,
+      5,
       expect.stringContaining('findPreviousContributions'),
       {
         query0:
@@ -1919,6 +1941,9 @@ describe('GitHub adapter response boundaries', () => {
         query: string,
         variables?: Record<string, unknown>,
       ) => {
+        if (query.includes('query probePullRequestStacks')) {
+          return { repository: {} }
+        }
         if (query.includes('query findPullRequestsChangedFiles')) {
           const repositoryData: Record<string, unknown> = {}
           for (const [key, value] of Object.entries(variables ?? {})) {
@@ -2003,6 +2028,7 @@ describe('GitHub adapter response boundaries', () => {
     ])
     vi.mocked(octokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: {} })
       .mockResolvedValueOnce({
         repository: {
           pr0: {
@@ -2041,6 +2067,7 @@ describe('GitHub adapter response boundaries', () => {
     ])
     vi.mocked(octokitMissingCursor.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: {} })
       .mockResolvedValueOnce({
         repository: {
           pr0: {
@@ -2100,6 +2127,7 @@ describe('GitHub adapter response boundaries', () => {
           pullRequests: { nodes: [pullRequest(1, 'matching-oid')] },
         },
       })
+      .mockResolvedValueOnce({ repository: { pr0: { stack: null } } })
       .mockResolvedValueOnce({
         nodes: [
           {
@@ -2117,7 +2145,7 @@ describe('GitHub adapter response boundaries', () => {
     )
 
     expect(octokit.graphql).toHaveBeenNthCalledWith(
-      3,
+      4,
       expect.stringContaining('pollCommitAssociations'),
       expect.objectContaining({
         ids: ['commit-id'],
@@ -2220,6 +2248,9 @@ describe('GitHub adapter response boundaries', () => {
       }
       if (query.includes('findRecentMergedPullRequests')) {
         return { repository: { pullRequests: { nodes: [] } } }
+      }
+      if (query.includes('probePullRequestStacks')) {
+        return { repository: {} }
       }
       if (query.includes('findPullRequestsChangedFiles')) {
         await waitAtBarrier()
@@ -2410,6 +2441,9 @@ describe('GitHub adapter response boundaries', () => {
             pullRequests: { nodes: [pullRequest(1, 'sha-0')] },
           },
         }
+      }
+      if (query.includes('probePullRequestStacks')) {
+        return { repository: { pr0: { stack: null } } }
       }
       if (query.includes('pollCommitAssociations')) {
         const ids = (variables?.ids as string[]) ?? []
@@ -2617,6 +2651,7 @@ describe('GitHub adapter response boundaries', () => {
     comparisonWithPullRequests(graphqlErrorOctokit, twoPullRequests)
     vi.mocked(graphqlErrorOctokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: {} })
       .mockRejectedValueOnce(graphqlError)
     await expect(
       adapter(graphqlErrorOctokit).findChanges(
@@ -2640,6 +2675,7 @@ describe('GitHub adapter response boundaries', () => {
     comparisonWithPullRequests(multiGraphqlOctokit, twoPullRequests)
     vi.mocked(multiGraphqlOctokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: {} })
       .mockRejectedValueOnce(multiGraphqlError)
     await expect(
       adapter(multiGraphqlOctokit).findChanges(
@@ -2655,6 +2691,7 @@ describe('GitHub adapter response boundaries', () => {
     comparisonWithPullRequests(transportOctokit, twoPullRequests)
     vi.mocked(transportOctokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({ repository: {} })
       .mockRejectedValueOnce(transportError)
     await expect(
       adapter(transportOctokit).findChanges(

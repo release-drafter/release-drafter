@@ -89,9 +89,18 @@ const paginate = Object.assign(
 )
 
 const graphqlImplementation = async (
-  _query: string,
+  query: string,
   variables: Record<string, unknown>,
 ) => {
+  if (query.includes('query probePullRequestStacks')) {
+    return {
+      repository: {
+        pr0: {
+          stack: null,
+        },
+      },
+    }
+  }
   if (variables.expression === 'refs/tags/v1.0.0^{commit}') {
     return {
       repository: { object: { __typename: 'Commit', oid: 'base-oid' } },

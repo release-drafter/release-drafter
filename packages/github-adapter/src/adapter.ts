@@ -28,6 +28,10 @@ import {
   type PullRequestLinkedIssuesConnection,
   recoverPartialLinkedIssuesData,
 } from './pull-request-linked-issues.ts'
+import {
+  discoverGitHubPullRequestStacks,
+  pullRequestKey,
+} from './pull-request-stacks.ts'
 import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
@@ -102,9 +106,6 @@ const hasPullRequestAssociation = (commit: GraphCommit) =>
   (commit.associatedPullRequests?.totalCount ?? 0) > 0 ||
   (commit.associatedPullRequests?.nodes?.length ?? 0) > 0
 
-const pullRequestKey = (pullRequest: GraphPullRequest) =>
-  `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`
-
 type AssociationRefreshResult = {
   newlyAssociatedCount: number
   missingNodeIds: string[]
@@ -112,7 +113,7 @@ type AssociationRefreshResult = {
 
 type ContradictoryCommitAssociation = {
   commit: GraphCommit
-  expectedPullRequestKey: string
+  expectedPullRequestKeys: ReadonlySet<string>
 }
 
 const pullRequestKeysForCommit = (commit: GraphCommit) =>
@@ -220,9 +221,14 @@ const wrapLinkedIssuesError = (numbers: readonly number[], cause: unknown) =>
 
 const hasExpectedPullRequestAssociation = ({
   commit,
-  expectedPullRequestKey,
-}: ContradictoryCommitAssociation) =>
-  pullRequestKeysForCommit(commit).has(expectedPullRequestKey)
+  expectedPullRequestKeys,
+}: ContradictoryCommitAssociation) => {
+  const associatedKeys = pullRequestKeysForCommit(commit)
+  for (const key of expectedPullRequestKeys) {
+    if (associatedKeys.has(key)) return true
+  }
+  return false
+}
 
 export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
@@ -238,6 +244,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   private readonly logger: Logger
   private readonly changedFilesConcurrency: number
   private readonly contributorConcurrency: number
+  private stackQuerySupported: boolean | undefined = undefined
 
   constructor(options: GitHubAdapterOptions) {
     if (!options.token?.trim())
@@ -342,16 +349,30 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     const orderedGraphCommits = comparisonOids.map(
       (oid) => commitsByOid.get(oid) as GraphCommit,
     )
+    const comparisonOidSet = new Set(comparisonOids)
     const repositoryName = `${repository.owner}/${repository.name}`
     const isBranchRef = comparison.headRef.startsWith('refs/heads/')
     const isPullRequestRef = comparison.headRef.startsWith('refs/pull/')
     let emptyAssociationsCanBeClassifiedAsUnassociated = false
     let matchingRecentPullRequests: GraphPullRequest[] = []
+    const stackPullRequests: GraphPullRequest[] = []
+    const checkedStackPullRequestNumbers = new Set<number>()
 
     if (isPullRequestRef) {
       this.logger.debug(
         `Skipping recent pull request recovery for ephemeral ref ${comparison.headRef}.`,
       )
+      const initialStackDiscovery = await this.discoverStackPullRequests({
+        params,
+        repositoryName,
+        comparisonOidSet,
+        pullRequests: this.collectRepositoryMergedPullRequests(
+          orderedGraphCommits,
+          repositoryName,
+        ),
+        checkedNumbers: checkedStackPullRequestNumbers,
+      })
+      stackPullRequests.push(...initialStackDiscovery.pullRequests)
     } else {
       const baseRefName = isBranchRef
         ? stripBranchRefPrefix(comparison.headRef)
@@ -359,21 +380,41 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       this.logger.debug(
         `Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ''} for delayed commit associations.`,
       )
-      const recentCheck = await this.checkRecentPullRequestAssociations(
+      matchingRecentPullRequests =
+        await this.findMatchingRecentMergedPullRequests(
+          params,
+          comparisonOidSet,
+          baseRefName,
+        )
+      const initialStackDiscovery = await this.discoverStackPullRequests({
         params,
-        new Set(comparisonOids),
-        commitsByOid,
-        baseRefName,
-      )
-      matchingRecentPullRequests = recentCheck.matchingPullRequests
+        repositoryName,
+        comparisonOidSet,
+        pullRequests: [
+          ...this.collectRepositoryMergedPullRequests(
+            orderedGraphCommits,
+            repositoryName,
+          ),
+          ...matchingRecentPullRequests,
+        ],
+        checkedNumbers: checkedStackPullRequestNumbers,
+      })
+      stackPullRequests.push(...initialStackDiscovery.pullRequests)
+
+      const contradictoryAssociations =
+        this.findContradictoryCommitAssociations(
+          matchingRecentPullRequests,
+          commitsByOid,
+          initialStackDiscovery.stackEquivalenceByCommitAndPr,
+        )
       this.logger.debug(
-        `Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? '' : 's'} in the comparison and found ${recentCheck.contradictoryAssociations.length} contradictory merge commit association${recentCheck.contradictoryAssociations.length === 1 ? '' : 's'}.`,
+        `Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? '' : 's'} in the comparison and found ${contradictoryAssociations.length} contradictory merge commit association${contradictoryAssociations.length === 1 ? '' : 's'}.`,
       )
 
       const commitsWithEmptyAssociations = orderedGraphCommits.filter(
         (commit) => !hasPullRequestAssociation(commit),
       )
-      if (recentCheck.contradictoryAssociations.length === 0) {
+      if (contradictoryAssociations.length === 0) {
         if (
           params.includeCommits &&
           matchingRecentPullRequests.length > 0 &&
@@ -407,26 +448,84 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           await this.waitForCommitAssociations({
             params,
             commits: orderedGraphCommits,
-            contradictoryAssociations: recentCheck.contradictoryAssociations,
+            contradictoryAssociations,
           })
       }
 
+      const postRefreshStackDiscovery = await this.discoverStackPullRequests({
+        params,
+        repositoryName,
+        comparisonOidSet,
+        pullRequests: this.collectRepositoryMergedPullRequests(
+          orderedGraphCommits,
+          repositoryName,
+        ),
+        checkedNumbers: checkedStackPullRequestNumbers,
+      })
+      stackPullRequests.push(...postRefreshStackDiscovery.pullRequests)
+    }
+
+    const initiallyEmptyCommitOids = new Set(
+      orderedGraphCommits
+        .filter((commit) => !hasPullRequestAssociation(commit))
+        .map((commit) => commit.oid),
+    )
+    // Merge stack-ordered PRs before recent-PR backfill so empty merge commits
+    // preserve stack position order rather than UPDATED_AT DESC order, while
+    // still appending any confirmed recent PR missing from stack hydration.
+    this.mergeStackPullRequestAssociations(commitsByOid, stackPullRequests)
+    if (!isPullRequestRef) {
       this.backfillRecentPullRequestAssociations(
         commitsByOid,
         matchingRecentPullRequests,
+        initiallyEmptyCommitOids,
       )
     }
 
     const pullRequestsByKey = new Map<string, GraphPullRequest>()
-    for (const commit of orderedGraphCommits) {
-      for (const pullRequest of commit.associatedPullRequests?.nodes ?? []) {
-        if (pullRequest) {
-          pullRequestsByKey.set(pullRequestKey(pullRequest), pullRequest)
-        }
+    const mergePullRequest = (
+      pullRequest: GraphPullRequest,
+      { preferIncoming = false }: { preferIncoming?: boolean } = {},
+    ) => {
+      const key = pullRequestKey(pullRequest)
+      const existing = pullRequestsByKey.get(key)
+      if (!existing) {
+        pullRequestsByKey.set(key, pullRequest)
+        return
+      }
+      if (existing.merged && !pullRequest.merged) {
+        return
+      }
+      if (
+        (!existing.merged && pullRequest.merged) ||
+        (preferIncoming && pullRequest.merged)
+      ) {
+        pullRequestsByKey.set(key, {
+          ...existing,
+          ...pullRequest,
+          mergeCommit: pullRequest.mergeCommit?.oid
+            ? pullRequest.mergeCommit
+            : existing.mergeCommit,
+        })
+        return
+      }
+      if (!existing.mergeCommit?.oid && pullRequest.mergeCommit?.oid) {
+        pullRequestsByKey.set(key, {
+          ...existing,
+          mergeCommit: pullRequest.mergeCommit,
+        })
       }
     }
+    for (const commit of orderedGraphCommits) {
+      for (const pullRequest of commit.associatedPullRequests?.nodes ?? []) {
+        if (pullRequest) mergePullRequest(pullRequest)
+      }
+    }
+    for (const pullRequest of stackPullRequests) {
+      mergePullRequest(pullRequest, { preferIncoming: true })
+    }
     for (const pullRequest of matchingRecentPullRequests) {
-      pullRequestsByKey.set(pullRequestKey(pullRequest), pullRequest)
+      mergePullRequest(pullRequest, { preferIncoming: true })
     }
 
     const graphPullRequests = [...pullRequestsByKey.values()].filter(
@@ -637,20 +736,63 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     return [...found.values()]
   }
 
+  private collectRepositoryMergedPullRequests(
+    commits: readonly GraphCommit[],
+    repositoryName: string,
+  ): GraphPullRequest[] {
+    const pullRequests: GraphPullRequest[] = []
+    for (const commit of commits) {
+      for (const pullRequest of commit.associatedPullRequests?.nodes ?? []) {
+        if (
+          pullRequest &&
+          pullRequest.baseRepository?.nameWithOwner === repositoryName &&
+          pullRequest.merged
+        ) {
+          pullRequests.push(pullRequest)
+        }
+      }
+    }
+    return pullRequests
+  }
+
+  private async discoverStackPullRequests(params: {
+    params: FindChangesRequest
+    repositoryName: string
+    comparisonOidSet: ReadonlySet<string>
+    pullRequests: readonly GraphPullRequest[]
+    checkedNumbers: Set<number>
+  }) {
+    const result = await discoverGitHubPullRequestStacks({
+      graphql: this.graphql,
+      logger: this.logger,
+      request: params.params,
+      repositoryName: params.repositoryName,
+      comparisonOidSet: params.comparisonOidSet,
+      pullRequests: params.pullRequests,
+      checkedNumbers: params.checkedNumbers,
+      concurrency: DEFAULT_CONCURRENCY,
+      stackQuerySupported: this.stackQuerySupported,
+    })
+    if (result.stackQuerySupported === false) {
+      this.stackQuerySupported = false
+    } else if (
+      this.stackQuerySupported === undefined &&
+      result.stackQuerySupported === true
+    ) {
+      this.stackQuerySupported = true
+    }
+    return result
+  }
+
   /**
    * Checks a small, fresh PR-table window for merge commits present in the
-   * comparison. A matching PR whose merge commit reported no reverse association
-   * is concrete evidence that GitHub's commit association data is delayed.
+   * comparison.
    */
-  private async checkRecentPullRequestAssociations(
+  private async findMatchingRecentMergedPullRequests(
     params: FindChangesRequest,
-    comparisonOids: Set<string>,
-    commitsByOid: ReadonlyMap<string, GraphCommit>,
+    comparisonOids: ReadonlySet<string>,
     baseRefName: string | null,
-  ): Promise<{
-    matchingPullRequests: GraphPullRequest[]
-    contradictoryAssociations: ContradictoryCommitAssociation[]
-  }> {
+  ): Promise<GraphPullRequest[]> {
     const data: {
       repository?: {
         pullRequests?: {
@@ -672,37 +814,48 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       throw new Error('Query returned no recent pull request connection')
     }
 
-    const matchingPullRequests = (pullRequestConnection.nodes ?? []).flatMap(
-      (pullRequest) => {
-        const mergeCommitOid = pullRequest?.mergeCommit?.oid
-        return pullRequest &&
-          mergeCommitOid &&
-          comparisonOids.has(mergeCommitOid)
-          ? [pullRequest]
-          : []
-      },
-    )
-    const contradictoryAssociations = matchingPullRequests.flatMap(
-      (pullRequest) => {
-        const mergeCommitOid = pullRequest.mergeCommit?.oid
-        const mergeCommit = mergeCommitOid
-          ? commitsByOid.get(mergeCommitOid)
-          : undefined
-        if (!mergeCommit) return []
-        const contradiction = {
-          commit: mergeCommit,
-          expectedPullRequestKey: pullRequestKey(pullRequest),
-        }
-        return hasExpectedPullRequestAssociation(contradiction)
-          ? []
-          : [contradiction]
-      },
-    )
+    return (pullRequestConnection.nodes ?? []).flatMap((pullRequest) => {
+      const mergeCommitOid = pullRequest?.mergeCommit?.oid
+      return pullRequest && mergeCommitOid && comparisonOids.has(mergeCommitOid)
+        ? [pullRequest]
+        : []
+    })
+  }
 
-    return {
-      matchingPullRequests,
-      contradictoryAssociations,
+  /**
+   * Identifies merge commits whose reverse association is missing. For pull
+   * requests merged as a GitHub stack, GitHub only associates the shared merge
+   * commit with the bottom stack PR, so any sibling PR in the same stack
+   * satisfies the association check for that merge commit.
+   */
+  private findContradictoryCommitAssociations(
+    matchingPullRequests: readonly GraphPullRequest[],
+    commitsByOid: ReadonlyMap<string, GraphCommit>,
+    stackEquivalenceByCommitAndPr: ReadonlyMap<string, ReadonlySet<string>>,
+  ): ContradictoryCommitAssociation[] {
+    const seenContradictions = new Set<string>()
+    const contradictoryAssociations: ContradictoryCommitAssociation[] = []
+    for (const pullRequest of matchingPullRequests) {
+      const mergeCommitOid = pullRequest.mergeCommit?.oid
+      const mergeCommit = mergeCommitOid
+        ? commitsByOid.get(mergeCommitOid)
+        : undefined
+      if (!mergeCommit) continue
+      const key = pullRequestKey(pullRequest)
+      const expectedPullRequestKeys =
+        stackEquivalenceByCommitAndPr.get(`${mergeCommitOid}\0${key}`) ??
+        new Set([key])
+      const contradiction: ContradictoryCommitAssociation = {
+        commit: mergeCommit,
+        expectedPullRequestKeys,
+      }
+      if (hasExpectedPullRequestAssociation(contradiction)) continue
+      const dedupeKey = `${mergeCommitOid}\0${[...expectedPullRequestKeys].sort().join(',')}`
+      if (seenContradictions.has(dedupeKey)) continue
+      seenContradictions.add(dedupeKey)
+      contradictoryAssociations.push(contradiction)
     }
+    return contradictoryAssociations
   }
 
   private async performFinalAssociationRefresh(params: {
@@ -925,6 +1078,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   private backfillRecentPullRequestAssociations(
     commitsByOid: ReadonlyMap<string, GraphCommit>,
     pullRequests: GraphPullRequest[],
+    initiallyEmptyCommitOids: ReadonlySet<string>,
   ) {
     const pullRequestsByMergeOid = new Map<string, GraphPullRequest[]>()
     for (const pullRequest of pullRequests) {
@@ -940,10 +1094,107 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       matchingPullRequests,
     ] of pullRequestsByMergeOid) {
       const commit = commitsByOid.get(mergeCommitOid)
-      if (!commit || hasPullRequestAssociation(commit)) continue
+      if (!commit) continue
+      if (
+        hasPullRequestAssociation(commit) &&
+        !initiallyEmptyCommitOids.has(mergeCommitOid)
+      ) {
+        continue
+      }
+      const existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter(
+        (node): node is GraphPullRequest => Boolean(node),
+      )
+      const seenKeys = new Set(existingNodes.map(pullRequestKey))
+      const added: GraphPullRequest[] = []
+      for (const pullRequest of matchingPullRequests) {
+        const key = pullRequestKey(pullRequest)
+        if (seenKeys.has(key)) continue
+        seenKeys.add(key)
+        added.push(pullRequest)
+      }
+      if (added.length === 0) continue
+      const mergedNodes = [...existingNodes, ...added]
       commit.associatedPullRequests = {
-        totalCount: matchingPullRequests.length,
-        nodes: matchingPullRequests,
+        totalCount: Math.max(
+          (commit.associatedPullRequests?.totalCount ?? existingNodes.length) +
+            added.length,
+          mergedNodes.length,
+        ),
+        nodes: mergedNodes,
+      }
+    }
+  }
+
+  private mergeStackPullRequestAssociations(
+    commitsByOid: ReadonlyMap<string, GraphCommit>,
+    pullRequests: readonly GraphPullRequest[],
+  ) {
+    if (pullRequests.length === 0) return
+    const pullRequestsByMergeOid = new Map<string, GraphPullRequest[]>()
+    for (const pullRequest of pullRequests) {
+      const mergeCommitOid = pullRequest.mergeCommit?.oid
+      if (!mergeCommitOid) continue
+      const existing = pullRequestsByMergeOid.get(mergeCommitOid) ?? []
+      existing.push(pullRequest)
+      pullRequestsByMergeOid.set(mergeCommitOid, existing)
+    }
+
+    for (const [mergeCommitOid, stackPullRequests] of pullRequestsByMergeOid) {
+      const commit = commitsByOid.get(mergeCommitOid)
+      if (!commit) continue
+      const existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter(
+        (node): node is GraphPullRequest => Boolean(node),
+      )
+      const existingByKey = new Map(
+        existingNodes.map((node) => [pullRequestKey(node), node]),
+      )
+      const stackByKey = new Map<string, GraphPullRequest>()
+      for (const pullRequest of stackPullRequests) {
+        const key = pullRequestKey(pullRequest)
+        if (!stackByKey.has(key)) stackByKey.set(key, pullRequest)
+      }
+      const orderedStackNodes = [...stackByKey.entries()].map(
+        ([key, stackPr]) => {
+          const existing = existingByKey.get(key)
+          if (!existing) return stackPr
+          return existing.merged && !stackPr.merged
+            ? existing
+            : {
+                ...existing,
+                ...stackPr,
+                mergeCommit: stackPr.mergeCommit?.oid
+                  ? stackPr.mergeCommit
+                  : existing.mergeCommit,
+              }
+        },
+      )
+      const addedCount = [...stackByKey.keys()].filter(
+        (key) => !existingByKey.has(key),
+      ).length
+      const firstStackIndex = existingNodes.findIndex((node) =>
+        stackByKey.has(pullRequestKey(node)),
+      )
+      const unrelatedNodes = existingNodes.filter(
+        (node) => !stackByKey.has(pullRequestKey(node)),
+      )
+      const insertAt =
+        firstStackIndex === -1
+          ? unrelatedNodes.length
+          : existingNodes
+              .slice(0, firstStackIndex)
+              .filter((node) => !stackByKey.has(pullRequestKey(node))).length
+      const mergedNodes = [
+        ...unrelatedNodes.slice(0, insertAt),
+        ...orderedStackNodes,
+        ...unrelatedNodes.slice(insertAt),
+      ]
+      commit.associatedPullRequests = {
+        totalCount: Math.max(
+          (commit.associatedPullRequests?.totalCount ?? existingNodes.length) +
+            addedCount,
+          mergedNodes.length,
+        ),
+        nodes: mergedNodes,
       }
     }
   }
