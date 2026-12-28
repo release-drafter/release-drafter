@@ -16,15 +16,26 @@ import type {
   UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
-  compareIssuesStably,
   extractLabelNames,
-  formatErrorMessage,
-  isEmptyTimestampWindow,
-  isTimestampInWindow,
   mapConcurrent,
   noopLogger,
   stripBranchRefPrefix,
 } from '@release-drafter/core'
+import { findGitHubClosedIssues } from './closed-issues.ts'
+import {
+  backfillRecentPullRequestAssociations,
+  clampPullRequestLimit,
+  findContradictoryCommitAssociations,
+  findMatchingRecentMergedPullRequests,
+  hasPullRequestAssociation,
+  maxCommitBatchSizeByNodeLimit,
+  mergeGraphPullRequest,
+  mergeStackPullRequestAssociations,
+  performFinalAssociationRefresh,
+  RECENT_PULL_REQUEST_LOOKBACK,
+  waitForCommitAssociations,
+} from './commit-associations.ts'
+import { findGitHubNewContributors } from './new-contributors.ts'
 import { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
 import {
   extractNormalizedIssues,
@@ -39,18 +50,14 @@ import {
 import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
-  FindClosedIssuesDocument,
-  FindRecentMergedPullRequestsDocument,
   HydrateComparisonCommitsByIdsDocument,
   HydrateComparisonCommitsDocument,
-  PollCommitAssociationsDocument,
   ResolveCommitishDocument,
   ResolvePullRequestCommitishDocument,
 } from './types/github.graphql.generated.ts'
 import type {
   GitHubAdapterOptions,
   GraphCommit,
-  GraphIssue,
   GraphPullRequest,
   RepositoryConfigRequest,
 } from './types/github.ts'
@@ -58,12 +65,12 @@ import {
   buildBatchedPullRequestQuery,
   chunkItems,
   getGraphqlErrorPayload,
+  GRAPHQL_NODE_LIMIT_BUDGET,
   recoverPartialGraphqlData,
   toPullRequestFieldVariables,
 } from './utils/graphql.ts'
 import {
   normalizeCommit,
-  normalizeIssue,
   normalizePullRequest,
   normalizeRelease,
 } from './utils/normalize.ts'
@@ -73,13 +80,10 @@ import {
   deriveEndpoints,
   type GitHubOctokit,
 } from './utils/octokit.ts'
-import { sleep } from './utils/sleep.ts'
 
 const RELEASE_COUNT_LIMIT = 1000
-const RECENT_PULL_REQUEST_LOOKBACK = 5
 const DEFAULT_CONCURRENCY = 5
 const COMMIT_HYDRATION_BATCH_SIZE = 50
-const GRAPHQL_NODE_LIMIT_BUDGET = 450_000
 const CHANGED_FILES_BATCH_SIZE = 20
 const LINKED_ISSUES_PAGE_SIZE = 100
 const LINKED_ISSUE_LABELS_LIMIT = 100
@@ -93,54 +97,6 @@ const LINKED_ISSUES_BATCH_SIZE = Math.min(
     ),
   ),
 )
-const CONTRIBUTOR_SEARCH_BATCH_SIZE = 20
-const CLOSED_ISSUES_PAGE_SIZE = Math.min(
-  100,
-  Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101)),
-)
-const CLOSED_ISSUES_MAX_PAGES = 20
-
-const clampPullRequestLimit = (pullRequestLimit: number) =>
-  Math.min(Math.max(1, pullRequestLimit), 100)
-
-const maxCommitBatchSizeByNodeLimit = (pullRequestLimit: number) =>
-  Math.max(
-    1,
-    Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101)),
-  )
-
-const ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15_000
-const ASSOCIATION_POLL_INTERVAL_MS = 5_000
-const ASSOCIATION_POLL_TIMEOUT_MS = 60_000
-const ASSOCIATION_SETTLING_DELAY_MS = 2_500
-const ASSOCIATION_POLL_BATCH_SIZE = 50
-// With an initial request at 15 seconds, nine attempts cover 15..55 seconds;
-// the 60-second deadline also bounds the final request duration.
-const ASSOCIATION_POLL_ATTEMPTS = Math.ceil(
-  (ASSOCIATION_POLL_TIMEOUT_MS - ASSOCIATION_INITIAL_QUIET_PERIOD_MS) /
-    ASSOCIATION_POLL_INTERVAL_MS,
-)
-
-const hasPullRequestAssociation = (commit: GraphCommit) =>
-  (commit.associatedPullRequests?.totalCount ?? 0) > 0 ||
-  (commit.associatedPullRequests?.nodes?.length ?? 0) > 0
-
-type AssociationRefreshResult = {
-  newlyAssociatedCount: number
-  missingNodeIds: string[]
-}
-
-type ContradictoryCommitAssociation = {
-  commit: GraphCommit
-  expectedPullRequestKeys: ReadonlySet<string>
-}
-
-const pullRequestKeysForCommit = (commit: GraphCommit) =>
-  new Set(
-    (commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) =>
-      pullRequest ? [pullRequestKey(pullRequest)] : [],
-    ),
-  )
 
 type PullRequestFilesConnection = {
   pageInfo: { hasNextPage: boolean; endCursor?: string | null }
@@ -199,55 +155,6 @@ type BatchedLinkedIssuesData = {
       closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
     } | null
   > | null
-}
-
-const groupPullRequestsByMergeOid = (
-  pullRequests: readonly GraphPullRequest[],
-): Map<string, GraphPullRequest[]> => {
-  const byMergeOid = new Map<string, GraphPullRequest[]>()
-  for (const pullRequest of pullRequests) {
-    const mergeCommitOid = pullRequest.mergeCommit?.oid
-    if (!mergeCommitOid) continue
-    const existing = byMergeOid.get(mergeCommitOid)
-    if (existing) existing.push(pullRequest)
-    else byMergeOid.set(mergeCommitOid, [pullRequest])
-  }
-  return byMergeOid
-}
-
-const mergeGraphPullRequest = (
-  existing: GraphPullRequest,
-  incoming: GraphPullRequest,
-  preferIncoming: boolean,
-): GraphPullRequest => {
-  if (existing.merged && !incoming.merged) return existing
-  if (
-    (!existing.merged && incoming.merged) ||
-    (preferIncoming && incoming.merged)
-  ) {
-    return {
-      ...existing,
-      ...incoming,
-      mergeCommit: incoming.mergeCommit?.oid
-        ? incoming.mergeCommit
-        : existing.mergeCommit,
-    }
-  }
-  if (!existing.mergeCommit?.oid && incoming.mergeCommit?.oid) {
-    return { ...existing, mergeCommit: incoming.mergeCommit }
-  }
-  return existing
-}
-
-const hasExpectedPullRequestAssociation = ({
-  commit,
-  expectedPullRequestKeys,
-}: ContradictoryCommitAssociation) => {
-  const associatedKeys = pullRequestKeysForCommit(commit)
-  for (const key of expectedPullRequestKeys) {
-    if (associatedKeys.has(key)) return true
-  }
-  return false
 }
 
 export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
@@ -397,7 +304,12 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           newContributorLogins: new Set(),
         }
       }
-      const issues = await this.findClosedIssues(params, effectiveSince)
+      const issues = await findGitHubClosedIssues({
+        graphql: this.graphql,
+        logger: this.logger,
+        request: params,
+        since: effectiveSince,
+      })
       return {
         commits: [],
         pullRequests: [],
@@ -455,12 +367,12 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       this.logger.debug(
         `Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ''} for delayed commit associations.`,
       )
-      matchingRecentPullRequests =
-        await this.findMatchingRecentMergedPullRequests(
-          params,
-          comparisonOidSet,
-          baseRefName,
-        )
+      matchingRecentPullRequests = await findMatchingRecentMergedPullRequests({
+        graphql: this.graphql,
+        request: params,
+        comparisonOids: comparisonOidSet,
+        baseRefName,
+      })
       const initialStackDiscovery = await this.discoverStackPullRequests({
         params,
         repositoryName,
@@ -476,12 +388,11 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       })
       stackPullRequests.push(...initialStackDiscovery.pullRequests)
 
-      const contradictoryAssociations =
-        this.findContradictoryCommitAssociations(
-          matchingRecentPullRequests,
-          commitsByOid,
-          initialStackDiscovery.stackEquivalenceByCommitAndPr,
-        )
+      const contradictoryAssociations = findContradictoryCommitAssociations(
+        matchingRecentPullRequests,
+        commitsByOid,
+        initialStackDiscovery.stackEquivalenceByCommitAndPr,
+      )
       this.logger.debug(
         `Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? '' : 's'} in the comparison and found ${contradictoryAssociations.length} contradictory merge commit association${contradictoryAssociations.length === 1 ? '' : 's'}.`,
       )
@@ -501,8 +412,10 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
             ),
           )
           emptyAssociationsCanBeClassifiedAsUnassociated =
-            await this.performFinalAssociationRefresh({
-              params,
+            await performFinalAssociationRefresh({
+              graphql: this.graphql,
+              logger: this.logger,
+              request: params,
               commits: commitsWithEmptyAssociations,
               commitsById,
               reason:
@@ -520,8 +433,10 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         )
       } else {
         emptyAssociationsCanBeClassifiedAsUnassociated =
-          await this.waitForCommitAssociations({
-            params,
+          await waitForCommitAssociations({
+            graphql: this.graphql,
+            logger: this.logger,
+            request: params,
             commits: orderedGraphCommits,
             contradictoryAssociations,
           })
@@ -548,9 +463,9 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     // Merge stack-ordered PRs before recent-PR backfill so empty merge commits
     // preserve stack position order rather than UPDATED_AT DESC order, while
     // still appending any confirmed recent PR missing from stack hydration.
-    this.mergeStackPullRequestAssociations(commitsByOid, stackPullRequests)
+    mergeStackPullRequestAssociations(commitsByOid, stackPullRequests)
     if (!isPullRequestRef) {
-      this.backfillRecentPullRequestAssociations(
+      backfillRecentPullRequestAssociations(
         commitsByOid,
         matchingRecentPullRequests,
         initiallyEmptyCommitOids,
@@ -619,7 +534,15 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           )
         : Promise.resolve(new Map<string, Issue[]>()),
       params.includeNewContributors
-        ? this.findNewContributors(params, graphPullRequests, commits)
+        ? findGitHubNewContributors({
+            graphql: this.graphql,
+            octokit: this.octokit,
+            logger: this.logger,
+            concurrency: this.contributorConcurrency,
+            request: params,
+            pullRequests: graphPullRequests,
+            commits,
+          })
         : Promise.resolve({
             newContributorLogins: new Set<string>(),
             newCommitContributors: [] as NonNullable<
@@ -627,7 +550,12 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
             >,
           }),
       params.includeIssues
-        ? this.findClosedIssues(params, effectiveSince)
+        ? findGitHubClosedIssues({
+            graphql: this.graphql,
+            logger: this.logger,
+            request: params,
+            since: effectiveSince,
+          })
         : Promise.resolve(undefined),
     ])
 
@@ -654,75 +582,6 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       newContributorLogins,
       newCommitContributors,
     }
-  }
-
-  private async findClosedIssues(
-    params: FindChangesRequest,
-    since: string | undefined,
-  ): Promise<Issue[]> {
-    if (!since) {
-      this.logger.warning(
-        `Skipping closed issues because no baseline timestamp could be determined for ${params.comparison.baseRef}.`,
-      )
-      return []
-    }
-    const window = { since, until: params.until }
-    if (isEmptyTimestampWindow(window)) return []
-    const repositoryName = `${params.repository.owner}/${params.repository.name}`
-    const issuesByNumber = new Map<number, Issue>()
-    let cursor: string | null = null
-
-    for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
-      const data: {
-        repository?: {
-          issues?: {
-            pageInfo: { hasNextPage: boolean; endCursor?: string | null }
-            nodes?: Array<GraphIssue | null> | null
-          } | null
-        } | null
-      } = await this.graphql(FindClosedIssuesDocument.toString(), {
-        name: params.repository.name,
-        owner: params.repository.owner,
-        cursor,
-        limit: CLOSED_ISSUES_PAGE_SIZE,
-        since,
-        withIssueBody: params.issueFields?.body ?? true,
-        withIssueURL: params.issueFields?.url ?? true,
-      })
-
-      const connection = data.repository?.issues
-      if (!connection) {
-        throw new Error('Query returned no closed issues connection')
-      }
-
-      for (const node of connection.nodes ?? []) {
-        if (!node) continue
-        if (node.stateReason != null && node.stateReason !== 'COMPLETED') {
-          continue
-        }
-        if (!isTimestampInWindow(node.closedAt, window)) continue
-        const normalized = normalizeIssue(node, repositoryName)
-        if (normalized && !issuesByNumber.has(normalized.number)) {
-          issuesByNumber.set(normalized.number, normalized)
-        }
-      }
-
-      if (!connection.pageInfo.hasNextPage) break
-      if (!connection.pageInfo.endCursor) {
-        throw new Error(
-          'Query returned no end cursor for the next closed issues page',
-        )
-      }
-      if (page === CLOSED_ISSUES_MAX_PAGES) {
-        this.logger.warning(
-          `Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`,
-        )
-        break
-      }
-      cursor = connection.pageInfo.endCursor
-    }
-
-    return [...issuesByNumber.values()].sort(compareIssuesStably)
   }
 
   private async hydrateComparisonCommits(
@@ -901,388 +760,6 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       this.stackQuerySupported = true
     }
     return result
-  }
-
-  /**
-   * Checks a small, fresh PR-table window for merge commits present in the
-   * comparison.
-   */
-  private async findMatchingRecentMergedPullRequests(
-    params: FindChangesRequest,
-    comparisonOids: ReadonlySet<string>,
-    baseRefName: string | null,
-  ): Promise<GraphPullRequest[]> {
-    const data: {
-      repository?: {
-        pullRequests?: {
-          nodes?: Array<GraphPullRequest | null> | null
-        } | null
-      } | null
-    } = await this.graphql(FindRecentMergedPullRequestsDocument.toString(), {
-      name: params.repository.name,
-      owner: params.repository.owner,
-      baseRefName,
-      limit: RECENT_PULL_REQUEST_LOOKBACK,
-      ...toPullRequestFieldVariables(params.pullRequestFields),
-    })
-    const pullRequestConnection = data.repository?.pullRequests
-    if (!pullRequestConnection) {
-      throw new Error('Query returned no recent pull request connection')
-    }
-
-    return (pullRequestConnection.nodes ?? []).flatMap((pullRequest) => {
-      const mergeCommitOid = pullRequest?.mergeCommit?.oid
-      return pullRequest && mergeCommitOid && comparisonOids.has(mergeCommitOid)
-        ? [pullRequest]
-        : []
-    })
-  }
-
-  /**
-   * Identifies merge commits whose reverse association is missing. For pull
-   * requests merged as a GitHub stack, GitHub only associates the shared merge
-   * commit with the bottom stack PR, so any sibling PR in the same stack
-   * satisfies the association check for that merge commit.
-   */
-  private findContradictoryCommitAssociations(
-    matchingPullRequests: readonly GraphPullRequest[],
-    commitsByOid: ReadonlyMap<string, GraphCommit>,
-    stackEquivalenceByCommitAndPr: ReadonlyMap<string, ReadonlySet<string>>,
-  ): ContradictoryCommitAssociation[] {
-    const seenContradictions = new Set<string>()
-    const contradictoryAssociations: ContradictoryCommitAssociation[] = []
-    for (const pullRequest of matchingPullRequests) {
-      const mergeCommitOid = pullRequest.mergeCommit?.oid
-      const mergeCommit = mergeCommitOid
-        ? commitsByOid.get(mergeCommitOid)
-        : undefined
-      if (!mergeCommit) continue
-      const key = pullRequestKey(pullRequest)
-      const expectedPullRequestKeys =
-        stackEquivalenceByCommitAndPr.get(`${mergeCommitOid}\0${key}`) ??
-        new Set([key])
-      const contradiction: ContradictoryCommitAssociation = {
-        commit: mergeCommit,
-        expectedPullRequestKeys,
-      }
-      if (hasExpectedPullRequestAssociation(contradiction)) continue
-      const dedupeKey = `${mergeCommitOid}\0${[...expectedPullRequestKeys].sort().join(',')}`
-      if (seenContradictions.has(dedupeKey)) continue
-      seenContradictions.add(dedupeKey)
-      contradictoryAssociations.push(contradiction)
-    }
-    return contradictoryAssociations
-  }
-
-  private async performFinalAssociationRefresh(params: {
-    params: FindChangesRequest
-    commits: GraphCommit[]
-    commitsById: ReadonlyMap<string, GraphCommit>
-    reason: string
-  }) {
-    const { params: request, commits, commitsById, reason } = params
-    const commitsWithNodeIds = commits.filter((commit) => commit.id).length
-    if (commitsWithNodeIds !== commits.length) {
-      const missingNodeIdCount = commits.length - commitsWithNodeIds
-      this.logger.warning(
-        `GitHub omitted node IDs for ${missingNodeIdCount} unresolved comparison commit${missingNodeIdCount === 1 ? '' : 's'}. Release Drafter cannot perform the final association refresh, so those commits will be omitted.`,
-      )
-      return false
-    }
-
-    this.logger.info(
-      `${reason} Waiting ${ASSOCIATION_SETTLING_DELAY_MS / 1000} seconds before one final refresh of ${commits.length} possible sibling or direct commit${commits.length === 1 ? '' : 's'}.`,
-    )
-    await sleep(ASSOCIATION_SETTLING_DELAY_MS)
-    const finalRefreshSignal = AbortSignal.timeout(ASSOCIATION_POLL_INTERVAL_MS)
-    let finalRefresh: AssociationRefreshResult
-    try {
-      finalRefresh = await this.refreshCommitAssociations(
-        request,
-        commits,
-        commitsById,
-        finalRefreshSignal,
-      )
-    } catch (error) {
-      if (finalRefreshSignal.aborted) {
-        this.logger.warning(
-          `GitHub's final association refresh exceeded ${ASSOCIATION_POLL_INTERVAL_MS / 1000} seconds. Release Drafter cannot safely classify the remaining empty associations.`,
-        )
-        return false
-      }
-      throw error
-    }
-    if (finalRefresh.missingNodeIds.length > 0) {
-      this.logger.warning(
-        `GitHub omitted ${finalRefresh.missingNodeIds.length} commit${finalRefresh.missingNodeIds.length === 1 ? '' : 's'} from the final association response. Release Drafter cannot safely classify their empty associations.`,
-      )
-      return false
-    }
-    this.logger.debug(
-      `Final association refresh found ${finalRefresh.newlyAssociatedCount} newly associated commit${finalRefresh.newlyAssociatedCount === 1 ? '' : 's'}.`,
-    )
-    return true
-  }
-
-  /**
-   * Polls only commits whose associations were initially empty. The loop starts
-   * only after the recent PR check proves a contradiction, and the caller may
-   * classify empty results as unassociated only when the contradiction clears.
-   */
-  private async waitForCommitAssociations(params: {
-    params: FindChangesRequest
-    commits: GraphCommit[]
-    contradictoryAssociations: ContradictoryCommitAssociation[]
-  }): Promise<boolean> {
-    const { params: request, commits, contradictoryAssociations } = params
-    const commitsById = new Map(
-      commits.flatMap((commit) =>
-        commit.id ? ([[commit.id, commit]] as const) : [],
-      ),
-    )
-    const missingNodeIdCount = commits.filter(
-      (commit) => !hasPullRequestAssociation(commit) && !commit.id,
-    ).length
-    if (missingNodeIdCount > 0) {
-      this.logger.warning(
-        `GitHub omitted node IDs for ${missingNodeIdCount} unresolved comparison commit${missingNodeIdCount === 1 ? '' : 's'}. Release Drafter cannot poll their pull request associations safely, so those commits will be omitted.`,
-      )
-      return false
-    }
-
-    this.logger.info(
-      `GitHub returned contradictory pull request data for ${contradictoryAssociations.length} merge commit${contradictoryAssociations.length === 1 ? '' : 's'}. Polling commit associations for up to ${ASSOCIATION_POLL_TIMEOUT_MS / 1000} seconds before classifying individual commits.`,
-    )
-    const pollingDeadline = Date.now() + ASSOCIATION_POLL_TIMEOUT_MS
-    this.logger.debug(
-      `Waiting ${ASSOCIATION_INITIAL_QUIET_PERIOD_MS / 1000} seconds before the first association refresh.`,
-    )
-    await sleep(ASSOCIATION_INITIAL_QUIET_PERIOD_MS)
-
-    for (let attempt = 1; attempt <= ASSOCIATION_POLL_ATTEMPTS; attempt += 1) {
-      if (attempt > 1 && Date.now() >= pollingDeadline) break
-      const unresolvedContradictions = contradictoryAssociations.filter(
-        (contradiction) => !hasExpectedPullRequestAssociation(contradiction),
-      )
-      this.logger.debug(
-        `Refreshing ${unresolvedContradictions.length} contradictory merge commit association${unresolvedContradictions.length === 1 ? '' : 's'} (attempt ${attempt}).`,
-      )
-      const remainingMilliseconds = pollingDeadline - Date.now()
-      if (remainingMilliseconds <= 0) break
-      let refresh: AssociationRefreshResult
-      try {
-        refresh = await this.refreshCommitAssociations(
-          request,
-          unresolvedContradictions.map(({ commit }) => commit),
-          commitsById,
-          AbortSignal.timeout(remainingMilliseconds),
-        )
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          (error.name === 'AbortError' || Date.now() >= pollingDeadline)
-        ) {
-          this.logger.warning(
-            `GitHub commit association polling exceeded the ${ASSOCIATION_POLL_TIMEOUT_MS / 1000}-second limit. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`,
-          )
-          return false
-        }
-        throw error
-      }
-      if (refresh.missingNodeIds.length > 0) {
-        this.logger.warning(
-          `GitHub omitted ${refresh.missingNodeIds.length} contradictory merge commit${refresh.missingNodeIds.length === 1 ? '' : 's'} from the association response. Release Drafter cannot continue polling safely.`,
-        )
-        return false
-      }
-      this.logger.debug(
-        `Association refresh found ${refresh.newlyAssociatedCount} newly associated commit${refresh.newlyAssociatedCount === 1 ? '' : 's'}.`,
-      )
-
-      if (contradictoryAssociations.every(hasExpectedPullRequestAssociation)) {
-        const unresolvedSiblingCandidates = [...commitsById.values()].filter(
-          (commit) => !hasPullRequestAssociation(commit),
-        )
-        this.logger.info(
-          `GitHub's delayed merge commit association became available after ${attempt} refresh attempt${attempt === 1 ? '' : 's'}.`,
-        )
-        if (unresolvedSiblingCandidates.length > 0) {
-          const finalRefreshCompleted =
-            await this.performFinalAssociationRefresh({
-              params: request,
-              commits: unresolvedSiblingCandidates,
-              commitsById,
-              reason:
-                'The contradictory merge commit association is now available.',
-            })
-          if (!finalRefreshCompleted) return false
-        }
-        this.logger.info(
-          'GitHub commit association polling settled. Remaining empty associations will be classified as unassociated commits.',
-        )
-        return true
-      }
-
-      if (attempt < ASSOCIATION_POLL_ATTEMPTS) {
-        const delayMilliseconds = Math.min(
-          ASSOCIATION_POLL_INTERVAL_MS,
-          Math.max(0, pollingDeadline - Date.now()),
-        )
-        if (delayMilliseconds === 0) break
-        this.logger.debug(
-          `Merge commit associations are still delayed; retrying in ${delayMilliseconds / 1000} seconds.`,
-        )
-        await sleep(delayMilliseconds)
-      }
-    }
-
-    this.logger.warning(
-      `GitHub still returned contradictory pull request data after ${ASSOCIATION_POLL_TIMEOUT_MS / 1000} seconds. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`,
-    )
-    return false
-  }
-
-  private async refreshCommitAssociations(
-    params: FindChangesRequest,
-    commits: GraphCommit[],
-    commitsById: ReadonlyMap<string, GraphCommit>,
-    signal?: AbortSignal,
-  ): Promise<AssociationRefreshResult> {
-    let newlyAssociatedCount = 0
-    const nodeIds = commits.flatMap((commit) => (commit.id ? [commit.id] : []))
-    const returnedNodeIds = new Set<string>()
-    const pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit)
-    const batchSize = Math.min(
-      ASSOCIATION_POLL_BATCH_SIZE,
-      maxCommitBatchSizeByNodeLimit(pullRequestLimit),
-    )
-    for (const ids of chunkItems(nodeIds, batchSize)) {
-      const data: {
-        nodes?: Array<{
-          id?: string
-          associatedPullRequests?: GraphCommit['associatedPullRequests']
-        } | null> | null
-      } = await this.graphql(PollCommitAssociationsDocument.toString(), {
-        ids,
-        pullRequestLimit,
-        ...toPullRequestFieldVariables(params.pullRequestFields),
-        ...(signal ? { request: { signal } } : {}),
-      })
-
-      for (const refreshedCommit of data.nodes ?? []) {
-        if (!refreshedCommit?.id) continue
-        returnedNodeIds.add(refreshedCommit.id)
-        const commit = commitsById.get(refreshedCommit.id)
-        if (!commit || !refreshedCommit.associatedPullRequests) continue
-        const wasUnassociated = !hasPullRequestAssociation(commit)
-        commit.associatedPullRequests = refreshedCommit.associatedPullRequests
-        if (wasUnassociated && hasPullRequestAssociation(commit)) {
-          newlyAssociatedCount += 1
-        }
-      }
-    }
-    return {
-      newlyAssociatedCount,
-      missingNodeIds: nodeIds.filter((nodeId) => !returnedNodeIds.has(nodeId)),
-    }
-  }
-
-  private backfillRecentPullRequestAssociations(
-    commitsByOid: ReadonlyMap<string, GraphCommit>,
-    pullRequests: GraphPullRequest[],
-    initiallyEmptyCommitOids: ReadonlySet<string>,
-  ) {
-    for (const [
-      mergeCommitOid,
-      matchingPullRequests,
-    ] of groupPullRequestsByMergeOid(pullRequests)) {
-      const commit = commitsByOid.get(mergeCommitOid)
-      if (!commit) continue
-      if (
-        hasPullRequestAssociation(commit) &&
-        !initiallyEmptyCommitOids.has(mergeCommitOid)
-      ) {
-        continue
-      }
-      const existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter(
-        (node): node is GraphPullRequest => Boolean(node),
-      )
-      const seenKeys = new Set(existingNodes.map(pullRequestKey))
-      const added: GraphPullRequest[] = []
-      for (const pullRequest of matchingPullRequests) {
-        const key = pullRequestKey(pullRequest)
-        if (seenKeys.has(key)) continue
-        seenKeys.add(key)
-        added.push(pullRequest)
-      }
-      if (added.length === 0) continue
-      const mergedNodes = [...existingNodes, ...added]
-      commit.associatedPullRequests = {
-        totalCount: Math.max(
-          (commit.associatedPullRequests?.totalCount ?? existingNodes.length) +
-            added.length,
-          mergedNodes.length,
-        ),
-        nodes: mergedNodes,
-      }
-    }
-  }
-
-  private mergeStackPullRequestAssociations(
-    commitsByOid: ReadonlyMap<string, GraphCommit>,
-    pullRequests: readonly GraphPullRequest[],
-  ) {
-    if (pullRequests.length === 0) return
-    for (const [
-      mergeCommitOid,
-      stackPullRequests,
-    ] of groupPullRequestsByMergeOid(pullRequests)) {
-      const commit = commitsByOid.get(mergeCommitOid)
-      if (!commit) continue
-      const existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter(
-        (node): node is GraphPullRequest => Boolean(node),
-      )
-      const existingByKey = new Map(
-        existingNodes.map((node) => [pullRequestKey(node), node]),
-      )
-      const stackByKey = new Map<string, GraphPullRequest>()
-      for (const pullRequest of stackPullRequests) {
-        const key = pullRequestKey(pullRequest)
-        if (!stackByKey.has(key)) stackByKey.set(key, pullRequest)
-      }
-      const orderedStackNodes = [...stackByKey.entries()].map(
-        ([key, stackPr]) => {
-          const existing = existingByKey.get(key)
-          return existing
-            ? mergeGraphPullRequest(existing, stackPr, true)
-            : stackPr
-        },
-      )
-      const addedCount = [...stackByKey.keys()].filter(
-        (key) => !existingByKey.has(key),
-      ).length
-      const firstStackIndex = existingNodes.findIndex((node) =>
-        stackByKey.has(pullRequestKey(node)),
-      )
-      const unrelatedNodes = existingNodes.filter(
-        (node) => !stackByKey.has(pullRequestKey(node)),
-      )
-      const insertAt =
-        firstStackIndex === -1 ? unrelatedNodes.length : firstStackIndex
-      const mergedNodes = [
-        ...unrelatedNodes.slice(0, insertAt),
-        ...orderedStackNodes,
-        ...unrelatedNodes.slice(insertAt),
-      ]
-      commit.associatedPullRequests = {
-        totalCount: Math.max(
-          (commit.associatedPullRequests?.totalCount ?? existingNodes.length) +
-            addedCount,
-          mergedNodes.length,
-        ),
-        nodes: mergedNodes,
-      }
-    }
   }
 
   private async loadPullRequestConnection<Item>(params: {
@@ -1557,148 +1034,6 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       title,
       baseRefName,
       labels: extractLabelNames(response.data.labels),
-    }
-  }
-
-  private async searchPreviousContributions(
-    repository: Repository,
-    entries: ReadonlyArray<readonly [login: string, cutoff: string]>,
-  ): Promise<boolean[]> {
-    const chunks = chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE)
-    const results = await mapConcurrent(
-      chunks,
-      this.contributorConcurrency,
-      async (chunk) => {
-        const variables = Object.fromEntries(
-          chunk.map(([login, cutoff], index) => [
-            `query${index}`,
-            `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`,
-          ]),
-        )
-        const data = await this.graphql<
-          Record<string, { issueCount?: number }>
-        >(
-          `query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(', ')}) {
-          ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join('\n')}
-        }`,
-          variables,
-        )
-        return chunk.map((_, index) => data[`author${index}`]?.issueCount === 0)
-      },
-    )
-    return results.flat()
-  }
-
-  /**
-   * Checks PR authors and (when commits are enabled) proven direct commit
-   * authors in a single deduplicated GraphQL search pass. Prior merged PRs and
-   * commits reachable from the base disqualify candidates; limits and failed
-   * checks omit them.
-   */
-  private async findNewContributors(
-    params: FindChangesRequest,
-    pullRequests: GraphPullRequest[],
-    commits: ChangeSet['commits'],
-  ): Promise<{
-    newContributorLogins: Set<string>
-    newCommitContributors: NonNullable<ChangeSet['newCommitContributors']>
-  }> {
-    const firstMergedAtByLogin = new Map<string, string>()
-    for (const pullRequest of pullRequests) {
-      if (pullRequest.author?.__typename !== 'User' || !pullRequest.mergedAt)
-        continue
-      const previous = firstMergedAtByLogin.get(pullRequest.author.login)
-      if (!previous || pullRequest.mergedAt < previous)
-        firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt)
-    }
-
-    const earliestCommitByLogin = new Map<string, string>()
-    if (params.includeCommits) {
-      for (const commit of commits) {
-        if (
-          commit.associationStatus !== 'unassociated' ||
-          !commit.author?.login ||
-          !commit.committedAt
-        ) {
-          continue
-        }
-        const previous = earliestCommitByLogin.get(commit.author.login)
-        if (!previous || commit.committedAt < previous) {
-          earliestCommitByLogin.set(commit.author.login, commit.committedAt)
-        }
-      }
-    }
-
-    const searchEntries: Array<readonly [login: string, cutoff: string]> = []
-    const prSearchIndex = new Map<string, number>()
-    for (const [login, mergedAt] of firstMergedAtByLogin) {
-      prSearchIndex.set(login, searchEntries.length)
-      searchEntries.push([login, mergedAt])
-    }
-    const commitSearchIndex = new Map<string, number>()
-    for (const [login, committedAt] of earliestCommitByLogin) {
-      const firstMergedAt = firstMergedAtByLogin.get(login)
-      if (firstMergedAt && firstMergedAt < committedAt) continue
-      if (firstMergedAt === committedAt) {
-        commitSearchIndex.set(login, prSearchIndex.get(login) as number)
-        continue
-      }
-      commitSearchIndex.set(login, searchEntries.length)
-      searchEntries.push([login, committedAt])
-    }
-
-    const hasZeroPrior = await this.searchPreviousContributions(
-      params.repository,
-      searchEntries,
-    )
-
-    const newContributorLogins = new Set(
-      [...prSearchIndex].flatMap(([login, index]) =>
-        hasZeroPrior[index] ? [login] : [],
-      ),
-    )
-
-    if (!params.includeCommits || commitSearchIndex.size === 0) {
-      return { newContributorLogins, newCommitContributors: [] }
-    }
-
-    const noPriorPullRequest = [...commitSearchIndex].flatMap(
-      ([login, index]) => (hasZeroPrior[index] ? [login] : []),
-    )
-
-    const candidates = noPriorPullRequest.slice(0, params.historyLimit)
-    if (noPriorPullRequest.length > candidates.length) {
-      this.logger.warning(
-        `Skipped new-contributor checks for ${noPriorPullRequest.length - candidates.length} direct commit authors beyond the history-limit of ${params.historyLimit}.`,
-      )
-    }
-    const results = await mapConcurrent(
-      candidates,
-      this.contributorConcurrency,
-      async (login) => {
-        try {
-          const response = await this.octokit.request(
-            'GET /repos/{owner}/{repo}/commits',
-            {
-              owner: params.repository.owner,
-              repo: params.repository.name,
-              sha: params.comparison.baseRef,
-              author: login,
-              per_page: 1,
-            },
-          )
-          return response.data.length === 0 ? { login } : undefined
-        } catch (error) {
-          this.logger.warning(
-            `Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
-          )
-          return undefined
-        }
-      },
-    )
-    return {
-      newContributorLogins,
-      newCommitContributors: results.filter((author) => author !== undefined),
     }
   }
 
