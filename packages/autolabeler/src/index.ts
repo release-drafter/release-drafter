@@ -15,4 +15,4 @@ export {
   matchLabels,
   type PullRequestFacts,
 } from './match-labels.ts'
-export { type Logger, noopLogger } from './util.ts'
+export { type Logger, noopLogger } from './logger.ts'

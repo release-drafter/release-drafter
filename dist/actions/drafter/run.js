@@ -1,4 +1,4 @@
-import { A as union70lvwf156dqqyApply, Bt as isTimestampInWindow, Ct as setOwnValue, D as union1k1fv9g0ordwelApply, Dt as transformedInApply, E as union1k1fv9g0ordwelAllows, Et as throwOnDefault, F as domainahiy0c0rn7cmrAllows, Ft as extractLabelNames, G as applyNodeErrors, Gt as stripBranchRefPrefix, Ht as normalizeDelayMs, It as formatErrorMessage, Jt as trimTrailingSlashes, K as checkDigest, Kt as stripTagPrefix, Lt as getNextLinkUrl, M as union70lvwf156dqqyTransform, Mt as compareIssuesStably, N as noopLogger, Nt as computeRetryDelayMs, O as union1k1fv9g0ordwelTransform, Ot as transformsValid, P as create1qlp00v14uo0jp, Pt as createAbortError, Qt as setFailed, Rt as isAbortError, S as intersectionva77sf1b4nkweAllows, St as runtimeConfig, Ut as normalizeRetries, Vt as mapConcurrent, W as lowercaseString, Wt as parseRateLimitDelayMs, X as contextualValidatorPrototype, Y as checkInput, Yt as waitWithAbort, Z as describeShape, Zt as info, _ as writeActionOutputs, _t as failsVal, a as getGitHubAdapterOptions, at as siteOf, bt as missingTextOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as Traversal, et as failsIn, f as deriveEndpoints, ft as addErrors, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, it as freeze, j as union70lvwf156dqqyNode, k as union70lvwf156dqqyAllows, l as getRepository, m as context, mt as computeDefaultValueMorph, o as getGitHubClientCacheKey, ot as type, p as fetchGitHubRepositoryConfig, pt as addMorphErrs, q as checkFacts, qt as stripTagRefPrefix, rt as failsWith, st as unfrozenMeta, u as createGitHubGraphql, v as actionBooleanSchema, vt as keepOwn, wt as setPrototypeOf, x as sharedActionInputDefinition, xt as pipeApplied, y as actionLatestSchema, zt as isEmptyTimestampWindow } from "../../chunks/config.js";
+import { A as union70lvwf156dqqyApply, Bt as stripBranchRefPrefix, Ct as setOwnValue, D as union1k1fv9g0ordwelApply, Dt as transformedInApply, E as union1k1fv9g0ordwelAllows, Et as throwOnDefault, F as domainahiy0c0rn7cmrAllows, Ft as normalizeDelayMs, G as applyNodeErrors, Ht as stripTagRefPrefix, It as normalizeRetries, K as checkDigest, Kt as info, Lt as parseRateLimitDelayMs, M as union70lvwf156dqqyTransform, Mt as computeRetryDelayMs, N as noopLogger, Nt as createAbortError, O as union1k1fv9g0ordwelTransform, Ot as transformsValid, P as create1qlp00v14uo0jp, Pt as isAbortError, Rt as waitWithAbort, S as intersectionva77sf1b4nkweAllows, St as runtimeConfig, Ut as trimTrailingSlashes, Vt as stripTagPrefix, W as lowercaseString, Wt as getNextLinkUrl, X as contextualValidatorPrototype, Y as checkInput, Z as describeShape, _ as writeActionOutputs, _t as failsVal, a as getGitHubAdapterOptions, at as siteOf, bt as missingTextOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as Traversal, et as failsIn, f as deriveEndpoints, ft as addErrors, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, it as freeze, j as union70lvwf156dqqyNode, k as union70lvwf156dqqyAllows, l as getRepository, m as context, mt as computeDefaultValueMorph, o as getGitHubClientCacheKey, ot as type, p as fetchGitHubRepositoryConfig, pt as addMorphErrs, q as checkFacts, qt as setFailed, rt as failsWith, st as unfrozenMeta, u as createGitHubGraphql, v as actionBooleanSchema, vt as keepOwn, wt as setPrototypeOf, x as sharedActionInputDefinition, xt as pipeApplied, y as actionLatestSchema, zt as formatErrorMessage } from "../../chunks/config.js";
 import { A as changeUrl, D as changeForCategory, E as changeDate, F as issueKey, I as pullRequestKey$1, L as pullRequestsForChange, M as commitAuthors, N as compareOptionalTimestamps, O as changeReference, P as comparePullRequestsByMergeOrder, R as splitCommitMessage, S as isIncludedByPreCategories, T as semverIncrementPriority, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -6,8 +6,43 @@ import { a as FindRecentMergedPullRequestsDocument, c as PollCommitAssociationsD
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
-// node_modules/verkit/dist/version-Co1j9Tpq.js
-var COERCE_EXACT = safeRegex(COERCE), COERCE_FULL_EXACT = safeRegex(COERCE_FULL), PRERELEASE_EXACT = safeRegex(`^${PRERELEASE}$`), PRERELEASE_LOOSE_EXACT = safeRegex(`^${PRERELEASE_LOOSE}$`);
+// packages/core/src/adapter/pagination.ts
+var mapConcurrent = async (inputs, concurrency, callback) => {
+	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
+	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+		for (; next < inputs.length;) {
+			let index = next;
+			next += 1, outputs[index] = await callback(inputs[index], index);
+		}
+	});
+	return await Promise.all(workers), outputs;
+}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), compareIssuesStably = (left, right) => {
+	let leftMs = left.closedAt ? Date.parse(left.closedAt) : NaN, rightMs = right.closedAt ? Date.parse(right.closedAt) : NaN, leftValid = Number.isFinite(leftMs);
+	return leftValid === Number.isFinite(rightMs) ? leftValid && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftValid ? -1 : 1;
+}, isTimestampInWindow = (timestamp, window) => {
+	if (!timestamp) return !1;
+	let valueMs = Date.parse(timestamp);
+	if (!Number.isFinite(valueMs)) return !1;
+	if (window.since !== void 0) {
+		let sinceMs = Date.parse(window.since);
+		if (!Number.isFinite(sinceMs) || valueMs <= sinceMs) return !1;
+	}
+	if (window.until !== void 0) {
+		let untilMs = Date.parse(window.until);
+		if (!Number.isFinite(untilMs) || valueMs > untilMs) return !1;
+	}
+	return !0;
+}, isEmptyTimestampWindow = (window) => {
+	if (window.since !== void 0) {
+		let sinceMs = Date.parse(window.since);
+		if (!Number.isFinite(sinceMs)) return !0;
+		if (window.until !== void 0) {
+			let untilMs = Date.parse(window.until);
+			if (!Number.isFinite(untilMs) || untilMs <= sinceMs) return !0;
+		}
+	} else if (window.until !== void 0 && !Number.isFinite(Date.parse(window.until))) return !0;
+	return !1;
+}, COERCE_EXACT = safeRegex(COERCE), COERCE_FULL_EXACT = safeRegex(COERCE_FULL), PRERELEASE_EXACT = safeRegex(`^${PRERELEASE}$`), PRERELEASE_LOOSE_EXACT = safeRegex(`^${PRERELEASE_LOOSE}$`);
 function normalize(version, options = {}) {
 	let parsed = tryParse$1(version, options);
 	return parsed ? formatComparableVersion(parsed) : null;
@@ -2291,7 +2326,7 @@ ${renderTemplate({
 		return this.hydrateComparisonCommitsByHistory(params, comparisonOids);
 	}
 	async hydrateComparisonCommitsByNodeIds(params, comparisonOids, nodeIds) {
-		let needed = new Set(comparisonOids), found = new Map(), pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit), chunks = chunkItems(nodeIds, Math.min(Math.max(1, params.historyLimit), COMMIT_HYDRATION_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit))), pages = await mapConcurrent(chunks, DEFAULT_CONCURRENCY, async (ids) => {
+		let needed = new Set(comparisonOids), found = new Map(), pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit), pages = await mapConcurrent(chunkItems(nodeIds, Math.min(Math.max(1, params.historyLimit), COMMIT_HYDRATION_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit))), DEFAULT_CONCURRENCY, async (ids) => {
 			try {
 				return (await this.graphql(HydrateComparisonCommitsByIdsDocument.toString(), {
 					ids,
@@ -2490,7 +2525,7 @@ ${renderTemplate({
 	async loadPullRequestConnection(params) {
 		let { repository, pullRequests, batchSize, concurrency, resource, fetchFirstPageBatch, fetchRemainingPages } = params;
 		if (pullRequests.length === 0) return new Map();
-		let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, chunks = chunkItems(pullRequests.map((pullRequest) => pullRequest.number), batchSize), firstPages = (await mapConcurrent(chunks, concurrency, fetchFirstPageBatch)).flat(), results = new Map(), paginated = [];
+		let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, firstPages = (await mapConcurrent(chunkItems(pullRequests.map((pullRequest) => pullRequest.number), batchSize), concurrency, fetchFirstPageBatch)).flat(), results = new Map(), paginated = [];
 		for (let page of firstPages) page.nextCursor ? paginated.push({
 			number: page.number,
 			items: page.items,
@@ -2628,8 +2663,7 @@ ${renderTemplate({
 		};
 	}
 	async searchPreviousContributions(repository, entries) {
-		let chunks = chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE);
-		return (await mapConcurrent(chunks, this.contributorConcurrency, async (chunk) => {
+		return (await mapConcurrent(chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE), this.contributorConcurrency, async (chunk) => {
 			let variables = Object.fromEntries(chunk.map(([login, cutoff], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`])), data = await this.graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
           ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
         }`, variables);

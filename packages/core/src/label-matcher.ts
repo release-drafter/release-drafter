@@ -1,4 +1,4 @@
-import { formatErrorMessage } from './adapter-utils.ts'
+import { formatErrorMessage } from './adapter/refs.ts'
 import type { RawConfig } from './config/config.schema.ts'
 import { parseRegexLiteral } from './string-to-regex.ts'
 
