@@ -3,6 +3,8 @@ import type {
   Repository,
 } from '@release-drafter/core'
 
+export const GRAPHQL_NODE_LIMIT_BUDGET = 450_000
+
 export const chunkItems = <T>(items: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
     items.slice(index * size, index * size + size),

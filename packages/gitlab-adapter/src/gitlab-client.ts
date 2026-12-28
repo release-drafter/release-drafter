@@ -12,7 +12,21 @@ import {
   trimTrailingSlashes,
   waitWithAbort,
 } from '@release-drafter/core'
-import type { GitLabAdapterLimits, GitLabAdapterOptions } from './types.ts'
+import type {
+  GitLabAdapterLimits,
+  GitLabAdapterOptions,
+  GitLabCommit,
+  GitLabComparison,
+  GitLabDiff,
+  GitLabIssue,
+  GitLabMergeRequest,
+  GitLabPackage,
+  GitLabPackageFile,
+  GitLabProjectDetails,
+  GitLabRelease,
+  GitLabReleaseAssetLink,
+  GitLabTag,
+} from './types.ts'
 
 type HeadersRecord = Record<string, string>
 type Expanded<T> = { data: T; headers: HeadersRecord; status: number }
@@ -37,92 +51,6 @@ export class GitLabHttpError extends Error {
   }
 }
 
-type GitLabUser = {
-  username?: string
-  name?: string
-  web_url?: string
-  bot?: boolean
-}
-export type GitLabCommit = {
-  id?: string
-  title?: string
-  message?: string
-  author_name?: string
-  author_email?: string
-  authored_date?: string
-  committed_date?: string
-  created_at?: string
-  web_url?: string
-  parent_ids?: string[] | null
-}
-export type GitLabMergeRequest = {
-  iid?: number
-  project_id?: number
-  source_project_id?: number
-  target_project_id?: number
-  title?: string
-  description?: string | null
-  state?: string
-  merged_at?: string | null
-  target_branch?: string
-  source_branch?: string
-  web_url?: string
-  author?: GitLabUser | null
-  labels?: Array<string | { name?: string }> | null
-  sha?: string
-  merge_commit_sha?: string | null
-  squash_commit_sha?: string | null
-  changes_count?: string
-  first_contribution?: boolean
-}
-export type GitLabIssue = {
-  iid?: number
-  project_id?: number
-  title?: string
-  description?: string | null
-  state?: string
-  confidential?: boolean
-  created_at?: string | null
-  closed_at?: string | null
-  web_url?: string
-  author?: GitLabUser | null
-  labels?: Array<string | { name?: string }> | null
-}
-type GitLabDiff = { old_path?: string; new_path?: string }
-export type GitLabRelease = {
-  name?: string | null
-  tag_name?: string
-  description?: string | null
-  created_at?: string
-  released_at?: string | null
-  upcoming_release?: boolean | null
-  commit?: GitLabCommit | null
-  tag_path?: string
-  _links?: { self?: string; edit_url?: string }
-}
-export type GitLabReleaseAssetLink = {
-  id?: number
-  name?: string | null
-  url?: string | null
-  direct_asset_path?: string | null
-  direct_asset_url?: string | null
-  link_type?: string | null
-}
-export type GitLabPackage = {
-  id?: number
-  name?: string | null
-  version?: string | null
-  package_type?: string | null
-}
-export type GitLabPackageFile = {
-  id?: number
-  file_name?: string | null
-}
-type GitLabTag = { commit?: GitLabCommit | null }
-export type GitLabProjectDetails = {
-  id?: number
-  default_branch?: string
-}
 type CachedProjectDetails = {
   promise: Promise<Expanded<GitLabProjectDetails>>
   controller: AbortController
@@ -130,11 +58,6 @@ type CachedProjectDetails = {
   settled: boolean
 }
 export type GitLabProjectDetailsCache = Map<string, CachedProjectDetails>
-type GitLabComparison = {
-  commits?: GitLabCommit[]
-  compare_timeout?: boolean
-  compare_same_ref?: boolean
-}
 
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
 const requestMetadataFromRecord = (headers: HeadersRecord) => {

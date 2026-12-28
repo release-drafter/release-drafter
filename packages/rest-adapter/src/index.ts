@@ -1,6 +1,4 @@
-import { openAsBlob } from 'node:fs'
 import {
-  assertUniqueUploadAssetNames,
   type ChangeSet,
   type Commit,
   commitAuthorKey,
@@ -9,34 +7,36 @@ import {
   comparePullRequestsStably,
   type CreateReleaseRequest,
   decodeBase64Content,
-  DEFAULT_UPLOAD_RETRIES,
-  DEFAULT_UPLOAD_RETRY_BASE_MS,
   extractLabelNames,
   type FindChangesRequest,
   type ForgeAdapter,
   formatErrorMessage,
   type GetPullRequestRequest,
-  getReadableFileSize,
   type Issue,
   isEmptyTimestampWindow,
   isTimestampInWindow,
   type ListReleasesRequest,
-  normalizeDelayMs,
-  normalizeRetries,
-  type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
   type Repository,
   type ResolveCommitishRequest,
-  retryAssetOperation,
-  runConcurrentAssetUploads,
   stripBranchRefPrefix,
   stripTagRefPrefix,
   type UpdateReleaseRequest,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
-import { mapConcurrent, RestClient, RestHttpError } from './client.ts'
+import { mapConcurrent, RestClient } from './client.ts'
+import {
+  commitTimestamp,
+  normalizeCommit,
+  normalizeIssue,
+  normalizePullRequest,
+  normalizeRelease,
+  pullRequestKey,
+  repositoryKey,
+} from './normalize.ts'
+import { uploadRestReleaseAssets } from './release-assets.ts'
 import type {
   PullRequestEntry,
   RestAdapterOptions,
@@ -45,177 +45,11 @@ import type {
   RestIssue,
   RestPullRequest,
   RestRelease,
-  RestReleaseAsset,
   RestRepository,
   RestRepositoryContents,
-  RestUser,
 } from './types.ts'
 export const REST_ADAPTER_PACKAGE_NAME =
   '@release-drafter/rest-adapter' as const
-
-const encoded = (value: string | number) => encodeURIComponent(String(value))
-const repositoryKey = (repository: Repository) =>
-  `${repository.owner}/${repository.name}`
-const pullRequestKey = (repository: Repository, number: number) =>
-  `${repositoryKey(repository)}#${number}`
-
-const loginOf = (user: RestUser | null | undefined) =>
-  user?.login?.trim() || user?.username?.trim() || undefined
-
-const normalizeRestAuthor = (user: RestUser | null | undefined) => {
-  const login = loginOf(user)
-  if (!login) return undefined
-  return {
-    login,
-    ...(user?.html_url ? { url: user.html_url } : {}),
-    ...(user?.type ? { type: user.type } : {}),
-  }
-}
-
-const commitTimestamp = (commit: RestCommit | undefined) =>
-  commit?.commit?.committer?.date ??
-  commit?.commit?.author?.date ??
-  commit?.created ??
-  undefined
-
-const normalizeCommit = (commit: RestCommit): Commit => {
-  if (!commit.sha)
-    throw new Error('Comparison contained a commit without a SHA')
-  const login = loginOf(commit.author)
-  const name = commit.commit?.author?.name ?? undefined
-  const email = commit.commit?.author?.email ?? undefined
-  const committedAt = commit.commit?.committer?.date ?? commit.created
-  return {
-    id: commit.sha,
-    oid: commit.sha,
-    ...(commit.html_url ? { url: commit.html_url } : {}),
-    ...(commit.commit?.author?.date
-      ? { authoredAt: commit.commit.author.date }
-      : {}),
-    ...(committedAt ? { committedAt } : {}),
-    ...(commit.commit?.message ? { message: commit.commit.message } : {}),
-    ...(Array.isArray(commit.parents)
-      ? { parentCount: commit.parents.length }
-      : {}),
-    ...(login || name || email
-      ? {
-          author: {
-            ...(name ? { name } : {}),
-            ...(login ? { login } : {}),
-            ...(email ? { email } : {}),
-            ...(commit.author?.avatar_url
-              ? { avatarUrl: commit.author.avatar_url }
-              : {}),
-            ...(commit.author?.html_url ? { url: commit.author.html_url } : {}),
-            ...(commit.author?.type ? { type: commit.author.type } : {}),
-          },
-        }
-      : {}),
-    associationStatus: 'unresolved',
-  }
-}
-
-const normalizePullRequest = (
-  repository: Repository,
-  pullRequest: RestPullRequest,
-  selection: FindChangesRequest['pullRequestFields'],
-): PullRequestEntry => {
-  if (
-    !Number.isSafeInteger(pullRequest.number) ||
-    (pullRequest.number ?? 0) <= 0
-  ) {
-    throw new Error('Associated pull request did not contain a valid number')
-  }
-  const number = pullRequest.number as number
-  if (!pullRequest.title) {
-    throw new Error(
-      `Associated pull request #${number} did not contain a title`,
-    )
-  }
-  const author = normalizeRestAuthor(pullRequest.user)
-  const baseRepository =
-    pullRequest.base?.repo?.full_name ?? repositoryKey(repository)
-  const headRepository = pullRequest.head?.repo?.full_name
-  const normalized: PullRequest = {
-    number,
-    title: pullRequest.title,
-    baseRepository,
-    isCrossRepository:
-      headRepository !== undefined && headRepository !== baseRepository,
-    mergedAt: pullRequest.merged_at ?? null,
-    mergeCommitOid: pullRequest.merge_commit_sha ?? null,
-    labels: extractLabelNames(pullRequest.labels),
-    ...(author ? { author } : {}),
-    ...(selection.body ? { body: pullRequest.body ?? null } : {}),
-    ...(selection.url && pullRequest.html_url
-      ? { url: pullRequest.html_url }
-      : {}),
-    ...(selection.baseRefName && pullRequest.base?.ref
-      ? { baseRefName: pullRequest.base.ref }
-      : {}),
-    ...(selection.headRefName && pullRequest.head?.ref
-      ? { headRefName: pullRequest.head.ref }
-      : {}),
-  }
-  return {
-    raw: pullRequest,
-    normalized,
-    key: `${baseRepository}#${number}`,
-  }
-}
-
-const normalizeIssue = (
-  repository: Repository,
-  issue: RestIssue,
-  selection: FindChangesRequest['issueFields'],
-): Issue => {
-  if (!Number.isSafeInteger(issue.number) || (issue.number ?? 0) <= 0) {
-    throw new Error('Closed issue did not contain a valid number')
-  }
-  const number = issue.number as number
-  if (!issue.title) {
-    throw new Error(`Closed issue #${number} did not contain a title`)
-  }
-  const author = normalizeRestAuthor(issue.user)
-  const includeBody = selection?.body ?? true
-  const includeUrl = selection?.url ?? true
-  return {
-    number,
-    title: issue.title,
-    repository: repositoryKey(repository),
-    createdAt: issue.created_at ?? null,
-    closedAt: issue.closed_at ?? null,
-    labels: extractLabelNames(issue.labels),
-    ...(author ? { author } : {}),
-    ...(includeBody ? { body: issue.body ?? null } : {}),
-    ...(includeUrl && issue.html_url ? { url: issue.html_url } : {}),
-  }
-}
-
-const normalizeRelease = (release: RestRelease): Release => {
-  if (release.id === undefined || !release.tag_name) {
-    throw new Error('Release response omitted its id or tag name')
-  }
-  return {
-    id: release.id,
-    tagName: release.tag_name,
-    ...(release.name !== undefined ? { name: release.name } : {}),
-    ...(release.body !== undefined ? { body: release.body } : {}),
-    ...(release.target_commitish
-      ? { targetCommitish: release.target_commitish }
-      : {}),
-    ...(release.created_at ? { createdAt: release.created_at } : {}),
-    ...(release.published_at ? { publishedAt: release.published_at } : {}),
-    ...(release.draft !== undefined ? { draft: release.draft } : {}),
-    ...(release.prerelease !== undefined
-      ? { prerelease: release.prerelease }
-      : {}),
-    ...(release.html_url || release.url
-      ? { url: release.html_url ?? release.url ?? undefined }
-      : {}),
-    ...(release.upload_url ? { uploadUrl: release.upload_url } : {}),
-  }
-}
 
 export interface GitHubCompatibleRestAdapterRuntime
   extends ForgeAdapter, PullRequestReader {
@@ -833,222 +667,8 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     return normalizeRelease(response?.data ?? {})
   }
 
-  private async listReleaseAssets(params: {
-    repository: Repository
-    releaseId: string | number
-    budget: ReturnType<RestClient['newBudget']>
-    allowTotalChange?: boolean
-    signal?: AbortSignal
-  }): Promise<Array<{ id: string | number; name: string }>> {
-    const seenIds = new Set<string>()
-    const rawAssets = await this.client.paginate<RestReleaseAsset>({
-      repository: params.repository,
-      path: this.profile.endpoints.releaseAssets(
-        params.repository,
-        params.releaseId,
-      ),
-      budget: params.budget,
-      allowTotalChange: params.allowTotalChange,
-      signal: params.signal,
-      shouldStop: (pageItems, _allItems, pageInfo) => {
-        if (pageInfo.totalHeader?.trim()) return false
-        if (
-          pageInfo.page === 1 &&
-          pageItems.length > this.client.limits.pageSize
-        ) {
-          return true
-        }
-        if (pageItems.length === 0) return true
-        let addedAny = false
-        for (const asset of pageItems) {
-          if (asset.id === undefined) continue
-          const idKey = String(asset.id)
-          if (!seenIds.has(idKey)) {
-            seenIds.add(idKey)
-            addedAny = true
-          }
-        }
-        return !addedAny
-      },
-    })
-    const deduped = new Map<string, { id: string | number; name: string }>()
-    for (const asset of rawAssets) {
-      if (asset.id === undefined || !asset.name) continue
-      const idKey = String(asset.id)
-      if (!deduped.has(idKey)) {
-        deduped.set(idKey, { id: asset.id, name: asset.name })
-      }
-    }
-    return [...deduped.values()]
-  }
-
-  private async deleteReleaseAssetIgnoring404(params: {
-    repository: Repository
-    releaseId: string | number
-    assetId: string | number
-    budget: ReturnType<RestClient['newBudget']>
-    signal?: AbortSignal
-  }): Promise<void> {
-    await this.client.requestJson({
-      repository: params.repository,
-      path: this.profile.endpoints.releaseAsset(
-        params.repository,
-        params.releaseId,
-        params.assetId,
-      ),
-      budget: params.budget,
-      method: 'DELETE',
-      notFound: 'return-undefined',
-      signal: params.signal,
-    })
-  }
-
-  private async deleteReleaseAssetsByName(params: {
-    repository: Repository
-    releaseId: string | number
-    name: string
-    budget: ReturnType<RestClient['newBudget']>
-    allowTotalChange?: boolean
-    signal?: AbortSignal
-  }): Promise<void> {
-    const targetName = params.name.toLowerCase()
-    const assets = await this.listReleaseAssets({
-      repository: params.repository,
-      releaseId: params.releaseId,
-      budget: params.budget,
-      allowTotalChange: params.allowTotalChange,
-      signal: params.signal,
-    })
-    for (const asset of assets) {
-      if (params.signal?.aborted) return
-      if (asset.name.toLowerCase() === targetName) {
-        await this.deleteReleaseAssetIgnoring404({
-          repository: params.repository,
-          releaseId: params.releaseId,
-          assetId: asset.id,
-          budget: params.budget,
-          signal: params.signal,
-        })
-      }
-    }
-  }
-
   async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
-    const {
-      assets,
-      release,
-      repository,
-      isNewRelease = false,
-      concurrency = this.client.limits.concurrency,
-      signal,
-    } = params
-    const maxRetries = normalizeRetries(
-      params.maxRetries,
-      DEFAULT_UPLOAD_RETRIES,
-    )
-    const retryBaseDelayMs = normalizeDelayMs(
-      params.retryBaseDelayMs,
-      DEFAULT_UPLOAD_RETRY_BASE_MS,
-    )
-    const entries = [...assets]
-    if (entries.length === 0) return
-    assertUniqueUploadAssetNames(entries, (name) => name)
-
-    const budget = this.client.newBudget(
-      this.client.limits.maxRequestsPerOperation + (entries.length - 1) * 10,
-    )
-    const existingAssetIds = new Map<string, Array<string | number>>()
-    if (!isNewRelease) {
-      const existingAssets = await this.listReleaseAssets({
-        repository,
-        releaseId: release.id,
-        budget,
-        signal,
-      })
-      for (const asset of existingAssets) {
-        const key = asset.name.toLowerCase()
-        const ids = existingAssetIds.get(key)
-        if (ids) {
-          ids.push(asset.id)
-        } else {
-          existingAssetIds.set(key, [asset.id])
-        }
-      }
-    }
-
-    await runConcurrentAssetUploads({
-      items: entries,
-      concurrency,
-      signal,
-      worker: async ([name, file], _index, context) => {
-        await getReadableFileSize(file)
-        if (context.isFailed()) return
-        const matchingIds = existingAssetIds.get(name.toLowerCase()) ?? []
-        if (matchingIds.length > 0) {
-          this.client.logger.info(`Replacing release asset ${name}...`)
-          for (const assetId of matchingIds) {
-            if (context.isFailed()) return
-            await this.deleteReleaseAssetIgnoring404({
-              repository,
-              releaseId: release.id,
-              assetId,
-              budget,
-              signal: context.signal,
-            })
-          }
-        }
-        if (context.isFailed()) return
-        this.client.logger.info(`Uploading ${file} as release asset ${name}...`)
-        await retryAssetOperation({
-          description: `Uploading release asset ${name}`,
-          maxRetries,
-          retryBaseDelayMs,
-          signal: context.signal,
-          logger: this.client.logger,
-          getRetryInfo: (error) =>
-            error instanceof RestHttpError
-              ? { status: error.status, headers: error.headers }
-              : undefined,
-          operation: async () => {
-            const blob = await openAsBlob(file, {
-              type: 'application/octet-stream',
-            })
-            const formData = new FormData()
-            formData.append('attachment', blob, name)
-            const response = await this.client.uploadFormData<RestReleaseAsset>(
-              {
-                repository,
-                path: this.profile.endpoints.releaseAssets(
-                  repository,
-                  release.id,
-                ),
-                budget,
-                query: { name },
-                formData,
-                signal,
-              },
-            )
-            if (response.status !== 201) {
-              throw new Error(
-                `Unexpected status ${response.status} while uploading release asset "${name}".`,
-              )
-            }
-          },
-          onRetry: async () => {
-            await getReadableFileSize(file)
-            if (context.signal.aborted) return
-            await this.deleteReleaseAssetsByName({
-              repository,
-              releaseId: release.id,
-              name,
-              budget,
-              allowTotalChange: true,
-              signal: context.signal,
-            })
-          },
-        })
-      },
-    })
+    await uploadRestReleaseAssets(this.client, this.profile, params)
   }
 }
 
@@ -1059,77 +679,11 @@ export const createGitHubCompatibleRestAdapter = (
 ): GitHubCompatibleRestAdapterRuntime =>
   new GitHubCompatibleRestAdapter(profile, options)
 
-export const createRestEndpoints = () => {
-  const repoPath = (repository: Repository) =>
-    `/repos/${encoded(repository.owner)}/${encoded(repository.name)}`
-  return {
-    repository: (repository: Repository) => repoPath(repository),
-    contents: (repository: Repository, path: string) =>
-      `${repoPath(repository)}/contents/${path
-        .split('/')
-        .map(encoded)
-        .join('/')}`,
-    compare: (repository: Repository, baseHead: string) =>
-      `${repoPath(repository)}/compare/${encoded(baseHead)}`,
-    commits: (repository: Repository) => `${repoPath(repository)}/commits`,
-    commitPull: (repository: Repository, sha: string) =>
-      `${repoPath(repository)}/commits/${encoded(sha)}/pull`,
-    pullFiles: (repository: Repository, number: number) =>
-      `${repoPath(repository)}/pulls/${encoded(number)}/files`,
-    pulls: (repository: Repository) => `${repoPath(repository)}/pulls`,
-    issues: (repository: Repository) => `${repoPath(repository)}/issues`,
-    gitCommit: (repository: Repository, ref: string) =>
-      `${repoPath(repository)}/git/commits/${encoded(ref)}`,
-    pull: (repository: Repository, number: number) =>
-      `${repoPath(repository)}/pulls/${encoded(number)}`,
-    releases: (repository: Repository) => `${repoPath(repository)}/releases`,
-    release: (repository: Repository, id: string | number) =>
-      `${repoPath(repository)}/releases/${encoded(id)}`,
-    releaseAssets: (repository: Repository, releaseId: string | number) =>
-      `${repoPath(repository)}/releases/${encoded(releaseId)}/assets`,
-    releaseAsset: (
-      repository: Repository,
-      releaseId: string | number,
-      assetId: string | number,
-    ) =>
-      `${repoPath(repository)}/releases/${encoded(releaseId)}/assets/${encoded(assetId)}`,
-  } satisfies RestForgeProfile['endpoints']
-}
-
-/** Creates the shared REST profile with forge-specific qualified-ref behavior. */
-export const createGiteaCompatibleRestProfile = (
-  qualifiedRefMode: RestForgeProfile['qualifiedRefMode'],
-) =>
-  ({
-    capabilities: {
-      draftReleases: true,
-      releaseAssets: true,
-      releaseDiscussions: false,
-      linkedIssues: false,
-      issues: true,
-    },
-    qualifiedRefMode,
-    apiPath: '/api/v1',
-    authHeader: (token: string) => `token ${token}`,
-    endpoints: createRestEndpoints(),
-    response: {
-      comparison: { commits: 'commits', totalCommits: 'total_commits' },
-      pagination: {
-        pageParameter: 'page',
-        limitParameter: 'limit',
-        totalCountHeader: 'x-total-count',
-      },
-      pullRequestList: {
-        authorParameter: 'poster',
-        stateParameter: 'state',
-        closedState: 'closed',
-        sortParameter: 'sort',
-        oldestSort: 'oldest',
-      },
-    },
-  }) as const satisfies RestForgeProfile
-
 export { defaultRestAdapterLimits } from './client.ts'
+export {
+  createGiteaCompatibleRestProfile,
+  createRestEndpoints,
+} from './profile.ts'
 export type {
   RestAdapterLimits,
   RestAdapterOptions,

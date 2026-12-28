@@ -3,9 +3,9 @@ import { A as changeUrl, D as changeForCategory, E as changeDate, F as issueKey,
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { a as FindRecentMergedPullRequestsDocument, c as PollCommitAssociationsDocument, i as FindPullRequestStackDocument, l as ResolveCommitishDocument, n as FindClosedIssuesDocument, o as HydrateComparisonCommitsByIdsDocument, r as FindPullRequestLinkedIssuesDocument, s as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles, u as ResolvePullRequestCommitishDocument } from "../../chunks/pull-request-files.js";
+import { setTimeout } from "node:timers/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
-import { setTimeout } from "node:timers/promises";
 // packages/core/src/adapter/pagination.ts
 var mapConcurrent = async (inputs, concurrency, callback) => {
 	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
@@ -1616,7 +1616,7 @@ ${renderTemplate({
 		labels,
 		pullRequests: includedPullRequests
 	};
-}, chunkItems = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size)), toPullRequestFieldVariables = (fields) => ({
+}, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, chunkItems = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size)), toPullRequestFieldVariables = (fields) => ({
 	withPullRequestBody: fields.body,
 	withPullRequestURL: fields.url,
 	withBaseRefName: fields.baseRefName,
@@ -1716,48 +1716,40 @@ ${renderTemplate({
 		number: pullRequest.number,
 		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
 	}) : commit.associatedPullRequests
-}), isSkippedLinkedIssueNodeError = (repository, path, matchesPullRequestSegment) => {
-	if (path[0] !== "repository" || typeof path[1] != "string" || !matchesPullRequestSegment(path[1]) || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
-	let nodes = repository?.[path[1]]?.closingIssuesReferences?.nodes;
-	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
-}, recoverPartialLinkedIssuesData = (error, matchesPullRequestSegment) => recoverPartialGraphqlData(error, ({ type, path }, data) => !!data && (type === "FORBIDDEN" || type === "NOT_FOUND") && Array.isArray(path) && isSkippedLinkedIssueNodeError(data?.repository, path, matchesPullRequestSegment))?.data ?? void 0, extractNormalizedIssues = (nodes) => {
-	let issues = [], skippedCount = 0;
-	for (let node of nodes ?? []) {
-		if (!node) {
-			skippedCount += 1;
-			continue;
-		}
-		let normalized = normalizeIssue(node);
-		normalized ? issues.push(normalized) : skippedCount += 1;
-	}
-	return {
-		issues,
-		skippedCount
+}), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = async (params) => {
+	let { graphql, logger, request, since } = params;
+	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${request.comparison.baseRef}.`), [];
+	let window = {
+		since,
+		until: request.until
 	};
-}, findGitHubPullRequestLinkedIssues = async (graphql, params) => {
-	let issues = [], cursor = params.initialCursor ?? null, shouldContinue = !0, totalSkipped = 0;
-	for (; shouldContinue;) {
-		let data;
-		try {
-			data = await graphql(FindPullRequestLinkedIssuesDocument.toString(), {
-				name: params.repository.name,
-				owner: params.repository.owner,
-				number: params.number,
-				cursor,
-				withIssueBody: params.withIssueBody
-			});
-		} catch (error) {
-			let recovered = recoverPartialLinkedIssuesData(error, (segment) => segment === "pullRequest");
-			if (!recovered) throw error;
-			data = recovered;
+	if (isEmptyTimestampWindow(window)) return [];
+	let repositoryName = `${request.repository.owner}/${request.repository.name}`, issuesByNumber = new Map(), cursor = null;
+	for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
+		let connection = (await graphql(FindClosedIssuesDocument.toString(), {
+			name: request.repository.name,
+			owner: request.repository.owner,
+			cursor,
+			limit: CLOSED_ISSUES_PAGE_SIZE,
+			since,
+			withIssueBody: request.issueFields?.body ?? !0,
+			withIssueURL: request.issueFields?.url ?? !0
+		})).repository?.issues;
+		if (!connection) throw Error("Query returned no closed issues connection");
+		for (let node of connection.nodes ?? []) {
+			if (!node || node.stateReason != null && node.stateReason !== "COMPLETED" || !isTimestampInWindow(node.closedAt, window)) continue;
+			let normalized = normalizeIssue(node, repositoryName);
+			normalized && !issuesByNumber.has(normalized.number) && issuesByNumber.set(normalized.number, normalized);
 		}
-		let closingIssues = data.repository?.pullRequest?.closingIssuesReferences;
-		if (!closingIssues) throw Error("Query returned no pull request closing issues connection");
-		let extracted = extractNormalizedIssues(closingIssues.nodes);
-		if (issues.push(...extracted.issues), totalSkipped += extracted.skippedCount, closingIssues.pageInfo.hasNextPage && !closingIssues.pageInfo.endCursor) throw Error("Query returned no end cursor for the next pull request closing issues page");
-		cursor = closingIssues.pageInfo.endCursor ?? null, shouldContinue = closingIssues.pageInfo.hasNextPage && !!cursor;
+		if (!connection.pageInfo.hasNextPage) break;
+		if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next closed issues page");
+		if (page === CLOSED_ISSUES_MAX_PAGES) {
+			logger.warning(`Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`);
+			break;
+		}
+		cursor = connection.pageInfo.endCursor;
 	}
-	return totalSkipped > 0 && params.logger?.warning(`Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? "" : "s"} for pull request #${params.number}.`), issues;
+	return [...issuesByNumber.values()].sort(compareIssuesStably);
 }, STACK_PROBE_BATCH_SIZE = 100, UNSUPPORTED_STACK_FIELD_PATTERN = /(?:Field ['"]?(?:stack|entries|position)['"]? doesn't exist on type ['"]?(?:PullRequest|PullRequestStack|PullRequestStackEntry)['"]?|Cannot query field ['"]?(?:stack|entries|position)['"]? on type ['"]?(?:PullRequest|PullRequestStack|PullRequestStackEntry)['"]?)/i, SECONDARY_VALIDATION_CASCADE_PATTERN = /(?:Variable \$?\w+ is declared by \w+ but not used|Variable "\$?\w+" is never used|Fragment \w+ was defined, but not used|Fragment "\w+" is never used)/i, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, isUnsupportedStackGraphqlErrorEntry = (entry) => {
 	if (typeof entry != "object" || !entry) return !1;
 	let { type, message, extensions } = entry;
@@ -1912,6 +1904,273 @@ ${renderTemplate({
 		stackEquivalenceByCommitAndPr,
 		stackQuerySupported: nextStackQuerySupported
 	};
+}, sleep = (milliseconds) => setTimeout(milliseconds), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKeys }) => {
+	let associatedKeys = pullRequestKeysForCommit(commit);
+	for (let key of expectedPullRequestKeys) if (associatedKeys.has(key)) return !0;
+	return !1;
+}, groupPullRequestsByMergeOid = (pullRequests) => {
+	let byMergeOid = new Map();
+	for (let pullRequest of pullRequests) {
+		let mergeCommitOid = pullRequest.mergeCommit?.oid;
+		if (!mergeCommitOid) continue;
+		let existing = byMergeOid.get(mergeCommitOid);
+		existing ? existing.push(pullRequest) : byMergeOid.set(mergeCommitOid, [pullRequest]);
+	}
+	return byMergeOid;
+}, mergeGraphPullRequest = (existing, incoming, preferIncoming) => existing.merged && !incoming.merged ? existing : !existing.merged && incoming.merged || preferIncoming && incoming.merged ? {
+	...existing,
+	...incoming,
+	mergeCommit: incoming.mergeCommit?.oid ? incoming.mergeCommit : existing.mergeCommit
+} : !existing.mergeCommit?.oid && incoming.mergeCommit?.oid ? {
+	...existing,
+	mergeCommit: incoming.mergeCommit
+} : existing, findMatchingRecentMergedPullRequests = async (params) => {
+	let { graphql, request, comparisonOids, baseRefName } = params, pullRequestConnection = (await graphql(FindRecentMergedPullRequestsDocument.toString(), {
+		name: request.repository.name,
+		owner: request.repository.owner,
+		baseRefName,
+		limit: 5,
+		...toPullRequestFieldVariables(request.pullRequestFields)
+	})).repository?.pullRequests;
+	if (!pullRequestConnection) throw Error("Query returned no recent pull request connection");
+	return (pullRequestConnection.nodes ?? []).flatMap((pullRequest) => {
+		let mergeCommitOid = pullRequest?.mergeCommit?.oid;
+		return pullRequest && mergeCommitOid && comparisonOids.has(mergeCommitOid) ? [pullRequest] : [];
+	});
+}, findContradictoryCommitAssociations = (matchingPullRequests, commitsByOid, stackEquivalenceByCommitAndPr) => {
+	let seenContradictions = new Set(), contradictoryAssociations = [];
+	for (let pullRequest of matchingPullRequests) {
+		let mergeCommitOid = pullRequest.mergeCommit?.oid, mergeCommit = mergeCommitOid ? commitsByOid.get(mergeCommitOid) : void 0;
+		if (!mergeCommit) continue;
+		let key = pullRequestKey(pullRequest), expectedPullRequestKeys = stackEquivalenceByCommitAndPr.get(`${mergeCommitOid} ${key}`) ?? new Set([key]), contradiction = {
+			commit: mergeCommit,
+			expectedPullRequestKeys
+		};
+		if (hasExpectedPullRequestAssociation(contradiction)) continue;
+		let dedupeKey = `${mergeCommitOid} ${[...expectedPullRequestKeys].sort().join(",")}`;
+		seenContradictions.has(dedupeKey) || (seenContradictions.add(dedupeKey), contradictoryAssociations.push(contradiction));
+	}
+	return contradictoryAssociations;
+}, refreshCommitAssociations = async (params) => {
+	let { graphql, request, commits, commitsById, signal } = params, newlyAssociatedCount = 0, nodeIds = commits.flatMap((commit) => commit.id ? [commit.id] : []), returnedNodeIds = new Set(), pullRequestLimit = clampPullRequestLimit(request.pullRequestLimit), batchSize = Math.min(ASSOCIATION_POLL_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit));
+	for (let ids of chunkItems(nodeIds, batchSize)) {
+		let data = await graphql(PollCommitAssociationsDocument.toString(), {
+			ids,
+			pullRequestLimit,
+			...toPullRequestFieldVariables(request.pullRequestFields),
+			...signal ? { request: { signal } } : {}
+		});
+		for (let refreshedCommit of data.nodes ?? []) {
+			if (!refreshedCommit?.id) continue;
+			returnedNodeIds.add(refreshedCommit.id);
+			let commit = commitsById.get(refreshedCommit.id);
+			if (!commit || !refreshedCommit.associatedPullRequests) continue;
+			let wasUnassociated = !hasPullRequestAssociation(commit);
+			commit.associatedPullRequests = refreshedCommit.associatedPullRequests, wasUnassociated && hasPullRequestAssociation(commit) && (newlyAssociatedCount += 1);
+		}
+	}
+	return {
+		newlyAssociatedCount,
+		missingNodeIds: nodeIds.filter((nodeId) => !returnedNodeIds.has(nodeId))
+	};
+}, performFinalAssociationRefresh = async (params) => {
+	let { graphql, logger, request, commits, commitsById, reason } = params, commitsWithNodeIds = commits.filter((commit) => commit.id).length;
+	if (commitsWithNodeIds !== commits.length) {
+		let missingNodeIdCount = commits.length - commitsWithNodeIds;
+		return logger.warning(`GitHub omitted node IDs for ${missingNodeIdCount} unresolved comparison commit${missingNodeIdCount === 1 ? "" : "s"}. Release Drafter cannot perform the final association refresh, so those commits will be omitted.`), !1;
+	}
+	logger.info(`${reason} Waiting ${ASSOCIATION_SETTLING_DELAY_MS / 1e3} seconds before one final refresh of ${commits.length} possible sibling or direct commit${commits.length === 1 ? "" : "s"}.`), await sleep(ASSOCIATION_SETTLING_DELAY_MS);
+	let finalRefreshSignal = AbortSignal.timeout(ASSOCIATION_POLL_INTERVAL_MS), finalRefresh;
+	try {
+		finalRefresh = await refreshCommitAssociations({
+			graphql,
+			request,
+			commits,
+			commitsById,
+			signal: finalRefreshSignal
+		});
+	} catch (error) {
+		if (finalRefreshSignal.aborted) return logger.warning(`GitHub's final association refresh exceeded ${ASSOCIATION_POLL_INTERVAL_MS / 1e3} seconds. Release Drafter cannot safely classify the remaining empty associations.`), !1;
+		throw error;
+	}
+	return finalRefresh.missingNodeIds.length > 0 ? (logger.warning(`GitHub omitted ${finalRefresh.missingNodeIds.length} commit${finalRefresh.missingNodeIds.length === 1 ? "" : "s"} from the final association response. Release Drafter cannot safely classify their empty associations.`), !1) : (logger.debug(`Final association refresh found ${finalRefresh.newlyAssociatedCount} newly associated commit${finalRefresh.newlyAssociatedCount === 1 ? "" : "s"}.`), !0);
+}, waitForCommitAssociations = async (params) => {
+	let { graphql, logger, request, commits, contradictoryAssociations } = params, commitsById = new Map(commits.flatMap((commit) => commit.id ? [[commit.id, commit]] : [])), missingNodeIdCount = commits.filter((commit) => !hasPullRequestAssociation(commit) && !commit.id).length;
+	if (missingNodeIdCount > 0) return logger.warning(`GitHub omitted node IDs for ${missingNodeIdCount} unresolved comparison commit${missingNodeIdCount === 1 ? "" : "s"}. Release Drafter cannot poll their pull request associations safely, so those commits will be omitted.`), !1;
+	logger.info(`GitHub returned contradictory pull request data for ${contradictoryAssociations.length} merge commit${contradictoryAssociations.length === 1 ? "" : "s"}. Polling commit associations for up to ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3} seconds before classifying individual commits.`);
+	let pollingDeadline = Date.now() + ASSOCIATION_POLL_TIMEOUT_MS;
+	logger.debug(`Waiting ${ASSOCIATION_INITIAL_QUIET_PERIOD_MS / 1e3} seconds before the first association refresh.`), await sleep(ASSOCIATION_INITIAL_QUIET_PERIOD_MS);
+	for (let attempt = 1; attempt <= ASSOCIATION_POLL_ATTEMPTS && !(attempt > 1 && Date.now() >= pollingDeadline); attempt += 1) {
+		let unresolvedContradictions = contradictoryAssociations.filter((contradiction) => !hasExpectedPullRequestAssociation(contradiction));
+		logger.debug(`Refreshing ${unresolvedContradictions.length} contradictory merge commit association${unresolvedContradictions.length === 1 ? "" : "s"} (attempt ${attempt}).`);
+		let remainingMilliseconds = pollingDeadline - Date.now(), refresh;
+		if (remainingMilliseconds <= 0) break;
+		try {
+			refresh = await refreshCommitAssociations({
+				graphql,
+				request,
+				commits: unresolvedContradictions.map(({ commit }) => commit),
+				commitsById,
+				signal: AbortSignal.timeout(remainingMilliseconds)
+			});
+		} catch (error) {
+			if (error instanceof Error && (error.name === "AbortError" || Date.now() >= pollingDeadline)) return logger.warning(`GitHub commit association polling exceeded the ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3}-second limit. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
+			throw error;
+		}
+		if (refresh.missingNodeIds.length > 0) return logger.warning(`GitHub omitted ${refresh.missingNodeIds.length} contradictory merge commit${refresh.missingNodeIds.length === 1 ? "" : "s"} from the association response. Release Drafter cannot continue polling safely.`), !1;
+		if (logger.debug(`Association refresh found ${refresh.newlyAssociatedCount} newly associated commit${refresh.newlyAssociatedCount === 1 ? "" : "s"}.`), contradictoryAssociations.every(hasExpectedPullRequestAssociation)) {
+			let unresolvedSiblingCandidates = [...commitsById.values()].filter((commit) => !hasPullRequestAssociation(commit));
+			return logger.info(`GitHub's delayed merge commit association became available after ${attempt} refresh attempt${attempt === 1 ? "" : "s"}.`), unresolvedSiblingCandidates.length > 0 && !await performFinalAssociationRefresh({
+				graphql,
+				logger,
+				request,
+				commits: unresolvedSiblingCandidates,
+				commitsById,
+				reason: "The contradictory merge commit association is now available."
+			}) ? !1 : (logger.info("GitHub commit association polling settled. Remaining empty associations will be classified as unassociated commits."), !0);
+		}
+		if (attempt < ASSOCIATION_POLL_ATTEMPTS) {
+			let delayMilliseconds = Math.min(ASSOCIATION_POLL_INTERVAL_MS, Math.max(0, pollingDeadline - Date.now()));
+			if (delayMilliseconds === 0) break;
+			logger.debug(`Merge commit associations are still delayed; retrying in ${delayMilliseconds / 1e3} seconds.`), await sleep(delayMilliseconds);
+		}
+	}
+	return logger.warning(`GitHub still returned contradictory pull request data after ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3} seconds. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
+}, backfillRecentPullRequestAssociations = (commitsByOid, pullRequests, initiallyEmptyCommitOids) => {
+	for (let [mergeCommitOid, matchingPullRequests] of groupPullRequestsByMergeOid(pullRequests)) {
+		let commit = commitsByOid.get(mergeCommitOid);
+		if (!commit || hasPullRequestAssociation(commit) && !initiallyEmptyCommitOids.has(mergeCommitOid)) continue;
+		let existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter((node) => !!node), seenKeys = new Set(existingNodes.map(pullRequestKey)), added = [];
+		for (let pullRequest of matchingPullRequests) {
+			let key = pullRequestKey(pullRequest);
+			seenKeys.has(key) || (seenKeys.add(key), added.push(pullRequest));
+		}
+		if (added.length === 0) continue;
+		let mergedNodes = [...existingNodes, ...added];
+		commit.associatedPullRequests = {
+			totalCount: Math.max((commit.associatedPullRequests?.totalCount ?? existingNodes.length) + added.length, mergedNodes.length),
+			nodes: mergedNodes
+		};
+	}
+}, mergeStackPullRequestAssociations = (commitsByOid, pullRequests) => {
+	if (pullRequests.length !== 0) for (let [mergeCommitOid, stackPullRequests] of groupPullRequestsByMergeOid(pullRequests)) {
+		let commit = commitsByOid.get(mergeCommitOid);
+		if (!commit) continue;
+		let existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter((node) => !!node), existingByKey = new Map(existingNodes.map((node) => [pullRequestKey(node), node])), stackByKey = new Map();
+		for (let pullRequest of stackPullRequests) {
+			let key = pullRequestKey(pullRequest);
+			stackByKey.has(key) || stackByKey.set(key, pullRequest);
+		}
+		let orderedStackNodes = [...stackByKey.entries()].map(([key, stackPr]) => {
+			let existing = existingByKey.get(key);
+			return existing ? mergeGraphPullRequest(existing, stackPr, !0) : stackPr;
+		}), addedCount = [...stackByKey.keys()].filter((key) => !existingByKey.has(key)).length, firstStackIndex = existingNodes.findIndex((node) => stackByKey.has(pullRequestKey(node))), unrelatedNodes = existingNodes.filter((node) => !stackByKey.has(pullRequestKey(node))), insertAt = firstStackIndex === -1 ? unrelatedNodes.length : firstStackIndex, mergedNodes = [
+			...unrelatedNodes.slice(0, insertAt),
+			...orderedStackNodes,
+			...unrelatedNodes.slice(insertAt)
+		];
+		commit.associatedPullRequests = {
+			totalCount: Math.max((commit.associatedPullRequests?.totalCount ?? existingNodes.length) + addedCount, mergedNodes.length),
+			nodes: mergedNodes
+		};
+	}
+}, CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, searchPreviousContributions = async (params) => {
+	let { graphql, repository, entries, concurrency } = params;
+	return (await mapConcurrent(chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE), concurrency, async (chunk) => {
+		let variables = Object.fromEntries(chunk.map(([login, cutoff], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`])), data = await graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
+          ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
+        }`, variables);
+		return chunk.map((_, index) => data[`author${index}`]?.issueCount === 0);
+	})).flat();
+}, findGitHubNewContributors = async (params) => {
+	let { graphql, octokit, logger, concurrency, request, pullRequests, commits } = params, firstMergedAtByLogin = new Map();
+	for (let pullRequest of pullRequests) {
+		if (pullRequest.author?.__typename !== "User" || !pullRequest.mergedAt) continue;
+		let previous = firstMergedAtByLogin.get(pullRequest.author.login);
+		(!previous || pullRequest.mergedAt < previous) && firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt);
+	}
+	let earliestCommitByLogin = new Map();
+	if (request.includeCommits) for (let commit of commits) {
+		if (commit.associationStatus !== "unassociated" || !commit.author?.login || !commit.committedAt) continue;
+		let previous = earliestCommitByLogin.get(commit.author.login);
+		(!previous || commit.committedAt < previous) && earliestCommitByLogin.set(commit.author.login, commit.committedAt);
+	}
+	let searchEntries = [], prSearchIndex = new Map();
+	for (let [login, mergedAt] of firstMergedAtByLogin) prSearchIndex.set(login, searchEntries.length), searchEntries.push([login, mergedAt]);
+	let commitSearchIndex = new Map();
+	for (let [login, committedAt] of earliestCommitByLogin) {
+		let firstMergedAt = firstMergedAtByLogin.get(login);
+		firstMergedAt && firstMergedAt < committedAt || (firstMergedAt === committedAt ? commitSearchIndex.set(login, prSearchIndex.get(login)) : (commitSearchIndex.set(login, searchEntries.length), searchEntries.push([login, committedAt])));
+	}
+	let hasZeroPrior = await searchPreviousContributions({
+		graphql,
+		repository: request.repository,
+		entries: searchEntries,
+		concurrency
+	}), newContributorLogins = new Set([...prSearchIndex].flatMap(([login, index]) => hasZeroPrior[index] ? [login] : []));
+	if (!request.includeCommits || commitSearchIndex.size === 0) return {
+		newContributorLogins,
+		newCommitContributors: []
+	};
+	let noPriorPullRequest = [...commitSearchIndex].flatMap(([login, index]) => hasZeroPrior[index] ? [login] : []), candidates = noPriorPullRequest.slice(0, request.historyLimit);
+	return noPriorPullRequest.length > candidates.length && logger.warning(`Skipped new-contributor checks for ${noPriorPullRequest.length - candidates.length} direct commit authors beyond the history-limit of ${request.historyLimit}.`), {
+		newContributorLogins,
+		newCommitContributors: (await mapConcurrent(candidates, concurrency, async (login) => {
+			try {
+				return (await octokit.request("GET /repos/{owner}/{repo}/commits", {
+					owner: request.repository.owner,
+					repo: request.repository.name,
+					sha: request.comparison.baseRef,
+					author: login,
+					per_page: 1
+				})).data.length === 0 ? { login } : void 0;
+			} catch (error) {
+				logger.warning(`Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`);
+			}
+		})).filter((author) => author !== void 0)
+	};
+}, isSkippedLinkedIssueNodeError = (repository, path, matchesPullRequestSegment) => {
+	if (path[0] !== "repository" || typeof path[1] != "string" || !matchesPullRequestSegment(path[1]) || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
+	let nodes = repository?.[path[1]]?.closingIssuesReferences?.nodes;
+	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
+}, recoverPartialLinkedIssuesData = (error, matchesPullRequestSegment) => recoverPartialGraphqlData(error, ({ type, path }, data) => !!data && (type === "FORBIDDEN" || type === "NOT_FOUND") && Array.isArray(path) && isSkippedLinkedIssueNodeError(data?.repository, path, matchesPullRequestSegment))?.data ?? void 0, extractNormalizedIssues = (nodes) => {
+	let issues = [], skippedCount = 0;
+	for (let node of nodes ?? []) {
+		if (!node) {
+			skippedCount += 1;
+			continue;
+		}
+		let normalized = normalizeIssue(node);
+		normalized ? issues.push(normalized) : skippedCount += 1;
+	}
+	return {
+		issues,
+		skippedCount
+	};
+}, findGitHubPullRequestLinkedIssues = async (graphql, params) => {
+	let issues = [], cursor = params.initialCursor ?? null, shouldContinue = !0, totalSkipped = 0;
+	for (; shouldContinue;) {
+		let data;
+		try {
+			data = await graphql(FindPullRequestLinkedIssuesDocument.toString(), {
+				name: params.repository.name,
+				owner: params.repository.owner,
+				number: params.number,
+				cursor,
+				withIssueBody: params.withIssueBody
+			});
+		} catch (error) {
+			let recovered = recoverPartialLinkedIssuesData(error, (segment) => segment === "pullRequest");
+			if (!recovered) throw error;
+			data = recovered;
+		}
+		let closingIssues = data.repository?.pullRequest?.closingIssuesReferences;
+		if (!closingIssues) throw Error("Query returned no pull request closing issues connection");
+		let extracted = extractNormalizedIssues(closingIssues.nodes);
+		if (issues.push(...extracted.issues), totalSkipped += extracted.skippedCount, closingIssues.pageInfo.hasNextPage && !closingIssues.pageInfo.endCursor) throw Error("Query returned no end cursor for the next pull request closing issues page");
+		cursor = closingIssues.pageInfo.endCursor ?? null, shouldContinue = closingIssues.pageInfo.hasNextPage && !!cursor;
+	}
+	return totalSkipped > 0 && params.logger?.warning(`Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? "" : "s"} for pull request #${params.number}.`), issues;
 }, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
 	let { status } = error;
@@ -2074,7 +2333,7 @@ ${renderTemplate({
 			}));
 		}
 	});
-}, sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
+}, RELEASE_COUNT_LIMIT = 1e3, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), findErroredPullRequestNumbers = (error, numbers) => {
 	let payload = getGraphqlErrorPayload(error);
 	if (!payload) return [];
 	let failed = new Set();
@@ -2088,27 +2347,7 @@ ${renderTemplate({
 }, recoverPartialCommitNodes = (error) => {
 	let recovered = recoverPartialGraphqlData(error, ({ type, path }) => type === "NOT_FOUND" && Array.isArray(path) && path[0] === "nodes");
 	return recovered ? recovered.data?.nodes ?? [] : void 0;
-}, wrapPullRequestResourceError = (resource, numbers, cause) => Error(numbers.length === 1 ? `Failed to list ${resource} for pull request #${numbers[0]}.` : `Failed to list ${resource} for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), groupPullRequestsByMergeOid = (pullRequests) => {
-	let byMergeOid = new Map();
-	for (let pullRequest of pullRequests) {
-		let mergeCommitOid = pullRequest.mergeCommit?.oid;
-		if (!mergeCommitOid) continue;
-		let existing = byMergeOid.get(mergeCommitOid);
-		existing ? existing.push(pullRequest) : byMergeOid.set(mergeCommitOid, [pullRequest]);
-	}
-	return byMergeOid;
-}, mergeGraphPullRequest = (existing, incoming, preferIncoming) => existing.merged && !incoming.merged ? existing : !existing.merged && incoming.merged || preferIncoming && incoming.merged ? {
-	...existing,
-	...incoming,
-	mergeCommit: incoming.mergeCommit?.oid ? incoming.mergeCommit : existing.mergeCommit
-} : !existing.mergeCommit?.oid && incoming.mergeCommit?.oid ? {
-	...existing,
-	mergeCommit: incoming.mergeCommit
-} : existing, hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKeys }) => {
-	let associatedKeys = pullRequestKeysForCommit(commit);
-	for (let key of expectedPullRequestKeys) if (associatedKeys.has(key)) return !0;
-	return !1;
-}, GitHubAdapter = class {
+}, wrapPullRequestResourceError = (resource, numbers, cause) => Error(numbers.length === 1 ? `Failed to list ${resource} for pull request #${numbers[0]}.` : `Failed to list ${resource} for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), GitHubAdapter = class {
 	capabilities = {
 		draftReleases: !0,
 		releaseAssets: !0,
@@ -2185,7 +2424,12 @@ ${renderTemplate({
 		if (comparisonCommits.length === 0) return params.includeIssues ? {
 			commits: [],
 			pullRequests: [],
-			issues: await this.findClosedIssues(params, effectiveSince),
+			issues: await findGitHubClosedIssues({
+				graphql: this.graphql,
+				logger: this.logger,
+				request: params,
+				since: effectiveSince
+			}),
 			newContributorLogins: new Set(),
 			newCommitContributors: []
 		} : {
@@ -2208,7 +2452,12 @@ ${renderTemplate({
 			stackPullRequests.push(...initialStackDiscovery.pullRequests);
 		} else {
 			let baseRefName = isBranchRef ? stripBranchRefPrefix(comparison.headRef) : null;
-			this.logger.debug(`Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ""} for delayed commit associations.`), matchingRecentPullRequests = await this.findMatchingRecentMergedPullRequests(params, comparisonOidSet, baseRefName);
+			this.logger.debug(`Checking the 5 most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ""} for delayed commit associations.`), matchingRecentPullRequests = await findMatchingRecentMergedPullRequests({
+				graphql: this.graphql,
+				request: params,
+				comparisonOids: comparisonOidSet,
+				baseRefName
+			});
 			let initialStackDiscovery = await this.discoverStackPullRequests({
 				params,
 				repositoryName,
@@ -2217,21 +2466,25 @@ ${renderTemplate({
 				checkedNumbers: checkedStackPullRequestNumbers
 			});
 			stackPullRequests.push(...initialStackDiscovery.pullRequests);
-			let contradictoryAssociations = this.findContradictoryCommitAssociations(matchingRecentPullRequests, commitsByOid, initialStackDiscovery.stackEquivalenceByCommitAndPr);
+			let contradictoryAssociations = findContradictoryCommitAssociations(matchingRecentPullRequests, commitsByOid, initialStackDiscovery.stackEquivalenceByCommitAndPr);
 			this.logger.debug(`Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? "" : "s"} in the comparison and found ${contradictoryAssociations.length} contradictory merge commit association${contradictoryAssociations.length === 1 ? "" : "s"}.`);
 			let commitsWithEmptyAssociations = orderedGraphCommits.filter((commit) => !hasPullRequestAssociation(commit));
 			if (contradictoryAssociations.length === 0) {
 				if (params.includeCommits && matchingRecentPullRequests.length > 0 && commitsWithEmptyAssociations.length > 0) {
 					let commitsById = new Map(orderedGraphCommits.flatMap((commit) => commit.id ? [[commit.id, commit]] : []));
-					emptyAssociationsCanBeClassifiedAsUnassociated = await this.performFinalAssociationRefresh({
-						params,
+					emptyAssociationsCanBeClassifiedAsUnassociated = await performFinalAssociationRefresh({
+						graphql: this.graphql,
+						logger: this.logger,
+						request: params,
 						commits: commitsWithEmptyAssociations,
 						commitsById,
 						reason: "Recent merged pull requests and empty commit associations were returned together."
 					});
 				} else emptyAssociationsCanBeClassifiedAsUnassociated = !0, this.logger.debug("The recent pull request check found no contradictory or unsettled commit associations; empty associations can be classified as unassociated.");
-			} else params.includeCommits ? emptyAssociationsCanBeClassifiedAsUnassociated = await this.waitForCommitAssociations({
-				params,
+			} else params.includeCommits ? emptyAssociationsCanBeClassifiedAsUnassociated = await waitForCommitAssociations({
+				graphql: this.graphql,
+				logger: this.logger,
+				request: params,
 				commits: orderedGraphCommits,
 				contradictoryAssociations
 			}) : this.logger.debug("Skipping commit association polling because individual commits are disabled.");
@@ -2245,7 +2498,7 @@ ${renderTemplate({
 			stackPullRequests.push(...postRefreshStackDiscovery.pullRequests);
 		}
 		let initiallyEmptyCommitOids = new Set(orderedGraphCommits.filter((commit) => !hasPullRequestAssociation(commit)).map((commit) => commit.oid));
-		this.mergeStackPullRequestAssociations(commitsByOid, stackPullRequests), isPullRequestRef || this.backfillRecentPullRequestAssociations(commitsByOid, matchingRecentPullRequests, initiallyEmptyCommitOids);
+		mergeStackPullRequestAssociations(commitsByOid, stackPullRequests), isPullRequestRef || backfillRecentPullRequestAssociations(commitsByOid, matchingRecentPullRequests, initiallyEmptyCommitOids);
 		let pullRequestsByKey = new Map(), mergePullRequest = (pullRequest, { preferIncoming = !1 } = {}) => {
 			let key = pullRequestKey(pullRequest), existing = pullRequestsByKey.get(key);
 			pullRequestsByKey.set(key, existing ? mergeGraphPullRequest(existing, pullRequest, preferIncoming) : pullRequest);
@@ -2262,11 +2515,24 @@ ${renderTemplate({
 		let [changedFiles, linkedIssues, { newContributorLogins, newCommitContributors }, issues] = await Promise.all([
 			params.includeChangedFiles ? this.loadChangedFiles(repository, graphPullRequests) : Promise.resolve(new Map()),
 			params.includeLinkedIssues ? this.loadLinkedIssues(repository, graphPullRequests, params.issueFields?.body ?? !0) : Promise.resolve(new Map()),
-			params.includeNewContributors ? this.findNewContributors(params, graphPullRequests, commits) : Promise.resolve({
+			params.includeNewContributors ? findGitHubNewContributors({
+				graphql: this.graphql,
+				octokit: this.octokit,
+				logger: this.logger,
+				concurrency: this.contributorConcurrency,
+				request: params,
+				pullRequests: graphPullRequests,
+				commits
+			}) : Promise.resolve({
 				newContributorLogins: new Set(),
 				newCommitContributors: []
 			}),
-			params.includeIssues ? this.findClosedIssues(params, effectiveSince) : Promise.resolve(void 0)
+			params.includeIssues ? findGitHubClosedIssues({
+				graphql: this.graphql,
+				logger: this.logger,
+				request: params,
+				since: effectiveSince
+			}) : Promise.resolve(void 0)
 		]);
 		return {
 			commits,
@@ -2279,40 +2545,6 @@ ${renderTemplate({
 			newContributorLogins,
 			newCommitContributors
 		};
-	}
-	async findClosedIssues(params, since) {
-		if (!since) return this.logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${params.comparison.baseRef}.`), [];
-		let window = {
-			since,
-			until: params.until
-		};
-		if (isEmptyTimestampWindow(window)) return [];
-		let repositoryName = `${params.repository.owner}/${params.repository.name}`, issuesByNumber = new Map(), cursor = null;
-		for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
-			let connection = (await this.graphql(FindClosedIssuesDocument.toString(), {
-				name: params.repository.name,
-				owner: params.repository.owner,
-				cursor,
-				limit: CLOSED_ISSUES_PAGE_SIZE,
-				since,
-				withIssueBody: params.issueFields?.body ?? !0,
-				withIssueURL: params.issueFields?.url ?? !0
-			})).repository?.issues;
-			if (!connection) throw Error("Query returned no closed issues connection");
-			for (let node of connection.nodes ?? []) {
-				if (!node || node.stateReason != null && node.stateReason !== "COMPLETED" || !isTimestampInWindow(node.closedAt, window)) continue;
-				let normalized = normalizeIssue(node, repositoryName);
-				normalized && !issuesByNumber.has(normalized.number) && issuesByNumber.set(normalized.number, normalized);
-			}
-			if (!connection.pageInfo.hasNextPage) break;
-			if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next closed issues page");
-			if (page === CLOSED_ISSUES_MAX_PAGES) {
-				this.logger.warning(`Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`);
-				break;
-			}
-			cursor = connection.pageInfo.endCursor;
-		}
-		return [...issuesByNumber.values()].sort(compareIssuesStably);
 	}
 	async hydrateComparisonCommits(params, comparisonCommits) {
 		let nodeIds = comparisonCommits.flatMap((commit) => commit.nodeId ? [commit.nodeId] : []), comparisonOids = comparisonCommits.map((commit) => commit.sha);
@@ -2378,149 +2610,6 @@ ${renderTemplate({
 			stackQuerySupported: this.stackQuerySupported
 		});
 		return result.stackQuerySupported === !1 ? this.stackQuerySupported = !1 : this.stackQuerySupported === void 0 && result.stackQuerySupported === !0 && (this.stackQuerySupported = !0), result;
-	}
-	async findMatchingRecentMergedPullRequests(params, comparisonOids, baseRefName) {
-		let pullRequestConnection = (await this.graphql(FindRecentMergedPullRequestsDocument.toString(), {
-			name: params.repository.name,
-			owner: params.repository.owner,
-			baseRefName,
-			limit: RECENT_PULL_REQUEST_LOOKBACK,
-			...toPullRequestFieldVariables(params.pullRequestFields)
-		})).repository?.pullRequests;
-		if (!pullRequestConnection) throw Error("Query returned no recent pull request connection");
-		return (pullRequestConnection.nodes ?? []).flatMap((pullRequest) => {
-			let mergeCommitOid = pullRequest?.mergeCommit?.oid;
-			return pullRequest && mergeCommitOid && comparisonOids.has(mergeCommitOid) ? [pullRequest] : [];
-		});
-	}
-	findContradictoryCommitAssociations(matchingPullRequests, commitsByOid, stackEquivalenceByCommitAndPr) {
-		let seenContradictions = new Set(), contradictoryAssociations = [];
-		for (let pullRequest of matchingPullRequests) {
-			let mergeCommitOid = pullRequest.mergeCommit?.oid, mergeCommit = mergeCommitOid ? commitsByOid.get(mergeCommitOid) : void 0;
-			if (!mergeCommit) continue;
-			let key = pullRequestKey(pullRequest), expectedPullRequestKeys = stackEquivalenceByCommitAndPr.get(`${mergeCommitOid} ${key}`) ?? new Set([key]), contradiction = {
-				commit: mergeCommit,
-				expectedPullRequestKeys
-			};
-			if (hasExpectedPullRequestAssociation(contradiction)) continue;
-			let dedupeKey = `${mergeCommitOid} ${[...expectedPullRequestKeys].sort().join(",")}`;
-			seenContradictions.has(dedupeKey) || (seenContradictions.add(dedupeKey), contradictoryAssociations.push(contradiction));
-		}
-		return contradictoryAssociations;
-	}
-	async performFinalAssociationRefresh(params) {
-		let { params: request, commits, commitsById, reason } = params, commitsWithNodeIds = commits.filter((commit) => commit.id).length;
-		if (commitsWithNodeIds !== commits.length) {
-			let missingNodeIdCount = commits.length - commitsWithNodeIds;
-			return this.logger.warning(`GitHub omitted node IDs for ${missingNodeIdCount} unresolved comparison commit${missingNodeIdCount === 1 ? "" : "s"}. Release Drafter cannot perform the final association refresh, so those commits will be omitted.`), !1;
-		}
-		this.logger.info(`${reason} Waiting ${ASSOCIATION_SETTLING_DELAY_MS / 1e3} seconds before one final refresh of ${commits.length} possible sibling or direct commit${commits.length === 1 ? "" : "s"}.`), await sleep(ASSOCIATION_SETTLING_DELAY_MS);
-		let finalRefreshSignal = AbortSignal.timeout(ASSOCIATION_POLL_INTERVAL_MS), finalRefresh;
-		try {
-			finalRefresh = await this.refreshCommitAssociations(request, commits, commitsById, finalRefreshSignal);
-		} catch (error) {
-			if (finalRefreshSignal.aborted) return this.logger.warning(`GitHub's final association refresh exceeded ${ASSOCIATION_POLL_INTERVAL_MS / 1e3} seconds. Release Drafter cannot safely classify the remaining empty associations.`), !1;
-			throw error;
-		}
-		return finalRefresh.missingNodeIds.length > 0 ? (this.logger.warning(`GitHub omitted ${finalRefresh.missingNodeIds.length} commit${finalRefresh.missingNodeIds.length === 1 ? "" : "s"} from the final association response. Release Drafter cannot safely classify their empty associations.`), !1) : (this.logger.debug(`Final association refresh found ${finalRefresh.newlyAssociatedCount} newly associated commit${finalRefresh.newlyAssociatedCount === 1 ? "" : "s"}.`), !0);
-	}
-	async waitForCommitAssociations(params) {
-		let { params: request, commits, contradictoryAssociations } = params, commitsById = new Map(commits.flatMap((commit) => commit.id ? [[commit.id, commit]] : [])), missingNodeIdCount = commits.filter((commit) => !hasPullRequestAssociation(commit) && !commit.id).length;
-		if (missingNodeIdCount > 0) return this.logger.warning(`GitHub omitted node IDs for ${missingNodeIdCount} unresolved comparison commit${missingNodeIdCount === 1 ? "" : "s"}. Release Drafter cannot poll their pull request associations safely, so those commits will be omitted.`), !1;
-		this.logger.info(`GitHub returned contradictory pull request data for ${contradictoryAssociations.length} merge commit${contradictoryAssociations.length === 1 ? "" : "s"}. Polling commit associations for up to ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3} seconds before classifying individual commits.`);
-		let pollingDeadline = Date.now() + ASSOCIATION_POLL_TIMEOUT_MS;
-		this.logger.debug(`Waiting ${ASSOCIATION_INITIAL_QUIET_PERIOD_MS / 1e3} seconds before the first association refresh.`), await sleep(ASSOCIATION_INITIAL_QUIET_PERIOD_MS);
-		for (let attempt = 1; attempt <= ASSOCIATION_POLL_ATTEMPTS && !(attempt > 1 && Date.now() >= pollingDeadline); attempt += 1) {
-			let unresolvedContradictions = contradictoryAssociations.filter((contradiction) => !hasExpectedPullRequestAssociation(contradiction));
-			this.logger.debug(`Refreshing ${unresolvedContradictions.length} contradictory merge commit association${unresolvedContradictions.length === 1 ? "" : "s"} (attempt ${attempt}).`);
-			let remainingMilliseconds = pollingDeadline - Date.now(), refresh;
-			if (remainingMilliseconds <= 0) break;
-			try {
-				refresh = await this.refreshCommitAssociations(request, unresolvedContradictions.map(({ commit }) => commit), commitsById, AbortSignal.timeout(remainingMilliseconds));
-			} catch (error) {
-				if (error instanceof Error && (error.name === "AbortError" || Date.now() >= pollingDeadline)) return this.logger.warning(`GitHub commit association polling exceeded the ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3}-second limit. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
-				throw error;
-			}
-			if (refresh.missingNodeIds.length > 0) return this.logger.warning(`GitHub omitted ${refresh.missingNodeIds.length} contradictory merge commit${refresh.missingNodeIds.length === 1 ? "" : "s"} from the association response. Release Drafter cannot continue polling safely.`), !1;
-			if (this.logger.debug(`Association refresh found ${refresh.newlyAssociatedCount} newly associated commit${refresh.newlyAssociatedCount === 1 ? "" : "s"}.`), contradictoryAssociations.every(hasExpectedPullRequestAssociation)) {
-				let unresolvedSiblingCandidates = [...commitsById.values()].filter((commit) => !hasPullRequestAssociation(commit));
-				return this.logger.info(`GitHub's delayed merge commit association became available after ${attempt} refresh attempt${attempt === 1 ? "" : "s"}.`), unresolvedSiblingCandidates.length > 0 && !await this.performFinalAssociationRefresh({
-					params: request,
-					commits: unresolvedSiblingCandidates,
-					commitsById,
-					reason: "The contradictory merge commit association is now available."
-				}) ? !1 : (this.logger.info("GitHub commit association polling settled. Remaining empty associations will be classified as unassociated commits."), !0);
-			}
-			if (attempt < ASSOCIATION_POLL_ATTEMPTS) {
-				let delayMilliseconds = Math.min(ASSOCIATION_POLL_INTERVAL_MS, Math.max(0, pollingDeadline - Date.now()));
-				if (delayMilliseconds === 0) break;
-				this.logger.debug(`Merge commit associations are still delayed; retrying in ${delayMilliseconds / 1e3} seconds.`), await sleep(delayMilliseconds);
-			}
-		}
-		return this.logger.warning(`GitHub still returned contradictory pull request data after ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3} seconds. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
-	}
-	async refreshCommitAssociations(params, commits, commitsById, signal) {
-		let newlyAssociatedCount = 0, nodeIds = commits.flatMap((commit) => commit.id ? [commit.id] : []), returnedNodeIds = new Set(), pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit), batchSize = Math.min(ASSOCIATION_POLL_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit));
-		for (let ids of chunkItems(nodeIds, batchSize)) {
-			let data = await this.graphql(PollCommitAssociationsDocument.toString(), {
-				ids,
-				pullRequestLimit,
-				...toPullRequestFieldVariables(params.pullRequestFields),
-				...signal ? { request: { signal } } : {}
-			});
-			for (let refreshedCommit of data.nodes ?? []) {
-				if (!refreshedCommit?.id) continue;
-				returnedNodeIds.add(refreshedCommit.id);
-				let commit = commitsById.get(refreshedCommit.id);
-				if (!commit || !refreshedCommit.associatedPullRequests) continue;
-				let wasUnassociated = !hasPullRequestAssociation(commit);
-				commit.associatedPullRequests = refreshedCommit.associatedPullRequests, wasUnassociated && hasPullRequestAssociation(commit) && (newlyAssociatedCount += 1);
-			}
-		}
-		return {
-			newlyAssociatedCount,
-			missingNodeIds: nodeIds.filter((nodeId) => !returnedNodeIds.has(nodeId))
-		};
-	}
-	backfillRecentPullRequestAssociations(commitsByOid, pullRequests, initiallyEmptyCommitOids) {
-		for (let [mergeCommitOid, matchingPullRequests] of groupPullRequestsByMergeOid(pullRequests)) {
-			let commit = commitsByOid.get(mergeCommitOid);
-			if (!commit || hasPullRequestAssociation(commit) && !initiallyEmptyCommitOids.has(mergeCommitOid)) continue;
-			let existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter((node) => !!node), seenKeys = new Set(existingNodes.map(pullRequestKey)), added = [];
-			for (let pullRequest of matchingPullRequests) {
-				let key = pullRequestKey(pullRequest);
-				seenKeys.has(key) || (seenKeys.add(key), added.push(pullRequest));
-			}
-			if (added.length === 0) continue;
-			let mergedNodes = [...existingNodes, ...added];
-			commit.associatedPullRequests = {
-				totalCount: Math.max((commit.associatedPullRequests?.totalCount ?? existingNodes.length) + added.length, mergedNodes.length),
-				nodes: mergedNodes
-			};
-		}
-	}
-	mergeStackPullRequestAssociations(commitsByOid, pullRequests) {
-		if (pullRequests.length !== 0) for (let [mergeCommitOid, stackPullRequests] of groupPullRequestsByMergeOid(pullRequests)) {
-			let commit = commitsByOid.get(mergeCommitOid);
-			if (!commit) continue;
-			let existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter((node) => !!node), existingByKey = new Map(existingNodes.map((node) => [pullRequestKey(node), node])), stackByKey = new Map();
-			for (let pullRequest of stackPullRequests) {
-				let key = pullRequestKey(pullRequest);
-				stackByKey.has(key) || stackByKey.set(key, pullRequest);
-			}
-			let orderedStackNodes = [...stackByKey.entries()].map(([key, stackPr]) => {
-				let existing = existingByKey.get(key);
-				return existing ? mergeGraphPullRequest(existing, stackPr, !0) : stackPr;
-			}), addedCount = [...stackByKey.keys()].filter((key) => !existingByKey.has(key)).length, firstStackIndex = existingNodes.findIndex((node) => stackByKey.has(pullRequestKey(node))), unrelatedNodes = existingNodes.filter((node) => !stackByKey.has(pullRequestKey(node))), insertAt = firstStackIndex === -1 ? unrelatedNodes.length : firstStackIndex, mergedNodes = [
-				...unrelatedNodes.slice(0, insertAt),
-				...orderedStackNodes,
-				...unrelatedNodes.slice(insertAt)
-			];
-			commit.associatedPullRequests = {
-				totalCount: Math.max((commit.associatedPullRequests?.totalCount ?? existingNodes.length) + addedCount, mergedNodes.length),
-				nodes: mergedNodes
-			};
-		}
 	}
 	async loadPullRequestConnection(params) {
 		let { repository, pullRequests, batchSize, concurrency, resource, fetchFirstPageBatch, fetchRemainingPages } = params;
@@ -2660,57 +2749,6 @@ ${renderTemplate({
 			title,
 			baseRefName,
 			labels: extractLabelNames(response.data.labels)
-		};
-	}
-	async searchPreviousContributions(repository, entries) {
-		return (await mapConcurrent(chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE), this.contributorConcurrency, async (chunk) => {
-			let variables = Object.fromEntries(chunk.map(([login, cutoff], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`])), data = await this.graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
-          ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
-        }`, variables);
-			return chunk.map((_, index) => data[`author${index}`]?.issueCount === 0);
-		})).flat();
-	}
-	async findNewContributors(params, pullRequests, commits) {
-		let firstMergedAtByLogin = new Map();
-		for (let pullRequest of pullRequests) {
-			if (pullRequest.author?.__typename !== "User" || !pullRequest.mergedAt) continue;
-			let previous = firstMergedAtByLogin.get(pullRequest.author.login);
-			(!previous || pullRequest.mergedAt < previous) && firstMergedAtByLogin.set(pullRequest.author.login, pullRequest.mergedAt);
-		}
-		let earliestCommitByLogin = new Map();
-		if (params.includeCommits) for (let commit of commits) {
-			if (commit.associationStatus !== "unassociated" || !commit.author?.login || !commit.committedAt) continue;
-			let previous = earliestCommitByLogin.get(commit.author.login);
-			(!previous || commit.committedAt < previous) && earliestCommitByLogin.set(commit.author.login, commit.committedAt);
-		}
-		let searchEntries = [], prSearchIndex = new Map();
-		for (let [login, mergedAt] of firstMergedAtByLogin) prSearchIndex.set(login, searchEntries.length), searchEntries.push([login, mergedAt]);
-		let commitSearchIndex = new Map();
-		for (let [login, committedAt] of earliestCommitByLogin) {
-			let firstMergedAt = firstMergedAtByLogin.get(login);
-			firstMergedAt && firstMergedAt < committedAt || (firstMergedAt === committedAt ? commitSearchIndex.set(login, prSearchIndex.get(login)) : (commitSearchIndex.set(login, searchEntries.length), searchEntries.push([login, committedAt])));
-		}
-		let hasZeroPrior = await this.searchPreviousContributions(params.repository, searchEntries), newContributorLogins = new Set([...prSearchIndex].flatMap(([login, index]) => hasZeroPrior[index] ? [login] : []));
-		if (!params.includeCommits || commitSearchIndex.size === 0) return {
-			newContributorLogins,
-			newCommitContributors: []
-		};
-		let noPriorPullRequest = [...commitSearchIndex].flatMap(([login, index]) => hasZeroPrior[index] ? [login] : []), candidates = noPriorPullRequest.slice(0, params.historyLimit);
-		return noPriorPullRequest.length > candidates.length && this.logger.warning(`Skipped new-contributor checks for ${noPriorPullRequest.length - candidates.length} direct commit authors beyond the history-limit of ${params.historyLimit}.`), {
-			newContributorLogins,
-			newCommitContributors: (await mapConcurrent(candidates, this.contributorConcurrency, async (login) => {
-				try {
-					return (await this.octokit.request("GET /repos/{owner}/{repo}/commits", {
-						owner: params.repository.owner,
-						repo: params.repository.name,
-						sha: params.comparison.baseRef,
-						author: login,
-						per_page: 1
-					})).data.length === 0 ? { login } : void 0;
-				} catch (error) {
-					this.logger.warning(`Could not determine whether ${login} is a new commit contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`);
-				}
-			})).filter((author) => author !== void 0)
 		};
 	}
 	async resolveCommitish({ repository, commitish }) {

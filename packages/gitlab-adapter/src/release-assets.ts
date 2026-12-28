@@ -7,13 +7,12 @@ import {
   runConcurrentAssetUploads,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
-import {
-  type GitLabClient,
-  GitLabHttpError,
-  type GitLabPackage,
-  type GitLabPackageFile,
-  type GitLabReleaseAssetLink,
-} from './gitlab-client.ts'
+import { type GitLabClient, GitLabHttpError } from './gitlab-client.ts'
+import type {
+  GitLabPackage,
+  GitLabPackageFile,
+  GitLabReleaseAssetLink,
+} from './types.ts'
 
 export const GITLAB_RELEASE_ASSETS_PACKAGE_NAME = 'release-assets' as const
 const GITLAB_MAX_PACKAGE_SEGMENT_LENGTH = 255
