@@ -464,6 +464,9 @@ describe('drafter e2e', () => {
       await runDrafter()
 
       expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      expect(mocks.core.info).not.toHaveBeenCalledWith(
+        'Drafting release before uploading assets and publishing...',
+      )
       expect(mocks.core.info).toHaveBeenCalledWith(
         `[dry-run] Would upload release assets: ${checksums}`,
       )
@@ -483,6 +486,9 @@ describe('drafter e2e', () => {
       await runDrafter()
 
       expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      expect(mocks.core.info).not.toHaveBeenCalledWith(
+        'Drafting release before uploading assets and publishing...',
+      )
       expect(mocks.core.info).toHaveBeenCalledWith(
         `[dry-run] Would upload release assets: ${checksums}`,
       )

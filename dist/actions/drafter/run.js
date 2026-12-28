@@ -1882,7 +1882,7 @@ ${renderTemplate({
 	410,
 	422,
 	451
-]), getErrorCode = (error) => {
+]), normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, getErrorCode = (error) => {
 	if (typeof error != "object" || !error) return;
 	let { code } = error;
 	return typeof code == "string" ? code : void 0;
@@ -1890,25 +1890,26 @@ ${renderTemplate({
 	if (typeof error != "object" || !error) return;
 	let { status } = error;
 	return typeof status == "number" && Number.isFinite(status) ? status : void 0;
-}, getErrorHeaders = (error) => {
+}, isAbortError = (error) => error instanceof Error && error.name === "AbortError", getErrorHeaders = (error) => {
 	let headers = error?.response?.headers;
 	return typeof headers == "object" && headers ? headers : void 0;
 }, getHeaderValue = (headers, headerName) => {
 	if (!headers) return;
 	let lower = headerName.toLowerCase();
 	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
-}, getRateLimitDelayMs = (error) => {
-	let headers = getErrorHeaders(error), retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"));
+}, getRateLimitDelayMs = (headers, status) => {
+	let retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"));
 	if (retryAfterMs !== void 0) return retryAfterMs;
+	if (status !== 403 && status !== 429) return;
 	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
 	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
-		let resetSeconds = Number(reset);
-		if (Number.isFinite(resetSeconds)) return Math.max(0, resetSeconds * 1e3 - Date.now());
+		let resetMs = Number(reset) * 1e3;
+		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - Date.now());
 	}
 }, isRetryableUploadError = (error) => {
-	if (error instanceof Error && error.name === "AbortError") return !1;
+	if (isAbortError(error)) return !1;
 	let status = getErrorStatus(error);
-	return status === void 0 || status < 400 ? !1 : status === 403 ? getRateLimitDelayMs(error) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status);
+	return status === void 0 || status < 400 ? !1 : status === 403 ? getRateLimitDelayMs(getErrorHeaders(error), status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status);
 }, waitForRetry = (delayMs, signal) => signal.aborted ? Promise.resolve(!1) : delayMs <= 0 ? Promise.resolve(!0) : new Promise((resolve) => {
 	let onAbort = () => {
 		clearTimeout(timer), resolve(!1);
@@ -1917,9 +1918,12 @@ ${renderTemplate({
 	}, delayMs);
 	signal.addEventListener("abort", onAbort, { once: !0 });
 }), getReadableFileSize = async (file) => {
+	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
 	let handle = await open(file, "r");
 	try {
-		return (await handle.stat()).size;
+		let fileStat = await handle.stat();
+		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+		return fileStat.size;
 	} finally {
 		await handle.close();
 	}
@@ -1971,58 +1975,81 @@ ${renderTemplate({
 		}
 	}
 	return assets;
-}, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), listReleaseAssets = (params) => params.octokit.paginate("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
-	owner: params.owner,
-	repo: params.repo,
-	release_id: params.releaseId,
-	per_page: 100
-}), deleteAssetIgnoring404 = async (params) => {
+}, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), getNextPageUrl = (linkHeader) => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1], listReleaseAssets = async (params) => {
+	let requestOption = params.signal ? { request: { signal: params.signal } } : {}, firstPage = await params.octokit.request("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
+		owner: params.owner,
+		repo: params.repo,
+		release_id: params.releaseId,
+		per_page: 100,
+		...requestOption
+	}), assets = [...firstPage.data], nextUrl = getNextPageUrl(firstPage.headers.link);
+	for (; nextUrl;) {
+		if (params.signal?.aborted) return assets;
+		let nextPage = await params.octokit.request({
+			method: "GET",
+			url: nextUrl,
+			...requestOption
+		});
+		assets.push(...nextPage.data), nextUrl = getNextPageUrl(nextPage.headers.link);
+	}
+	return assets;
+}, deleteAssetIgnoring404 = async (params) => {
 	try {
 		await params.octokit.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {
 			owner: params.owner,
 			repo: params.repo,
-			asset_id: params.assetId
+			asset_id: params.assetId,
+			...params.signal ? { request: { signal: params.signal } } : {}
 		});
 	} catch (error) {
 		if (getErrorStatus(error) !== 404) throw error;
 	}
 }, deleteAssetsByName = async (params) => {
 	let targetNames = getMatchingAssetKeys(params.name), assets = await listReleaseAssets(params);
-	for (let asset of assets) targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404({
-		octokit: params.octokit,
-		owner: params.owner,
-		repo: params.repo,
-		assetId: asset.id
-	});
+	for (let asset of assets) {
+		if (params.signal?.aborted) return;
+		targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404({
+			octokit: params.octokit,
+			owner: params.owner,
+			repo: params.repo,
+			assetId: asset.id,
+			signal: params.signal
+		});
+	}
 }, uploadAssetWithRetries = async (params) => {
 	let { file, name, uploadUrl, octokit, owner, repo, releaseId, maxRetries, retryBaseDelayMs, retrySignal } = params, size = params.initialSize;
 	for (let attempt = 0;; attempt += 1) {
 		let fileStream = createReadStream(file);
 		try {
-			await octokit.request({
-				method: "POST",
-				url: uploadUrl,
-				data: Readable.toWeb(fileStream),
-				headers: {
-					"content-type": "application/octet-stream",
-					"content-length": size
-				},
-				request: { retries: 0 }
-			});
+			let response;
+			try {
+				response = await octokit.request({
+					method: "POST",
+					url: uploadUrl,
+					data: Readable.toWeb(fileStream),
+					headers: {
+						"content-type": "application/octet-stream",
+						"content-length": size
+					},
+					request: { retries: 0 }
+				});
+			} finally {
+				fileStream.destroyed || fileStream.destroy();
+			}
+			if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
 			return;
 		} catch (error) {
 			if (!isRetryableUploadError(error) || attempt >= maxRetries) throw error;
 			if (retrySignal.aborted) return;
-			let rateLimitDelayMs = getRateLimitDelayMs(error), delayMs = Math.min(Math.max(0, rateLimitDelayMs ?? (attempt + 1) ** 2 * retryBaseDelayMs), DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS);
-			if (warning(`Uploading release asset ${name} failed (status ${getErrorStatus(error)}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, retrySignal) || (size = await getReadableFileSize(file), retrySignal.aborted) || (await deleteAssetsByName({
+			let status = getErrorStatus(error), rateLimitDelayMs = getRateLimitDelayMs(getErrorHeaders(error), status), delayMs = Math.min(Math.max(0, rateLimitDelayMs ?? (attempt + 1) ** 2 * retryBaseDelayMs), DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS);
+			if (warning(`Uploading release asset ${name} failed (status ${status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, retrySignal) || (size = await getReadableFileSize(file), retrySignal.aborted) || (await deleteAssetsByName({
 				octokit,
 				owner,
 				repo,
 				releaseId,
-				name
+				name,
+				signal: retrySignal
 			}), retrySignal.aborted)) return;
-		} finally {
-			fileStream.destroyed || fileStream.destroy();
 		}
 	}
 }, collectExistingAssetIds = (existingAssetIds, name) => {
@@ -2052,7 +2079,7 @@ ${renderTemplate({
 		});
 	}
 }, uploadReleaseAssets = async (params) => {
-	let { assets, octokit, release, repository, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, maxRetries = DEFAULT_UPLOAD_RETRIES, retryBaseDelayMs = DEFAULT_UPLOAD_RETRY_BASE_MS } = params;
+	let { assets, octokit, release, repository, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS);
 	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
 	let entries = [...assets];
 	if (entries.length === 0) return;
@@ -2088,7 +2115,8 @@ ${renderTemplate({
 							octokit,
 							owner,
 							repo,
-							assetId
+							assetId,
+							signal: retryController.signal
 						});
 					}
 				}
@@ -2107,6 +2135,7 @@ ${renderTemplate({
 					retrySignal: retryController.signal
 				});
 			} catch (error) {
+				if (failed && retryController.signal.aborted && (error === retryController.signal.reason || isAbortError(error))) return;
 				failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
 			}
 		}
@@ -2147,7 +2176,7 @@ await async function() {
 			input,
 			defaultCommitish: context.ref || context.payload.ref,
 			logger: actionLogger
-		}), adapter = getGitHubAdapter(input.token), repository = getRepository(), releaseInput = toReleaseInput(input), assets = await resolveReleaseAssets(parseFilePatterns(input.files), input["if-no-files-found"]), publishAfterUpload = assets.size > 0 && releaseInput.publish && !releaseInput.dryRun;
+		}), adapter = getGitHubAdapter(input.token), repository = getRepository(), releaseInput = toReleaseInput(input), assets = await resolveReleaseAssets(parseFilePatterns(input.files), input["if-no-files-found"]), isPullRequestMergeRef = /^refs\/pull\/\d+\/merge$/.test(config.commitish), publishAfterUpload = assets.size > 0 && releaseInput.publish && !releaseInput.dryRun && !isPullRequestMergeRef;
 		publishAfterUpload && info("Drafting release before uploading assets and publishing...");
 		let result = await draftRelease({
 			adapter,

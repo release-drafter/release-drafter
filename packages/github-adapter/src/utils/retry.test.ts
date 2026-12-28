@@ -621,5 +621,71 @@ describe('retryPlugin', () => {
       'forbidden',
     )
     expect(malformedResetFetch).toHaveBeenCalledTimes(1)
+
+    // 403 with overflowing x-ratelimit-reset is not treated as rate-limited
+    const overflowResetFetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        new Response('forbidden', {
+          status: 403,
+          headers: {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': `1${'0'.repeat(308)}`,
+          },
+        }),
+      )
+    const overflowResetOctokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch: overflowResetFetch },
+    })
+    await expect(overflowResetOctokit.request('GET /user')).rejects.toThrow(
+      'forbidden',
+    )
+    expect(overflowResetFetch).toHaveBeenCalledTimes(1)
+
+    // 429 with x-ratelimit-reset (without Retry-After) honors reset delay
+    const reset429 = Math.floor(Date.now() / 1_000) + 5
+    const rate429Fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response('too many requests', {
+          status: 429,
+          headers: {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': String(reset429),
+          },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: '429-reset' }))
+    const rate429Octokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch: rate429Fetch },
+    })
+    const rate429Promise = rate429Octokit.request('GET /user')
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(rate429Fetch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(rate429Promise).resolves.toMatchObject({
+      data: { ok: '429-reset' },
+    })
+
+    // Explicit caller doNotRetry: [403] is respected even with Retry-After
+    const explicitDoNotRetryFetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        new Response('secondary rate limit', {
+          status: 403,
+          headers: { 'retry-after': '1' },
+        }),
+      )
+    const explicitDoNotRetryOctokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch: explicitDoNotRetryFetch },
+      retry: { doNotRetry: [403] },
+    })
+    await expect(
+      explicitDoNotRetryOctokit.request('GET /user'),
+    ).rejects.toThrow('secondary rate limit')
+    expect(explicitDoNotRetryFetch).toHaveBeenCalledTimes(1)
   })
 })

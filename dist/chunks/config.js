@@ -5230,13 +5230,14 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 	if (!headers) return;
 	let lower = headerName.toLowerCase();
 	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
-}, getRetryAfterHeader = (headers) => getHeaderValue(headers, "retry-after"), getRateLimitDelayMs = (headers) => {
+}, getRetryAfterHeader = (headers) => getHeaderValue(headers, "retry-after"), getRateLimitDelayMs = (headers, status) => {
 	let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(headers));
 	if (retryAfterMs !== void 0) return retryAfterMs;
+	if (status !== 403 && status !== 429) return;
 	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
 	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
-		let resetSeconds = Number(reset);
-		if (Number.isFinite(resetSeconds)) return Math.max(0, resetSeconds * 1e3 - Date.now());
+		let resetMs = Number(reset) * 1e3;
+		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - Date.now());
 	}
 }, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
@@ -5264,7 +5265,7 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 }, GitHubOctokitClient = Octokit.plugin(paginateRest, function(octokit, octokitOptions) {
 	let retryOptions = octokitOptions.retry;
 	if (retryOptions?.enabled === !1) return;
-	let defaultRetries = normalizeRetries(retryOptions?.retries, DEFAULT_REQUEST_RETRIES), doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY), baseDelayMs = normalizeDelayMs(retryOptions?.retryAfterBaseValue, DEFAULT_RETRY_AFTER_BASE_MS), maxDelayMs = normalizeDelayMs(retryOptions?.maxRetryDelayMs, DEFAULT_MAX_RETRY_DELAY_MS);
+	let defaultRetries = normalizeRetries(retryOptions?.retries, DEFAULT_REQUEST_RETRIES), allowRateLimited403 = retryOptions?.doNotRetry === void 0, doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY), baseDelayMs = normalizeDelayMs(retryOptions?.retryAfterBaseValue, DEFAULT_RETRY_AFTER_BASE_MS), maxDelayMs = normalizeDelayMs(retryOptions?.maxRetryDelayMs, DEFAULT_MAX_RETRY_DELAY_MS);
 	octokit.hook.wrap("request", async (request, options) => {
 		let retries = normalizeRetries(options.request?.retries, defaultRetries), signal = options.request?.signal, graphqlRequest = isGraphqlRequest(options);
 		for (let attempt = 0;; attempt += 1) try {
@@ -5282,11 +5283,11 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 			return response;
 		} catch (error) {
 			if (signal?.aborted || isAbortError(error)) throw error;
-			let status = getErrorStatus(error), errorHeaders = getErrorHeaders(error), rateLimitDelayMs = status === 403 ? getRateLimitDelayMs(errorHeaders) : void 0, isRetryable403RateLimit = status === 403 && rateLimitDelayMs !== void 0;
+			let status = getErrorStatus(error), rateLimitDelayMs = getRateLimitDelayMs(getErrorHeaders(error), status), isRetryable403RateLimit = allowRateLimited403 && status === 403 && rateLimitDelayMs !== void 0;
 			if (status === void 0 || status < 400 || doNotRetry.has(status) && !isRetryable403RateLimit || attempt >= retries) throw error;
-			let retryAfterMs = rateLimitDelayMs ?? parseRetryAfterMs(getRetryAfterHeader(errorHeaders)), delayMs = computeRetryDelayMs({
+			let delayMs = computeRetryDelayMs({
 				attempt,
-				retryAfterMs,
+				retryAfterMs: rateLimitDelayMs,
 				baseDelayMs,
 				maxDelayMs
 			});

@@ -20,6 +20,18 @@ const NON_RETRYABLE_UPLOAD_STATUSES = new Set([
   400, 401, 403, 404, 410, 422, 451,
 ])
 
+const normalizeRetries = (value: unknown, fallback: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(0, Math.floor(value))
+}
+
+const normalizeDelayMs = (value: unknown, fallback: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return fallback
+  }
+  return value
+}
+
 const getErrorCode = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null) return undefined
   const { code } = error as { code?: unknown }
@@ -33,6 +45,9 @@ const getErrorStatus = (error: unknown): number | undefined => {
     ? status
     : undefined
 }
+
+const isAbortError = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'AbortError'
 
 const getErrorHeaders = (
   error: unknown,
@@ -61,27 +76,30 @@ const getHeaderValue = (
   return undefined
 }
 
-const getRateLimitDelayMs = (error: unknown): number | undefined => {
-  const headers = getErrorHeaders(error)
+const getRateLimitDelayMs = (
+  headers: Record<string, unknown> | undefined,
+  status: number | undefined,
+): number | undefined => {
   const retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, 'retry-after'))
   if (retryAfterMs !== undefined) return retryAfterMs
+  if (status !== 403 && status !== 429) return undefined
   const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
   const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
   if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
-    const resetSeconds = Number(reset)
-    if (Number.isFinite(resetSeconds)) {
-      return Math.max(0, resetSeconds * 1_000 - Date.now())
+    const resetMs = Number(reset) * 1_000
+    if (Number.isFinite(resetMs)) {
+      return Math.max(0, resetMs - Date.now())
     }
   }
   return undefined
 }
 
 const isRetryableUploadError = (error: unknown): boolean => {
-  if (error instanceof Error && error.name === 'AbortError') return false
+  if (isAbortError(error)) return false
   const status = getErrorStatus(error)
   if (status === undefined || status < 400) return false
   if (status === 403) {
-    return getRateLimitDelayMs(error) !== undefined
+    return getRateLimitDelayMs(getErrorHeaders(error), status) !== undefined
   }
   return !NON_RETRYABLE_UPLOAD_STATUSES.has(status)
 }
@@ -106,9 +124,18 @@ const waitForRetry = (
 }
 
 const getReadableFileSize = async (file: string): Promise<number> => {
+  // Check regular-file status before open() so FIFOs/pipes do not block and
+  // directories fail before deleting any replaced remote asset.
+  const preStat = await stat(file)
+  if (!preStat.isFile()) {
+    throw new Error(`Release asset "${file}" is not a regular file.`)
+  }
   const handle = await open(file, 'r')
   try {
     const fileStat = await handle.stat()
+    if (!fileStat.isFile()) {
+      throw new Error(`Release asset "${file}" is not a regular file.`)
+    }
     return fileStat.size
   } finally {
     await handle.close()
@@ -259,32 +286,68 @@ export const resolveReleaseAssets = async (
 const getMatchingAssetKeys = (name: string): Set<string> =>
   new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()])
 
-const listReleaseAssets = (params: {
+type ReleaseAssetSummary = {
+  id: number
+  name: string
+}
+
+const getNextPageUrl = (linkHeader: string | undefined): string | undefined =>
+  linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1]
+
+const listReleaseAssets = async (params: {
   octokit: GitHubOctokit
   owner: string
   repo: string
   releaseId: number
-}) =>
-  params.octokit.paginate(
+  signal?: AbortSignal
+}): Promise<ReleaseAssetSummary[]> => {
+  const requestOption = params.signal
+    ? { request: { signal: params.signal } }
+    : {}
+  const firstPage = await params.octokit.request(
     'GET /repos/{owner}/{repo}/releases/{release_id}/assets',
     {
       owner: params.owner,
       repo: params.repo,
       release_id: params.releaseId,
       per_page: 100,
+      ...requestOption,
     },
   )
+  const assets: ReleaseAssetSummary[] = [...firstPage.data]
+  let nextUrl = getNextPageUrl(firstPage.headers.link)
+  while (nextUrl) {
+    if (params.signal?.aborted) return assets
+    const nextPage = (await params.octokit.request({
+      method: 'GET',
+      url: nextUrl,
+      ...requestOption,
+    })) as {
+      data: ReleaseAssetSummary[]
+      headers: { link?: string }
+    }
+    assets.push(...nextPage.data)
+    nextUrl = getNextPageUrl(nextPage.headers.link)
+  }
+  return assets
+}
 
 const deleteAssetIgnoring404 = async (params: {
   octokit: GitHubOctokit
   owner: string
   repo: string
   assetId: number
+  signal?: AbortSignal
 }): Promise<void> => {
   try {
     await params.octokit.request(
       'DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}',
-      { owner: params.owner, repo: params.repo, asset_id: params.assetId },
+      {
+        owner: params.owner,
+        repo: params.repo,
+        asset_id: params.assetId,
+        ...(params.signal ? { request: { signal: params.signal } } : {}),
+      },
     )
   } catch (error) {
     if (getErrorStatus(error) !== 404) throw error
@@ -297,16 +360,19 @@ const deleteAssetsByName = async (params: {
   repo: string
   releaseId: number
   name: string
+  signal?: AbortSignal
 }): Promise<void> => {
   const targetNames = getMatchingAssetKeys(params.name)
   const assets = await listReleaseAssets(params)
   for (const asset of assets) {
+    if (params.signal?.aborted) return
     if (targetNames.has(asset.name.toLowerCase())) {
       await deleteAssetIgnoring404({
         octokit: params.octokit,
         owner: params.owner,
         repo: params.repo,
         assetId: asset.id,
+        signal: params.signal,
       })
     }
   }
@@ -342,29 +408,43 @@ const uploadAssetWithRetries = async (params: {
   for (let attempt = 0; ; attempt += 1) {
     const fileStream = createReadStream(file)
     try {
-      await octokit.request({
-        method: 'POST',
-        url: uploadUrl,
-        data: Readable.toWeb(fileStream),
-        headers: {
-          'content-type': 'application/octet-stream',
-          'content-length': size,
-        },
-        request: { retries: 0 },
-      })
+      let response: { status: number }
+      try {
+        response = await octokit.request({
+          method: 'POST',
+          url: uploadUrl,
+          data: Readable.toWeb(fileStream),
+          headers: {
+            'content-type': 'application/octet-stream',
+            'content-length': size,
+          },
+          request: { retries: 0 },
+        })
+      } finally {
+        if (!fileStream.destroyed) fileStream.destroy()
+      }
+      if (response.status !== 201) {
+        throw new Error(
+          `Unexpected status ${response.status} while uploading release asset "${name}".`,
+        )
+      }
       return
     } catch (error) {
       if (!isRetryableUploadError(error) || attempt >= maxRetries) {
         throw error
       }
       if (retrySignal.aborted) return
-      const rateLimitDelayMs = getRateLimitDelayMs(error)
+      const status = getErrorStatus(error)
+      const rateLimitDelayMs = getRateLimitDelayMs(
+        getErrorHeaders(error),
+        status,
+      )
       const delayMs = Math.min(
         Math.max(0, rateLimitDelayMs ?? (attempt + 1) ** 2 * retryBaseDelayMs),
         DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
       )
       core.warning(
-        `Uploading release asset ${name} failed (status ${getErrorStatus(error)}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
+        `Uploading release asset ${name} failed (status ${status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
       )
       const shouldContinue = await waitForRetry(delayMs, retrySignal)
       if (!shouldContinue) return
@@ -372,10 +452,15 @@ const uploadAssetWithRetries = async (params: {
       // asset left behind (incomplete `'starter'` or finalized `'uploaded'`).
       size = await getReadableFileSize(file)
       if (retrySignal.aborted) return
-      await deleteAssetsByName({ octokit, owner, repo, releaseId, name })
+      await deleteAssetsByName({
+        octokit,
+        owner,
+        repo,
+        releaseId,
+        name,
+        signal: retrySignal,
+      })
       if (retrySignal.aborted) return
-    } finally {
-      if (!fileStream.destroyed) fileStream.destroy()
     }
   }
 }
@@ -443,9 +528,12 @@ export const uploadReleaseAssets = async (params: {
     repository,
     isNewRelease = false,
     concurrency = DEFAULT_UPLOAD_CONCURRENCY,
-    maxRetries = DEFAULT_UPLOAD_RETRIES,
-    retryBaseDelayMs = DEFAULT_UPLOAD_RETRY_BASE_MS,
   } = params
+  const maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES)
+  const retryBaseDelayMs = normalizeDelayMs(
+    params.retryBaseDelayMs,
+    DEFAULT_UPLOAD_RETRY_BASE_MS,
+  )
   if (!release.uploadUrl) {
     throw new Error(`Release ${release.id} has no upload URL.`)
   }
@@ -504,7 +592,13 @@ export const uploadReleaseAssets = async (params: {
           core.info(`Replacing release asset ${name}...`)
           for (const assetId of matchingIds) {
             if (failed) return
-            await deleteAssetIgnoring404({ octokit, owner, repo, assetId })
+            await deleteAssetIgnoring404({
+              octokit,
+              owner,
+              repo,
+              assetId,
+              signal: retryController.signal,
+            })
           }
         }
         if (failed) return
@@ -523,6 +617,13 @@ export const uploadReleaseAssets = async (params: {
           retrySignal: retryController.signal,
         })
       } catch (error) {
+        if (
+          failed &&
+          retryController.signal.aborted &&
+          (error === retryController.signal.reason || isAbortError(error))
+        ) {
+          return
+        }
         failed = true
         retryController.abort()
         errors[index] = error

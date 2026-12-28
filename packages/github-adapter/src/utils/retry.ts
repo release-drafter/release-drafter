@@ -51,15 +51,17 @@ const getRetryAfterHeader = (
 
 const getRateLimitDelayMs = (
   headers: Record<string, unknown> | undefined,
+  status: number | undefined,
 ): number | undefined => {
   const retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(headers))
   if (retryAfterMs !== undefined) return retryAfterMs
+  if (status !== 403 && status !== 429) return undefined
   const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
   const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
   if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
-    const resetSeconds = Number(reset)
-    if (Number.isFinite(resetSeconds)) {
-      return Math.max(0, resetSeconds * 1_000 - Date.now())
+    const resetMs = Number(reset) * 1_000
+    if (Number.isFinite(resetMs)) {
+      return Math.max(0, resetMs - Date.now())
     }
   }
   return undefined
@@ -145,6 +147,7 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
     retryOptions?.retries,
     DEFAULT_REQUEST_RETRIES,
   )
+  const allowRateLimited403 = retryOptions?.doNotRetry === undefined
   const doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY)
   const baseDelayMs = normalizeDelayMs(
     retryOptions?.retryAfterBaseValue,
@@ -195,10 +198,11 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
         }
         const status = getErrorStatus(error)
         const errorHeaders = getErrorHeaders(error)
-        const rateLimitDelayMs =
-          status === 403 ? getRateLimitDelayMs(errorHeaders) : undefined
+        const rateLimitDelayMs = getRateLimitDelayMs(errorHeaders, status)
         const isRetryable403RateLimit =
-          status === 403 && rateLimitDelayMs !== undefined
+          allowRateLimited403 &&
+          status === 403 &&
+          rateLimitDelayMs !== undefined
         if (
           status === undefined ||
           status < 400 ||
@@ -207,9 +211,7 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
         ) {
           throw error
         }
-        const retryAfterMs =
-          rateLimitDelayMs ??
-          parseRetryAfterMs(getRetryAfterHeader(errorHeaders))
+        const retryAfterMs = rateLimitDelayMs
         const delayMs = computeRetryDelayMs({
           attempt,
           retryAfterMs,

@@ -655,6 +655,85 @@ describe('release-assets', () => {
 
       expect(malformedResetScope.isDone()).toBe(true)
       expect(warnSpy).not.toHaveBeenCalled()
+
+      // 403 with overflowing x-ratelimit-reset is not treated as rate-limited
+      const overflowResetScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(
+          403,
+          { message: 'Forbidden overflow' },
+          {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': `1${'0'.repeat(308)}`,
+          },
+        )
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Forbidden overflow')
+
+      expect(overflowResetScope.isDone()).toBe(true)
+      expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    it('rejects non-regular files (such as directories) before deleting existing assets', async () => {
+      const distDir = path.join(dir, 'dist')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const listScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [{ id: 7, name: 'dist', state: 'uploaded' }])
+      const deleteScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/7`)
+        .reply(204)
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['dist', distDir]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: false,
+        }),
+      ).rejects.toThrow(`Release asset "${distDir}" is not a regular file.`)
+
+      expect(listScope.isDone()).toBe(true)
+      expect(deleteScope.isDone()).toBe(false)
+    })
+
+    it('fails when the upload endpoint returns a non-201 2xx status', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const uploadScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(200, '<html>login</html>')
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+        }),
+      ).rejects.toThrow(
+        'Unexpected status 200 while uploading release asset "app.zip".',
+      )
+
+      expect(uploadScope.isDone()).toBe(true)
     })
 
     it('rejects colliding asset names passed directly to uploadReleaseAssets before any network call', async () => {
@@ -784,12 +863,14 @@ describe('release-assets', () => {
       const bEnteredRetry = new Promise<void>((resolve) => {
         releaseBRetry = resolve
       })
+      warnSpy.mockImplementationOnce(() => {
+        releaseBRetry()
+      })
       const requestSpy = vi
         .spyOn(octokit, 'request')
         .mockImplementation((async (options: { url?: string }) => {
           const name = new URL(options.url ?? '').searchParams.get('name') ?? ''
           if (name === 'b.zip') {
-            releaseBRetry()
             throw Object.assign(new Error('Transient 502'), {
               status: 502,
               response: { headers: { 'retry-after': '60' } },
@@ -814,8 +895,141 @@ describe('release-assets', () => {
         }),
       ).rejects.toThrow('Permanent a.zip failure')
       expect(Date.now() - start).toBeLessThan(5_000)
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('retrying in 60000ms'),
+      )
       expect(requestSpy).toHaveBeenCalledTimes(2)
       requestSpy.mockRestore()
+
+      // Aborts sibling DELETE requests waiting on retry signal without overwriting the real error.
+      let deleteSignal: AbortSignal | undefined
+      let releaseDeleteStarted!: () => void
+      const deleteStarted = new Promise<void>((resolve) => {
+        releaseDeleteStarted = resolve
+      })
+      const deleteAbortSpy = vi
+        .spyOn(octokit, 'request')
+        .mockImplementation((async (
+          routeOrOptions: string | { url?: string },
+          params?: { asset_id?: number; request?: { signal?: AbortSignal } },
+        ) => {
+          if (
+            typeof routeOrOptions === 'string' &&
+            routeOrOptions.startsWith('GET ')
+          ) {
+            return {
+              status: 200,
+              headers: {},
+              data: [
+                { id: 10, name: 'a.zip', state: 'uploaded' },
+                { id: 11, name: 'b.zip', state: 'uploaded' },
+              ],
+            }
+          }
+          if (typeof routeOrOptions === 'string' && params?.asset_id === 10) {
+            deleteSignal = params.request?.signal
+            releaseDeleteStarted()
+            return await new Promise((_, reject) => {
+              deleteSignal?.addEventListener(
+                'abort',
+                () => reject(deleteSignal?.reason),
+                { once: true },
+              )
+            })
+          }
+          if (typeof routeOrOptions === 'string' && params?.asset_id === 11) {
+            await deleteStarted
+            throw Object.assign(new Error('Delete B forbidden'), {
+              status: 403,
+            })
+          }
+          return { status: 201, data: { id: 1 } }
+        }) as unknown as typeof octokit.request)
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map(files),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: false,
+          concurrency: 2,
+        }),
+      ).rejects.toThrow('Delete B forbidden')
+      expect(deleteSignal?.aborted).toBe(true)
+      deleteAbortSpy.mockRestore()
+
+      // Aborts in-flight paginated GET /assets calls inside retry cleanup end-to-end.
+      let listSignal: AbortSignal | undefined
+      let releaseListStarted!: () => void
+      const listStarted = new Promise<void>((resolve) => {
+        releaseListStarted = resolve
+      })
+      const abortFetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockImplementation(async (input, init) => {
+          const url =
+            typeof input === 'string'
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url
+          if (init?.method === 'POST' && url.includes('name=b.zip')) {
+            return new Response(JSON.stringify({ message: 'Bad Gateway' }), {
+              status: 502,
+              headers: {
+                'content-type': 'application/json',
+                'retry-after': '0',
+              },
+            })
+          }
+          if (
+            (!init?.method || init.method === 'GET') &&
+            url.includes('/releases/11691725/assets')
+          ) {
+            listSignal = init?.signal ?? undefined
+            releaseListStarted()
+            return await new Promise<Response>((_, reject) => {
+              listSignal?.addEventListener(
+                'abort',
+                () =>
+                  reject(
+                    Object.assign(new Error('Aborted'), { name: 'AbortError' }),
+                  ),
+                { once: true },
+              )
+            })
+          }
+          if (init?.method === 'POST' && url.includes('name=a.zip')) {
+            await listStarted
+            return new Response(JSON.stringify({ message: 'Rejected A' }), {
+              status: 422,
+              headers: { 'content-type': 'application/json' },
+            })
+          }
+          return new Response(JSON.stringify({ id: 1 }), {
+            status: 201,
+            headers: { 'content-type': 'application/json' },
+          })
+        })
+      const fetchOctokit = createGitHubOctokit({
+        token: 'test-token',
+        fetch: abortFetch,
+      })
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map(files),
+          octokit: fetchOctokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          concurrency: 2,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Rejected A')
+      expect(listSignal).toBeDefined()
+      expect(listSignal?.aborted).toBe(true)
 
       // When b.zip fails before a.zip, the error for a.zip (earlier index) wins deterministically.
       let releaseBFail!: () => void
