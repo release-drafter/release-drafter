@@ -36,11 +36,13 @@ const drafterInputs = defineActionInputs<DrafterActionInput>()({
     default: `\${{ github.token }}`,
   },
   name: {
-    description: 'Release name. This value overrides `name-template`.\n',
+    description:
+      'Release name. This value overrides `name-template` without affecting version resolution.\n',
     required: false,
   },
   tag: {
-    description: 'Release tag. This value overrides `tag-template`.\n',
+    description:
+      'Release tag. This value overrides `tag-template`. Literal tags also override the calculated version unless `version` is set.\n',
     required: false,
   },
   version: {

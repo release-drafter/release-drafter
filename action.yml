@@ -20,11 +20,11 @@ inputs:
     default: ${{ github.token }}
   name:
     description: |
-      Release name. This value overrides `name-template`.
+      Release name. This value overrides `name-template` without affecting version resolution.
     required: false
   tag:
     description: |
-      Release tag. This value overrides `tag-template`.
+      Release tag. This value overrides `tag-template`. Literal tags also override the calculated version unless `version` is set.
     required: false
   version:
     description: |
