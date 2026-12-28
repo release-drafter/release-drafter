@@ -26,6 +26,7 @@ import {
   GitLabClient,
   type GitLabCommit,
   type GitLabMergeRequest,
+  type GitLabProjectDetailsCache,
   type GitLabRelease,
 } from './gitlab-client.ts'
 import { uploadGitLabReleaseAssets } from './release-assets.ts'
@@ -52,6 +53,25 @@ const repositoryKey = (request: FindChangesRequest) =>
   `${request.repository.owner}/${request.repository.name}`
 const mergeRequestKey = (repository: string, iid: number) =>
   `${repository}#${iid}`
+
+const createConcurrencyLimiter = (limit: number) => {
+  let active = 0
+  const waiting: Array<() => void> = []
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= limit) {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve)
+      })
+    }
+    active += 1
+    try {
+      return await task()
+    } finally {
+      active -= 1
+      waiting.shift()?.()
+    }
+  }
+}
 
 const normalizeCommit = (
   repository: FindChangesRequest['repository'],
@@ -164,12 +184,17 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     draftReleases: false,
     releaseAssets: true,
   } as const
+  private readonly projectDetailsCache: GitLabProjectDetailsCache = new Map()
 
   constructor(private readonly options: GitLabAdapterOptions) {}
 
   private client(repository: FindChangesRequest['repository']) {
     return new GitLabClient(
-      { ...this.options, defaults: defaultGitLabAdapterLimits },
+      {
+        ...this.options,
+        defaults: defaultGitLabAdapterLimits,
+        projectDetailsCache: this.projectDetailsCache,
+      },
       repository,
     )
   }
@@ -313,54 +338,42 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       comparePullRequestsStably,
     )
 
+    const diffLookups: Array<{
+      mergeRequest: PullRequest
+      advertised: number | undefined
+    }> = []
     if (request.includeChangedFiles) {
-      await mapConcurrent(
-        pullRequests,
-        client.limits.concurrency,
-        async (mergeRequest) => {
-          const changesCount = mergeRequests
-            .get(mergeRequestKey(repositoryKey(request), mergeRequest.number))
-            ?.changes_count?.trim()
-          if (changesCount && !/^\d+$/.test(changesCount)) {
-            throw new Error(
-              `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
-            )
-          }
-          const advertised = changesCount ? Number(changesCount) : undefined
-          if (advertised !== undefined && !Number.isSafeInteger(advertised)) {
-            throw new Error(
-              `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
-            )
-          }
-          if (
-            advertised !== undefined &&
-            advertised > client.limits.maxChangedFiles
-          ) {
-            throw new Error(
-              `GitLab merge request !${mergeRequest.number} advertises ${advertised} changed files, above the ${client.limits.maxChangedFiles} file limit`,
-            )
-          }
-          const diffs = await client.diffs(project, mergeRequest.number, budget)
-          const files = [
-            ...new Set(
-              diffs.flatMap((diff) =>
-                (diff.new_path ?? diff.old_path)
-                  ? [diff.new_path ?? (diff.old_path as string)]
-                  : [],
-              ),
-            ),
-          ].sort()
-          if (advertised !== undefined && files.length !== advertised) {
-            throw new Error(
-              `GitLab changed-file response for merge request !${mergeRequest.number} was incomplete: expected ${advertised} files but received ${files.length}`,
-            )
-          }
-          mergeRequest.changedFiles = files
-        },
-      )
+      for (const mergeRequest of pullRequests) {
+        const changesCount = mergeRequests
+          .get(mergeRequestKey(repositoryKey(request), mergeRequest.number))
+          ?.changes_count?.trim()
+        if (changesCount && !/^\d+$/.test(changesCount)) {
+          throw new Error(
+            `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
+          )
+        }
+        const advertised = changesCount ? Number(changesCount) : undefined
+        if (advertised !== undefined && !Number.isSafeInteger(advertised)) {
+          throw new Error(
+            `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
+          )
+        }
+        if (
+          advertised !== undefined &&
+          advertised > client.limits.maxChangedFiles
+        ) {
+          throw new Error(
+            `GitLab merge request !${mergeRequest.number} advertises ${advertised} changed files, above the ${client.limits.maxChangedFiles} file limit`,
+          )
+        }
+        diffLookups.push({ mergeRequest, advertised })
+      }
     }
 
     const newContributorLogins = new Set<string>()
+    const pendingContributorLookups: Array<
+      readonly [login: string, number: number]
+    > = []
     if (request.includeNewContributors) {
       const pullRequestsByLogin = new Map<string, PullRequest[]>()
       for (const pullRequest of pullRequests) {
@@ -373,9 +386,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
           pullRequestsByLogin.set(login, [pullRequest])
         }
       }
-      const pendingContributorLookups: Array<
-        readonly [login: string, number: number]
-      > = []
       for (const [login, authorPullRequests] of pullRequestsByLogin) {
         const hasKnownFirstContribution = authorPullRequests.some(
           (pullRequest) =>
@@ -398,41 +408,89 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
           }
         }
       }
+    }
 
-      const contributorWarnings = new Map<string, string>()
+    const contributorWarnings = new Map<string, string>()
+    const limit = createConcurrencyLimiter(client.limits.concurrency)
+    let failed = false
+
+    const loadChangedFiles = async () => {
+      if (diffLookups.length === 0) return
+      await mapConcurrent(
+        diffLookups,
+        client.limits.concurrency,
+        ({ mergeRequest, advertised }) =>
+          limit(async () => {
+            if (failed) return
+            try {
+              const diffs = await client.diffs(
+                project,
+                mergeRequest.number,
+                budget,
+              )
+              const files = [
+                ...new Set(
+                  diffs.flatMap((diff) =>
+                    (diff.new_path ?? diff.old_path)
+                      ? [diff.new_path ?? (diff.old_path as string)]
+                      : [],
+                  ),
+                ),
+              ].sort()
+              if (advertised !== undefined && files.length !== advertised) {
+                throw new Error(
+                  `GitLab changed-file response for merge request !${mergeRequest.number} was incomplete: expected ${advertised} files but received ${files.length}`,
+                )
+              }
+              mergeRequest.changedFiles = files
+            } catch (error) {
+              failed = true
+              throw error
+            }
+          }),
+      )
+    }
+
+    const loadNewContributors = async () => {
+      if (pendingContributorLookups.length === 0) return
       await mapConcurrent(
         pendingContributorLookups,
         client.limits.concurrency,
-        async ([login, number]) => {
-          try {
-            const expanded = (
-              await client.mergeRequest(project, number, budget)
-            ).data
-            if (expanded.first_contribution === true) {
-              newContributorLogins.add(login)
-            } else if (
-              expanded.first_contribution === undefined &&
-              !contributorWarnings.has(login)
-            ) {
-              contributorWarnings.set(
-                login,
-                `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
-              )
+        ([login, number]) =>
+          limit(async () => {
+            if (failed) return
+            try {
+              const expanded = (
+                await client.mergeRequest(project, number, budget)
+              ).data
+              if (expanded.first_contribution === true) {
+                newContributorLogins.add(login)
+              } else if (
+                expanded.first_contribution === undefined &&
+                !contributorWarnings.has(login)
+              ) {
+                contributorWarnings.set(
+                  login,
+                  `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
+                )
+              }
+            } catch (error) {
+              if (!contributorWarnings.has(login)) {
+                contributorWarnings.set(
+                  login,
+                  `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
+                )
+              }
             }
-          } catch (error) {
-            if (!contributorWarnings.has(login)) {
-              contributorWarnings.set(
-                login,
-                `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
-              )
-            }
-          }
-        },
+          }),
       )
-      for (const [login, message] of contributorWarnings) {
-        if (!newContributorLogins.has(login)) {
-          client.logger.warning(message)
-        }
+    }
+
+    await Promise.all([loadChangedFiles(), loadNewContributors()])
+
+    for (const [login, message] of contributorWarnings) {
+      if (!newContributorLogins.has(login)) {
+        client.logger.warning(message)
       }
     }
     return {
