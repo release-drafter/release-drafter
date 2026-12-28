@@ -105,6 +105,17 @@ export type GitLabPackageFile = {
   file_name?: string | null
 }
 type GitLabTag = { commit?: GitLabCommit | null }
+export type GitLabProjectDetails = {
+  id?: number
+  default_branch?: string
+}
+type CachedProjectDetails = {
+  promise: Promise<Expanded<GitLabProjectDetails>>
+  controller: AbortController
+  activeWaiters: number
+  settled: boolean
+}
+export type GitLabProjectDetailsCache = Map<string, CachedProjectDetails>
 type GitLabComparison = {
   commits?: GitLabCommit[]
   compare_timeout?: boolean
@@ -140,6 +151,7 @@ const hasNextPage = (response: Expanded<unknown[]>) =>
   /rel="next"/.test(response.headers.link ?? '')
 
 const GITLAB_MAX_PAGE_SIZE = 100
+const MAX_PROJECT_DETAILS_CACHE_SIZE = 1_000
 
 export class GitLabClient {
   readonly limits: GitLabAdapterLimits
@@ -147,9 +159,13 @@ export class GitLabClient {
   private readonly fetch: typeof globalThis.fetch
   private readonly apiUrl: string
   private readonly token: string
+  private readonly projectDetailsCache: GitLabProjectDetailsCache
 
   constructor(
-    options: GitLabAdapterOptions & { defaults: GitLabAdapterLimits },
+    options: GitLabAdapterOptions & {
+      defaults: GitLabAdapterLimits
+      projectDetailsCache?: GitLabProjectDetailsCache
+    },
     repository: Repository,
   ) {
     if (!options.token.trim())
@@ -163,6 +179,7 @@ export class GitLabClient {
     this.apiUrl = trimTrailingSlashes(options.apiUrl ?? `${host}/api/v4`)
     this.token = options.token
     this.logger = options.logger ?? noopLogger
+    this.projectDetailsCache = options.projectDetailsCache ?? new Map()
     this.limits = { ...options.defaults, ...options.limits }
     for (const [name, value] of Object.entries(this.limits)) {
       if (
@@ -431,13 +448,82 @@ export class GitLabClient {
     return { status: result.status, headers: result.headers }
   }
 
-  projectDetails(project: string, budget: RequestBudget, signal?: AbortSignal) {
-    return this.request<{ id?: number; default_branch?: string }>(
-      'GET',
-      this.projectPath(project),
-      budget,
-      { signal },
-    )
+  projectDetails(
+    project: string,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+  ): Promise<Expanded<GitLabProjectDetails>> {
+    if (signal?.aborted) {
+      return Promise.reject(createAbortError(signal))
+    }
+    const cacheKey = `${this.apiUrl}\0${this.projectPath(project)}`
+    let entry = this.projectDetailsCache.get(cacheKey)
+    if (!entry) {
+      if (this.projectDetailsCache.size >= MAX_PROJECT_DETAILS_CACHE_SIZE) {
+        const oldestKey = this.projectDetailsCache.keys().next().value
+        if (oldestKey !== undefined) this.projectDetailsCache.delete(oldestKey)
+      }
+      const controller = new AbortController()
+      const created: CachedProjectDetails = {
+        controller,
+        activeWaiters: 0,
+        settled: false,
+        promise: Promise.resolve(undefined as never),
+      }
+      created.promise = this.request<GitLabProjectDetails>(
+        'GET',
+        this.projectPath(project),
+        budget,
+        { signal: controller.signal },
+      ).then(
+        (response) => {
+          created.settled = true
+          return response
+        },
+        (error: unknown) => {
+          created.settled = true
+          if (this.projectDetailsCache.get(cacheKey) === created) {
+            this.projectDetailsCache.delete(cacheKey)
+          }
+          throw error
+        },
+      )
+      // Prevent an unhandled rejection if all waiters abort before settlement.
+      void created.promise.catch(() => {})
+      this.projectDetailsCache.set(cacheKey, created)
+      entry = created
+    }
+    if (entry.settled) {
+      return entry.promise
+    }
+    entry.activeWaiters += 1
+    if (!signal) {
+      return entry.promise
+    }
+    return new Promise<Expanded<GitLabProjectDetails>>((resolve, reject) => {
+      const cleanup = () => {
+        signal.removeEventListener('abort', onAbort)
+      }
+      const onAbort = () => {
+        cleanup()
+        entry.activeWaiters -= 1
+        if (entry.activeWaiters === 0 && !entry.settled) {
+          entry.controller.abort(signal.reason)
+        }
+        reject(createAbortError(signal))
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      entry.promise.then(
+        (response) => {
+          cleanup()
+          resolve(response)
+        },
+        (error: unknown) => {
+          cleanup()
+          reject(error)
+        },
+      )
+    })
   }
 
   repositoryFile(
