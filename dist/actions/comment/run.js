@@ -1,13 +1,13 @@
-import { $ as computeDefaultValueMorph, Ct as setFailed, F as freeze, J as addMorphErrs, K as Traversal, P as failsWith, R as receiverOf, St as info, at as missingTextOf, dt as setOwnValue, et as copyOf, gt as transformsValid, ht as transformedInApply, j as failsIn, lt as runtimeConfig, nt as failsVal, rt as keepOwn, x as applyNodeErrors, z as siteOf } from "../../chunks/vendor.js";
-import { C as createrp4f0d09qbxa5, J as formatErrorMessage } from "../../chunks/core.js";
-import { D as union70lvwf156dqqyApply, E as union70lvwf156dqqyAllows, O as union70lvwf156dqqyNode, a as actionLogger, c as getGitHubGraphql, f as defineActionInputNames, h as actionBooleanSchema, k as union70lvwf156dqqyTransform, l as getGitHubOctokit, m as writeActionOutputs, p as parseActionInputs, u as getRepository, v as sharedActionInputDefinition, y as intersectionva77sf1b4nkweAllows } from "../../chunks/gh-actions.js";
-import { n as createfmjhk61m0t5wa, r as apply1h50d5w1il1ihl } from "../../chunks/shared.js";
-// \0~arktype/receive1lml3aw1w7afa2
-var receive1lml3aw1w7afa2 = receiverOf("5u706g0u"), defaultabuxgn14bkvkh = computeDefaultValueMorph("dry-run", createfmjhk61m0t5wa(apply1h50d5w1il1ihl, union70lvwf156dqqyNode), !1, {
+import { F as freeze, K as addMorphErrs, L as siteOf, P as failsWith, Q as copyOf, W as Traversal, Z as computeDefaultValueMorph, bt as info, et as failsVal, j as failsIn, lt as setOwnValue, mt as transformsValid, pt as transformedInApply, rt as missingTextOf, st as runtimeConfig, tt as keepOwn, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
+import { C as create1qlp00v14uo0jp, J as formatErrorMessage } from "../../chunks/core.js";
+import { D as union70lvwf156dqqyApply, E as union70lvwf156dqqyAllows, O as union70lvwf156dqqyNode, a as actionLogger, c as getGitHubGraphql, f as defineActionInputNames, k as union70lvwf156dqqyTransform, l as getGitHubOctokit, m as writeActionOutputs, p as parseActionInputs, u as getRepository, y as intersectionva77sf1b4nkweAllows } from "../../chunks/gh-actions.js";
+import { n as create1qjpmal167q2ol, r as apply1h50d5w1il1ihl } from "../../chunks/shared.js";
+// \0~arktype/defaultyrn90004f0c3o
+var defaultyrn90004f0c3o = computeDefaultValueMorph("dry-run", create1qjpmal167q2ol(apply1h50d5w1il1ihl, union70lvwf156dqqyNode), !1, {
 	alters: !0,
 	ctxMorph: !0,
 	tfs: !0
-}), intersection1om7fmd0dtmot2Allows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty", "Missing required input 'tag-name'.") : !failsWith(ctx, data, "domain", "a string", "Missing required input 'tag-name'."), intersectionils3g60n32bdeR1 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersectionils3g60n32bdeR3 = { m: siteOf("required", "a string", "Missing required input 'tag-name'.") }, intersectionils3g60n32bdeR8 = defaultabuxgn14bkvkh, intersectionils3g60n32bdeApply = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersectionils3g60n32bdeR1.m)) && (!("pull-requests" in data) || typeof data["pull-requests"] == "string" || !!ctx?._e && !failsVal(ctx, data, "pull-requests", "domain", "a string")) && (!("issues" in data) || typeof data.issues == "string" || !!ctx?._e && !failsVal(ctx, data, "issues", "domain", "a string")) && !failsIn(ctx, intersection1om7fmd0dtmot2Allows, data, "tag-name", ...missingTextOf(intersectionils3g60n32bdeR3.m)) && (!("release-url" in data) || typeof data["release-url"] == "string" || !!ctx?._e && !failsVal(ctx, data, "release-url", "domain", "a string")) && (!("comment-template" in data) || typeof data["comment-template"] == "string" || !!ctx?._e && !failsVal(ctx, data, "comment-template", "domain", "a string")) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optional1fwzlle1rytr73Apply = (data, ctx) => {
+}), intersection1om7fmd0dtmot2Allows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "non-empty", "Missing required input 'tag-name'.") : !failsWith(ctx, data, "domain", "a string", "Missing required input 'tag-name'."), intersectionils3g60n32bdeR1 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersectionils3g60n32bdeR3 = { m: siteOf("required", "a string", "Missing required input 'tag-name'.") }, intersectionils3g60n32bdeR8 = defaultyrn90004f0c3o, intersectionils3g60n32bdeApply = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersectionils3g60n32bdeR1.m)) && (!("pull-requests" in data) || typeof data["pull-requests"] == "string" || !!ctx?._e && !failsVal(ctx, data, "pull-requests", "domain", "a string")) && (!("issues" in data) || typeof data.issues == "string" || !!ctx?._e && !failsVal(ctx, data, "issues", "domain", "a string")) && !failsIn(ctx, intersection1om7fmd0dtmot2Allows, data, "tag-name", ...missingTextOf(intersectionils3g60n32bdeR3.m)) && (!("release-url" in data) || typeof data["release-url"] == "string" || !!ctx?._e && !failsVal(ctx, data, "release-url", "domain", "a string")) && (!("comment-template" in data) || typeof data["comment-template"] == "string" || !!ctx?._e && !failsVal(ctx, data, "comment-template", "domain", "a string")) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optional1fwzlle1rytr73Apply = (data, ctx) => {
 	if ("dry-run" in data) {
 		if (ctx.path.push("dry-run"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
 		else if (!union70lvwf156dqqyApply(data["dry-run"], ctx)) return ctx.path.pop(), !1;
@@ -32,11 +32,11 @@ var receive1lml3aw1w7afa2 = receiverOf("5u706g0u"), defaultabuxgn14bkvkh = compu
 	tApply: intersectionils3g60n32bde[1],
 	tTransform: intersectionils3g60n32bde[2],
 	allows: intersectionils3g60n32bde[0]
-}), created0 = createrp4f0d09qbxa5((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+}), actionInputSchema = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersectionils3g60n32bdeNode), actionInputSchema = ((p0, p1) => (receive1lml3aw1w7afa2(p0.token), created0))(sharedActionInputDefinition, actionBooleanSchema), actionInputNames = defineActionInputNames()([
+}, intersectionils3g60n32bdeNode), actionInputNames = defineActionInputNames()([
 	"token",
 	"pull-requests",
 	"issues",

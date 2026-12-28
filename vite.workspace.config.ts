@@ -128,6 +128,8 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
       platform: 'node',
       target: 'node24',
       clean: true,
+      deps:
+        packageName === 'release-drafter' ? { onlyBundle: false } : undefined,
       minify: false,
       sourcemap: false,
       outDir: resolve(workspaceRoot, 'dist'),

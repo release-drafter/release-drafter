@@ -123,6 +123,7 @@ jobs:
             package.json
             package-lock.json
             packages/*/package.json
+            packages/cli/src/index.ts
           reviewers: |
             jetersen
             cchanche
