@@ -16,6 +16,10 @@ import {
   redactToken,
   waitWithAbort,
 } from '@release-drafter/core/adapter'
+import {
+  type GitLabProjectDetailsCache,
+  getOrLoadProjectDetails,
+} from './project-details-cache.ts'
 import type {
   GitLabAdapterLimits,
   GitLabAdapterOptions,
@@ -49,13 +53,7 @@ export class GitLabHttpError extends ForgeHttpError {
   }
 }
 
-type CachedProjectDetails = {
-  promise: Promise<Expanded<GitLabProjectDetails>>
-  controller: AbortController
-  activeWaiters: number
-  settled: boolean
-}
-export type GitLabProjectDetailsCache = Map<string, CachedProjectDetails>
+export type { GitLabProjectDetailsCache } from './project-details-cache.ts'
 
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
 const requestMetadataFromRecord = (headers: HeadersRecord) => {
@@ -86,7 +84,6 @@ const hasNextPage = (response: Expanded<unknown[]>) =>
   /rel="next"/.test(response.headers.link ?? '')
 
 const GITLAB_MAX_PAGE_SIZE = 100
-const MAX_PROJECT_DETAILS_CACHE_SIZE = 1_000
 
 export class GitLabClient {
   readonly limits: GitLabAdapterLimits
@@ -349,76 +346,17 @@ export class GitLabClient {
     budget: RequestBudget,
     signal?: AbortSignal,
   ): Promise<Expanded<GitLabProjectDetails>> {
-    if (signal?.aborted) {
-      return Promise.reject(createAbortError(signal))
-    }
-    const cacheKey = `${this.apiUrl}\0${this.projectPath(project)}`
-    let entry = this.projectDetailsCache.get(cacheKey)
-    if (!entry) {
-      if (this.projectDetailsCache.size >= MAX_PROJECT_DETAILS_CACHE_SIZE) {
-        const oldestKey = this.projectDetailsCache.keys().next().value
-        if (oldestKey !== undefined) this.projectDetailsCache.delete(oldestKey)
-      }
-      const controller = new AbortController()
-      const created: CachedProjectDetails = {
-        controller,
-        activeWaiters: 0,
-        settled: false,
-        promise: Promise.resolve(undefined as never),
-      }
-      created.promise = this.request<GitLabProjectDetails>(
-        'GET',
-        this.projectPath(project),
-        budget,
-        { signal: controller.signal },
-      ).then(
-        (response) => {
-          created.settled = true
-          return response
-        },
-        (error: unknown) => {
-          created.settled = true
-          if (this.projectDetailsCache.get(cacheKey) === created) {
-            this.projectDetailsCache.delete(cacheKey)
-          }
-          throw error
-        },
-      )
-      // Prevent an unhandled rejection if all waiters abort before settlement.
-      void created.promise.catch(() => {})
-      this.projectDetailsCache.set(cacheKey, created)
-      entry = created
-    }
-    if (entry.settled) {
-      return entry.promise
-    }
-    entry.activeWaiters += 1
-    if (!signal) {
-      return entry.promise
-    }
-    return new Promise<Expanded<GitLabProjectDetails>>((resolve, reject) => {
-      const cleanup = () => {
-        signal.removeEventListener('abort', onAbort)
-      }
-      const onAbort = () => {
-        cleanup()
-        entry.activeWaiters -= 1
-        if (entry.activeWaiters === 0 && !entry.settled) {
-          entry.controller.abort(signal.reason)
-        }
-        reject(createAbortError(signal))
-      }
-      signal.addEventListener('abort', onAbort, { once: true })
-      entry.promise.then(
-        (response) => {
-          cleanup()
-          resolve(response)
-        },
-        (error: unknown) => {
-          cleanup()
-          reject(error)
-        },
-      )
+    return getOrLoadProjectDetails({
+      cache: this.projectDetailsCache,
+      cacheKey: `${this.apiUrl}\0${this.projectPath(project)}`,
+      signal,
+      load: (abortSignal) =>
+        this.request<GitLabProjectDetails>(
+          'GET',
+          this.projectPath(project),
+          budget,
+          { signal: abortSignal },
+        ),
     })
   }
 

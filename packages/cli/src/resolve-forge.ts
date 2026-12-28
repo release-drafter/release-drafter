@@ -8,8 +8,6 @@ import {
   sanitizeReleaseAssetName,
   trimTrailingSlashes,
 } from '@release-drafter/core'
-import { ForgejoAdapter } from '@release-drafter/forgejo-adapter'
-import { GiteaAdapter } from '@release-drafter/gitea-adapter'
 import {
   GitHubAdapter,
   type GitHubAdapterOptions,
@@ -20,9 +18,11 @@ import {
   type GitLabAdapterOptions,
   sanitizeGitLabPackageFileName,
 } from '@release-drafter/gitlab-adapter'
-import type {
-  RestAdapterLimits,
-  RestAdapterOptions,
+import {
+  ForgejoAdapter,
+  GiteaAdapter,
+  type RestAdapterLimits,
+  type RestAdapterOptions,
 } from '@release-drafter/rest-adapter'
 
 export type { GitLabAdapterLimits, RestAdapterLimits }

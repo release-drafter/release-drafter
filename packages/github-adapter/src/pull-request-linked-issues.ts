@@ -1,11 +1,42 @@
 import type { Issue, Logger, Repository } from '@release-drafter/core'
+import {
+  findErroredPullRequestNumbers,
+  loadPullRequestConnection,
+  wrapPullRequestResourceError,
+} from './pull-request-connection.ts'
 import { FindPullRequestLinkedIssuesDocument } from './types/github.graphql.generated.ts'
-import type { GraphLinkedIssue } from './types/github.ts'
-import { recoverPartialGraphqlData } from './utils/graphql.ts'
+import type { GraphLinkedIssue, GraphPullRequest } from './types/github.ts'
+import {
+  buildBatchedPullRequestQuery,
+  GRAPHQL_NODE_LIMIT_BUDGET,
+  recoverPartialGraphqlData,
+} from './utils/graphql.ts'
 import { normalizeIssue } from './utils/normalize.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
 
-export type PullRequestLinkedIssuesConnection = {
+const LINKED_ISSUES_PAGE_SIZE = 100
+const LINKED_ISSUE_LABELS_LIMIT = 100
+const LINKED_ISSUES_BATCH_SIZE = Math.min(
+  20,
+  Math.max(
+    1,
+    Math.floor(
+      GRAPHQL_NODE_LIMIT_BUDGET /
+        (1 + LINKED_ISSUES_PAGE_SIZE * (1 + LINKED_ISSUE_LABELS_LIMIT)),
+    ),
+  ),
+)
+
+type BatchedLinkedIssuesData = {
+  repository?: Record<
+    string,
+    {
+      closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
+    } | null
+  > | null
+}
+
+type PullRequestLinkedIssuesConnection = {
   pageInfo: {
     hasNextPage: boolean
     endCursor?: string | null
@@ -49,7 +80,7 @@ const isSkippedLinkedIssueNodeError = (
  * `FORBIDDEN` or `NOT_FOUND` on an individual linked issue node (for example,
  * a cross-repository issue in a private repository the token cannot read).
  */
-export const recoverPartialLinkedIssuesData = <
+const recoverPartialLinkedIssuesData = <
   T extends {
     repository?: Record<
       string,
@@ -77,7 +108,7 @@ export const recoverPartialLinkedIssuesData = <
   return recovered?.data ?? undefined
 }
 
-export const extractNormalizedIssues = (
+const extractNormalizedIssues = (
   nodes: Array<GraphLinkedIssue | null> | null | undefined,
 ): { issues: Issue[]; skippedCount: number } => {
   const issues: Issue[] = []
@@ -106,7 +137,7 @@ type PaginatedLinkedIssuesData = {
 }
 
 /** Lists closing linked issues for a pull request using paginated GraphQL. */
-export const findGitHubPullRequestLinkedIssues = async (
+const findGitHubPullRequestLinkedIssues = async (
   graphql: GitHubOctokit['graphql'],
   params: {
     repository: Repository
@@ -166,3 +197,104 @@ export const findGitHubPullRequestLinkedIssues = async (
   }
   return issues
 }
+
+const fetchLinkedIssuesBatch = async (params: {
+  graphql: GitHubOctokit['graphql']
+  logger: Logger
+  repository: Repository
+  numbers: readonly number[]
+  withIssueBody: boolean
+}): Promise<Array<{ number: number; items: Issue[]; nextCursor?: string }>> => {
+  const { graphql, logger, repository, numbers, withIssueBody } = params
+  const { query, variables } = buildBatchedPullRequestQuery({
+    operationName: 'findPullRequestsLinkedIssues',
+    repository,
+    numbers,
+    extraParams: ['$withIssueBody: Boolean!'],
+    extraVariables: { withIssueBody },
+    selection: `closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } }`,
+  })
+  let data: BatchedLinkedIssuesData
+  try {
+    data = await graphql(query, variables)
+  } catch (error) {
+    const recovered = recoverPartialLinkedIssuesData<BatchedLinkedIssuesData>(
+      error,
+      (segment) => /^pr\d+$/.test(segment),
+    )
+    if (recovered) {
+      data = recovered
+    } else {
+      const failedNumbers = findErroredPullRequestNumbers(error, numbers)
+      throw wrapPullRequestResourceError(
+        'linked issues',
+        failedNumbers.length > 0 ? failedNumbers : numbers,
+        error,
+      )
+    }
+  }
+  return numbers.map((number, index) => {
+    const closingIssues =
+      data?.repository?.[`pr${index}`]?.closingIssuesReferences
+    if (!closingIssues) {
+      throw wrapPullRequestResourceError(
+        'linked issues',
+        [number],
+        new Error('Query returned no pull request closing issues connection'),
+      )
+    }
+    const { issues: items, skippedCount } = extractNormalizedIssues(
+      closingIssues.nodes,
+    )
+    if (skippedCount > 0) {
+      logger.warning(
+        `Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? '' : 's'} for pull request #${number}.`,
+      )
+    }
+    if (closingIssues.pageInfo.hasNextPage) {
+      if (!closingIssues.pageInfo.endCursor) {
+        throw wrapPullRequestResourceError(
+          'linked issues',
+          [number],
+          new Error(
+            'Query returned no end cursor for the next pull request closing issues page',
+          ),
+        )
+      }
+      return { number, items, nextCursor: closingIssues.pageInfo.endCursor }
+    }
+    return { number, items }
+  })
+}
+
+export const loadGitHubLinkedIssues = (params: {
+  graphql: GitHubOctokit['graphql']
+  logger: Logger
+  repository: Repository
+  pullRequests: readonly GraphPullRequest[]
+  withIssueBody: boolean
+  concurrency: number
+}): Promise<Map<string, Issue[]>> =>
+  loadPullRequestConnection({
+    repository: params.repository,
+    pullRequests: params.pullRequests,
+    batchSize: LINKED_ISSUES_BATCH_SIZE,
+    concurrency: params.concurrency,
+    resource: 'linked issues',
+    fetchFirstPageBatch: (chunk) =>
+      fetchLinkedIssuesBatch({
+        graphql: params.graphql,
+        logger: params.logger,
+        repository: params.repository,
+        numbers: chunk,
+        withIssueBody: params.withIssueBody,
+      }),
+    fetchRemainingPages: (number, nextCursor) =>
+      findGitHubPullRequestLinkedIssues(params.graphql, {
+        repository: params.repository,
+        number,
+        withIssueBody: params.withIssueBody,
+        initialCursor: nextCursor,
+        logger: params.logger,
+      }),
+  })

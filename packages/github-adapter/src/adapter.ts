@@ -18,31 +18,27 @@ import type {
 import { noopLogger, stripBranchRefPrefix } from '@release-drafter/core'
 import {
   createEmptyChangeSet,
-  mapConcurrent,
   validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
 import { findGitHubClosedIssues } from './closed-issues.ts'
 import {
   backfillRecentPullRequestAssociations,
-  clampPullRequestLimit,
   findContradictoryCommitAssociations,
   findMatchingRecentMergedPullRequests,
   hasPullRequestAssociation,
-  maxCommitBatchSizeByNodeLimit,
   mergeGraphPullRequest,
   mergeStackPullRequestAssociations,
   performFinalAssociationRefresh,
   RECENT_PULL_REQUEST_LOOKBACK,
   waitForCommitAssociations,
 } from './commit-associations.ts'
+import { hydrateGitHubComparisonCommits } from './commit-hydration.ts'
 import { findGitHubNewContributors } from './new-contributors.ts'
-import { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
 import {
-  extractNormalizedIssues,
-  findGitHubPullRequestLinkedIssues,
-  type PullRequestLinkedIssuesConnection,
-  recoverPartialLinkedIssuesData,
-} from './pull-request-linked-issues.ts'
+  findGitHubPullRequestChangedFiles,
+  loadGitHubChangedFiles,
+} from './pull-request-files.ts'
+import { loadGitHubLinkedIssues } from './pull-request-linked-issues.ts'
 import {
   discoverGitHubPullRequestStacks,
   pullRequestKey,
@@ -50,8 +46,6 @@ import {
 import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
-  HydrateComparisonCommitsByIdsDocument,
-  HydrateComparisonCommitsDocument,
   ResolveCommitishDocument,
   ResolvePullRequestCommitishDocument,
 } from './types/github.graphql.generated.ts'
@@ -61,14 +55,6 @@ import type {
   GraphPullRequest,
   RepositoryConfigRequest,
 } from './types/github.ts'
-import {
-  buildBatchedPullRequestQuery,
-  chunkItems,
-  getGraphqlErrorPayload,
-  GRAPHQL_NODE_LIMIT_BUDGET,
-  recoverPartialGraphqlData,
-  toPullRequestFieldVariables,
-} from './utils/graphql.ts'
 import {
   normalizeCommit,
   normalizePullRequest,
@@ -83,79 +69,6 @@ import {
 
 const RELEASE_COUNT_LIMIT = 1000
 const DEFAULT_CONCURRENCY = 5
-const COMMIT_HYDRATION_BATCH_SIZE = 50
-const CHANGED_FILES_BATCH_SIZE = 20
-const LINKED_ISSUES_PAGE_SIZE = 100
-const LINKED_ISSUE_LABELS_LIMIT = 100
-const LINKED_ISSUES_BATCH_SIZE = Math.min(
-  20,
-  Math.max(
-    1,
-    Math.floor(
-      GRAPHQL_NODE_LIMIT_BUDGET /
-        (1 + LINKED_ISSUES_PAGE_SIZE * (1 + LINKED_ISSUE_LABELS_LIMIT)),
-    ),
-  ),
-)
-
-type PullRequestFilesConnection = {
-  pageInfo: { hasNextPage: boolean; endCursor?: string | null }
-  nodes?: Array<{ path?: string | null } | null> | null
-}
-
-const findErroredPullRequestNumbers = (
-  error: unknown,
-  numbers: readonly number[],
-): number[] => {
-  const payload = getGraphqlErrorPayload(error)
-  if (!payload) return []
-  const failed = new Set<number>()
-  for (const entry of payload.errors) {
-    const path =
-      typeof entry === 'object' && entry !== null && 'path' in entry
-        ? (entry as { path?: unknown }).path
-        : undefined
-    if (!Array.isArray(path) || path[0] !== 'repository') continue
-    const match = typeof path[1] === 'string' ? /^pr(\d+)$/.exec(path[1]) : null
-    const number = match ? numbers[Number(match[1])] : undefined
-    if (number !== undefined) failed.add(number)
-  }
-  return [...failed]
-}
-
-const recoverPartialCommitNodes = (
-  error: unknown,
-): Array<(GraphCommit & { __typename?: string }) | null> | undefined => {
-  const recovered = recoverPartialGraphqlData<{
-    nodes?: Array<(GraphCommit & { __typename?: string }) | null> | null
-  }>(
-    error,
-    ({ type, path }) =>
-      type === 'NOT_FOUND' && Array.isArray(path) && path[0] === 'nodes',
-  )
-  return recovered ? (recovered.data?.nodes ?? []) : undefined
-}
-
-const wrapPullRequestResourceError = (
-  resource: 'changed files' | 'linked issues',
-  numbers: readonly number[],
-  cause: unknown,
-) =>
-  new Error(
-    numbers.length === 1
-      ? `Failed to list ${resource} for pull request #${numbers[0]}.`
-      : `Failed to list ${resource} for pull requests ${numbers.map((number) => `#${number}`).join(', ')}.`,
-    { cause },
-  )
-
-type BatchedLinkedIssuesData = {
-  repository?: Record<
-    string,
-    {
-      closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
-    } | null
-  > | null
-}
 
 export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
@@ -313,10 +226,12 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     }
     const comparisonOids = comparisonCommits.map((commit) => commit.sha)
 
-    const graphCommits = await this.hydrateComparisonCommits(
-      params,
+    const graphCommits = await hydrateGitHubComparisonCommits({
+      graphql: this.graphql,
+      request: params,
       comparisonCommits,
-    )
+      concurrency: DEFAULT_CONCURRENCY,
+    })
     const commitsByOid = new Map(
       graphCommits.map((commit) => [commit.oid, commit]),
     )
@@ -517,14 +432,22 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       issues,
     ] = await Promise.all([
       params.includeChangedFiles
-        ? this.loadChangedFiles(repository, graphPullRequests)
+        ? loadGitHubChangedFiles({
+            graphql: this.graphql,
+            repository,
+            pullRequests: graphPullRequests,
+            concurrency: this.changedFilesConcurrency,
+          })
         : Promise.resolve(new Map<string, string[]>()),
       params.includeLinkedIssues
-        ? this.loadLinkedIssues(
+        ? loadGitHubLinkedIssues({
+            graphql: this.graphql,
+            logger: this.logger,
             repository,
-            graphPullRequests,
-            params.issueFields?.body ?? true,
-          )
+            pullRequests: graphPullRequests,
+            withIssueBody: params.issueFields?.body ?? true,
+            concurrency: DEFAULT_CONCURRENCY,
+          })
         : Promise.resolve(new Map<string, Issue[]>()),
       params.includeNewContributors
         ? findGitHubNewContributors({
@@ -577,136 +500,6 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     }
   }
 
-  private async hydrateComparisonCommits(
-    params: FindChangesRequest,
-    comparisonCommits: ReadonlyArray<{ sha: string; nodeId?: string }>,
-  ): Promise<GraphCommit[]> {
-    const nodeIds = comparisonCommits.flatMap((commit) =>
-      commit.nodeId ? [commit.nodeId] : [],
-    )
-    const comparisonOids = comparisonCommits.map((commit) => commit.sha)
-    if (nodeIds.length === comparisonCommits.length) {
-      const commits = await this.hydrateComparisonCommitsByNodeIds(
-        params,
-        comparisonOids,
-        nodeIds,
-      )
-      const commitsByOid = new Map(
-        commits.map((commit) => [commit.oid, commit]),
-      )
-      const missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid))
-      if (missingOids.length === 0) return commits
-      const fallbackCommits = await this.hydrateComparisonCommitsByHistory(
-        params,
-        missingOids,
-      )
-      for (const commit of fallbackCommits) {
-        commitsByOid.set(commit.oid, commit)
-      }
-      return [...commitsByOid.values()]
-    }
-    return this.hydrateComparisonCommitsByHistory(params, comparisonOids)
-  }
-
-  private async hydrateComparisonCommitsByNodeIds(
-    params: FindChangesRequest,
-    comparisonOids: string[],
-    nodeIds: string[],
-  ): Promise<GraphCommit[]> {
-    const needed = new Set(comparisonOids)
-    const found = new Map<string, GraphCommit>()
-    const pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit)
-    const batchSize = Math.min(
-      Math.max(1, params.historyLimit),
-      COMMIT_HYDRATION_BATCH_SIZE,
-      maxCommitBatchSizeByNodeLimit(pullRequestLimit),
-    )
-    const chunks = chunkItems(nodeIds, batchSize)
-    const pages = await mapConcurrent(
-      chunks,
-      DEFAULT_CONCURRENCY,
-      async (ids) => {
-        try {
-          const data: {
-            nodes?: Array<(GraphCommit & { __typename?: string }) | null> | null
-          } = await this.graphql(
-            HydrateComparisonCommitsByIdsDocument.toString(),
-            {
-              ids,
-              pullRequestLimit,
-              ...toPullRequestFieldVariables(params.pullRequestFields),
-            },
-          )
-          return data.nodes ?? []
-        } catch (error) {
-          const partialNodes = recoverPartialCommitNodes(error)
-          if (partialNodes) return partialNodes
-          throw error
-        }
-      },
-    )
-    for (const nodes of pages) {
-      for (const node of nodes) {
-        if (
-          node &&
-          (!node.__typename || node.__typename === 'Commit') &&
-          node.oid &&
-          needed.has(node.oid)
-        ) {
-          found.set(node.oid, node)
-        }
-      }
-    }
-    return [...found.values()]
-  }
-
-  private async hydrateComparisonCommitsByHistory(
-    params: FindChangesRequest,
-    comparisonOids: string[],
-  ): Promise<GraphCommit[]> {
-    const needed = new Set(comparisonOids)
-    const found = new Map<string, GraphCommit>()
-    let cursor: string | null = null
-    let shouldContinue = true
-    while (shouldContinue) {
-      const data: {
-        repository?: {
-          object?: {
-            __typename?: string
-            history?: {
-              pageInfo: { hasNextPage: boolean; endCursor?: string | null }
-              nodes?: Array<GraphCommit | null> | null
-            } | null
-          } | null
-        } | null
-      } = await this.graphql(HydrateComparisonCommitsDocument.toString(), {
-        name: params.repository.name,
-        owner: params.repository.owner,
-        headRef: `${params.comparison.headRef}^{commit}`,
-        cursor,
-        historyLimit: Math.min(Math.max(1, params.historyLimit), 100),
-        pullRequestLimit: clampPullRequestLimit(params.pullRequestLimit),
-        ...toPullRequestFieldVariables(params.pullRequestFields),
-      })
-      const object = data.repository?.object
-      if (object?.__typename !== 'Commit' || !object.history) {
-        throw new Error(
-          `GitHub GraphQL head ref ${params.comparison.headRef} did not resolve to a commit`,
-        )
-      }
-      for (const commit of object.history.nodes ?? []) {
-        if (commit && needed.has(commit.oid)) found.set(commit.oid, commit)
-      }
-      if (found.size === needed.size || !object.history.pageInfo.hasNextPage) {
-        shouldContinue = false
-        continue
-      }
-      cursor = object.history.pageInfo.endCursor ?? null
-      if (!cursor) shouldContinue = false
-    }
-    return [...found.values()]
-  }
-
   private collectRepositoryMergedPullRequests(
     commits: readonly GraphCommit[],
     repositoryName: string,
@@ -753,244 +546,6 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       this.stackQuerySupported = true
     }
     return result
-  }
-
-  private async loadPullRequestConnection<Item>(params: {
-    repository: Repository
-    pullRequests: readonly GraphPullRequest[]
-    batchSize: number
-    concurrency: number
-    resource: 'changed files' | 'linked issues'
-    fetchFirstPageBatch: (
-      numbers: readonly number[],
-    ) => Promise<Array<{ number: number; items: Item[]; nextCursor?: string }>>
-    fetchRemainingPages: (number: number, nextCursor: string) => Promise<Item[]>
-  }): Promise<Map<string, Item[]>> {
-    const {
-      repository,
-      pullRequests,
-      batchSize,
-      concurrency,
-      resource,
-      fetchFirstPageBatch,
-      fetchRemainingPages,
-    } = params
-    if (pullRequests.length === 0) return new Map()
-    const keyFor = (number: number) =>
-      `${repository.owner}/${repository.name}#${number}`
-    const chunks = chunkItems(
-      pullRequests.map((pullRequest) => pullRequest.number),
-      batchSize,
-    )
-    const firstPages = (
-      await mapConcurrent(chunks, concurrency, fetchFirstPageBatch)
-    ).flat()
-
-    const results = new Map<string, Item[]>()
-    const paginated: Array<{
-      number: number
-      items: Item[]
-      nextCursor: string
-    }> = []
-    for (const page of firstPages) {
-      if (page.nextCursor) {
-        paginated.push({
-          number: page.number,
-          items: page.items,
-          nextCursor: page.nextCursor,
-        })
-      } else {
-        results.set(keyFor(page.number), page.items)
-      }
-    }
-
-    if (paginated.length > 0) {
-      const remaining = await mapConcurrent(
-        paginated,
-        concurrency,
-        async ({ number, items, nextCursor }) => {
-          try {
-            const moreItems = await fetchRemainingPages(number, nextCursor)
-            return [keyFor(number), [...items, ...moreItems]] as [
-              string,
-              Item[],
-            ]
-          } catch (error) {
-            throw wrapPullRequestResourceError(resource, [number], error)
-          }
-        },
-      )
-      for (const [key, items] of remaining) {
-        results.set(key, items)
-      }
-    }
-    return results
-  }
-
-  private async fetchChangedFilesBatch(
-    repository: Repository,
-    numbers: readonly number[],
-  ): Promise<Array<{ number: number; items: string[]; nextCursor?: string }>> {
-    const { query, variables } = buildBatchedPullRequestQuery({
-      operationName: 'findPullRequestsChangedFiles',
-      repository,
-      numbers,
-      selection:
-        'files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } }',
-    })
-    let data: {
-      repository?: Record<
-        string,
-        { files?: PullRequestFilesConnection | null } | null
-      > | null
-    }
-    try {
-      data = await this.graphql(query, variables)
-    } catch (error) {
-      const failedNumbers = findErroredPullRequestNumbers(error, numbers)
-      throw wrapPullRequestResourceError(
-        'changed files',
-        failedNumbers.length > 0 ? failedNumbers : numbers,
-        error,
-      )
-    }
-    return numbers.map((number, index) => {
-      const files = data?.repository?.[`pr${index}`]?.files
-      if (!files) {
-        throw wrapPullRequestResourceError(
-          'changed files',
-          [number],
-          new Error('Query returned no pull request file connection'),
-        )
-      }
-      const items = (files.nodes ?? []).flatMap((file) =>
-        file?.path ? [file.path] : [],
-      )
-      if (files.pageInfo.hasNextPage) {
-        if (!files.pageInfo.endCursor) {
-          throw wrapPullRequestResourceError(
-            'changed files',
-            [number],
-            new Error(
-              'Query returned no end cursor for the next pull request file page',
-            ),
-          )
-        }
-        return { number, items, nextCursor: files.pageInfo.endCursor }
-      }
-      return { number, items }
-    })
-  }
-
-  private async loadChangedFiles(
-    repository: Repository,
-    pullRequests: GraphPullRequest[],
-  ): Promise<Map<string, string[]>> {
-    return this.loadPullRequestConnection({
-      repository,
-      pullRequests,
-      batchSize: CHANGED_FILES_BATCH_SIZE,
-      concurrency: this.changedFilesConcurrency,
-      resource: 'changed files',
-      fetchFirstPageBatch: (chunk) =>
-        this.fetchChangedFilesBatch(repository, chunk),
-      fetchRemainingPages: (number, nextCursor) =>
-        findGitHubPullRequestChangedFiles(this.graphql, {
-          repository,
-          number,
-          initialCursor: nextCursor,
-        }),
-    })
-  }
-
-  private async fetchLinkedIssuesBatch(
-    repository: Repository,
-    numbers: readonly number[],
-    withIssueBody: boolean,
-  ): Promise<Array<{ number: number; items: Issue[]; nextCursor?: string }>> {
-    const { query, variables } = buildBatchedPullRequestQuery({
-      operationName: 'findPullRequestsLinkedIssues',
-      repository,
-      numbers,
-      extraParams: ['$withIssueBody: Boolean!'],
-      extraVariables: { withIssueBody },
-      selection: `closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } }`,
-    })
-    let data: BatchedLinkedIssuesData
-    try {
-      data = await this.graphql(query, variables)
-    } catch (error) {
-      const recovered = recoverPartialLinkedIssuesData<BatchedLinkedIssuesData>(
-        error,
-        (segment) => /^pr\d+$/.test(segment),
-      )
-      if (recovered) {
-        data = recovered
-      } else {
-        const failedNumbers = findErroredPullRequestNumbers(error, numbers)
-        throw wrapPullRequestResourceError(
-          'linked issues',
-          failedNumbers.length > 0 ? failedNumbers : numbers,
-          error,
-        )
-      }
-    }
-    return numbers.map((number, index) => {
-      const closingIssues =
-        data?.repository?.[`pr${index}`]?.closingIssuesReferences
-      if (!closingIssues) {
-        throw wrapPullRequestResourceError(
-          'linked issues',
-          [number],
-          new Error('Query returned no pull request closing issues connection'),
-        )
-      }
-      const { issues: items, skippedCount } = extractNormalizedIssues(
-        closingIssues.nodes,
-      )
-      if (skippedCount > 0) {
-        this.logger.warning(
-          `Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? '' : 's'} for pull request #${number}.`,
-        )
-      }
-      if (closingIssues.pageInfo.hasNextPage) {
-        if (!closingIssues.pageInfo.endCursor) {
-          throw wrapPullRequestResourceError(
-            'linked issues',
-            [number],
-            new Error(
-              'Query returned no end cursor for the next pull request closing issues page',
-            ),
-          )
-        }
-        return { number, items, nextCursor: closingIssues.pageInfo.endCursor }
-      }
-      return { number, items }
-    })
-  }
-
-  private async loadLinkedIssues(
-    repository: Repository,
-    pullRequests: GraphPullRequest[],
-    withIssueBody: boolean,
-  ): Promise<Map<string, Issue[]>> {
-    return this.loadPullRequestConnection({
-      repository,
-      pullRequests,
-      batchSize: LINKED_ISSUES_BATCH_SIZE,
-      concurrency: DEFAULT_CONCURRENCY,
-      resource: 'linked issues',
-      fetchFirstPageBatch: (chunk) =>
-        this.fetchLinkedIssuesBatch(repository, chunk, withIssueBody),
-      fetchRemainingPages: (number, nextCursor) =>
-        findGitHubPullRequestLinkedIssues(this.graphql, {
-          repository,
-          number,
-          withIssueBody,
-          initialCursor: nextCursor,
-          logger: this.logger,
-        }),
-    })
   }
 
   async findPullRequestChangedFiles(params: {

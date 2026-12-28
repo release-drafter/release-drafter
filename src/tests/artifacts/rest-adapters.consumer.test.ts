@@ -45,13 +45,7 @@ describe('built REST adapter declarations', { concurrent: false }, () => {
       '@release-drafter',
     )
     mkdirSync(scopeDirectory, { recursive: true })
-    for (const packageDirectory of [
-      'core',
-      'rest-adapter',
-      'gitea-adapter',
-      'forgejo-adapter',
-      'gitlab-adapter',
-    ]) {
+    for (const packageDirectory of ['core', 'rest-adapter', 'gitlab-adapter']) {
       symlinkSync(
         join(repositoryRoot, 'packages', packageDirectory),
         join(scopeDirectory, packageDirectory),
@@ -70,21 +64,17 @@ describe('built REST adapter declarations', { concurrent: false }, () => {
       `
         import type { ForgeAdapter } from '@release-drafter/core'
         import {
+          ForgejoAdapter,
+          GiteaAdapter,
           createGitHubCompatibleRestAdapter,
           createRestEndpoints,
           defaultRestAdapterLimits,
+          forgejoProfile,
+          giteaProfile,
           type RestAdapterLimits,
           type RestAdapterOptions,
           type RestForgeProfile,
         } from '@release-drafter/rest-adapter'
-        import {
-          GiteaAdapter,
-          giteaProfile,
-        } from '@release-drafter/gitea-adapter'
-        import {
-          ForgejoAdapter,
-          forgejoProfile,
-        } from '@release-drafter/forgejo-adapter'
         import {
           GitLabAdapter,
           defaultGitLabAdapterLimits,

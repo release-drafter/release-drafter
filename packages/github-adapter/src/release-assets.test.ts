@@ -919,6 +919,10 @@ describe('GitHub release assets', () => {
       expect(listSignal?.aborted).toBe(true)
 
       // When b.zip fails before a.zip, the error for a.zip (earlier index) wins deterministically.
+      let releaseAStarted!: () => void
+      const aStarted = new Promise<void>((resolve) => {
+        releaseAStarted = resolve
+      })
       let releaseBFail!: () => void
       const bFailed = new Promise<void>((resolve) => {
         releaseBFail = resolve
@@ -928,9 +932,11 @@ describe('GitHub release assets', () => {
         .mockImplementation((async (options: { url?: string }) => {
           const name = new URL(options.url ?? '').searchParams.get('name') ?? ''
           if (name === 'b.zip') {
+            await aStarted
             releaseBFail()
             throw Object.assign(new Error('Failure B'), { status: 422 })
           }
+          releaseAStarted()
           await bFailed
           throw Object.assign(new Error('Failure A'), { status: 422 })
         }) as unknown as typeof octokit.request)

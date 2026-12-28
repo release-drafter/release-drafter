@@ -250,8 +250,8 @@ in `images.ts`.
 The CI forge conformance jobs run the matrix for changes to these inputs:
 
 - Source or TypeScript configurations in the core, public package, or adapters
-  (`github-adapter`, `rest-adapter`, `gitea-adapter`, `forgejo-adapter`, and
-  `gitlab-adapter`). Source scope uses package directories so new shared helpers
+  (`github-adapter`, `rest-adapter`, and `gitlab-adapter`). Source scope uses
+  package directories so new shared helpers
   are included automatically. Unit tests and the public CLI entrypoint are excluded.
 - The conformance suites and fixtures under `src/tests/integration/forge-conformance`
   and `src/tests/integration/gitlab`, excluding the mocked GitHub unit suite.
