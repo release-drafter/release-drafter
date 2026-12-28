@@ -341,6 +341,7 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
         includeChangedFiles: true,
         includeNewContributors: true,
         expectedCommitOids: [pull.merge_commit_sha],
+        expectedCommitParentCounts: { [pull.merge_commit_sha]: 1 },
         expectedPullRequests: [
           {
             number: pull.number,

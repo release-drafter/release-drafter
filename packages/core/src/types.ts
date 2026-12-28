@@ -42,6 +42,7 @@ export type Commit = {
   authoredAt?: string
   committedAt?: string
   message?: string
+  parentCount?: number
   author?: CommitAuthor | null
   authors?: (CommitAuthor | null)[] | null
   /**
@@ -247,6 +248,7 @@ export type ParsedConfig = Omit<
   | 'categories'
   | 'group-changes'
   | 'change-authors-exclude-bots'
+  | 'change-authors-exclude-merge-commits'
 > & {
   commitish: string
   latest: LatestReleaseSetting
@@ -255,6 +257,7 @@ export type ParsedConfig = Omit<
   categories: ParsedCategory[]
   'group-changes'?: ParsedGroupChange[]
   'change-authors-exclude-bots'?: boolean
+  'change-authors-exclude-merge-commits'?: boolean
 }
 
 export type ReleaseInput = {

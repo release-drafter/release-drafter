@@ -92,6 +92,7 @@ export interface Commit {
   authoredAt?: string
   committedAt?: string
   message?: string
+  parentCount?: number
   author?: CommitAuthor | null
   authors?: (CommitAuthor | null)[] | null
   /**
@@ -352,6 +353,7 @@ export interface DraftReleaseConfig {
   'commit-template'?: string
   'change-author-template': string
   'change-authors-exclude-bots'?: boolean
+  'change-authors-exclude-merge-commits'?: boolean
   'change-authors-separator': string
   'change-authors-final-separator'?: string
   'change-title-escapes'?: string

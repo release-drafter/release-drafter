@@ -23,6 +23,7 @@ type ChangeConfig = Pick<
   | 'change-body-escapes'
   | 'replacers'
   | 'change-authors-exclude-bots'
+  | 'change-authors-exclude-merge-commits'
   | 'change-author-template'
   | 'change-authors-separator'
   | 'change-authors-final-separator'
@@ -163,6 +164,8 @@ export const changeToString = (params: {
               pullRequests: groupPullRequests,
               serverUrl: params.serverUrl,
               excludeBots: config['change-authors-exclude-bots'],
+              excludeMergeCommits:
+                config['change-authors-exclude-merge-commits'],
               noAuthorsTemplate,
               authorTemplate,
               authorsSeparator: config['change-authors-separator'],

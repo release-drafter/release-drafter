@@ -102,6 +102,46 @@ describe('resolved tag in release bodies', () => {
     )
   })
 
+  it('filters merge commit authors from $CHANGE_AUTHORS while retaining PR authors and contributor credit', async () => {
+    const payload = await buildPayload({
+      config: {
+        template: '$CHANGES\n$CONTRIBUTORS',
+        'change-template': '$CHANGE_TITLE: $CHANGE_AUTHOR | $CHANGE_AUTHORS',
+        'change-authors-exclude-merge-commits': true,
+      },
+      commits: [
+        {
+          oid: 'feature',
+          parentCount: 1,
+          associationStatus: 'associated',
+          associatedPullRequests: [
+            { number: 10, baseRepository: 'example/repo' },
+          ],
+          author: { login: 'bob' },
+        },
+        {
+          oid: 'merge-10',
+          parentCount: 2,
+          associationStatus: 'associated',
+          author: { login: 'maintainer' },
+        },
+      ],
+      pullRequests: [
+        {
+          number: 10,
+          title: 'Add widget',
+          baseRepository: 'example/repo',
+          author: { login: 'alice' },
+          mergeCommitOid: 'merge-10',
+          mergedAt: '2026-01-02',
+        },
+      ],
+    })
+    expect(payload.body).toBe(
+      'Add widget: alice | @alice, @bob\n@alice, @bob and @maintainer',
+    )
+  })
+
   it('expands placeholders introduced by scoped replacements only after escaping and global replacements', async () => {
     const payload = await buildPayload({
       config: {

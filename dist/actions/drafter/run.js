@@ -396,7 +396,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			});
 		}
 	};
-	for (let commit of commits) if (includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey$1(pullRequest)))) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
+	for (let commit of commits) if ((includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey$1(pullRequest)))) && !(params.excludeMergeCommits && (commit.parentCount ?? 0) > 1)) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
 	for (let commit of directCommits) for (let author of commitAuthors(commit)) addAuthor(author);
 	for (let pullRequest of pullRequests) if (pullRequest.author) {
 		let isBot = pullRequest.author.type === "Bot", login = normalizeLogin(pullRequest.author.login, isBot);
@@ -519,6 +519,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 				pullRequests: groupPullRequests,
 				serverUrl: params.serverUrl,
 				excludeBots: config["change-authors-exclude-bots"],
+				excludeMergeCommits: config["change-authors-exclude-merge-commits"],
 				noAuthorsTemplate,
 				authorTemplate,
 				authorsSeparator: config["change-authors-separator"],
@@ -1572,6 +1573,7 @@ ${renderTemplate({
 	authoredAt: commit.authoredDate,
 	committedAt: commit.committedDate,
 	message: commit.message,
+	...typeof commit.parents?.totalCount == "number" ? { parentCount: commit.parents.totalCount } : {},
 	author: commit.author ? {
 		name: commit.author.name,
 		login: commit.author.user?.login,

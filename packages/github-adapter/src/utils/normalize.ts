@@ -55,6 +55,9 @@ export const normalizeCommit = (commit: GraphCommit): Commit => ({
   authoredAt: commit.authoredDate,
   committedAt: commit.committedDate,
   message: commit.message,
+  ...(typeof commit.parents?.totalCount === 'number'
+    ? { parentCount: commit.parents.totalCount }
+    : {}),
   author: commit.author
     ? {
         name: commit.author.name,

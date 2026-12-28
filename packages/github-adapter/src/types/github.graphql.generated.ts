@@ -9224,7 +9224,7 @@ export type WorkflowsParametersInput = {
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
-export type AdapterCommitFieldsFragment = { id: string, oid: string, url: string, authoredDate: string, committedDate: string, message: string, author: { name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null, authors: { nodes: Array<{ name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null> | null }, associatedPullRequests: { totalCount: number, nodes: Array<{ title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, author:
+export type AdapterCommitFieldsFragment = { id: string, oid: string, url: string, authoredDate: string, committedDate: string, message: string, parents: { totalCount: number }, author: { name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null, authors: { nodes: Array<{ name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null> | null }, associatedPullRequests: { totalCount: number, nodes: Array<{ title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, author:
         | { __typename: 'Bot', login: string, url: string }
         | { __typename: 'EnterpriseUserAccount', login: string, url: string }
         | { __typename: 'Mannequin', login: string, url: string }
@@ -9304,7 +9304,7 @@ export type HydrateComparisonCommitsByIdsQuery = { nodes: Array<
     | { __typename: 'ClosedEvent' }
     | { __typename: 'CodeOfConduct' }
     | { __typename: 'CommentDeletedEvent' }
-    | { __typename: 'Commit', id: string, oid: string, url: string, authoredDate: string, committedDate: string, message: string, author: { name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null, authors: { nodes: Array<{ name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null> | null }, associatedPullRequests: { totalCount: number, nodes: Array<{ title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, author:
+    | { __typename: 'Commit', id: string, oid: string, url: string, authoredDate: string, committedDate: string, message: string, parents: { totalCount: number }, author: { name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null, authors: { nodes: Array<{ name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null> | null }, associatedPullRequests: { totalCount: number, nodes: Array<{ title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, author:
             | { __typename: 'Bot', login: string, url: string }
             | { __typename: 'EnterpriseUserAccount', login: string, url: string }
             | { __typename: 'Mannequin', login: string, url: string }
@@ -9589,7 +9589,7 @@ export type HydrateComparisonCommitsQueryVariables = Exact<{
 
 export type HydrateComparisonCommitsQuery = { repository: { object:
       | { __typename: 'Blob' }
-      | { __typename: 'Commit', history: { pageInfo: { hasNextPage: boolean, endCursor: string | null }, nodes: Array<{ id: string, oid: string, url: string, authoredDate: string, committedDate: string, message: string, author: { name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null, authors: { nodes: Array<{ name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null> | null }, associatedPullRequests: { totalCount: number, nodes: Array<{ title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, author:
+      | { __typename: 'Commit', history: { pageInfo: { hasNextPage: boolean, endCursor: string | null }, nodes: Array<{ id: string, oid: string, url: string, authoredDate: string, committedDate: string, message: string, parents: { totalCount: number }, author: { name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null, authors: { nodes: Array<{ name: string | null, email: string | null, avatarUrl: string, user: { __typename: 'User', login: string, url: string } | null } | null> | null }, associatedPullRequests: { totalCount: number, nodes: Array<{ title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, author:
                   | { __typename: 'Bot', login: string, url: string }
                   | { __typename: 'EnterpriseUserAccount', login: string, url: string }
                   | { __typename: 'Mannequin', login: string, url: string }
@@ -9704,6 +9704,9 @@ export const AdapterCommitFieldsFragmentDoc = /*#__PURE__*/ new TypedDocumentStr
   authoredDate
   committedDate
   message
+  parents {
+    totalCount
+  }
   author {
     name
     email
@@ -9830,6 +9833,9 @@ export const HydrateComparisonCommitsByIdsDocument = /*#__PURE__*/ new TypedDocu
   authoredDate
   committedDate
   message
+  parents {
+    totalCount
+  }
   author {
     name
     email
@@ -9909,6 +9915,9 @@ export const HydrateComparisonCommitsDocument = /*#__PURE__*/ new TypedDocumentS
   authoredDate
   committedDate
   message
+  parents {
+    totalCount
+  }
   author {
     name
     email

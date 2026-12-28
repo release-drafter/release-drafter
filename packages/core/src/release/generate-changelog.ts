@@ -24,6 +24,7 @@ export const generateChangeLog = (params: {
     | 'commit-template'
     | 'change-author-template'
     | 'change-authors-exclude-bots'
+    | 'change-authors-exclude-merge-commits'
     | 'change-authors-separator'
     | 'change-authors-final-separator'
     | 'category-template'

@@ -178,6 +178,10 @@ export const startGitLabFixture = async (): Promise<GitLabFixture> => {
           includeChangedFiles: true,
           includeNewContributors: true,
           expectedCommitOids: [seed.headCommit, seed.mergeCommit],
+          expectedCommitParentCounts: {
+            [seed.headCommit]: 1,
+            [seed.mergeCommit]: 2,
+          },
           expectedPullRequests: [
             {
               number: seed.mergeRequestNumber,

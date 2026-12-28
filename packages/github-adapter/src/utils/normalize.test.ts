@@ -98,4 +98,18 @@ describe('incomplete GitHub GraphQL responses', () => {
     ])
     expect(input.associatedPullRequests?.nodes?.[1]?.title).toBe('Change')
   })
+
+  it.each([
+    [{ totalCount: 0 }, 0],
+    [{ totalCount: 1 }, 1],
+    [{ totalCount: 2 }, 2],
+    [{ totalCount: null }, undefined],
+    [{}, undefined],
+    [null, undefined],
+    [undefined, undefined],
+  ])('normalizes commit parentCount from parents %j', (parents, expected) => {
+    const result = normalizeCommit({ oid: 'sha', parents })
+    expect(result.parentCount).toBe(expected)
+    expect('parentCount' in result).toBe(expected !== undefined)
+  })
 })

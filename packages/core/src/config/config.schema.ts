@@ -417,6 +417,10 @@ export const configSchema = plainObject.and(
      */
     'change-authors-exclude-bots?': 'boolean',
     /**
+     * Exclude merge commit authors from `$CHANGE_AUTHORS`. Pull request authors are always retained.
+     */
+    'change-authors-exclude-merge-commits?': 'boolean',
+    /**
      * The separator to use between authors in `$CHANGE_AUTHORS`.
      */
     'change-authors-separator?': 'string',
@@ -550,6 +554,7 @@ export const configSchemaDefaults = {
   'change-template': '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
   'change-author-template': '$AUTHOR_MENTION',
   'change-authors-exclude-bots': false,
+  'change-authors-exclude-merge-commits': false,
   'change-authors-separator': ', ',
   'no-changes-template': '* No changes',
   'version-template': '$MAJOR.$MINOR.$PATCH$PRERELEASE',
@@ -651,6 +656,9 @@ export const applyConfigDefaults = (raw: RawConfig) => {
     'change-authors-exclude-bots':
       raw['change-authors-exclude-bots'] ??
       configSchemaDefaults['change-authors-exclude-bots'],
+    'change-authors-exclude-merge-commits':
+      raw['change-authors-exclude-merge-commits'] ??
+      configSchemaDefaults['change-authors-exclude-merge-commits'],
     'change-authors-separator':
       raw['change-authors-separator'] ??
       configSchemaDefaults['change-authors-separator'],

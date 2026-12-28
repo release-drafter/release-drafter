@@ -298,6 +298,10 @@
       "type": "boolean",
       "default": false
     },
+    "change-authors-exclude-merge-commits": {
+      "type": "boolean",
+      "default": false
+    },
     "change-authors-final-separator": {
       "type": "string"
     },

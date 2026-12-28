@@ -88,6 +88,7 @@ export type RestCommit = {
   sha?: string
   created?: string | null
   html_url?: string | null
+  parents?: Array<{ sha?: string }> | null
   author?: RestUser | null
   commit?: {
     message?: string | null

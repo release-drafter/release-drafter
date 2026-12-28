@@ -1822,4 +1822,41 @@ describe('GitLabAdapter', () => {
     ).rejects.toThrow('request limit of 2 was exceeded')
     expect(fetch).toHaveBeenCalledTimes(2)
   })
+
+  it('populates parentCount from commit parent_ids when present', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const urlPath = pathOf(input)
+      if (urlPath.includes('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [
+            { ...commit('root', '2026-01-01'), parent_ids: [] },
+            { ...commit('single', '2026-01-02'), parent_ids: ['root'] },
+            {
+              ...commit('merge', '2026-01-03'),
+              parent_ids: ['single', 'branch'],
+            },
+            { ...commit('unknown', '2026-01-04'), parent_ids: null },
+          ],
+        })
+      }
+      if (urlPath.includes('/merge_requests')) {
+        return json([])
+      }
+      throw new Error(`Unexpected ${urlPath}`)
+    })
+
+    const result = await adapter(fetch).findChanges(request())
+    const byOid = new Map(
+      result.commits.map((entry) => [entry.oid, entry.parentCount]),
+    )
+    expect(byOid.get('root')).toBe(0)
+    expect(byOid.get('single')).toBe(1)
+    expect(byOid.get('merge')).toBe(2)
+    expect(byOid.get('unknown')).toBeUndefined()
+    expect(
+      'parentCount' in
+        (result.commits.find((entry) => entry.oid === 'unknown') ?? {}),
+    ).toBe(false)
+  })
 })

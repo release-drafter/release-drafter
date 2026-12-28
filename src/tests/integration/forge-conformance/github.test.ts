@@ -117,6 +117,7 @@ const graphqlImplementation = async (
                 oid: 'merge-oid',
                 committedDate: '2026-08-04T00:00:00Z',
                 message: 'Merge pull request #7',
+                parents: { totalCount: 2 },
                 author: {
                   name: 'Octo Cat',
                   user: { login: 'octocat' },
@@ -213,6 +214,7 @@ defineForgeAdapterConformance({
       includeChangedFiles: false,
       includeNewContributors: false,
       expectedCommitOids: ['merge-oid'],
+      expectedCommitParentCounts: { 'merge-oid': 2 },
       expectedPullRequests: [
         {
           number: 7,

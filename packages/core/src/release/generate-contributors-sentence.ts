@@ -91,6 +91,7 @@ export const generateAuthorsSentence = (params: {
   serverUrl: string
   excludeContributors?: string[]
   excludeBots?: boolean
+  excludeMergeCommits?: boolean
   noAuthorsTemplate?: string
   authorTemplate?: string
   authorsSeparator?: string
@@ -143,6 +144,9 @@ export const generateAuthorsSentence = (params: {
           includedPullRequestKeys.has(pullRequestKey(pullRequest)),
       )
     ) {
+      continue
+    }
+    if (params.excludeMergeCommits && (commit.parentCount ?? 0) > 1) {
       continue
     }
 
