@@ -1,4 +1,4 @@
-import { $ as intersectionovbqhc0t5nbksAllows, Et as ThrownIssues, Ft as listedIssue, G as describeTarget, Gt as createPathMatcher, Jt as stringToRegex, Kt as createLabelMatcher, Mt as describePredicate, Nt as failsVal, Q as intersectionjwoce80uu70f1Allows, Qt as info, Tt as Issues, U as parseCategories, Vt as silentCtx, W as ConfigLoadError, Yt as stringToStatelessRegex, Z as applyConfigDefaults, _t as failsKeyWith, at as hole1rmk9hu1qbyv9h, ct as checkDigest, et as intersection5et56k08qt8isAllows, gt as failsIn, ht as failsBranches, it as unionmzsp1a11bklzeAllows, mt as failsAt, n as ConfigError, qt as validateConfigLabelPatterns, r as describeConfigTarget, rt as create1vh395w0jelxgl, t as composeConfigGet, tt as plainObject, ut as checkHeld, vt as failsListed, xt as siteOf, yt as failsWith } from "./config.js";
+import { $ as intersectionovbqhc0t5nbksAllows, Et as ThrownIssues, Ft as listedIssue, G as describeTarget, Gt as createPathMatcher, H as ConfigLoadError, Jt as stringToRegex, Kt as createLabelMatcher, Mt as describePredicate, Nt as failsVal, Q as intersectionjwoce80uu70f1Allows, Qt as info, Tt as Issues, Vt as silentCtx, W as parseCategories, Yt as stringToStatelessRegex, Z as applyConfigDefaults, _t as failsKeyWith, at as hole1rmk9hu1qbyv9h, ct as checkDigest, et as intersection5et56k08qt8isAllows, gt as failsIn, ht as failsBranches, it as unionmzsp1a11bklzeAllows, mt as failsAt, n as ConfigError, qt as validateConfigLabelPatterns, r as describeConfigTarget, rt as create1vh395w0jelxgl, t as composeConfigGet, tt as plainObject, ut as checkHeld, vt as failsListed, xt as siteOf, yt as failsWith } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function joinOr(parts) {
@@ -367,7 +367,7 @@ var CommitParser = class {
 }, matchesCategoryCondition = (condition, pullRequest) => {
 	let actualLabels = unique(getPullRequestLabels(pullRequest));
 	return matchesChangeType(condition, pullRequest) && matchesPullRequestLabels(condition, actualLabels) && matchesExcludedLabels(condition, actualLabels) && matchesPullRequestPaths(condition, pullRequest) && matchesConventionalTitle(condition, pullRequest);
-}, matchesCategory = (category, pullRequest) => category.when.length === 0 || category.when.some((condition) => matchesCategoryCondition(condition, pullRequest)), matchCategoryConditions = (category, pullRequest) => {
+}, matchCategoryConditions = (category, pullRequest) => {
 	if (category.when.length === 0) return {
 		matched: !0,
 		matchedConditions: []
@@ -392,9 +392,16 @@ var CommitParser = class {
 		matchedConditions,
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
-}, evaluateCategories = (pullRequest, categories) => {
+}, partitionCategories = (categories) => {
 	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
 	for (let category of categories) category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
+	return {
+		preIncludes,
+		preExcludes,
+		changelogCategories,
+		versionResolverCategories
+	};
+}, evaluatePreCategories = (pullRequest, preIncludes, preExcludes) => {
 	let matchedConditions = [], matchedPreIncludeCount = 0;
 	for (let category of preIncludes) {
 		let result = matchCategoryConditions(category, pullRequest);
@@ -405,7 +412,13 @@ var CommitParser = class {
 		let result = matchCategoryConditions(category, pullRequest);
 		result.matched && (excluded = !0, matchedConditions.push(...result.matchedConditions));
 	}
-	let included = includedByPrecondition && !excluded, changelog = included ? selectCategories(changelogCategories, pullRequest) : {
+	return {
+		included: includedByPrecondition && !excluded,
+		excluded,
+		matchedConditions
+	};
+}, evaluatePartitionedCategories = (pullRequest, partitioned) => {
+	let { preIncludes, preExcludes, changelogCategories, versionResolverCategories } = partitioned, { included, excluded, matchedConditions } = evaluatePreCategories(pullRequest, preIncludes, preExcludes), changelog = included ? selectCategories(changelogCategories, pullRequest) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
@@ -415,15 +428,15 @@ var CommitParser = class {
 		usedFallback: !1
 	};
 	matchedConditions.push(...changelog.matchedConditions, ...version.matchedConditions);
-	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), actualLabels = unique(getPullRequestLabels(pullRequest)), matchedLabels = unique(matchedConditions.flatMap((condition) => {
-		if (condition.labels.length === 0) return [];
-		let matchers = getLabelMatchers(condition);
-		return actualLabels.filter((label) => matchers.some((matcher) => matcher(label)));
-	})).sort();
+	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), actualLabels = unique(getPullRequestLabels(pullRequest));
 	return {
 		included,
 		excluded,
-		matchedLabels,
+		matchedLabels: unique(matchedConditions.flatMap((condition) => {
+			if (condition.labels.length === 0) return [];
+			let matchers = getLabelMatchers(condition);
+			return actualLabels.filter((label) => matchers.some((matcher) => matcher(label)));
+		})).sort(),
 		changelogCategories: changelog.categories,
 		versionResolverCategories: version.categories,
 		usedChangelogFallback: changelog.usedFallback,
@@ -431,12 +444,12 @@ var CommitParser = class {
 		fallbackOnly: included && (changelog.categories.length > 0 || version.categories.length > 0) && changelog.categories.every((category) => category.when.length === 0) && version.categories.every((category) => category.when.length === 0),
 		versionIncrement: highest
 	};
-}, evaluateChanges = (changes, categories) => new Map(changes.map((change) => [change, evaluateCategories(changeForCategory(change), categories)])), isIncludedByPreCategories = (pullRequest, categories) => {
-	let hasPreInclude = !1, matchedPreInclude = !1;
-	for (let category of categories) category.type === "pre-include" && (hasPreInclude = !0, !matchedPreInclude && matchesCategory(category, pullRequest) && (matchedPreInclude = !0));
-	if (hasPreInclude && !matchedPreInclude) return !1;
-	for (let category of categories) if (category.type === "pre-exclude" && matchesCategory(category, pullRequest)) return !1;
-	return !0;
+}, evaluateCategories = (pullRequest, categories) => evaluatePartitionedCategories(pullRequest, partitionCategories(categories)), evaluateChanges = (changes, categories) => {
+	let partitioned = partitionCategories(categories);
+	return new Map(changes.map((change) => [change, evaluatePartitionedCategories(changeForCategory(change), partitioned)]));
+}, isIncludedByPreCategories = (pullRequest, categories) => {
+	let { preIncludes, preExcludes } = partitionCategories(categories);
+	return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included;
 }, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => isIncludedByPreCategories(changeForCategory(change), categories)), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
 		case "legacy":
@@ -585,18 +598,7 @@ var CommitParser = class {
 }, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
-}, created0 = create1vh395w0jelxgl(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), created1 = create1vh395w0jelxgl(intersectionow2dlu0h9hw3hAllows, intersectionow2dlu0h9hw3hApply), created2 = create1vh395w0jelxgl(intersectionlg52om1gq634aAllows, intersectionlg52om1gq634aApply), created8 = create1vh395w0jelxgl(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), created9 = create1vh395w0jelxgl(intersection1hdj7kw07nmp3yAllows, intersection1hdj7kw07nmp3yApply), factory0 = (p0) => (checkHeld(p0), created0), factory1 = (p0, p1) => (checkHeld(p1), checkHeld(p0), created1), factory2 = (p0, p1) => (checkHeld(p1), checkHeld(p0), created2), factory3 = (p0) => (checkHeld(p0), created8), factory4 = (p0, p1, p2, p3) => (checkHeld(p1), checkHeld(p2), checkHeld(p0), checkDigest(p3, "uj7l3sfgmv"), created9), conventionalObjectSchema = factory0(plainObject), changeConditionSchema = factory1(plainObject, conventionalObjectSchema), categorySchema = factory2(plainObject, changeConditionSchema), versionResolverSchema = factory3(plainObject), configSchema = factory4(plainObject, categorySchema, versionResolverSchema, commonConfigDefinition), validateDrafterConfig = (rawConfig, targets = []) => {
-	let location = targets.length > 0 ? ` rooted at ${describeTarget(targets[0])}` : "", parsed = configSchema(rawConfig);
-	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
-${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
-	let labelPatternErrors = validateConfigLabelPatterns(parsed);
-	if (labelPatternErrors.length > 0) {
-		let summary = labelPatternErrors.join("\n");
-		throw new ConfigLoadError(`Invalid merged config${location}:
-${summary}`, "schema", targets, void 0, summary);
-	}
-	return applyConfigDefaults(parsed);
-}, LETTER_DASH_NUMBER = "[a-zA-Z0-9-]", NUMERIC_IDENTIFIER = String.raw`0|[1-9]\d*`, NUMERIC_IDENTIFIER_LOOSE = String.raw`\d+`, NON_NUMERIC_IDENTIFIER = String.raw`\d*[a-zA-Z-]${LETTER_DASH_NUMBER}*`, MAIN_VERSION = String.raw`(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})`, MAIN_VERSION_LOOSE = String.raw`(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE_IDENTIFIER = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER})`, PRERELEASE_IDENTIFIER_LOOSE = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE = String.raw`(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))`, PRERELEASE_LOOSE = String.raw`(?:-?(${PRERELEASE_IDENTIFIER_LOOSE}(?:\.${PRERELEASE_IDENTIFIER_LOOSE})*))`, BUILD_IDENTIFIER = `${LETTER_DASH_NUMBER}+`, BUILD = String.raw`(?:\+(${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*))`, FULL_PLAIN = `v?${MAIN_VERSION}${PRERELEASE}?${BUILD}?`, LOOSE_PLAIN = String.raw`[v=\s]*${MAIN_VERSION_LOOSE}${PRERELEASE_LOOSE}?${BUILD}?`, GREATER_LESS_THAN = "((?:<|>)?=?)", XRANGE_IDENTIFIER = String.raw`${NUMERIC_IDENTIFIER}|x|X|\*`, XRANGE_IDENTIFIER_LOOSE = String.raw`${NUMERIC_IDENTIFIER_LOOSE}|x|X|\*`, XRANGE_PLAIN = String.raw`[v=\s]*(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:${PRERELEASE})?${BUILD}?)?)?`, XRANGE_PLAIN_LOOSE = String.raw`[v=\s]*(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:${PRERELEASE_LOOSE})?${BUILD}?)?)?`, LONE_TILDE = "(?:~>?)", LONE_CARET = String.raw`(?:\^)`, COERCE_PLAIN = String.raw`(^|[^\d])(\d{1,${16}})(?:\.(\d{1,${16}}))?(?:\.(\d{1,${16}}))?`, COERCE = String.raw`${COERCE_PLAIN}(?:$|[^\d])`, COERCE_FULL = String.raw`${COERCE_PLAIN}(?:${PRERELEASE})?(?:${BUILD})?(?:$|[^\d])`;
+}, created0 = create1vh395w0jelxgl(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), created1 = create1vh395w0jelxgl(intersectionow2dlu0h9hw3hAllows, intersectionow2dlu0h9hw3hApply), created2 = create1vh395w0jelxgl(intersectionlg52om1gq634aAllows, intersectionlg52om1gq634aApply), created8 = create1vh395w0jelxgl(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), created9 = create1vh395w0jelxgl(intersection1hdj7kw07nmp3yAllows, intersection1hdj7kw07nmp3yApply), factory0 = (p0) => (checkHeld(p0), created0), factory1 = (p0, p1) => (checkHeld(p1), checkHeld(p0), created1), factory2 = (p0, p1) => (checkHeld(p1), checkHeld(p0), created2), factory3 = (p0) => (checkHeld(p0), created8), factory4 = (p0, p1, p2, p3) => (checkHeld(p1), checkHeld(p2), checkHeld(p0), checkDigest(p3, "uj7l3sfgmv"), created9), conventionalObjectSchema = factory0(plainObject), changeConditionSchema = factory1(plainObject, conventionalObjectSchema), categorySchema = factory2(plainObject, changeConditionSchema), versionResolverSchema = factory3(plainObject), configSchema = factory4(plainObject, categorySchema, versionResolverSchema, commonConfigDefinition), LETTER_DASH_NUMBER = "[a-zA-Z0-9-]", NUMERIC_IDENTIFIER = String.raw`0|[1-9]\d*`, NUMERIC_IDENTIFIER_LOOSE = String.raw`\d+`, NON_NUMERIC_IDENTIFIER = String.raw`\d*[a-zA-Z-]${LETTER_DASH_NUMBER}*`, MAIN_VERSION = String.raw`(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})`, MAIN_VERSION_LOOSE = String.raw`(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE_IDENTIFIER = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER})`, PRERELEASE_IDENTIFIER_LOOSE = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE = String.raw`(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))`, PRERELEASE_LOOSE = String.raw`(?:-?(${PRERELEASE_IDENTIFIER_LOOSE}(?:\.${PRERELEASE_IDENTIFIER_LOOSE})*))`, BUILD_IDENTIFIER = `${LETTER_DASH_NUMBER}+`, BUILD = String.raw`(?:\+(${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*))`, FULL_PLAIN = `v?${MAIN_VERSION}${PRERELEASE}?${BUILD}?`, LOOSE_PLAIN = String.raw`[v=\s]*${MAIN_VERSION_LOOSE}${PRERELEASE_LOOSE}?${BUILD}?`, GREATER_LESS_THAN = "((?:<|>)?=?)", XRANGE_IDENTIFIER = String.raw`${NUMERIC_IDENTIFIER}|x|X|\*`, XRANGE_IDENTIFIER_LOOSE = String.raw`${NUMERIC_IDENTIFIER_LOOSE}|x|X|\*`, XRANGE_PLAIN = String.raw`[v=\s]*(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:${PRERELEASE})?${BUILD}?)?)?`, XRANGE_PLAIN_LOOSE = String.raw`[v=\s]*(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:${PRERELEASE_LOOSE})?${BUILD}?)?)?`, LONE_TILDE = "(?:~>?)", LONE_CARET = String.raw`(?:\^)`, COERCE_PLAIN = String.raw`(^|[^\d])(\d{1,${16}})(?:\.(\d{1,${16}}))?(?:\.(\d{1,${16}}))?`, COERCE = String.raw`${COERCE_PLAIN}(?:$|[^\d])`, COERCE_FULL = String.raw`${COERCE_PLAIN}(?:${PRERELEASE})?(?:${BUILD})?(?:$|[^\d])`;
 function makeSafeRegexSource(source) {
 	let replacements = [
 		[String.raw`\s`, 1],
@@ -895,6 +897,17 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	}
 	let legacyNewContributorVariables = [...parsedConfig["new-contributor-template"].matchAll(/\$(?:NUMBER|URL)\b/g)].map(([variable]) => variable);
 	if (legacyNewContributorVariables.length > 0) throw Error(`'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(", ")}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`);
+}, validateDrafterConfig = (rawConfig, targets = []) => {
+	let location = targets.length > 0 ? ` rooted at ${describeTarget(targets[0])}` : "", parsed = configSchema(rawConfig);
+	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
+${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
+	let labelPatternErrors = validateConfigLabelPatterns(parsed);
+	if (labelPatternErrors.length > 0) {
+		let summary = labelPatternErrors.join("\n");
+		throw new ConfigLoadError(`Invalid merged config${location}:
+${summary}`, "schema", targets, void 0, summary);
+	}
+	return applyConfigDefaults(parsed);
 }, getReleaseDrafterConfig = async (configName, currentContext, token) => {
 	let { config, contexts } = await composeConfigGet(configName, currentContext, token);
 	contexts.forEach(({ filepath, ref, repo, scheme }) => {

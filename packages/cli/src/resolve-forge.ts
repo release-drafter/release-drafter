@@ -4,7 +4,10 @@ import type {
   Repository,
   RepositoryConfigReader,
 } from '@release-drafter/core'
-import { trimTrailingSlashes } from '@release-drafter/core'
+import {
+  sanitizeReleaseAssetName,
+  trimTrailingSlashes,
+} from '@release-drafter/core'
 import { ForgejoAdapter } from '@release-drafter/forgejo-adapter'
 import { GiteaAdapter } from '@release-drafter/gitea-adapter'
 import {
@@ -13,9 +16,16 @@ import {
 } from '@release-drafter/github-adapter'
 import {
   GitLabAdapter,
+  type GitLabAdapterLimits,
   type GitLabAdapterOptions,
+  sanitizeGitLabPackageFileName,
 } from '@release-drafter/gitlab-adapter'
-import type { RestAdapterOptions } from '@release-drafter/rest-adapter'
+import type {
+  RestAdapterLimits,
+  RestAdapterOptions,
+} from '@release-drafter/rest-adapter'
+
+export type { GitLabAdapterLimits, RestAdapterLimits }
 
 export class UsageError extends Error {}
 
@@ -104,7 +114,7 @@ export const selectForge = (params: {
   )
 }
 
-export const getGitHubHostedApiOrigin = (
+const getGitHubHostedApiOrigin = (
   forge: ForgeName,
   serverUrl: string,
 ): string | undefined => {
@@ -173,6 +183,38 @@ export const resolveToken = (params: {
       : `No ${params.forge} token is available. Set ${params.forge.toUpperCase()}_TOKEN or pass --token.`,
   )
 }
+
+export const resolveForgeEndpoints = (params: {
+  forge: ForgeName
+  serverUrl: string
+  apiUrl?: string
+  graphqlUrl?: string
+}): { apiUrl?: string; graphqlUrl?: string } => {
+  const hostedGitHubApiOrigin = getGitHubHostedApiOrigin(
+    params.forge,
+    params.serverUrl,
+  )
+  const isGheCom =
+    hostedGitHubApiOrigin !== undefined &&
+    new URL(params.serverUrl).hostname.toLowerCase() !== 'github.com'
+  return {
+    apiUrl: params.apiUrl ?? (isGheCom ? hostedGitHubApiOrigin : undefined),
+    graphqlUrl:
+      params.graphqlUrl ??
+      (isGheCom && hostedGitHubApiOrigin
+        ? `${hostedGitHubApiOrigin}/graphql`
+        : undefined),
+  }
+}
+
+export const getForgeAssetNameSanitizer = (
+  forge: ForgeName,
+): ((name: string) => string) =>
+  forge === 'gitlab'
+    ? sanitizeGitLabPackageFileName
+    : forge === 'github'
+      ? sanitizeReleaseAssetName
+      : (name: string) => name
 
 export const createForgeAdapter = ({
   forge,

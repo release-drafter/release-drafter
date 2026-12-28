@@ -366,7 +366,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		let value = object[key];
 		return value == null ? key : `${value}`;
 	}), replacers);
-}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => evaluations ? changes.filter((change) => evaluations.get(change)?.included ?? isIncludedByPreCategories(changeForCategory(change), categories)) : filterChangesByPreCategories(changes, categories), normalizeLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
+}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => evaluations ? changes.filter((change) => evaluations.get(change)?.included ?? isIncludedByPreCategories(changeForCategory(change), categories)) : filterChangesByPreCategories(changes, categories), formatBotLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
 	if ("name" in contributor) return contributor.name;
 	let botUrl = contributor.login.endsWith(botSuffix) ? contributor.url ?? `${trimTrailingSlashes(serverUrl)}/apps/${contributor.login.slice(0, -5)}` : void 0;
 	return botUrl ? `[@${contributor.login}](${botUrl})` : `@${contributor.login}`;
@@ -381,11 +381,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		excludeContributors: config["exclude-contributors"],
 		noAuthorsTemplate: config["no-contributors-template"]
 	});
-}, generateAuthorsSentence = (params) => {
-	let { commits, pullRequests, directCommits = [], issues = [] } = params, includedPullRequestKeys = new Set(pullRequests.map(pullRequestKey$1)), includedMergeCommitOids = new Set(pullRequests.flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), contributors = new Map(), pullRequestAuthorLogins = new Set(), addAuthor = (author) => {
+}, collectAndSortAuthors = (params) => {
+	let { commits, pullRequests, directCommits = [], issues = [] } = params, includedPullRequestKeys = params.commitsPreFiltered ? void 0 : new Set(pullRequests.map(pullRequestKey$1)), includedMergeCommitOids = params.commitsPreFiltered ? void 0 : new Set(pullRequests.flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), contributors = new Map(), pullRequestAuthorLogins = new Set(), addAuthor = (author) => {
 		if (!params.excludeBots || author?.type !== "Bot" && !author?.login?.endsWith(botSuffix)) {
 			if (author?.login) {
-				let isBot = author.type === "Bot", login = normalizeLogin(author.login, isBot);
+				let isBot = author.type === "Bot", login = formatBotLogin(author.login, isBot);
 				contributors.set(`login:${login}`, {
 					login,
 					url: author.url,
@@ -397,11 +397,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			});
 		}
 	};
-	for (let commit of commits) if ((includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey$1(pullRequest)))) && !(params.excludeMergeCommits && (commit.parentCount ?? 0) > 1)) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
+	for (let commit of commits) if ((params.commitsPreFiltered || includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey$1(pullRequest)))) && !(params.excludeMergeCommits && (commit.parentCount ?? 0) > 1)) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
 	for (let commit of directCommits) for (let author of commitAuthors(commit)) addAuthor(author);
 	let addReleaseAuthor = (author, isPullRequestAuthor) => {
 		if (!author) return;
-		let isBot = author.type === "Bot", login = normalizeLogin(author.login, isBot);
+		let isBot = author.type === "Bot", login = formatBotLogin(author.login, isBot);
 		isPullRequestAuthor && pullRequestAuthorLogins.add(login), contributors.set(`login:${login}`, {
 			login,
 			url: author.url,
@@ -410,7 +410,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	};
 	for (let pullRequest of pullRequests) addReleaseAuthor(pullRequest.author, !0);
 	for (let issue of issues) addReleaseAuthor(issue.author, !1);
-	let sortedContributors = [...contributors.values()].filter((contributor) => !(params.excludeContributors ?? []).some((excluded) => "name" in contributor ? excluded === contributor.name : excluded === contributor.login || `${excluded}${botSuffix}` === contributor.login)).sort((a, b) => {
+	return [...contributors.values()].filter((contributor) => !(params.excludeContributors ?? []).some((excluded) => "name" in contributor ? excluded === contributor.name : excluded === contributor.login || `${excluded}${botSuffix}` === contributor.login)).sort((a, b) => {
 		let aIsPullRequestAuthor = "login" in a && pullRequestAuthorLogins.has(a.login);
 		if (aIsPullRequestAuthor !== ("login" in b && pullRequestAuthorLogins.has(b.login))) return aIsPullRequestAuthor ? -1 : 1;
 		let aIsBot = "login" in a && (a.isBot || a.login.endsWith(botSuffix));
@@ -418,9 +418,11 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		let aName = "name" in a ? a.name : a.login, bName = "name" in b ? b.name : b.login;
 		return aName.localeCompare(bName);
 	});
-	if (sortedContributors.length === 0) return params.noAuthorsTemplate ?? "";
+}, formatAuthorsSentence = (params) => {
+	let { contributors } = params;
+	if (contributors.length === 0) return params.noAuthorsTemplate ?? "";
 	if (params.authorTemplate !== void 0) {
-		let authorTemplate = params.authorTemplate, authors = sortedContributors.map((contributor) => {
+		let authorTemplate = params.authorTemplate, authors = contributors.map((contributor) => {
 			let author = "name" in contributor ? contributor.name : contributor.login;
 			return renderTemplate({
 				template: authorTemplate,
@@ -433,9 +435,16 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		}), separator = params.authorsSeparator ?? ", ";
 		return params.authorsFinalSeparator !== void 0 && authors.length > 1 ? `${authors.slice(0, -1).join(separator)}${params.authorsFinalSeparator}${authors.at(-1)}` : authors.join(separator);
 	}
-	let mentions = sortedContributors.map((contributor) => renderAuthorMention(contributor, params.serverUrl));
+	let mentions = contributors.map((contributor) => renderAuthorMention(contributor, params.serverUrl));
 	return mentions.length > 1 ? `${mentions.slice(0, -1).join(", ")} and ${mentions.slice(-1).join("")}` : mentions[0];
-}, generateNewContributorsList = (params) => {
+}, generateAuthorsSentence = (params) => formatAuthorsSentence({
+	contributors: collectAndSortAuthors(params),
+	serverUrl: params.serverUrl,
+	noAuthorsTemplate: params.noAuthorsTemplate,
+	authorTemplate: params.authorTemplate,
+	authorsSeparator: params.authorsSeparator,
+	authorsFinalSeparator: params.authorsFinalSeparator
+}), generateNewContributorsList = (params) => {
 	let { changes, evaluations, newContributorLogins, newCommitContributors = [], config } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations), firstChangeByContributor = new Map(), newCommitContributorKeys = new Set(newCommitContributors.flatMap((author) => {
 		let key = commitAuthorKey(author);
 		return key ? [key] : [];
@@ -488,11 +497,22 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 }), formatReleaseAuthor = (author) => {
 	if (!author) return "ghost";
 	if (author.type === "Bot") {
-		let login = author.login.endsWith("[bot]") ? author.login : `${author.login}[bot]`;
+		let login = formatBotLogin(author.login, !0);
 		return author.url ? `[${login}](${author.url})` : login;
 	}
 	return author.login;
-}, commitAuthorName = (author) => author ? author.login ?? author.name ?? "ghost" : "ghost", pushToMap = (map, key, value) => {
+}, createBaseChangeFields = (params) => ({
+	$CHANGE_TYPE: params.type,
+	$CHANGE_CATEGORY: params.categoryTitle ?? "",
+	$CHANGE_TITLE: params.title,
+	$CHANGE_BODY: params.body,
+	$CHANGE_URL: params.url ?? "",
+	$CHANGE_REFERENCE: params.reference,
+	$CHANGE_AUTHOR: params.author,
+	$CHANGE_AUTHOR_URL: params.authorUrl,
+	$CHANGE_AUTHORS: params.authors,
+	$CHANGE_DATE: params.date ?? ""
+}), commitAuthorName = (author) => author ? author.login ?? author.name ?? "ghost" : "ghost", pushToMap = (map, key, value) => {
 	let existing = map.get(key);
 	existing ? existing.push(value) : map.set(key, [value]);
 }, formatPullRequestNumbers = (pullRequests) => pullRequests.map(({ number }) => `#${number}`).join(", "), indexCommitsForPullRequests = (commits) => {
@@ -539,22 +559,25 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			let { pullRequest } = change, groupPullRequests = change.group?.pullRequests ?? [pullRequest], authors = prNeedsAuthors ? generateAuthorsSentence({
 				...sharedAuthorsOptions,
 				commits: getPullRequestCommits?.(groupPullRequests) ?? [],
+				commitsPreFiltered: !0,
 				pullRequests: groupPullRequests,
 				excludeMergeCommits: config["change-authors-exclude-merge-commits"]
 			}) : "", author = formatReleaseAuthor(pullRequest.author), authorUrl = pullRequest.author?.url ?? "", title = renderText(change.group?.title ?? pullRequest.title, "change-title"), body = renderOptionalBody(pullRequest.body);
 			return renderTemplate({
 				template: prTemplate,
 				object: {
-					$CHANGE_TYPE: "pull-request",
-					$CHANGE_CATEGORY: params.categoryTitle ?? "",
-					$CHANGE_TITLE: title,
-					$CHANGE_BODY: body,
-					$CHANGE_URL: pullRequest.url ?? "",
-					$CHANGE_REFERENCE: `#${pullRequest.number}`,
-					$CHANGE_AUTHOR: author,
-					$CHANGE_AUTHOR_URL: authorUrl,
-					$CHANGE_AUTHORS: authors,
-					$CHANGE_DATE: pullRequest.mergedAt ?? "",
+					...createBaseChangeFields({
+						type: "pull-request",
+						categoryTitle: params.categoryTitle,
+						title,
+						body,
+						url: pullRequest.url,
+						reference: `#${pullRequest.number}`,
+						author,
+						authorUrl,
+						authors,
+						date: pullRequest.mergedAt
+					}),
 					$PR_NUMBER: pullRequest.number,
 					$PR_NUMBERS: formatPullRequestNumbers(groupPullRequests),
 					$PR_TITLE: title,
@@ -572,6 +595,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			let { issue, pullRequests } = change, primaryPullRequest = pullRequests.at(-1), hasClosingPullRequests = pullRequests.length > 0, authors = issueNeedsAuthors ? generateAuthorsSentence({
 				...sharedAuthorsOptions,
 				commits: hasClosingPullRequests ? getPullRequestCommits?.(pullRequests) ?? [] : [],
+				commitsPreFiltered: !0,
 				pullRequests,
 				issues: hasClosingPullRequests ? [] : [issue],
 				excludeMergeCommits: config["change-authors-exclude-merge-commits"]
@@ -579,16 +603,18 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			return renderTemplate({
 				template: issueTemplate,
 				object: {
-					$CHANGE_TYPE: "issue",
-					$CHANGE_CATEGORY: params.categoryTitle ?? "",
-					$CHANGE_TITLE: title,
-					$CHANGE_BODY: body,
-					$CHANGE_URL: issue.url ?? "",
-					$CHANGE_REFERENCE: reference,
-					$CHANGE_AUTHOR: changeAuthor,
-					$CHANGE_AUTHOR_URL: changeAuthorUrl,
-					$CHANGE_AUTHORS: authors,
-					$CHANGE_DATE: date,
+					...createBaseChangeFields({
+						type: "issue",
+						categoryTitle: params.categoryTitle,
+						title,
+						body,
+						url: issue.url,
+						reference,
+						author: changeAuthor,
+						authorUrl: changeAuthorUrl,
+						authors,
+						date
+					}),
 					$ISSUE_NUMBER: issue.number,
 					$ISSUE_TITLE: title,
 					$ISSUE_BODY: body,
@@ -605,22 +631,25 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		let { commit } = change, authors = commitNeedsAuthors ? generateAuthorsSentence({
 			...sharedAuthorsOptions,
 			commits: [],
+			commitsPreFiltered: !0,
 			pullRequests: [],
 			directCommits: [commit]
 		}) : "", message = splitCommitMessage(commit.message), author = commitAuthorName(commit.author), authorUrl = commit.author?.url ?? "", title = renderText(message.title || commit.oid, "change-title"), body = renderText(message.body, "change-body"), reference = changeReference(change);
 		return renderTemplate({
 			template: commitTemplate,
 			object: {
-				$CHANGE_TYPE: "commit",
-				$CHANGE_CATEGORY: params.categoryTitle ?? "",
-				$CHANGE_TITLE: title,
-				$CHANGE_BODY: body,
-				$CHANGE_URL: commit.url ?? "",
-				$CHANGE_REFERENCE: reference,
-				$CHANGE_AUTHOR: author,
-				$CHANGE_AUTHOR_URL: authorUrl,
-				$CHANGE_AUTHORS: authors,
-				$CHANGE_DATE: commit.committedAt ?? "",
+				...createBaseChangeFields({
+					type: "commit",
+					categoryTitle: params.categoryTitle,
+					title,
+					body,
+					url: commit.url,
+					reference,
+					author,
+					authorUrl,
+					authors,
+					date: commit.committedAt
+				}),
 				$COMMIT_SHA: commit.oid,
 				$COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
 				$COMMIT_TITLE: title,
@@ -1417,8 +1446,8 @@ ${renderTemplate({
 		tag
 	});
 	return fetched && !fetched.draft ? releaseTimestamp(fetched) : void 0;
-}, draftRelease = async (params) => {
-	let { adapter, assets, config, logger, repository } = params, hasAssets = !!(assets && assets.size > 0), input = protectReleaseInput({
+}, resolveEffectiveReleaseSettings = (params) => {
+	let { adapter, config, hasAssets, logger } = params, input = protectReleaseInput({
 		commitish: config.commitish,
 		input: params.input,
 		logger
@@ -1439,30 +1468,47 @@ ${renderTemplate({
 		...config,
 		"use-linked-issues": useLinkedIssues,
 		...unsupportedDiscussionCategory ? { "discussion-category-name": void 0 } : {}
-	}, draftInput = publishAfterUpload ? {
-		...input,
-		publish: !1
-	} : input, pullRequestTemplate = effectiveConfig["pr-template"] ?? effectiveConfig["change-template"], issueTemplate = effectiveConfig["issue-template"] ?? effectiveConfig["change-template"], findChangesForBase = (baseRef, window) => adapter.findChanges({
+	};
+	return {
+		input,
+		draftInput: publishAfterUpload ? {
+			...input,
+			publish: !1
+		} : input,
+		effectiveConfig,
+		includeIssues,
+		useLinkedIssues,
+		publishAfterUpload
+	};
+}, buildFindChangesRequest = (params) => {
+	let { repository, baseRef, config, includeIssues, useLinkedIssues, window } = params, pullRequestTemplate = config["pr-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"];
+	return {
 		repository,
 		comparison: {
 			baseRef,
-			headRef: effectiveConfig.commitish
+			headRef: config.commitish
 		},
 		pullRequestFields: {
-			body: pullRequestTemplate.includes("$CHANGE_BODY") || pullRequestTemplate.includes("$PR_BODY"),
-			url: pullRequestTemplate.includes("$CHANGE_URL") || pullRequestTemplate.includes("$PR_URL") || effectiveConfig["new-contributor-template"].includes("$CHANGE_URL"),
-			baseRefName: pullRequestTemplate.includes("$PR_BASE_REF_NAME"),
-			headRefName: pullRequestTemplate.includes("$PR_HEAD_REF_NAME")
+			body: hasTemplateVariable(pullRequestTemplate, {
+				$CHANGE_BODY: !0,
+				$PR_BODY: !0
+			}),
+			url: hasTemplateVariable(pullRequestTemplate, {
+				$CHANGE_URL: !0,
+				$PR_URL: !0
+			}) || hasTemplateVariable(config["new-contributor-template"], { $CHANGE_URL: !0 }),
+			baseRefName: hasTemplateVariable(pullRequestTemplate, { $PR_BASE_REF_NAME: !0 }),
+			headRefName: hasTemplateVariable(pullRequestTemplate, { $PR_HEAD_REF_NAME: !0 })
 		},
-		pullRequestLimit: effectiveConfig["pull-request-limit"],
-		historyLimit: effectiveConfig["history-limit"],
-		includeChangedFiles: needsPullRequestChangedFiles(effectiveConfig.categories),
+		pullRequestLimit: config["pull-request-limit"],
+		historyLimit: config["history-limit"],
+		includeChangedFiles: needsPullRequestChangedFiles(config.categories),
 		includeNewContributors: [
-			effectiveConfig.header,
-			effectiveConfig.template,
-			effectiveConfig.footer
-		].some((template) => template?.includes("$NEW_CONTRIBUTORS")),
-		includeCommits: effectiveConfig["include-commits"],
+			config.header,
+			config.template,
+			config.footer
+		].some((template) => template ? hasTemplateVariable(template, { $NEW_CONTRIBUTORS: !0 }) : !1),
+		includeCommits: config["include-commits"],
 		includeLinkedIssues: useLinkedIssues,
 		...includeIssues ? {
 			includeIssues: !0,
@@ -1470,62 +1516,156 @@ ${renderTemplate({
 			...window?.until === void 0 ? {} : { until: window.until }
 		} : {},
 		...useLinkedIssues || includeIssues ? { issueFields: {
-			body: issueTemplate.includes("$CHANGE_BODY") || issueTemplate.includes("$ISSUE_BODY"),
-			...includeIssues ? { url: issueTemplate.includes("$CHANGE_URL") || issueTemplate.includes("$ISSUE_URL") } : {}
+			body: hasTemplateVariable(issueTemplate, {
+				$CHANGE_BODY: !0,
+				$ISSUE_BODY: !0
+			}),
+			...includeIssues ? { url: hasTemplateVariable(issueTemplate, {
+				$CHANGE_URL: !0,
+				$ISSUE_URL: !0
+			}) } : {}
 		} } : {}
-	}), releases, draftRelease, lastRelease, changeSet, targetCommitish;
-	if (input.from && !includeIssues) [releases, changeSet, targetCommitish] = await Promise.all([
-		adapter.listReleases({ repository }),
-		findChangesForBase(input.from),
-		adapter.resolveCommitish({
-			repository,
-			commitish: config.commitish
-		})
-	]), {draftRelease, lastRelease} = selectPreviousReleases({
-		config,
-		logger,
-		releases
-	});
-	else {
-		releases = await adapter.listReleases({ repository }), {draftRelease, lastRelease} = selectPreviousReleases({
+	};
+}, fetchReleaseContext = async (params) => {
+	let { adapter, config, effectiveConfig, input, includeIssues, useLinkedIssues, logger, repository } = params, findChangesForBase = (baseRef, window) => adapter.findChanges(buildFindChangesRequest({
+		repository,
+		baseRef,
+		config: effectiveConfig,
+		includeIssues,
+		useLinkedIssues,
+		window
+	}));
+	if (input.from && !includeIssues) {
+		let [releases, changeSet, targetCommitish] = await Promise.all([
+			adapter.listReleases({ repository }),
+			findChangesForBase(input.from),
+			adapter.resolveCommitish({
+				repository,
+				commitish: config.commitish
+			})
+		]), { draftRelease, lastRelease } = selectPreviousReleases({
 			config,
 			logger,
 			releases
 		});
-		let comparisonBase = input.from || (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0);
-		if (comparisonBase) {
-			let resolveTimestamp = (ref) => resolvePublishedReleaseTimestamp({
-				adapter,
-				repository,
-				releases,
-				ref
-			}), window = includeIssues ? await (async () => {
-				let [since, until] = await Promise.all([input.from ? resolveTimestamp(input.from) : Promise.resolve(releaseTimestamp(lastRelease)), resolveTimestamp(config.commitish)]);
-				return {
-					since,
-					until
-				};
-			})() : void 0;
-			[changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase, window), adapter.resolveCommitish({
-				repository,
-				commitish: config.commitish
-			})]);
-		} else logger.warning("A previous (published) release is required to find changes"), changeSet = {
+		return {
+			releases,
+			draftRelease,
+			lastRelease,
+			changeSet,
+			targetCommitish
+		};
+	}
+	let releases = await adapter.listReleases({ repository }), { draftRelease, lastRelease } = selectPreviousReleases({
+		config,
+		logger,
+		releases
+	}), comparisonBase = input.from || (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0);
+	if (!comparisonBase) return logger.warning("A previous (published) release is required to find changes"), {
+		releases,
+		draftRelease,
+		lastRelease,
+		changeSet: {
 			commits: [],
 			issues: [],
 			newContributorLogins: new Set(),
 			newCommitContributors: [],
 			pullRequests: []
+		},
+		targetCommitish: void 0
+	};
+	let resolveTimestamp = (ref) => resolvePublishedReleaseTimestamp({
+		adapter,
+		repository,
+		releases,
+		ref
+	}), window = includeIssues ? await (async () => {
+		let [since, until] = await Promise.all([input.from ? resolveTimestamp(input.from) : Promise.resolve(releaseTimestamp(lastRelease)), resolveTimestamp(config.commitish)]);
+		return {
+			since,
+			until
 		};
-	}
-	let { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet;
+	})() : void 0, [changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase, window), adapter.resolveCommitish({
+		repository,
+		commitish: config.commitish
+	})]);
+	return {
+		releases,
+		draftRelease,
+		lastRelease,
+		changeSet,
+		targetCommitish
+	};
+}, logDiscoveredChanges = (params) => {
+	let { changeSet, config, includeIssues, logger, repository } = params, { commits, issues = [], pullRequests } = changeSet;
 	if (pullRequests.length > 0 && logger.info(`Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(", ")}`), config["include-commits"]) {
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
 	}
-	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag);
 	includeIssues && issues.length > 0 && logger.info(`Found ${issues.length} closed issue${issues.length === 1 ? "" : "s"} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(", ")}`);
-	let { releasePayload, labels, pullRequests: includedPullRequests } = await buildReleasePayloadWithMetadata({
+}, uploadAndFinalizeRelease = async (params) => {
+	let { adapter, assets, effectiveConfig, logger, plan, publishAfterUpload, releasePayload, repository } = params, { release } = params, finalPlan = plan, finalReleasePayload = releasePayload;
+	if (!assets || assets.size === 0) return {
+		finalPlan,
+		finalReleasePayload,
+		release
+	};
+	if (!release) return logger.info(`[dry-run] Would upload release assets: ${[...assets.values()].join(", ")}`), {
+		finalPlan,
+		finalReleasePayload,
+		release
+	};
+	if (await adapter.uploadReleaseAssets({
+		assets,
+		release,
+		repository,
+		isNewRelease: plan.action === "create"
+	}), publishAfterUpload) {
+		logger.info("Publishing release...");
+		let discussionCategoryName = effectiveConfig["discussion-category-name"]?.trim() || void 0;
+		discussionCategoryName && logger.info(`  discussion_category_name:    ${discussionCategoryName}`), finalReleasePayload = {
+			...releasePayload,
+			draft: !1,
+			...discussionCategoryName ? { discussionCategoryName } : {}
+		}, finalPlan = {
+			...plan,
+			releasePayload: finalReleasePayload
+		}, release = await adapter.updateRelease({
+			repository,
+			release,
+			payload: finalReleasePayload
+		});
+	}
+	return {
+		finalPlan,
+		finalReleasePayload,
+		release
+	};
+}, draftRelease = async (params) => {
+	let { adapter, assets, config, logger, repository } = params, hasAssets = !!(assets && assets.size > 0), { input, draftInput, effectiveConfig, includeIssues, useLinkedIssues, publishAfterUpload } = resolveEffectiveReleaseSettings({
+		adapter,
+		config,
+		input: params.input,
+		hasAssets,
+		logger
+	}), { releases, draftRelease, lastRelease, changeSet, targetCommitish } = await fetchReleaseContext({
+		adapter,
+		config,
+		effectiveConfig,
+		input,
+		includeIssues,
+		useLinkedIssues,
+		logger,
+		repository
+	});
+	logDiscoveredChanges({
+		changeSet,
+		config,
+		includeIssues,
+		logger,
+		repository
+	});
+	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, { releasePayload, labels, pullRequests: includedPullRequests } = await buildReleasePayloadWithMetadata({
 		adapter,
 		commits,
 		config: effectiveConfig,
@@ -1544,36 +1684,22 @@ ${renderTemplate({
 		draftRelease: resolveTargetRelease(releasePayload.tag),
 		input: draftInput,
 		releasePayload
-	}), release = await executeReleasePlan({
+	}), { finalPlan, finalReleasePayload, release } = await uploadAndFinalizeRelease({
 		adapter,
+		assets,
+		effectiveConfig,
 		logger,
 		plan,
+		publishAfterUpload,
+		release: await executeReleasePlan({
+			adapter,
+			logger,
+			plan,
+			repository
+		}),
+		releasePayload,
 		repository
-	}), finalPlan = plan, finalReleasePayload = releasePayload;
-	if (hasAssets && assets) {
-		if (!release) logger.info(`[dry-run] Would upload release assets: ${[...assets.values()].join(", ")}`);
-		else if (await adapter.uploadReleaseAssets({
-			assets,
-			release,
-			repository,
-			isNewRelease: plan.action === "create"
-		}), publishAfterUpload) {
-			logger.info("Publishing release...");
-			let discussionCategoryName = effectiveConfig["discussion-category-name"]?.trim() || void 0;
-			discussionCategoryName && logger.info(`  discussion_category_name:    ${discussionCategoryName}`), finalReleasePayload = {
-				...releasePayload,
-				draft: !1,
-				...discussionCategoryName ? { discussionCategoryName } : {}
-			}, finalPlan = {
-				...plan,
-				releasePayload: finalReleasePayload
-			}, release = await adapter.updateRelease({
-				repository,
-				release,
-				payload: finalReleasePayload
-			});
-		}
-	}
+	});
 	return {
 		plan: finalPlan,
 		release,

@@ -1,9 +1,8 @@
 import * as core from '@actions/core'
 import {
-  classifyPullRequestValidationCondition,
+  diagnosePullRequestValidationCondition,
   evaluatePullRequest,
   formatErrorMessage,
-  matchesCategoryCondition,
   mergeInputAndConfig,
   type ParsedConfig,
   type PullRequestEvaluation,
@@ -122,70 +121,34 @@ const logMatchingRules = (
     if (category.when.length === 0)
       core.info('Fallback category: cannot satisfy Check PR on its own.')
     category.when.forEach((condition, conditionIndex) => {
-      const disposition = classifyPullRequestValidationCondition(
+      const diagnosis = diagnosePullRequestValidationCondition(
         category.type,
         condition,
-      )
-      if (disposition === 'ignored-path-only') {
-        core.info(`Condition ${conditionIndex + 1}: ignored (path-only).`)
-        return
-      }
-      if (disposition === 'ignored-path-gated-exclude') {
-        core.info(
-          `Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`,
-        )
-        return
-      }
-      if (disposition === 'ignored-change-type-only') {
-        core.info(
-          `Condition ${conditionIndex + 1}: ignored (change-type-only without title or label predicates).`,
-        )
-        return
-      }
-      if (disposition === 'non-pull-request') {
-        core.info(
-          `Condition ${conditionIndex + 1}: change-type does not match pull requests.`,
-        )
-        return
-      }
-      const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
-      const changeTypeMatches =
-        !hasChangeTypes || condition['change-types']!.includes('pull-request')
-      const excludeLabels = condition['exclude-labels'] ?? []
-      if (
-        !condition.conventional &&
-        condition.labels.length === 0 &&
-        excludeLabels.length === 0
-      ) {
-        core.info(
-          `Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? 'matches' : 'does not match'} pull requests.`,
-        )
-        return
-      }
-      const titleMatches = matchesCategoryCondition(
-        {
-          ...condition,
-          'change-types': undefined,
-          paths: [],
-          labels: [],
-          'exclude-labels': [],
-        },
         pullRequest,
       )
-      const labelsMatch = matchesCategoryCondition(
-        {
-          ...condition,
-          'change-types': undefined,
-          paths: [],
-          conventional: undefined,
-        },
-        pullRequest,
-      )
-      const changeTypeDetail = hasChangeTypes
-        ? `change-type ${changeTypeMatches ? 'matches' : 'does not match'}, `
+      if (diagnosis.disposition !== 'evaluate') {
+        const message =
+          diagnosis.disposition === 'ignored-path-only'
+            ? 'ignored (path-only).'
+            : diagnosis.disposition === 'ignored-path-gated-exclude'
+              ? 'ignored (path-gated without positive title or label predicates).'
+              : diagnosis.disposition === 'ignored-change-type-only'
+                ? 'ignored (change-type-only without title or label predicates).'
+                : 'change-type does not match pull requests.'
+        core.info(`Condition ${conditionIndex + 1}: ${message}`)
+        return
+      }
+      if (diagnosis.changeTypeOnly) {
+        core.info(
+          `Condition ${conditionIndex + 1}: change-type ${diagnosis.changeTypeMatches ? 'matches' : 'does not match'} pull requests.`,
+        )
+        return
+      }
+      const changeTypeDetail = diagnosis.hasChangeTypes
+        ? `change-type ${diagnosis.changeTypeMatches ? 'matches' : 'does not match'}, `
         : ''
       core.info(
-        `Condition ${conditionIndex + 1}: ${changeTypeDetail}title ${titleMatches ? 'matches' : 'does not match'}, labels ${labelsMatch ? 'match' : 'do not match'}. Path predicates are ignored.`,
+        `Condition ${conditionIndex + 1}: ${changeTypeDetail}title ${diagnosis.titleMatches ? 'matches' : 'does not match'}, labels ${diagnosis.labelsMatch ? 'match' : 'do not match'}. Path predicates are ignored.`,
       )
     })
   })

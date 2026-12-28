@@ -12,7 +12,10 @@ import type {
   PullRequest,
   ReleaseAuthor,
 } from '../types.ts'
-import { generateAuthorsSentence } from './generate-contributors-sentence.ts'
+import {
+  formatBotLogin,
+  generateAuthorsSentence,
+} from './generate-contributors-sentence.ts'
 import type { ChangeGroup } from './group-changes.ts'
 import { applyReplacers, renderTemplate } from './render-template/index.ts'
 
@@ -68,13 +71,35 @@ export type ChangelogChange = Change & { group?: ChangeGroup }
 const formatReleaseAuthor = (author: ReleaseAuthor | null | undefined) => {
   if (!author) return 'ghost'
   if (author.type === 'Bot') {
-    const login = author.login.endsWith('[bot]')
-      ? author.login
-      : `${author.login}[bot]`
+    const login = formatBotLogin(author.login, true)
     return author.url ? `[${login}](${author.url})` : login
   }
   return author.login
 }
+
+const createBaseChangeFields = (params: {
+  type: Change['type']
+  categoryTitle?: string
+  title: string | null | undefined
+  body: string | null | undefined
+  url: string | null | undefined
+  reference: string
+  author: string
+  authorUrl: string
+  authors: string
+  date: string | null | undefined
+}) => ({
+  $CHANGE_TYPE: params.type,
+  $CHANGE_CATEGORY: params.categoryTitle ?? '',
+  $CHANGE_TITLE: params.title,
+  $CHANGE_BODY: params.body,
+  $CHANGE_URL: params.url ?? '',
+  $CHANGE_REFERENCE: params.reference,
+  $CHANGE_AUTHOR: params.author,
+  $CHANGE_AUTHOR_URL: params.authorUrl,
+  $CHANGE_AUTHORS: params.authors,
+  $CHANGE_DATE: params.date ?? '',
+})
 const commitAuthorName = (author: CommitAuthor | null | undefined) => {
   if (!author) return 'ghost'
   return author.login ?? author.name ?? 'ghost'
@@ -199,6 +224,7 @@ export const changeToString = (params: {
           ? generateAuthorsSentence({
               ...sharedAuthorsOptions,
               commits: getPullRequestCommits?.(groupPullRequests) ?? [],
+              commitsPreFiltered: true,
               pullRequests: groupPullRequests,
               excludeMergeCommits:
                 config['change-authors-exclude-merge-commits'],
@@ -214,16 +240,18 @@ export const changeToString = (params: {
         return renderTemplate({
           template: prTemplate,
           object: {
-            $CHANGE_TYPE: 'pull-request',
-            $CHANGE_CATEGORY: params.categoryTitle ?? '',
-            $CHANGE_TITLE: title,
-            $CHANGE_BODY: body,
-            $CHANGE_URL: pullRequest.url ?? '',
-            $CHANGE_REFERENCE: `#${pullRequest.number}`,
-            $CHANGE_AUTHOR: author,
-            $CHANGE_AUTHOR_URL: authorUrl,
-            $CHANGE_AUTHORS: authors,
-            $CHANGE_DATE: pullRequest.mergedAt ?? '',
+            ...createBaseChangeFields({
+              type: 'pull-request',
+              categoryTitle: params.categoryTitle,
+              title,
+              body,
+              url: pullRequest.url,
+              reference: `#${pullRequest.number}`,
+              author,
+              authorUrl,
+              authors,
+              date: pullRequest.mergedAt,
+            }),
             $PR_NUMBER: pullRequest.number,
             $PR_NUMBERS: formatPullRequestNumbers(groupPullRequests),
             $PR_TITLE: title,
@@ -248,6 +276,7 @@ export const changeToString = (params: {
               commits: hasClosingPullRequests
                 ? (getPullRequestCommits?.(pullRequests) ?? [])
                 : [],
+              commitsPreFiltered: true,
               pullRequests,
               issues: hasClosingPullRequests ? [] : [issue],
               excludeMergeCommits:
@@ -268,16 +297,18 @@ export const changeToString = (params: {
         return renderTemplate({
           template: issueTemplate,
           object: {
-            $CHANGE_TYPE: 'issue',
-            $CHANGE_CATEGORY: params.categoryTitle ?? '',
-            $CHANGE_TITLE: title,
-            $CHANGE_BODY: body,
-            $CHANGE_URL: issue.url ?? '',
-            $CHANGE_REFERENCE: reference,
-            $CHANGE_AUTHOR: changeAuthor,
-            $CHANGE_AUTHOR_URL: changeAuthorUrl,
-            $CHANGE_AUTHORS: authors,
-            $CHANGE_DATE: date,
+            ...createBaseChangeFields({
+              type: 'issue',
+              categoryTitle: params.categoryTitle,
+              title,
+              body,
+              url: issue.url,
+              reference,
+              author: changeAuthor,
+              authorUrl: changeAuthorUrl,
+              authors,
+              date,
+            }),
             $ISSUE_NUMBER: issue.number,
             $ISSUE_TITLE: title,
             $ISSUE_BODY: body,
@@ -296,6 +327,7 @@ export const changeToString = (params: {
         ? generateAuthorsSentence({
             ...sharedAuthorsOptions,
             commits: [],
+            commitsPreFiltered: true,
             pullRequests: [],
             directCommits: [commit],
           })
@@ -309,16 +341,18 @@ export const changeToString = (params: {
       return renderTemplate({
         template: commitTemplate,
         object: {
-          $CHANGE_TYPE: 'commit',
-          $CHANGE_CATEGORY: params.categoryTitle ?? '',
-          $CHANGE_TITLE: title,
-          $CHANGE_BODY: body,
-          $CHANGE_URL: commit.url ?? '',
-          $CHANGE_REFERENCE: reference,
-          $CHANGE_AUTHOR: author,
-          $CHANGE_AUTHOR_URL: authorUrl,
-          $CHANGE_AUTHORS: authors,
-          $CHANGE_DATE: commit.committedAt ?? '',
+          ...createBaseChangeFields({
+            type: 'commit',
+            categoryTitle: params.categoryTitle,
+            title,
+            body,
+            url: commit.url,
+            reference,
+            author,
+            authorUrl,
+            authors,
+            date: commit.committedAt,
+          }),
           $COMMIT_SHA: commit.oid,
           $COMMIT_SHA_SHORT: commit.oid.slice(0, 7),
           $COMMIT_TITLE: title,
