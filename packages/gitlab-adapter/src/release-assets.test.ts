@@ -233,7 +233,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
               name: 'legacy-name',
               url: 'https://old/3',
               direct_asset_url:
-                'https://gitlab.example/group/subgroup/project/-/releases/v1.2.3/downloads/My.App.zip',
+                'https://gitlab.example/group/subgroup/project/-/releases/v1.2.3/downloads-rc1/downloads/My.App.zip',
             },
           ],
           {},
@@ -476,6 +476,86 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         retryBaseDelayMs: 0,
       }),
     ).rejects.toThrow(/Package Registry is enabled.*404/)
+
+    const disabledRegistryUpdateAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const url = new URL(requestUrl(input))
+        const method = init?.method ?? 'GET'
+        if (
+          method === 'GET' &&
+          url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+        ) {
+          return json({ id: 42 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
+          return json([])
+        }
+        if (method === 'GET' && url.pathname.endsWith('/packages')) {
+          return json({ message: '404 Not Found' }, { status: 404 })
+        }
+        if (method === 'PUT') {
+          return json({ message: '404 Project Not Found' }, { status: 404 })
+        }
+        throw new Error(`Unexpected ${method} ${url.href}`)
+      }),
+    })
+
+    await expect(
+      disabledRegistryUpdateAdapter.uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: false,
+        retryBaseDelayMs: 0,
+      }),
+    ).rejects.toThrow(/Package Registry is enabled.*404/)
+
+    const deletedPackageAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger,
+      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const url = new URL(requestUrl(input))
+        const method = init?.method ?? 'GET'
+        if (
+          method === 'GET' &&
+          url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+        ) {
+          return json({ id: 42 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
+          return json([])
+        }
+        if (method === 'GET' && url.pathname.endsWith('/packages')) {
+          return json([
+            {
+              id: 85,
+              name: 'release-assets',
+              version: 'v1.2.3',
+              package_type: 'generic',
+            },
+          ])
+        }
+        if (method === 'GET' && url.pathname.endsWith('/package_files')) {
+          return json({ message: '404 Package Not Found' }, { status: 404 })
+        }
+        if (method === 'PUT') {
+          return json({ message: '201 Created' }, { status: 201 })
+        }
+        if (method === 'POST') {
+          return json({ id: 12 }, { status: 201 })
+        }
+        throw new Error(`Unexpected ${method} ${url.href}`)
+      }),
+    })
+
+    await deletedPackageAdapter.uploadReleaseAssets({
+      assets: new Map([['app.zip', appFile]]),
+      release: makeRelease(),
+      repository,
+      isNewRelease: false,
+    })
   })
 
   it('retries transient 429/502 errors on both package PUT and release link POST with cleanup and GitLab RateLimit headers', async () => {

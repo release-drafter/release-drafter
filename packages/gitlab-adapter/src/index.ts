@@ -105,10 +105,10 @@ const extractDirectAssetPath = (
     const releasesIndex = pathname.indexOf(releasesMarker)
     if (releasesIndex === -1) return undefined
     const afterReleases = pathname.slice(releasesIndex + releasesMarker.length)
-    const downloadsMarker = '/downloads'
+    const downloadsMarker = '/downloads/'
     const downloadsIndex = afterReleases.indexOf(downloadsMarker)
     if (downloadsIndex === -1) return undefined
-    const rawPath = afterReleases.slice(downloadsIndex + downloadsMarker.length)
+    const rawPath = afterReleases.slice(downloadsIndex + '/downloads'.length)
     if (!rawPath) return undefined
     try {
       return decodeURIComponent(rawPath)
@@ -172,6 +172,9 @@ const listExistingPackageFilesByName = async (params: {
       params.allowTotalChange,
     )
   } catch (error) {
+    if (error instanceof GitLabHttpError && error.status === 404) {
+      return byName
+    }
     if (error instanceof GitLabHttpError && error.status === 403) {
       params.client.logger.warning(
         `Could not list existing GitLab Generic Package files before upload (status 403); continuing with upload. ${error.message}`,
@@ -193,6 +196,9 @@ const listExistingPackageFilesByName = async (params: {
         params.allowTotalChange,
       )
     } catch (error) {
+      if (error instanceof GitLabHttpError && error.status === 404) {
+        continue
+      }
       if (error instanceof GitLabHttpError && error.status === 403) {
         params.client.logger.warning(
           `Could not list files for GitLab Generic Package ${pkg.id} before upload (status 403); continuing with upload. ${error.message}`,
