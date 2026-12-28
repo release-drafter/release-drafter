@@ -65,6 +65,13 @@ path rules (including path rules combined only with `exclude-label` or
 skips the pull request. A fallback category without a `when` condition does not
 make the pull request valid.
 
+## Inputs
+
+| Input         | Default               | Description                                                                                                              |
+| ------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `config-name` | `release-drafter.yml` | Configuration target. Relative paths start in `.github/`. See [Configuration loading](../docs/configuration-loading.md). |
+| `token`       | `${{ github.token }}` | Access token for configuration reads. See [Token permissions](../README.md#token-permissions).                           |
+
 ## Outputs
 
 | Output   | Description                                                                                           |
@@ -88,7 +95,7 @@ the output. PR labels reflect the event snapshot; run Check PR after Autolabeler
 in a subsequent event to see labels added by that action.
 
 ```yaml
-- uses: release-drafter/release-drafter/check-pr@v7
+- uses: release-drafter/release-drafter/check-pr@v8
   id: check
 - name: Check user service
   if: contains(fromJSON(steps.check.outputs.labels), 'api/user')
