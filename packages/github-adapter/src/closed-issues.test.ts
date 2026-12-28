@@ -173,6 +173,7 @@ describe('GitHubAdapter closed issues', () => {
         withIssueURL: true,
       }),
     )
+    expect(result.newCommitContributors).toEqual([])
     expect(result.issues).toEqual([
       {
         number: 11,
@@ -432,6 +433,7 @@ describe('GitHubAdapter closed issues', () => {
     const result = await adapter.findChanges(
       findChangesRequest({ includeIssues: true }),
     )
+    expect(result.newCommitContributors).toEqual([])
     expect(result.issues).toEqual([])
     expect(octokit.graphql).not.toHaveBeenCalled()
     expect(warning).toHaveBeenCalledWith(

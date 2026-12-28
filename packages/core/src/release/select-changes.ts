@@ -1,4 +1,8 @@
-import { issueKey, pullRequestKey } from '../change.ts'
+import {
+  comparePullRequestsByMergeOrder,
+  issueKey,
+  pullRequestKey,
+} from '../change.ts'
 import type { Logger } from '../ports.ts'
 import type {
   Change,
@@ -6,19 +10,67 @@ import type {
   Issue,
   ParsedConfig,
   PullRequest,
+  Repository,
 } from '../types.ts'
 
-const byMergeOrder = (a: PullRequest, b: PullRequest) => {
-  if (a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt) {
-    const aTime = Date.parse(a.mergedAt)
-    const bTime = Date.parse(b.mergedAt)
-    if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
-      return aTime - bTime
-    }
-    return a.mergedAt < b.mergedAt ? -1 : 1
+const mergeReleaseAuthor = (
+  primary: Issue['author'],
+  fallback: Issue['author'],
+): Issue['author'] => {
+  if (!primary) return fallback
+  if (
+    !fallback ||
+    primary.login.toLowerCase() !== fallback.login.toLowerCase()
+  ) {
+    return primary
   }
-  return a.number - b.number
+  return {
+    login: primary.login,
+    ...(primary.url
+      ? { url: primary.url }
+      : fallback.url
+        ? { url: fallback.url }
+        : {}),
+    ...(primary.type
+      ? { type: primary.type }
+      : fallback.type
+        ? { type: fallback.type }
+        : {}),
+  }
 }
+
+const mergeIssueMetadata = (primary: Issue, fallback: Issue): Issue => ({
+  number: primary.number,
+  title: primary.title || fallback.title,
+  ...(primary.body != null
+    ? { body: primary.body }
+    : fallback.body !== undefined
+      ? { body: fallback.body }
+      : primary.body !== undefined
+        ? { body: primary.body }
+        : {}),
+  ...(primary.url
+    ? { url: primary.url }
+    : fallback.url
+      ? { url: fallback.url }
+      : {}),
+  ...(primary.createdAt != null
+    ? { createdAt: primary.createdAt }
+    : fallback.createdAt !== undefined
+      ? { createdAt: fallback.createdAt }
+      : {}),
+  ...(primary.closedAt != null
+    ? { closedAt: primary.closedAt }
+    : fallback.closedAt !== undefined
+      ? { closedAt: fallback.closedAt }
+      : {}),
+  repository: primary.repository ?? fallback.repository,
+  author: mergeReleaseAuthor(primary.author, fallback.author),
+  labels:
+    primary.labels && primary.labels.length > 0
+      ? primary.labels
+      : (fallback.labels ?? primary.labels),
+})
 
 const hasLocalPrAssociation = (
   commit: Commit,
@@ -40,12 +92,17 @@ export const selectChanges = (params: {
   commits: Commit[]
   pullRequests: PullRequest[]
   issues?: Issue[]
+  repository?: Pick<Repository, 'owner' | 'name'>
   config: Pick<
     ParsedConfig,
     'include-commits' | 'use-linked-issues' | 'include-issues'
   >
   logger?: Logger
 }) => {
+  const defaultRepository = params.repository
+    ? `${params.repository.owner}/${params.repository.name}`
+    : undefined
+
   // Deduplicate PRs by PR number and repo
   const pullRequests = new Map<string, PullRequest>()
   for (const pullRequest of params.pullRequests) {
@@ -64,16 +121,20 @@ export const selectChanges = (params: {
       }
       const prKey = pullRequestKey(pullRequest)
       for (const issue of linkedIssues) {
-        const key = issueKey(issue, pullRequest.baseRepository)
+        const key = issueKey(
+          issue,
+          pullRequest.baseRepository ?? defaultRepository,
+        )
         const existing = issueChanges.get(key)
         if (existing) {
+          existing.issue = mergeIssueMetadata(existing.issue, issue)
           if (
             !existing.pullRequests.some(
               (existingPr) => pullRequestKey(existingPr) === prKey,
             )
           ) {
             existing.pullRequests.push(pullRequest)
-            existing.pullRequests.sort(byMergeOrder)
+            existing.pullRequests.sort(comparePullRequestsByMergeOrder)
           }
           continue
         }
@@ -140,16 +201,24 @@ export const selectChanges = (params: {
   }
 
   if (params.config['include-issues']) {
-    const baseRepositories = new Set(
-      [...pullRequests.values()]
-        .map((pullRequest) => pullRequest.baseRepository?.toLowerCase())
-        .filter((repository): repository is string => Boolean(repository)),
-    )
-    const fallbackRepository =
-      baseRepositories.size === 1 ? [...baseRepositories][0] : undefined
+    let fallbackRepository = defaultRepository
+    if (!fallbackRepository) {
+      const baseRepositories = new Set(
+        [...pullRequests.values()]
+          .map((pullRequest) => pullRequest.baseRepository?.toLowerCase())
+          .filter((repository): repository is string => Boolean(repository)),
+      )
+      if (baseRepositories.size === 1) {
+        fallbackRepository = [...baseRepositories][0]
+      }
+    }
     for (const issue of params.issues ?? []) {
       const key = issueKey(issue, fallbackRepository)
-      if (issueChanges.has(key)) continue
+      const existing = issueChanges.get(key)
+      if (existing) {
+        existing.issue = mergeIssueMetadata(existing.issue, issue)
+        continue
+      }
       const change = {
         type: 'issue' as const,
         issue,

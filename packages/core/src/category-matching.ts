@@ -107,7 +107,7 @@ const getExcludeLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
   getCachedLabelMatchers(
     excludeLabelMatcherCache,
     condition,
-    condition['exclude-labels'],
+    condition['exclude-labels'] ?? [],
   )
 
 const matchesPullRequestLabels = (
@@ -143,11 +143,12 @@ const matchesExcludedLabels = (
   condition: ParsedCondition,
   actualLabels: readonly string[],
 ) => {
-  if (condition['exclude-labels'].length === 0) return true
+  const excludedLabels = condition['exclude-labels'] ?? []
+  if (excludedLabels.length === 0) return true
   if (actualLabels.length === 0) return true
   const matchers = getExcludeLabelMatchers(condition)
 
-  switch (condition['exclude-labels-mode']) {
+  switch (condition['exclude-labels-mode'] ?? 'any') {
     case 'all':
       return !matchers.every((matcher) => actualLabels.some(matcher))
     default:

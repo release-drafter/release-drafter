@@ -1911,4 +1911,57 @@ describe('GitHubAdapter stacked pull requests', () => {
     ).toBe(false)
     expect(isUnsupportedStackSchemaError(null)).toBe(false)
   })
+
+  it('throws when stack pagination reports hasNextPage without an endCursor', async () => {
+    const octokit = mockOctokit()
+    const pr = makePullRequest(10, { mergeCommit: { oid: 'sha-10' } })
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'sha-10' }] } }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql)
+      .mockResolvedValueOnce({
+        repository: {
+          object: {
+            __typename: 'Commit',
+            history: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  id: 'C_10',
+                  oid: 'sha-10',
+                  associatedPullRequests: { totalCount: 1, nodes: [pr] },
+                },
+              ],
+            },
+          },
+        },
+      })
+      .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
+      .mockResolvedValueOnce({
+        repository: { pr0: { stack: { id: 'ST_1' } } },
+      })
+      .mockResolvedValueOnce({
+        repository: {
+          pullRequest: {
+            stack: {
+              id: 'ST_1',
+              entries: {
+                pageInfo: { hasNextPage: true, endCursor: null },
+                nodes: [{ position: 1, pullRequest: pr }],
+              },
+            },
+          },
+        },
+      })
+
+    await expect(
+      new GitHubAdapter({ token: 'token', octokit }).findChanges(
+        findChangesRequest(),
+      ),
+    ).rejects.toThrow(
+      'Query returned no end cursor for the next pull request stack page',
+    )
+  })
 })

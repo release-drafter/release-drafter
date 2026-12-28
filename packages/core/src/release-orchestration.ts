@@ -319,10 +319,27 @@ export const draftRelease = async (params: {
       'This forge adapter does not support linked issues. Falling back to listing pull requests instead.',
     )
   }
+  const configuredDiscussionCategoryName =
+    config['discussion-category-name']?.trim() || undefined
+  const unsupportedDiscussionCategory =
+    configuredDiscussionCategoryName !== undefined &&
+    adapter.capabilities.releaseDiscussions === false
+  if (unsupportedDiscussionCategory) {
+    logger.warning(
+      `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`,
+    )
+  }
   const effectiveConfig =
-    useLinkedIssues === Boolean(config['use-linked-issues'])
+    useLinkedIssues === Boolean(config['use-linked-issues']) &&
+    !unsupportedDiscussionCategory
       ? config
-      : { ...config, 'use-linked-issues': false }
+      : {
+          ...config,
+          'use-linked-issues': useLinkedIssues,
+          ...(unsupportedDiscussionCategory
+            ? { 'discussion-category-name': undefined }
+            : {}),
+        }
   const draftInput = publishAfterUpload ? { ...input, publish: false } : input
   const pullRequestTemplate =
     effectiveConfig['pr-template'] ?? effectiveConfig['change-template']
@@ -533,6 +550,7 @@ export const draftRelease = async (params: {
     plan,
     repository,
   })
+  let finalPlan: ReleasePlan = plan
   let finalReleasePayload = releasePayload
   if (hasAssets && assets) {
     if (!release) {
@@ -549,11 +567,20 @@ export const draftRelease = async (params: {
       if (publishAfterUpload) {
         logger.info('Publishing release...')
         const discussionCategoryName =
-          config['discussion-category-name']?.trim() || undefined
+          effectiveConfig['discussion-category-name']?.trim() || undefined
+        if (discussionCategoryName) {
+          logger.info(
+            `  discussion_category_name:    ${discussionCategoryName}`,
+          )
+        }
         finalReleasePayload = {
           ...releasePayload,
           draft: false,
           ...(discussionCategoryName ? { discussionCategoryName } : {}),
+        }
+        finalPlan = {
+          ...plan,
+          releasePayload: finalReleasePayload,
         }
         release = await adapter.updateRelease({
           repository,
@@ -564,7 +591,7 @@ export const draftRelease = async (params: {
     }
   }
   return {
-    plan,
+    plan: finalPlan,
     release,
     releasePayload: finalReleasePayload,
     labels,

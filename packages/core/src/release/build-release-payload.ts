@@ -74,7 +74,14 @@ export const buildReleasePayloadWithMetadata = async (
         })
   targetCommitishPromise.catch(() => {})
   const changes = sortChanges({
-    changes: selectChanges({ commits, pullRequests, issues, config, logger }),
+    changes: selectChanges({
+      commits,
+      pullRequests,
+      issues,
+      repository,
+      config,
+      logger,
+    }),
     config,
     logger,
   })

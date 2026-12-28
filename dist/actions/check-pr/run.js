@@ -2,16 +2,25 @@ import { I as intersectionjwoce80uu70f1Allows, It as formatErrorMessage, K as ch
 import { C as matchesCategoryCondition, g as evaluateCategories, n as mergeInputAndConfig, t as getReleaseDrafterConfig } from "../../chunks/get-release-drafter-config.js";
 import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py7g121k28i9p.js";
 // packages/core/src/pull-request-validation.ts
-var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), projectPullRequestValidationCategories = (categories) => {
-	let hasNonPullRequestPreInclude = categories.some((category) => category.type === "pre-include" && category.when.some(excludesPullRequests));
+var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), classifyPullRequestValidationCondition = (categoryType, condition) => {
+	let excludeLabels = condition["exclude-labels"] ?? [], hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || excludeLabels.length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0;
+	return hasPullRequestMetadata ? "evaluate" : excludesPullRequests(condition) ? "non-pull-request" : (categoryType === "pre-include" || categoryType === "pre-exclude") && hasChangeTypes && condition.paths.length === 0 ? "evaluate" : excludeLabels.length > 0 && condition.paths.length > 0 ? "ignored-path-gated-exclude" : hasChangeTypes && condition.paths.length === 0 ? "ignored-change-type-only" : "ignored-path-only";
+}, projectPullRequestValidationCategories = (categories) => {
+	let preIncludeCategories = categories.filter((category) => category.type === "pre-include"), hasUnconditionalPreInclude = preIncludeCategories.some((category) => category.when.length === 0), hasEvaluablePrPreInclude = hasUnconditionalPreInclude, hasPathDependentPrPreInclude = !1;
+	if (!hasUnconditionalPreInclude) for (let category of preIncludeCategories) for (let condition of category.when) {
+		let disposition = classifyPullRequestValidationCondition(category.type, condition);
+		disposition === "evaluate" && !excludesPullRequests(condition) ? hasEvaluablePrPreInclude = !0 : (disposition === "ignored-path-only" || disposition === "ignored-path-gated-exclude") && (hasPathDependentPrPreInclude = !0);
+	}
+	let dropPathOnlyPreIncludes = !hasEvaluablePrPreInclude && hasPathDependentPrPreInclude;
 	return categories.flatMap((category) => {
+		if (category.type === "pre-include" && dropPathOnlyPreIncludes) return [];
 		if (category.when.length === 0) return [category];
 		let when = category.when.flatMap((condition) => {
-			let hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || condition["exclude-labels"].length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, isPreIncludeWithTypeFilter = category.type === "pre-include" && hasNonPullRequestPreInclude, isTypeOnlyPreCategory = (category.type === "pre-include" || category.type === "pre-exclude") && hasChangeTypes && condition.paths.length === 0;
-			return !hasPullRequestMetadata && !isPreIncludeWithTypeFilter && !isTypeOnlyPreCategory ? [] : [{
+			let disposition = classifyPullRequestValidationCondition(category.type, condition);
+			return disposition === "evaluate" || category.type === "pre-include" && disposition === "non-pull-request" ? [{
 				...condition,
 				paths: []
-			}];
+			}] : [];
 		});
 		return when.length > 0 ? [{
 			...category,
@@ -112,21 +121,26 @@ var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {
 		let name = "title" in category ? category.title : void 0;
 		info(`Category ${index + 1}${name ? ` (${JSON.stringify(name)})` : ""}, type ${category.type}: ${JSON.stringify(category.when)}`), category.when.length === 0 && info("Fallback category: cannot satisfy Check PR on its own."), category.when.forEach((condition, conditionIndex) => {
-			let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request");
-			if (!condition.conventional && condition.labels.length === 0 && condition["exclude-labels"].length === 0) {
-				if (hasChangeTypes && (condition.paths.length === 0 || !changeTypeMatches)) {
-					info(`Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? "matches" : "does not match"} pull requests.`);
-					return;
-				}
+			let disposition = classifyPullRequestValidationCondition(category.type, condition);
+			if (disposition === "ignored-path-only") {
 				info(`Condition ${conditionIndex + 1}: ignored (path-only).`);
 				return;
 			}
-			if (!condition.conventional && condition.labels.length === 0 && condition.paths.length > 0) {
-				if (!changeTypeMatches) {
-					info(`Condition ${conditionIndex + 1}: change-type does not match pull requests.`);
-					return;
-				}
+			if (disposition === "ignored-path-gated-exclude") {
 				info(`Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`);
+				return;
+			}
+			if (disposition === "ignored-change-type-only") {
+				info(`Condition ${conditionIndex + 1}: ignored (change-type-only without title or label predicates).`);
+				return;
+			}
+			if (disposition === "non-pull-request") {
+				info(`Condition ${conditionIndex + 1}: change-type does not match pull requests.`);
+				return;
+			}
+			let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
+			if (!condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0) {
+				info(`Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? "matches" : "does not match"} pull requests.`);
 				return;
 			}
 			let titleMatches = matchesCategoryCondition({

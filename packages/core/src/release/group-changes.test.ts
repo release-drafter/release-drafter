@@ -210,4 +210,66 @@ describe('groupChanges', () => {
       },
     ])
   })
+
+  it('orders members chronologically across timezone offsets and fractional seconds', () => {
+    const pullRequests = [
+      pullRequest(12, 'Bump pkg from 1.1.0 to 1.2.0', '2026-01-02T23:00:00Z'),
+      pullRequest(
+        11,
+        'Bump pkg from 1.0.0 to 1.1.0',
+        '2026-01-03T00:00:00+02:00',
+      ),
+      pullRequest(
+        13,
+        'Bump pkg from 1.2.0 to 1.3.0',
+        '2026-01-02T23:00:00.500Z',
+      ),
+    ]
+
+    expect(titles(pullRequests, [rule()])).toEqual([
+      {
+        title: 'Bump pkg from 1.0.0 to 1.3.0',
+        numbers: [11, 12, 13],
+        representative: 13,
+      },
+    ])
+  })
+
+  it('keeps dated pull requests as representative over undated ones and tie-breaks equal instants by PR number', () => {
+    const mixedUndated = [
+      pullRequest(1, 'Bump pkg from 1 to 2', null),
+      pullRequest(2, 'Bump pkg from 2 to 3', '2026-01-02T00:00:00Z'),
+    ]
+    expect(titles(mixedUndated, [rule()])).toEqual([
+      {
+        title: 'Bump pkg from 1 to 3',
+        numbers: [1, 2],
+        representative: 2,
+      },
+    ])
+
+    const equalInstants = [
+      pullRequest(2, 'Bump pkg from 2 to 3', '2026-01-02T00:00:00.000Z'),
+      pullRequest(1, 'Bump pkg from 1 to 2', '2026-01-02T00:00:00Z'),
+    ]
+    expect(titles(equalInstants, [rule()])).toEqual([
+      {
+        title: 'Bump pkg from 1 to 3',
+        numbers: [1, 2],
+        representative: 2,
+      },
+    ])
+
+    const subMillisecond = [
+      pullRequest(8, 'Bump pkg from 1 to 2', '2026-01-02T00:00:00.1231Z'),
+      pullRequest(2, 'Bump pkg from 2 to 3', '2026-01-02T00:00:00.1239Z'),
+    ]
+    expect(titles(subMillisecond, [rule()])).toEqual([
+      {
+        title: 'Bump pkg from 1 to 3',
+        numbers: [8, 2],
+        representative: 2,
+      },
+    ])
+  })
 })

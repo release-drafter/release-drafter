@@ -1115,6 +1115,7 @@ export const createGiteaCompatibleRestProfile = (
     capabilities: {
       draftReleases: true,
       releaseAssets: true,
+      releaseDiscussions: false,
       linkedIssues: false,
       issues: true,
     },

@@ -255,8 +255,12 @@ const fetchPullRequestStackEntries = async (
       shouldContinue = false
       continue
     }
-    cursor = connection.pageInfo.endCursor ?? null
-    if (!cursor) shouldContinue = false
+    if (!connection.pageInfo.endCursor) {
+      throw new Error(
+        'Query returned no end cursor for the next pull request stack page',
+      )
+    }
+    cursor = connection.pageInfo.endCursor
   }
   return { stackId, entries }
 }

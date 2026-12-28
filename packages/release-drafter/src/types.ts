@@ -240,6 +240,7 @@ export interface ForgeAdapter {
   readonly capabilities: {
     draftReleases: boolean
     releaseAssets?: boolean
+    releaseDiscussions?: boolean
     linkedIssues?: boolean
     issues?: boolean
   }
@@ -317,10 +318,10 @@ export type CreateForgeAdapterOptions =
 
 export interface ParsedChangeCondition {
   labels: string[]
-  'exclude-labels': string[]
+  'exclude-labels'?: string[]
   paths: string[]
   'labels-mode': 'any' | 'all' | 'only' | 'exactly'
-  'exclude-labels-mode': 'any' | 'all'
+  'exclude-labels-mode'?: 'any' | 'all'
   'paths-mode': 'any' | 'all' | 'only' | 'exactly'
   'change-types'?: ('pull-request' | 'commit' | 'issue')[]
   conventional?: {

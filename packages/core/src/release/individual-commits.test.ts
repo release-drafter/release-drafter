@@ -361,4 +361,53 @@ describe('individual commit changes', () => {
     expect(result.body).toContain('@commit-author')
     expect(result.resolvedVersion).toBe('1.1.0')
   })
+
+  it('orders new contributors deterministically when PRs and commits share the same timestamp', () => {
+    const config = mergeInputAndConfig({
+      config: configSchema.assert({ categories: [] }),
+      input: {},
+      defaultCommitish: 'main',
+      logger: noopLogger,
+    })
+
+    const output = generateNewContributorsList({
+      changes: [
+        {
+          type: 'pull-request',
+          pullRequest: {
+            number: 8,
+            title: 'Second PR',
+            mergedAt: '2026-01-02T00:00:00Z',
+            author: { login: 'pr-eight' },
+          },
+        },
+        {
+          type: 'commit',
+          commit: directCommit({
+            oid: 'aaaaaaa',
+            committedAt: '2026-01-02T00:00:00.000Z',
+            author: { login: 'commit-one', name: 'Commit One' },
+          }),
+        },
+        {
+          type: 'pull-request',
+          pullRequest: {
+            number: 2,
+            title: 'First PR',
+            mergedAt: '2026-01-02T00:00:00+00:00',
+            author: { login: 'pr-two' },
+          },
+        },
+      ],
+      newContributorLogins: new Set(['pr-eight', 'pr-two']),
+      newCommitContributors: [{ login: 'commit-one', name: 'Commit One' }],
+      config,
+    })
+
+    expect(output.split('\n')).toEqual([
+      '* @pr-two made their first contribution in #2',
+      '* @pr-eight made their first contribution in #8',
+      '* @commit-one made their first contribution in [`aaaaaaa`](https://example.test/owner/repo/commit/1234567890abcdef)',
+    ])
+  })
 })

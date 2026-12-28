@@ -1,5 +1,5 @@
 import { A as union70lvwf156dqqyApply, Bt as isTimestampInWindow, Ct as setOwnValue, D as union1k1fv9g0ordwelApply, Dt as transformedInApply, E as union1k1fv9g0ordwelAllows, Et as throwOnDefault, F as domainahiy0c0rn7cmrAllows, Ft as extractLabelNames, G as applyNodeErrors, Gt as stripBranchRefPrefix, Ht as normalizeDelayMs, It as formatErrorMessage, Jt as waitWithAbort, K as checkDigest, Kt as stripTagPrefix, Lt as getNextLinkUrl, M as union70lvwf156dqqyTransform, Mt as compareIssuesStably, N as noopLogger, Nt as computeRetryDelayMs, O as union1k1fv9g0ordwelTransform, Ot as transformsValid, P as create1qlp00v14uo0jp, Pt as createAbortError, Rt as isAbortError, S as intersectionva77sf1b4nkweAllows, St as runtimeConfig, Ut as normalizeRetries, Vt as mapConcurrent, W as lowercaseString, Wt as parseRateLimitDelayMs, X as contextualValidatorPrototype, Xt as info, Y as checkInput, Z as describeShape, Zt as setFailed, _ as writeActionOutputs, _t as failsVal, a as getGitHubAdapterOptions, at as siteOf, bt as missingTextOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as Traversal, et as failsIn, f as deriveEndpoints, ft as addErrors, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, it as freeze, j as union70lvwf156dqqyNode, k as union70lvwf156dqqyAllows, l as getRepository, m as context, mt as computeDefaultValueMorph, o as getGitHubClientCacheKey, ot as type, p as fetchGitHubRepositoryConfig, pt as addMorphErrs, q as checkFacts, qt as trimTrailingSlashes, rt as failsWith, st as unfrozenMeta, u as createGitHubGraphql, v as actionBooleanSchema, vt as keepOwn, wt as setPrototypeOf, x as sharedActionInputDefinition, xt as pipeApplied, y as actionLatestSchema, zt as isEmptyTimestampWindow } from "../../chunks/config.js";
-import { A as changeUrl, D as changeForCategory, E as changeDate, F as splitCommitMessage, M as commitAuthors, N as issueKey, O as changeReference, P as pullRequestKey$1, S as isIncludedByPreCategories, T as semverIncrementPriority, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
+import { A as changeUrl, D as changeForCategory, E as changeDate, F as issueKey, I as pullRequestKey$1, L as splitCommitMessage, M as commitAuthors, N as compareOptionalTimestamps, O as changeReference, P as comparePullRequestsByMergeOrder, S as isIncludedByPreCategories, T as semverIncrementPriority, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { a as FindRecentMergedPullRequestsDocument, c as PollCommitAssociationsDocument, i as FindPullRequestStackDocument, l as ResolveCommitishDocument, n as FindClosedIssuesDocument, o as HydrateComparisonCommitsByIdsDocument, r as FindPullRequestLinkedIssuesDocument, s as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles, u as ResolvePullRequestCommitishDocument } from "../../chunks/pull-request-files.js";
@@ -447,7 +447,10 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	})), attributedChanges = includedChanges.flatMap((change) => change.type === "issue" ? change.pullRequests.map((pullRequest) => ({
 		type: "pull-request",
 		pullRequest
-	})) : [change]);
+	})) : [change]), compareAttributedChanges = (left, right) => {
+		let dateOrder = compareOptionalTimestamps(changeDate(left), changeDate(right));
+		return dateOrder === 0 ? left.type === right.type ? left.type === "pull-request" ? left.pullRequest.number - right.pullRequest.number : left.commit.oid.localeCompare(right.commit.oid) : left.type === "pull-request" ? -1 : 1 : dateOrder;
+	};
 	for (let change of attributedChanges) {
 		let author = change.type === "pull-request" ? change.pullRequest.author : change.commit.author;
 		if (!author) continue;
@@ -455,13 +458,13 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		if (!key || !(change.type === "pull-request" ? author.login && newContributorLogins.has(author.login) : newCommitContributorKeys.has(key))) continue;
 		let identity = author.login ?? ("name" in author ? author.name : void 0);
 		if (identity && config["exclude-contributors"].includes(identity)) continue;
-		let previous = firstChangeByContributor.get(key), candidateDate = changeDate(change) ?? "", previousDate = previous ? changeDate(previous.change) ?? "" : "";
-		(!previous || candidateDate < previousDate || candidateDate === previousDate && change.type === "pull-request" && previous.change.type === "pull-request" && change.pullRequest.number < previous.change.pullRequest.number) && firstChangeByContributor.set(key, {
+		let previous = firstChangeByContributor.get(key);
+		(!previous || compareAttributedChanges(change, previous.change) < 0) && firstChangeByContributor.set(key, {
 			change,
 			author
 		});
 	}
-	let entries = [...firstChangeByContributor.values()].sort((a, b) => (changeDate(a.change) ?? "").localeCompare(changeDate(b.change) ?? "") || (a.change.type === "pull-request" && b.change.type === "pull-request" ? a.change.pullRequest.number - b.change.pullRequest.number : 0));
+	let entries = [...firstChangeByContributor.values()].sort((a, b) => compareAttributedChanges(a.change, b.change));
 	return entries.length === 0 ? config["no-new-contributor-template"] : entries.map(({ change, author }) => {
 		let login = author.login, title = changeTitle(change), url = changeUrl(change) ?? "", reference = changeReference(change);
 		return renderTemplate({
@@ -672,7 +675,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	}
 	let positions = new Map(pullRequests.map((pullRequest, index) => [pullRequest, index]));
 	return keys.map((key) => {
-		let grouped = [...members.get(key) ?? []].sort((a, b) => byMergeOrder$1(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
+		let grouped = [...members.get(key) ?? []].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
 		return {
 			pullRequests: groupedPullRequests,
 			representative,
@@ -697,7 +700,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			rule
 		};
 	}
-}, byMergeOrder$1 = (a, b) => a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt ? a.mergedAt < b.mergedAt ? -1 : 1 : a.number - b.number, groupTitle = (params) => {
+}, groupTitle = (params) => {
 	let { pullRequests, oldestGroups, newestGroups, rule, logger } = params, object = {};
 	for (let name of rule.groupNames) object[`$${name.toUpperCase()}`] = newestGroups[name] ?? "";
 	for (let name of rule.captureNames) object[`$FIRST_${name.toUpperCase()}`] = oldestGroups[name] ?? "", object[`$LAST_${name.toUpperCase()}`] = newestGroups[name] ?? "";
@@ -933,18 +936,26 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	logger.debug(`versionKey: ${resolved}`);
 	let versionKeyIncrement = resolved;
 	return config.prerelease && config["prerelease-identifier"] && (versionKeyIncrement = `pre${versionKeyIncrement}`), logger.info(`Resolved version increment: ${versionKeyIncrement}`), versionKeyIncrement;
-}, byMergeOrder = (a, b) => {
-	if (a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt) {
-		let aTime = Date.parse(a.mergedAt), bTime = Date.parse(b.mergedAt);
-		return Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime ? aTime - bTime : a.mergedAt < b.mergedAt ? -1 : 1;
-	}
-	return a.number - b.number;
-}, hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), hasExplicitForgePrAssociation = (commit) => commit.associationStatus === "associated", hasUnresolvedForgePrAssociation = (commit) => commit.associationStatus === "unresolved", associationRank = {
+}, mergeReleaseAuthor = (primary, fallback) => primary ? !fallback || primary.login.toLowerCase() !== fallback.login.toLowerCase() ? primary : {
+	login: primary.login,
+	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
+	...primary.type ? { type: primary.type } : fallback.type ? { type: fallback.type } : {}
+} : fallback, mergeIssueMetadata = (primary, fallback) => ({
+	number: primary.number,
+	title: primary.title || fallback.title,
+	...primary.body == null ? fallback.body === void 0 ? primary.body === void 0 ? {} : { body: primary.body } : { body: fallback.body } : { body: primary.body },
+	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
+	...primary.createdAt == null ? fallback.createdAt === void 0 ? {} : { createdAt: fallback.createdAt } : { createdAt: primary.createdAt },
+	...primary.closedAt == null ? fallback.closedAt === void 0 ? {} : { closedAt: fallback.closedAt } : { closedAt: primary.closedAt },
+	repository: primary.repository ?? fallback.repository,
+	author: mergeReleaseAuthor(primary.author, fallback.author),
+	labels: primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels
+}), hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), hasExplicitForgePrAssociation = (commit) => commit.associationStatus === "associated", hasUnresolvedForgePrAssociation = (commit) => commit.associationStatus === "unresolved", associationRank = {
 	unresolved: 0,
 	unassociated: 1,
 	associated: 2
 }, selectChanges = (params) => {
-	let pullRequests = new Map();
+	let defaultRepository = params.repository ? `${params.repository.owner}/${params.repository.name}` : void 0, pullRequests = new Map();
 	for (let pullRequest of params.pullRequests) {
 		let key = pullRequestKey$1(pullRequest);
 		pullRequests.has(key) || pullRequests.set(key, pullRequest);
@@ -961,9 +972,9 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 		}
 		let prKey = pullRequestKey$1(pullRequest);
 		for (let issue of linkedIssues) {
-			let key = issueKey(issue, pullRequest.baseRepository), existing = issueChanges.get(key);
+			let key = issueKey(issue, pullRequest.baseRepository ?? defaultRepository), existing = issueChanges.get(key);
 			if (existing) {
-				existing.pullRequests.some((existingPr) => pullRequestKey$1(existingPr) === prKey) || (existing.pullRequests.push(pullRequest), existing.pullRequests.sort(byMergeOrder));
+				existing.issue = mergeIssueMetadata(existing.issue, issue), existing.pullRequests.some((existingPr) => pullRequestKey$1(existingPr) === prKey) || (existing.pullRequests.push(pullRequest), existing.pullRequests.sort(comparePullRequestsByMergeOrder));
 				continue;
 			}
 			let change = {
@@ -992,10 +1003,17 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 		unresolvedCount > 0 && params.logger?.warning(unresolvedCount === 1 ? "Skipped 1 commit because the forge could not determine its pull request association. It was omitted to prevent a potential duplicate release entry." : `Skipped ${unresolvedCount} commits because the forge could not determine their pull request associations. They were omitted to prevent potential duplicate release entries.`);
 	}
 	if (params.config["include-issues"]) {
-		let baseRepositories = new Set([...pullRequests.values()].map((pullRequest) => pullRequest.baseRepository?.toLowerCase()).filter((repository) => !!repository)), fallbackRepository = baseRepositories.size === 1 ? [...baseRepositories][0] : void 0;
+		let fallbackRepository = defaultRepository;
+		if (!fallbackRepository) {
+			let baseRepositories = new Set([...pullRequests.values()].map((pullRequest) => pullRequest.baseRepository?.toLowerCase()).filter((repository) => !!repository));
+			baseRepositories.size === 1 && (fallbackRepository = [...baseRepositories][0]);
+		}
 		for (let issue of params.issues ?? []) {
-			let key = issueKey(issue, fallbackRepository);
-			if (issueChanges.has(key)) continue;
+			let key = issueKey(issue, fallbackRepository), existing = issueChanges.get(key);
+			if (existing) {
+				existing.issue = mergeIssueMetadata(existing.issue, issue);
+				continue;
+			}
 			let change = {
 				type: "issue",
 				issue,
@@ -1032,6 +1050,7 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 			commits,
 			pullRequests,
 			issues,
+			repository,
 			config,
 			logger
 		}),
@@ -1423,9 +1442,12 @@ ${renderTemplate({
 	publishAfterUpload && logger.info("Drafting release before uploading assets and publishing...");
 	let useLinkedIssues = !!(config["use-linked-issues"] && adapter.capabilities.linkedIssues);
 	config["use-linked-issues"] && !adapter.capabilities.linkedIssues && logger.warning("This forge adapter does not support linked issues. Falling back to listing pull requests instead.");
-	let effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] ? config : {
+	let configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, unsupportedDiscussionCategory = configuredDiscussionCategoryName !== void 0 && adapter.capabilities.releaseDiscussions === !1;
+	unsupportedDiscussionCategory && logger.warning(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`);
+	let effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] && !unsupportedDiscussionCategory ? config : {
 		...config,
-		"use-linked-issues": !1
+		"use-linked-issues": useLinkedIssues,
+		...unsupportedDiscussionCategory ? { "discussion-category-name": void 0 } : {}
 	}, draftInput = publishAfterUpload ? {
 		...input,
 		publish: !1
@@ -1558,7 +1580,7 @@ ${renderTemplate({
 		logger,
 		plan,
 		repository
-	}), finalReleasePayload = releasePayload;
+	}), finalPlan = plan, finalReleasePayload = releasePayload;
 	if (hasAssets && assets) {
 		if (!release) logger.info(`[dry-run] Would upload release assets: ${[...assets.values()].join(", ")}`);
 		else if (await adapter.uploadReleaseAssets({
@@ -1568,11 +1590,14 @@ ${renderTemplate({
 			isNewRelease: plan.action === "create"
 		}), publishAfterUpload) {
 			logger.info("Publishing release...");
-			let discussionCategoryName = config["discussion-category-name"]?.trim() || void 0;
-			finalReleasePayload = {
+			let discussionCategoryName = effectiveConfig["discussion-category-name"]?.trim() || void 0;
+			discussionCategoryName && logger.info(`  discussion_category_name:    ${discussionCategoryName}`), finalReleasePayload = {
 				...releasePayload,
 				draft: !1,
 				...discussionCategoryName ? { discussionCategoryName } : {}
+			}, finalPlan = {
+				...plan,
+				releasePayload: finalReleasePayload
 			}, release = await adapter.updateRelease({
 				repository,
 				release,
@@ -1581,7 +1606,7 @@ ${renderTemplate({
 		}
 	}
 	return {
-		plan,
+		plan: finalPlan,
 		release,
 		releasePayload: finalReleasePayload,
 		labels,
@@ -1781,7 +1806,11 @@ ${renderTemplate({
 		let connection = stack?.entries;
 		if (!connection) break;
 		for (let node of connection.nodes ?? []) node && entries.push(node);
-		connection.pageInfo?.hasNextPage && (cursor = connection.pageInfo.endCursor ?? null) || (shouldContinue = !1);
+		if (!connection.pageInfo?.hasNextPage) shouldContinue = !1;
+		else {
+			if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next pull request stack page");
+			cursor = connection.pageInfo.endCursor;
+		}
 	}
 	return {
 		stackId,
@@ -2074,6 +2103,7 @@ ${renderTemplate({
 	capabilities = {
 		draftReleases: !0,
 		releaseAssets: !0,
+		releaseDiscussions: !0,
 		linkedIssues: !0,
 		issues: !0
 	};
@@ -2147,7 +2177,8 @@ ${renderTemplate({
 			commits: [],
 			pullRequests: [],
 			issues: await this.findClosedIssues(params, effectiveSince),
-			newContributorLogins: new Set()
+			newContributorLogins: new Set(),
+			newCommitContributors: []
 		} : {
 			commits: [],
 			pullRequests: [],
@@ -2228,7 +2259,7 @@ ${renderTemplate({
 		}
 		let [changedFiles, linkedIssues, { newContributorLogins, newCommitContributors }, issues] = await Promise.all([
 			params.includeChangedFiles ? this.loadChangedFiles(repository, graphPullRequests) : Promise.resolve(new Map()),
-			params.includeLinkedIssues ? this.loadLinkedIssues(repository, graphPullRequests, params.issueFields?.body ?? !1) : Promise.resolve(new Map()),
+			params.includeLinkedIssues ? this.loadLinkedIssues(repository, graphPullRequests, params.issueFields?.body ?? !0) : Promise.resolve(new Map()),
 			params.includeNewContributors ? this.findNewContributors(params, graphPullRequests, commits) : Promise.resolve({
 				newContributorLogins: new Set(),
 				newCommitContributors: []

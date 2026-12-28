@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { evaluateCategories } from './category-matching.ts'
 import { configSchema, mergeInputAndConfig } from './config/index.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
+import { evaluatePullRequest } from './pull-request-validation.ts'
 import {
   MANUAL_CONTENT_END_MARKER,
   MANUAL_CONTENT_START_MARKER,
@@ -322,6 +323,45 @@ describe('evaluateCategories', () => {
         categories,
       ).included,
     ).toBe(false)
+  })
+
+  it('supports legacy ParsedChangeCondition objects that omit exclude-labels fields', () => {
+    const legacyCategories: ParsedConfig['categories'] = [
+      {
+        type: 'changelog',
+        title: 'Bugs',
+        when: [
+          {
+            labels: ['bug'],
+            'labels-mode': 'any',
+            paths: [],
+            'paths-mode': 'any',
+          },
+        ],
+        'collapse-after': -1,
+        'semver-increment': 'patch',
+        exclusive: false,
+      },
+    ]
+
+    expect(
+      evaluateCategories({ labels: ['bug'] }, legacyCategories),
+    ).toMatchObject({
+      included: true,
+      matchedLabels: ['bug'],
+      changelogCategories: [expect.objectContaining({ title: 'Bugs' })],
+    })
+    expect(
+      evaluatePullRequest(
+        { title: 'Fix bug', labels: ['bug'] },
+        legacyCategories,
+      ),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: ['bug'],
+    })
   })
 
   it('reports unconditional fallback-only matches', () => {
@@ -1546,12 +1586,75 @@ describe('draftRelease', () => {
     )
     expect(result.releasePayload.draft).toBe(false)
     expect(result.releasePayload.discussionCategoryName).toBe('Announcements')
+    expect(result.plan.releasePayload.draft).toBe(false)
+    expect(result.plan.releasePayload.discussionCategoryName).toBe(
+      'Announcements',
+    )
+    expect(info).toHaveBeenCalledWith(
+      '  discussion_category_name:    Announcements',
+    )
     expect(
       info.mock.calls.some(([message]) =>
         message.includes("Ignoring 'discussion-category-name'"),
       ),
     ).toBe(false)
     expect(warning).not.toHaveBeenCalled()
+  })
+
+  it('warns and omits discussionCategoryName when the forge adapter does not support release discussions', async () => {
+    const warning = vi.fn<(error: string | Error) => void>()
+    const testLogger: Logger = {
+      debug: vi.fn<(message: string) => void>(),
+      info: vi.fn<(message: string) => void>(),
+      warning,
+      error: vi.fn<(error: string | Error) => void>(),
+    }
+    const baseForge = adapter({ draftReleases: false, releases: [release()] })
+    const forge: ForgeAdapter = {
+      ...baseForge,
+      capabilities: { draftReleases: false, releaseDiscussions: false },
+    }
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: {
+        ...orchestrationConfig(),
+        'discussion-category-name': 'Announcements',
+      },
+      input: { publish: true },
+      logger: testLogger,
+      repository,
+    })
+
+    expect(result.releasePayload.discussionCategoryName).toBeUndefined()
+    expect(result.plan.releasePayload.discussionCategoryName).toBeUndefined()
+    expect(
+      baseForge.createRelease.mock.calls[0]?.[0].payload.discussionCategoryName,
+    ).toBeUndefined()
+    expect(warning).toHaveBeenCalledWith(
+      `Ignoring 'discussion-category-name' ("Announcements") because this forge adapter does not support release discussions.`,
+    )
+  })
+
+  it('falls back to the last published release when input.from is an empty string', async () => {
+    const forge = adapter({
+      draftReleases: true,
+      releases: [release({ tagName: 'v1.0.0' })],
+    })
+
+    await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { from: '', publish: false, dryRun: true },
+      logger,
+      repository,
+    })
+
+    expect(forge.findChanges).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comparison: { baseRef: 'refs/tags/v1.0.0', headRef: 'main' },
+      }),
+    )
   })
 
   it('omits discussionCategoryName and logs a notice on draft-only runs', async () => {

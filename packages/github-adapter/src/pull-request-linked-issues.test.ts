@@ -479,4 +479,27 @@ describe('GitHubAdapter linked issues', () => {
       }).findChanges(findChangesRequest({ includeLinkedIssues: true })),
     ).rejects.toThrow('Failed to list linked issues for pull request #15.')
   })
+
+  it('defaults withIssueBody to true when issueFields is omitted', async () => {
+    const octokit = mockOctokit()
+    setupComparison(octokit, [graphPullRequest(16)])
+    vi.mocked(octokit.graphql).mockResolvedValueOnce({
+      repository: {
+        pr0: {
+          closingIssuesReferences: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [],
+          },
+        },
+      },
+    })
+
+    await new GitHubAdapter({ token: 'token', octokit }).findChanges(
+      findChangesRequest({ includeLinkedIssues: true }),
+    )
+
+    expect(vi.mocked(octokit.graphql).mock.calls[3]?.[1]).toMatchObject({
+      withIssueBody: true,
+    })
+  })
 })

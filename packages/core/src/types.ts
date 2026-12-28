@@ -120,6 +120,7 @@ export type Repository = {
 export type ForgeCapabilities = {
   draftReleases: boolean
   releaseAssets?: boolean
+  releaseDiscussions?: boolean
   linkedIssues?: boolean
   issues?: boolean
 }
@@ -223,10 +224,10 @@ export type ParsedChangeCondition = Omit<
   | 'change-types'
 > & {
   labels: string[]
-  'exclude-labels': string[]
+  'exclude-labels'?: string[]
   paths: string[]
   'labels-mode': NonNullable<ChangeConditionConfig['labels-mode']>
-  'exclude-labels-mode': NonNullable<
+  'exclude-labels-mode'?: NonNullable<
     ChangeConditionConfig['exclude-labels-mode']
   >
   'paths-mode': NonNullable<ChangeConditionConfig['paths-mode']>

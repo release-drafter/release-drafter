@@ -24,6 +24,7 @@ describe('Gitea profile', () => {
     expect(adapter.capabilities).toEqual({
       draftReleases: true,
       releaseAssets: true,
+      releaseDiscussions: false,
       linkedIssues: false,
       issues: true,
     })

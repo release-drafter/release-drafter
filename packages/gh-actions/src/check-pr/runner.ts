@@ -1,5 +1,6 @@
 import * as core from '@actions/core'
 import {
+  classifyPullRequestValidationCondition,
   evaluatePullRequest,
   formatErrorMessage,
   matchesCategoryCondition,
@@ -121,39 +122,43 @@ const logMatchingRules = (
     if (category.when.length === 0)
       core.info('Fallback category: cannot satisfy Check PR on its own.')
     category.when.forEach((condition, conditionIndex) => {
-      const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
-      const changeTypeMatches =
-        !hasChangeTypes || condition['change-types']!.includes('pull-request')
-      if (
-        !condition.conventional &&
-        condition.labels.length === 0 &&
-        condition['exclude-labels'].length === 0
-      ) {
-        if (
-          hasChangeTypes &&
-          (condition.paths.length === 0 || !changeTypeMatches)
-        ) {
-          core.info(
-            `Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? 'matches' : 'does not match'} pull requests.`,
-          )
-          return
-        }
+      const disposition = classifyPullRequestValidationCondition(
+        category.type,
+        condition,
+      )
+      if (disposition === 'ignored-path-only') {
         core.info(`Condition ${conditionIndex + 1}: ignored (path-only).`)
         return
       }
+      if (disposition === 'ignored-path-gated-exclude') {
+        core.info(
+          `Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`,
+        )
+        return
+      }
+      if (disposition === 'ignored-change-type-only') {
+        core.info(
+          `Condition ${conditionIndex + 1}: ignored (change-type-only without title or label predicates).`,
+        )
+        return
+      }
+      if (disposition === 'non-pull-request') {
+        core.info(
+          `Condition ${conditionIndex + 1}: change-type does not match pull requests.`,
+        )
+        return
+      }
+      const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
+      const changeTypeMatches =
+        !hasChangeTypes || condition['change-types']!.includes('pull-request')
+      const excludeLabels = condition['exclude-labels'] ?? []
       if (
         !condition.conventional &&
         condition.labels.length === 0 &&
-        condition.paths.length > 0
+        excludeLabels.length === 0
       ) {
-        if (!changeTypeMatches) {
-          core.info(
-            `Condition ${conditionIndex + 1}: change-type does not match pull requests.`,
-          )
-          return
-        }
         core.info(
-          `Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`,
+          `Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? 'matches' : 'does not match'} pull requests.`,
         )
         return
       }

@@ -231,10 +231,18 @@ var CommitParser = class {
 		for (; this.isLineAvailable();) this.parseMeta(), this.parseNotes() ? isBody = !1 : this.parseBodyAndFooter(isBody) || (isBody = !1);
 		return this.parseBreakingHeader(), this.parseMentions(input), this.parseRevert(input), this.cleanupCommit(), commit;
 	}
-}, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository ?? ""}#${pullRequest.number}`, issueKey = (issue, fallbackRepository) => `${(issue.repository ?? fallbackRepository ?? "").toLowerCase()}#${issue.number}`, compareTimestamps = (a, b) => {
+}, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository ?? ""}#${pullRequest.number}`, issueKey = (issue, fallbackRepository) => `${(issue.repository ?? fallbackRepository ?? "").toLowerCase()}#${issue.number}`, subMillisecondRemainder = (timestamp) => {
+	let match = /:\d{2}\.(\d+)/.exec(timestamp);
+	return !match || match[1].length <= 3 ? "" : match[1].slice(3).replace(/0+$/, "");
+}, compareTimestamps = (a, b) => {
 	let aTime = Date.parse(a), bTime = Date.parse(b);
-	return Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime ? aTime - bTime : a.localeCompare(b);
-}, latestPullRequestMergedAt = (pullRequests) => {
+	if (Number.isFinite(aTime) && Number.isFinite(bTime)) {
+		if (aTime !== bTime) return aTime - bTime;
+		let aSubMs = subMillisecondRemainder(a), bSubMs = subMillisecondRemainder(b);
+		return aSubMs === bSubMs ? 0 : aSubMs < bSubMs ? -1 : 1;
+	}
+	return a === b ? 0 : a < b ? -1 : 1;
+}, compareOptionalTimestamps = (left, right) => left && right ? compareTimestamps(left, right) : !left && !right ? 0 : left ? 1 : -1, comparePullRequestsByMergeOrder = (a, b) => compareOptionalTimestamps(a.mergedAt, b.mergedAt) || a.number - b.number, latestPullRequestMergedAt = (pullRequests) => {
 	let latest;
 	for (let pullRequest of pullRequests) pullRequest.mergedAt && (!latest || compareTimestamps(pullRequest.mergedAt, latest) > 0) && (latest = pullRequest.mergedAt);
 	return latest;
@@ -364,7 +372,7 @@ var CommitParser = class {
 		labels,
 		matchers
 	}), matchers;
-}, getLabelMatchers = (condition) => getCachedLabelMatchers(labelMatcherCache, condition, condition.labels), getExcludeLabelMatchers = (condition) => getCachedLabelMatchers(excludeLabelMatcherCache, condition, condition["exclude-labels"]), matchesPullRequestLabels = (condition, actualLabels) => {
+}, getLabelMatchers = (condition) => getCachedLabelMatchers(labelMatcherCache, condition, condition.labels), getExcludeLabelMatchers = (condition) => getCachedLabelMatchers(excludeLabelMatcherCache, condition, condition["exclude-labels"] ?? []), matchesPullRequestLabels = (condition, actualLabels) => {
 	if (condition.labels.length === 0) return !0;
 	if (actualLabels.length === 0) return !1;
 	let matchers = getLabelMatchers(condition);
@@ -375,9 +383,9 @@ var CommitParser = class {
 		default: return actualLabels.some((label) => matchers.some((matcher) => matcher(label)));
 	}
 }, matchesExcludedLabels = (condition, actualLabels) => {
-	if (condition["exclude-labels"].length === 0 || actualLabels.length === 0) return !0;
+	if ((condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0) return !0;
 	let matchers = getExcludeLabelMatchers(condition);
-	return condition["exclude-labels-mode"] === "all" ? !matchers.every((matcher) => actualLabels.some(matcher)) : !matchers.some((matcher) => actualLabels.some(matcher));
+	return (condition["exclude-labels-mode"] ?? "any") === "all" ? !matchers.every((matcher) => actualLabels.some(matcher)) : !matchers.some((matcher) => actualLabels.some(matcher));
 }, matchesPullRequestPaths = (condition, pullRequest) => {
 	if (condition.paths.length === 0) return !0;
 	let changedFiles = unique(pullRequest.changedFiles ?? []);
@@ -1186,4 +1194,4 @@ ${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
 ${labelPatternErrors.join("\n")}`, contexts);
 	return applyConfigDefaults(result);
 };
-export { changeUrl as A, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, splitCommitMessage as F, commitAuthors as M, issueKey as N, changeReference as O, pullRequestKey as P, isIncludedByPreCategories as S, semverIncrementPriority as T, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthorKey as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y };
+export { changeUrl as A, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, issueKey as F, pullRequestKey as I, splitCommitMessage as L, commitAuthors as M, compareOptionalTimestamps as N, changeReference as O, comparePullRequestsByMergeOrder as P, isIncludedByPreCategories as S, semverIncrementPriority as T, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthorKey as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y };

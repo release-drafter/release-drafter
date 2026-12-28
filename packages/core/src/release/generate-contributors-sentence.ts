@@ -12,6 +12,7 @@ import {
   changeUrl,
   commitAuthorKey,
   commitAuthors,
+  compareOptionalTimestamps,
   pullRequestKey,
 } from '../change.ts'
 import type {
@@ -319,6 +320,30 @@ export const generateNewContributorsList = (params: {
         : [change],
   )
 
+  const compareAttributedChanges = (
+    left: AttributedChange,
+    right: AttributedChange,
+  ): number => {
+    const dateOrder = compareOptionalTimestamps(
+      changeDate(left),
+      changeDate(right),
+    )
+    if (dateOrder !== 0) return dateOrder
+    if (left.type !== right.type) {
+      return left.type === 'pull-request' ? -1 : 1
+    }
+    if (left.type === 'pull-request') {
+      return (
+        left.pullRequest.number -
+        (right as Extract<AttributedChange, { type: 'pull-request' }>)
+          .pullRequest.number
+      )
+    }
+    return left.commit.oid.localeCompare(
+      (right as Extract<AttributedChange, { type: 'commit' }>).commit.oid,
+    )
+  }
+
   for (const change of attributedChanges) {
     const author =
       change.type === 'pull-request'
@@ -337,26 +362,13 @@ export const generateNewContributorsList = (params: {
     if (identity && config['exclude-contributors'].includes(identity)) continue
 
     const previous = firstChangeByContributor.get(key)
-    const candidateDate = changeDate(change) ?? ''
-    const previousDate = previous ? (changeDate(previous.change) ?? '') : ''
-    if (
-      !previous ||
-      candidateDate < previousDate ||
-      (candidateDate === previousDate &&
-        change.type === 'pull-request' &&
-        previous.change.type === 'pull-request' &&
-        change.pullRequest.number < previous.change.pullRequest.number)
-    ) {
+    if (!previous || compareAttributedChanges(change, previous.change) < 0) {
       firstChangeByContributor.set(key, { change, author })
     }
   }
 
-  const entries = [...firstChangeByContributor.values()].sort(
-    (a, b) =>
-      (changeDate(a.change) ?? '').localeCompare(changeDate(b.change) ?? '') ||
-      (a.change.type === 'pull-request' && b.change.type === 'pull-request'
-        ? a.change.pullRequest.number - b.change.pullRequest.number
-        : 0),
+  const entries = [...firstChangeByContributor.values()].sort((a, b) =>
+    compareAttributedChanges(a.change, b.change),
   )
   if (entries.length === 0) return config['no-new-contributor-template']
 

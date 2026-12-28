@@ -5,10 +5,52 @@ import {
 import type { ParsedConfig } from './types.ts'
 
 type Categories = ParsedConfig['categories']
+type Category = Categories[number]
+type Condition = Category['when'][number]
 
-const excludesPullRequests = (condition: Categories[number]['when'][number]) =>
+export type PullRequestValidationConditionDisposition =
+  | 'evaluate'
+  | 'non-pull-request'
+  | 'ignored-path-only'
+  | 'ignored-path-gated-exclude'
+  | 'ignored-change-type-only'
+
+const excludesPullRequests = (condition: Condition) =>
   (condition['change-types']?.length ?? 0) > 0 &&
   !condition['change-types']!.includes('pull-request')
+
+/**
+ * Classifies how one category condition behaves during Check PR validation,
+ * where changed files are unavailable.
+ */
+export const classifyPullRequestValidationCondition = (
+  categoryType: Category['type'],
+  condition: Condition,
+): PullRequestValidationConditionDisposition => {
+  const excludeLabels = condition['exclude-labels'] ?? []
+  const hasPullRequestMetadata =
+    condition.conventional !== undefined ||
+    condition.labels.length > 0 ||
+    (excludeLabels.length > 0 && condition.paths.length === 0)
+  const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
+
+  if (hasPullRequestMetadata) return 'evaluate'
+  if (excludesPullRequests(condition)) return 'non-pull-request'
+  if (
+    (categoryType === 'pre-include' || categoryType === 'pre-exclude') &&
+    hasChangeTypes &&
+    condition.paths.length === 0
+  ) {
+    return 'evaluate'
+  }
+  if (excludeLabels.length > 0 && condition.paths.length > 0) {
+    return 'ignored-path-gated-exclude'
+  }
+  if (hasChangeTypes && condition.paths.length === 0) {
+    return 'ignored-change-type-only'
+  }
+  return 'ignored-path-only'
+}
 
 /**
  * Remove path predicates and drop conditions that cannot be validated without
@@ -18,34 +60,59 @@ const excludesPullRequests = (condition: Categories[number]['when'][number]) =>
 export const projectPullRequestValidationCategories = (
   categories: Categories,
 ): Categories => {
-  const hasNonPullRequestPreInclude = categories.some(
-    (category) =>
-      category.type === 'pre-include' &&
-      category.when.some(excludesPullRequests),
+  const preIncludeCategories = categories.filter(
+    (category) => category.type === 'pre-include',
   )
+  const hasUnconditionalPreInclude = preIncludeCategories.some(
+    (category) => category.when.length === 0,
+  )
+  let hasEvaluablePrPreInclude = hasUnconditionalPreInclude
+  let hasPathDependentPrPreInclude = false
+  if (!hasUnconditionalPreInclude) {
+    for (const category of preIncludeCategories) {
+      for (const condition of category.when) {
+        const disposition = classifyPullRequestValidationCondition(
+          category.type,
+          condition,
+        )
+        if (disposition === 'evaluate' && !excludesPullRequests(condition)) {
+          hasEvaluablePrPreInclude = true
+        } else if (
+          disposition === 'ignored-path-only' ||
+          disposition === 'ignored-path-gated-exclude'
+        ) {
+          hasPathDependentPrPreInclude = true
+        }
+      }
+    }
+  }
+  // When PRs can match pre-include only through path-dependent branches (which
+  // Check PR cannot inspect), drop pre-include gates so non-PR pre-includes
+  // (such as `change-type: issue`) do not falsely skip all pull requests.
+  const dropPathOnlyPreIncludes =
+    !hasEvaluablePrPreInclude && hasPathDependentPrPreInclude
+
   return categories.flatMap((category) => {
+    if (category.type === 'pre-include' && dropPathOnlyPreIncludes) {
+      return []
+    }
     if (category.when.length === 0) return [category]
 
     const when = category.when.flatMap((condition) => {
-      const hasPullRequestMetadata =
-        condition.conventional !== undefined ||
-        condition.labels.length > 0 ||
-        (condition['exclude-labels'].length > 0 && condition.paths.length === 0)
-      const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
-      const isPreIncludeWithTypeFilter =
-        category.type === 'pre-include' && hasNonPullRequestPreInclude
-      const isTypeOnlyPreCategory =
-        (category.type === 'pre-include' || category.type === 'pre-exclude') &&
-        hasChangeTypes &&
-        condition.paths.length === 0
-      if (
-        !hasPullRequestMetadata &&
-        !isPreIncludeWithTypeFilter &&
-        !isTypeOnlyPreCategory
-      ) {
-        return []
+      const disposition = classifyPullRequestValidationCondition(
+        category.type,
+        condition,
+      )
+      if (disposition === 'evaluate') {
+        return [{ ...condition, paths: [] }]
       }
-      return [{ ...condition, paths: [] }]
+      if (
+        category.type === 'pre-include' &&
+        disposition === 'non-pull-request'
+      ) {
+        return [{ ...condition, paths: [] }]
+      }
+      return []
     })
     return when.length > 0 ? [{ ...category, when }] : []
   })
