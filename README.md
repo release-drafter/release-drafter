@@ -980,21 +980,19 @@ corresponding values in `release-drafter.yml`.
 
 ## Upload release assets
 
-Set `files` to upload build outputs to the drafted release. Each line is a glob
-pattern relative to the working directory (using Node's built-in `fs/promises`
-`glob`, which does not support `!` negation patterns). Each matched file uploads
-under its base name, and an existing asset with the same (or common
-GitHub-sanitized) name is replaced, so every run refreshes the assets of the
-same draft. ASCII asset-safe file names are still recommended if you want to
-avoid GitHub's server-side renaming (for example, transliteration of characters
-like `ß` or `æ`). Directories and broken symlinks are skipped, a pattern that matches no file
-follows `if-no-files-found` (`warn` by default, `error` to fail before writing
-or publishing the release, or `ignore`), and two matched files that resolve to
-the same release asset name fail the step before the release is written. With
-`publish: true`, the action uploads the assets to the draft and then publishes
-it; set `if-no-files-found: error` if you want to prevent publishing an
-asset-less release when immutable releases are enabled. With `dry-run: true`, it
-only logs the files.
+Set `files` to attach build outputs to the drafted release. Each line is a glob
+pattern relative to the working directory (negation patterns starting with `!`
+are not supported).
+
+- Matched files upload under their file name and replace any existing asset with
+  the same name, so every run refreshes the draft's assets.
+- Directories and broken symlinks are skipped, and duplicate asset names fail
+  before the release is updated.
+- Use `if-no-files-found` (`warn` by default, `error`, or `ignore`) to control
+  what happens when a pattern matches no files.
+- With `publish: true`, assets are uploaded to the draft before publishing it
+  (use `if-no-files-found: error` to avoid publishing a release with missing
+  assets). With `dry-run: true`, matched files are only logged.
 
 ```yaml
 steps:
