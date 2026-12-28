@@ -3,6 +3,10 @@ import { evaluateCategories } from './category-matching.ts'
 import { configSchema, mergeInputAndConfig } from './config/index.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import {
+  MANUAL_CONTENT_END_MARKER,
+  MANUAL_CONTENT_START_MARKER,
+} from './release/preserve-manual-content.ts'
+import {
   buildReleasePlan,
   draftRelease,
   executeReleasePlan,
@@ -1579,6 +1583,160 @@ describe('draftRelease', () => {
     ).toBeUndefined()
     expect(info).toHaveBeenCalledWith(
       "Ignoring 'discussion-category-name' (\"Announcements\") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.",
+    )
+  })
+
+  it('wraps fresh drafts and preserves manual prose when updating drafts and in dry-run', async () => {
+    const config = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        template: '## Changes\n\n$CHANGES',
+        'change-template': '* $CHANGE_TITLE (#$PR_NUMBER)',
+        'preserve-manual-content': true,
+      }),
+      input: {},
+      logger,
+    })
+
+    const freshForge = adapter({
+      draftReleases: true,
+      releases: [release({ tagName: 'v1.0.0' })],
+    })
+    vi.mocked(freshForge.findChanges).mockResolvedValue({
+      commits: [],
+      newContributorLogins: new Set<string>(),
+      pullRequests: [{ number: 1, title: 'First change' }],
+    })
+
+    const created = await draftRelease({
+      adapter: freshForge,
+      config,
+      input: { publish: false },
+      logger,
+      repository,
+    })
+    expect(created.plan.action).toBe('create')
+    expect(created.releasePayload.body).toBe(
+      `${MANUAL_CONTENT_START_MARKER}\n## Changes\n\n* First change (#1)\n${MANUAL_CONTENT_END_MARKER}`,
+    )
+
+    const existingDraft = release({
+      id: 'draft-1',
+      tagName: 'v1.0.1',
+      draft: true,
+      body: `## Summary\n\nHand-written intro.\n\n${created.releasePayload.body}\n\n## Checklist\n- [ ] Ship it`,
+    })
+    const updateForge = adapter({
+      draftReleases: true,
+      releases: [release({ tagName: 'v1.0.0' }), existingDraft],
+    })
+    vi.mocked(updateForge.findChanges).mockResolvedValue({
+      commits: [],
+      newContributorLogins: new Set<string>(),
+      pullRequests: [
+        { number: 1, title: 'First change' },
+        { number: 2, title: 'Second change' },
+      ],
+    })
+
+    const expectedBody = [
+      '## Summary',
+      '',
+      'Hand-written intro.',
+      '',
+      MANUAL_CONTENT_START_MARKER,
+      '## Changes',
+      '',
+      '* First change (#1)',
+      '* Second change (#2)',
+      MANUAL_CONTENT_END_MARKER,
+      '',
+      '## Checklist',
+      '- [ ] Ship it',
+    ].join('\n')
+
+    const dryRunResult = await draftRelease({
+      adapter: updateForge,
+      config,
+      input: { publish: false, dryRun: true },
+      logger,
+      repository,
+    })
+    expect(dryRunResult.plan.action).toBe('dry-run')
+    expect(dryRunResult.releasePayload.body).toBe(expectedBody)
+    expect(updateForge.updateRelease).not.toHaveBeenCalled()
+
+    const updated = await draftRelease({
+      adapter: updateForge,
+      config,
+      input: { publish: false },
+      logger,
+      repository,
+    })
+    expect(updated.plan.action).toBe('update')
+    expect(updated.releasePayload.body).toBe(expectedBody)
+    expect(updateForge.updateRelease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        release: existingDraft,
+        payload: expect.objectContaining({ body: expectedBody }),
+      }),
+    )
+  })
+
+  it('preserves manual prose when updating an existing tagged release on no-draft forges (GitLab)', async () => {
+    const config = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        template: '$CHANGES',
+        'change-template': '* $CHANGE_TITLE (#$PR_NUMBER)',
+        'preserve-manual-content': true,
+      }),
+      input: {},
+      logger,
+    })
+    const existingTagged = release({
+      id: 'v2.0.0',
+      tagName: 'v2.0.0',
+      draft: false,
+      createdAt: '2026-02-01T00:00:00Z',
+      body: `Top note\n\n${MANUAL_CONTENT_START_MARKER}\n* Old MR (#1)\n${MANUAL_CONTENT_END_MARKER}\n\nBottom note`,
+    })
+    const forge = adapter({
+      draftReleases: false,
+      releases: [release({ tagName: 'v1.0.0' }), existingTagged],
+    })
+    vi.mocked(forge.findChanges).mockResolvedValue({
+      commits: [],
+      newContributorLogins: new Set<string>(),
+      pullRequests: [{ number: 3, title: 'Updated MR' }],
+    })
+
+    const expectedBody = `Top note\n\n${MANUAL_CONTENT_START_MARKER}\n* Updated MR (#3)\n${MANUAL_CONTENT_END_MARKER}\n\nBottom note`
+
+    const dryRun = await draftRelease({
+      adapter: forge,
+      config,
+      input: { publish: false, tag: 'v2.0.0' },
+      logger,
+      repository,
+    })
+    expect(dryRun.plan.action).toBe('dry-run')
+    expect(dryRun.releasePayload.body).toBe(expectedBody)
+
+    const published = await draftRelease({
+      adapter: forge,
+      config,
+      input: { publish: true, tag: 'v2.0.0' },
+      logger,
+      repository,
+    })
+    expect(published.plan.action).toBe('update')
+    expect(published.releasePayload.body).toBe(expectedBody)
+    expect(forge.updateRelease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        release: existingTagged,
+        payload: expect.objectContaining({ body: expectedBody }),
+      }),
     )
   })
 })

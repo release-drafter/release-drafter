@@ -445,6 +445,10 @@
     "prerelease-identifier": {
       "type": "string"
     },
+    "preserve-manual-content": {
+      "type": "boolean",
+      "default": false
+    },
     "pull-request-limit": {
       "type": "integer",
       "exclusiveMinimum": 0,

@@ -23,6 +23,9 @@ describe('JSON schema', () => {
     const includePreReleases = drafterSchema.properties?.[
       'include-pre-releases'
     ] as { type?: unknown } | undefined
+    const preserveManualContent = drafterSchema.properties?.[
+      'preserve-manual-content'
+    ] as { type?: unknown; default?: unknown } | undefined
 
     expect(latest?.anyOf).toEqual(
       expect.arrayContaining([
@@ -36,6 +39,10 @@ describe('JSON schema', () => {
     expect(
       drafterSchema.properties?.['discussion-category-name'],
     ).toMatchObject({ type: 'string' })
+    expect(preserveManualContent).toMatchObject({
+      type: 'boolean',
+      default: false,
+    })
   })
 
   it('should not emit a non-standard id keyword on the autolabeler schema', () => {

@@ -160,6 +160,7 @@ const normalizeRelease = (release: RestRelease): Release => {
     id: release.id,
     tagName: release.tag_name,
     ...(release.name !== undefined ? { name: release.name } : {}),
+    ...(release.body !== undefined ? { body: release.body } : {}),
     ...(release.target_commitish
       ? { targetCommitish: release.target_commitish }
       : {}),

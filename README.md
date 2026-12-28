@@ -204,6 +204,7 @@ The `.github/release-drafter.yml` file supports these keys:
 | Key                                    | Required | Description                                                                                                                                                                                                                                                                                                                                                          |
 | -------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `template`                             | Required | The template for the body of the draft release. Use [template variables](#template-variables) to insert values.                                                                                                                                                                                                                                                      |
+| `preserve-manual-content`              | Optional | Preserves manual Markdown content written outside Release Drafter HTML comment markers (`<!-- release-drafter:start -->` and `<!-- release-drafter:end -->`) when updating an existing release. Default: `false`. See [Preserve manual release content](#preserve-manual-release-content).                                                                           |
 | `header`                               | Optional | Adds text before `template`. Use [template variables](#template-variables) to insert values.                                                                                                                                                                                                                                                                         |
 | `footer`                               | Optional | Adds text after `template`. Use [template variables](#template-variables) to insert values.                                                                                                                                                                                                                                                                          |
 | `category-template`                    | Optional | The template to use for each category. Use [category template variables](#category-template-variables) to insert values. Default: `"## $TITLE"`.                                                                                                                                                                                                                     |
@@ -925,6 +926,69 @@ current body. An empty selected section stays empty with either fallback.
 Bodies that are null or omitted are treated as empty when section rules are
 configured. Section and regex rules run in configuration order before body
 escaping and template insertion, so you can combine extraction and cleanup.
+
+## Preserve manual release content
+
+By default, Release Drafter replaces the entire body of an existing draft
+release on each run. Set `preserve-manual-content: true` in your configuration
+to keep hand-written release notes, upgrade guides, or checklists outside an
+HTML-comment-delimited managed block:
+
+```yml
+preserve-manual-content: true
+template: |
+  ## Changes
+
+  $CHANGES
+```
+
+When enabled, Release Drafter wraps the generated output between
+`<!-- release-drafter:start -->` and `<!-- release-drafter:end -->` comments
+(which are invisible when rendered in Markdown). You can add any Markdown
+before the start marker or after the end marker:
+
+```markdown
+## Upgrade Guide
+
+Review the breaking changes before upgrading to this release.
+
+<!-- release-drafter:start -->
+
+## Changes
+
+- feat: add support for custom notes (#42) @octocat
+
+<!-- release-drafter:end -->
+
+## Release Checklist
+
+- [x] Verify staging deployment
+- [ ] Publish documentation
+```
+
+On subsequent runs, Release Drafter replaces only the span from
+`<!-- release-drafter:start -->` through `<!-- release-drafter:end -->` and
+preserves all surrounding manual prose verbatim:
+
+- **New releases and existing releases without markers:** Release Drafter wraps
+  the generated body in the start and end markers. If an existing release has a
+  non-empty body without any markers, Release Drafter replaces it with the
+  wrapped output and logs an informational message noting that markers have been
+  added for future runs.
+- **Replacers and template variables:** `replacers` (including `target: global`)
+  and template variable expansion run only on the newly generated block before
+  splicing, so manual prose outside the markers is never modified.
+- **Marker injection hardening:** Any occurrence of the start or end marker
+  strings inside the generated section (for example, from a pull request title
+  or body) is stripped with a warning before wrapping so untrusted input cannot
+  break the markers.
+- **Malformed markers:** If an existing release body has an unpaired start or
+  end marker, reversed markers (`end` before `start`), or duplicate markers,
+  Release Drafter logs a warning and keeps the existing release body unchanged
+  so manual content is never silently overwritten or truncated.
+- **Forges and dry runs:** Works for draft releases on GitHub, Gitea, and
+  Forgejo, for updating an existing tagged release on GitLab, and in `dry-run`
+  mode.
 
 ## Autolabeler
 

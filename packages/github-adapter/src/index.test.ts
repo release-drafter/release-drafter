@@ -1367,6 +1367,30 @@ describe('GitHubAdapter', () => {
     expect(releases.at(-1)?.tagName).toBe('v9-99')
   })
 
+  it('preserves existing release bodies when listing releases', async () => {
+    const octokit = mockOctokit()
+    vi.mocked(octokit.paginate).mockResolvedValue([
+      {
+        id: 10,
+        tag_name: 'v1.1.0',
+        draft: true,
+        body: 'Intro\n\n<!-- release-drafter:start -->\n* Change\n<!-- release-drafter:end -->',
+      },
+      {
+        id: 11,
+        tag_name: 'v1.0.0',
+        draft: false,
+        body: null,
+      },
+    ] as never)
+
+    const releases = await adapter(octokit).listReleases({ repository })
+    expect(releases[0]?.body).toBe(
+      'Intro\n\n<!-- release-drafter:start -->\n* Change\n<!-- release-drafter:end -->',
+    )
+    expect(releases[1]?.body).toBeNull()
+  })
+
   it('preserves legacy create release fields and normalizes the response', async () => {
     const octokit = mockOctokit()
     vi.mocked(octokit.request).mockResolvedValue({

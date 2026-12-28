@@ -288,4 +288,25 @@ describe('parsed configuration validation', () => {
       }).commitish,
     ).toBe('trunk')
   })
+
+  it('defaults preserve-manual-content to false and honors opt-in true', () => {
+    expect(
+      mergeInputAndConfig({
+        config: configSchema.assert({ commitish: 'main' }),
+        input: commonConfigSchema.assert({}),
+        logger,
+      })['preserve-manual-content'],
+    ).toBe(false)
+
+    expect(
+      mergeInputAndConfig({
+        config: configSchema.assert({
+          commitish: 'main',
+          'preserve-manual-content': true,
+        }),
+        input: commonConfigSchema.assert({}),
+        logger,
+      })['preserve-manual-content'],
+    ).toBe(true)
+  })
 })

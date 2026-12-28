@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { GraphCommit, GraphPullRequest } from '../types/github.ts'
-import { normalizeCommit, normalizePullRequest } from './normalize.ts'
+import {
+  normalizeCommit,
+  normalizePullRequest,
+  normalizeRelease,
+} from './normalize.ts'
 
 describe('incomplete GitHub GraphQL responses', () => {
   it.each([undefined, null, {}, { nodes: null }])(
@@ -111,5 +115,28 @@ describe('incomplete GitHub GraphQL responses', () => {
     const result = normalizeCommit({ oid: 'sha', parents })
     expect(result.parentCount).toBe(expected)
     expect('parentCount' in result).toBe(expected !== undefined)
+  })
+
+  it('normalizes release body values including strings, empty strings, null, and omitted', () => {
+    expect(
+      normalizeRelease({
+        id: 1,
+        tag_name: 'v1.0.0',
+        body: 'Manual intro\n\n<!-- release-drafter:start -->\n* PR #1\n<!-- release-drafter:end -->',
+      }),
+    ).toMatchObject({
+      id: 1,
+      tagName: 'v1.0.0',
+      body: 'Manual intro\n\n<!-- release-drafter:start -->\n* PR #1\n<!-- release-drafter:end -->',
+    })
+    expect(normalizeRelease({ id: 2, tag_name: 'v1.0.1', body: '' }).body).toBe(
+      '',
+    )
+    expect(
+      normalizeRelease({ id: 3, tag_name: 'v1.0.2', body: null }).body,
+    ).toBeNull()
+    expect(
+      Object.hasOwn(normalizeRelease({ id: 4, tag_name: 'v1.0.3' }), 'body'),
+    ).toBe(false)
   })
 })

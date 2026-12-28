@@ -114,6 +114,7 @@ export interface Release {
   id: string | number
   tagName: string
   name?: string | null
+  body?: string | null
   targetCommitish?: string
   createdAt?: string
   draft?: boolean
@@ -377,6 +378,7 @@ export interface DraftReleaseConfig {
   categories: ParsedCategory[]
   'category-template': string
   template: string
+  'preserve-manual-content'?: boolean
   latest: LatestReleaseSetting
   'discussion-category-name'?: string
   prerelease: boolean

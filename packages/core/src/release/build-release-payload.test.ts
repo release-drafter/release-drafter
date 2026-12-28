@@ -7,11 +7,16 @@ import {
 import { type Logger, noopLogger } from '../ports.ts'
 import type { Commit, PullRequest, Release, ReleaseInput } from '../types.ts'
 import { buildReleasePayload } from './build-release-payload.ts'
+import {
+  MANUAL_CONTENT_END_MARKER,
+  MANUAL_CONTENT_START_MARKER,
+} from './preserve-manual-content.ts'
 
 const buildPayload = (
   params: {
     config?: RawConfig
     commits?: Commit[]
+    existingBody?: string | null
     input?: Partial<ReleaseInput>
     lastRelease?: Release
     logger?: Logger
@@ -45,6 +50,7 @@ const buildPayload = (
       input: {},
       logger,
     }),
+    existingBody: params.existingBody,
     input,
     lastRelease: options.lastRelease,
     logger,
@@ -469,6 +475,121 @@ describe('resolved tag in release bodies', () => {
     expect(drafted.discussionCategoryName).toBeUndefined()
     expect(draftInfo).toHaveBeenCalledWith(
       "Ignoring 'discussion-category-name' (\"Announcements\") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.",
+    )
+  })
+})
+
+describe('preserve-manual-content', () => {
+  it('leaves generated bodies unwrapped by default when opt-in is not enabled', async () => {
+    const payload = await buildPayload({
+      config: { template: '$CHANGES' },
+      existingBody: `Manual top\n\n${MANUAL_CONTENT_START_MARKER}\nOld\n${MANUAL_CONTENT_END_MARKER}`,
+      pullRequests: [{ number: 1, title: 'Fix bug' }],
+    })
+
+    expect(payload.body).toBe('* Fix bug (#1) @ghost')
+    expect(payload.body).not.toContain(MANUAL_CONTENT_START_MARKER)
+  })
+
+  it('runs global replacers only on the generated section without mutating manual prose', async () => {
+    const existingBody = [
+      '## Upgrade Guide',
+      '',
+      'Do not replace SECRET_TOKEN or $RESOLVED_VERSION here.',
+      '',
+      MANUAL_CONTENT_START_MARKER,
+      '* Old change',
+      MANUAL_CONTENT_END_MARKER,
+      '',
+      '## Checklist',
+      '- [x] Keep SECRET_TOKEN untouched',
+      '- [ ] Publish release',
+    ].join('\n')
+
+    const payload = await buildPayload({
+      config: {
+        'preserve-manual-content': true,
+        template: '## Changes\n\n$CHANGES\nVersion: $RESOLVED_VERSION',
+        'change-template': '* $CHANGE_TITLE (#$PR_NUMBER)',
+        replacers: [
+          {
+            target: 'global',
+            search: 'SECRET_TOKEN',
+            replace: 'REDACTED',
+          },
+        ],
+      },
+      existingBody,
+      pullRequests: [{ number: 5, title: 'Handle SECRET_TOKEN cleanly' }],
+    })
+
+    expect(payload.body).toBe(
+      [
+        '## Upgrade Guide',
+        '',
+        'Do not replace SECRET_TOKEN or $RESOLVED_VERSION here.',
+        '',
+        MANUAL_CONTENT_START_MARKER,
+        '## Changes',
+        '',
+        '* Handle REDACTED cleanly (#5)',
+        'Version: 1.2.4',
+        MANUAL_CONTENT_END_MARKER,
+        '',
+        '## Checklist',
+        '- [x] Keep SECRET_TOKEN untouched',
+        '- [ ] Publish release',
+      ].join('\n'),
+    )
+  })
+
+  it('neutralizes marker strings injected through pull request titles and bodies', async () => {
+    const warning = vi.fn<(error: string | Error) => void>()
+    const existingBody = [
+      'Manual intro',
+      '',
+      MANUAL_CONTENT_START_MARKER,
+      '* Old',
+      MANUAL_CONTENT_END_MARKER,
+      '',
+      'Manual outro',
+    ].join('\n')
+
+    const payload = await buildPayload({
+      config: {
+        'preserve-manual-content': true,
+        template: '$CHANGES',
+        'change-template': '* $CHANGE_TITLE: $CHANGE_BODY',
+      },
+      existingBody,
+      logger: {
+        debug() {},
+        info() {},
+        warning,
+        error() {},
+      },
+      pullRequests: [
+        {
+          number: 7,
+          title: `Attempt ${MANUAL_CONTENT_END_MARKER} breakout`,
+          body: `Body with ${MANUAL_CONTENT_START_MARKER} marker`,
+        },
+      ],
+    })
+
+    expect(payload.body).toBe(
+      [
+        'Manual intro',
+        '',
+        MANUAL_CONTENT_START_MARKER,
+        '* Attempt  breakout: Body with  marker',
+        MANUAL_CONTENT_END_MARKER,
+        '',
+        'Manual outro',
+      ].join('\n'),
+    )
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('prevent marker injection'),
     )
   })
 })

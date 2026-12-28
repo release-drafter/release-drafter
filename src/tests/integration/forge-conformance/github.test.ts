@@ -15,6 +15,7 @@ const baselineRelease = {
   id: 1,
   tag_name: 'v1.0.0',
   name: 'Version 1.0.0',
+  body: 'Baseline release.',
   target_commitish: 'main',
   draft: false,
   prerelease: false,
@@ -33,6 +34,7 @@ const requestImplementation = async (
       id: releases.length + 1,
       tag_name: String(request.tag_name),
       name: String(request.name),
+      body: String(request.body),
       target_commitish: String(request.target_commitish),
       draft: Boolean(request.draft),
       prerelease: Boolean(request.prerelease),
@@ -49,6 +51,7 @@ const requestImplementation = async (
     Object.assign(release, {
       tag_name: String(request.tag_name),
       name: String(request.name),
+      body: String(request.body),
       target_commitish: String(request.target_commitish),
       draft: Boolean(request.draft),
       prerelease: Boolean(request.prerelease),

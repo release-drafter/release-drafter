@@ -20,6 +20,12 @@ export {
   generateNewContributorsList,
 } from './release/generate-contributors-sentence.ts'
 export { getVersionInfo } from './release/get-version-info.ts'
+export {
+  MANUAL_CONTENT_END_MARKER,
+  MANUAL_CONTENT_START_MARKER,
+  mergeManualContent,
+  stripManualContentMarkers,
+} from './release/preserve-manual-content.ts'
 export { renderReleaseName } from './release/render-release-name.ts'
 export { renderTagName } from './release/render-tag-name.ts'
 export {

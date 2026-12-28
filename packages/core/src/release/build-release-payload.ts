@@ -16,6 +16,7 @@ import {
 } from './generate-contributors-sentence.ts'
 import { getVersionInfo } from './get-version-info.ts'
 import { lastReleaseNotFoundTemplate } from './last-release-not-found.ts'
+import { mergeManualContent } from './preserve-manual-content.ts'
 import { renderReleaseName } from './render-release-name.ts'
 import { renderTagName } from './render-tag-name.ts'
 import { renderTemplate } from './render-template/index.ts'
@@ -27,6 +28,7 @@ export type BuildReleasePayloadParams = {
   adapter: Pick<ForgeAdapter, 'resolveCommitish'>
   commits: Commit[]
   config: ParsedConfig
+  existingBody?: string | null
   input: ReleaseInput
   lastRelease?: Release
   logger: Logger
@@ -38,8 +40,9 @@ export type BuildReleasePayloadParams = {
 
 export const buildReleasePayloadWithMetadata = async (
   params: BuildReleasePayloadParams & {
-    targetCommitish?: string
+    resolveExistingBody?: (tag: string) => string | null | undefined
     suppressDraftDiscussionCategoryNotice?: boolean
+    targetCommitish?: string
   },
 ): Promise<{
   releasePayload: ReleasePayload
@@ -145,6 +148,18 @@ export const buildReleasePayloadWithMetadata = async (
     object: { ...versionInfo, $RESOLVED_TAG: tag },
   })
 
+  if (config['preserve-manual-content']) {
+    const existingBody =
+      params.existingBody !== undefined
+        ? params.existingBody
+        : params.resolveExistingBody?.(tag)
+    body = mergeManualContent({
+      generatedBody: body,
+      existingBody,
+      logger,
+    })
+  }
+
   const draft = !input.publish
   const configuredDiscussionCategoryName =
     config['discussion-category-name']?.trim() || undefined
@@ -160,7 +175,6 @@ export const buildReleasePayloadWithMetadata = async (
       `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`,
     )
   }
-
   const releasePayload: ReleasePayload = {
     name: renderReleaseName({
       inputName: input.name,
