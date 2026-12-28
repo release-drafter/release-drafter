@@ -1141,6 +1141,12 @@ A non-exhaustive list of the projects and organizations using Release Drafter
 lives in [ADOPTERS.md](ADOPTERS.md). If you use Release Drafter, please add
 yourself.
 
+## Security
+
+See [SECURITY.md](SECURITY.md) for supported versions and how to report security
+vulnerabilities privately. Do not open public GitHub issues for security
+vulnerabilities.
+
 ## Contributing
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for contribution instructions.
