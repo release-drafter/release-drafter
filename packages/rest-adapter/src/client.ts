@@ -7,10 +7,11 @@ import {
 } from '@release-drafter/core'
 import {
   type BoundedPageInfo,
-  createAbortError,
+  executeBoundedHttpRequest,
+  ForgeHttpError,
   mapConcurrent,
   paginateBounded,
-  readBoundedBody,
+  RequestBudget,
   redactToken,
 } from '@release-drafter/core/adapter'
 import type {
@@ -20,7 +21,7 @@ import type {
   RestForgeProfile,
 } from './types.ts'
 
-export { mapConcurrent }
+export { mapConcurrent, RequestBudget }
 
 export const defaultRestAdapterLimits: RestAdapterLimits = {
   timeoutMs: 10_000,
@@ -36,41 +37,14 @@ export const defaultRestAdapterLimits: RestAdapterLimits = {
   concurrency: 4,
 }
 
-export class RestHttpError extends Error {
-  readonly status: number
-  readonly headers: Record<string, string>
-
+export class RestHttpError extends ForgeHttpError {
   constructor(
     message: string,
     status: number,
     headers: Record<string, string>,
   ) {
-    super(message)
+    super(message, status, headers)
     this.name = 'RestHttpError'
-    this.status = status
-    this.headers = headers
-  }
-}
-
-export class RequestBudget {
-  private used = 0
-
-  constructor(private readonly maximum: number) {}
-
-  take() {
-    this.ensureAvailable(1)
-    this.used += 1
-  }
-
-  ensureAvailable(requests: number) {
-    if (!Number.isSafeInteger(requests) || requests < 0) {
-      throw new Error('REST request reservation must be a non-negative integer')
-    }
-    if (this.used + requests > this.maximum) {
-      throw new Error(
-        `REST request limit of ${this.maximum} cannot satisfy ${requests} more requests for one operation`,
-      )
-    }
   }
 }
 
@@ -111,7 +85,7 @@ export class RestClient {
   }
 
   newBudget(maximum = this.limits.maxRequestsPerOperation) {
-    return new RequestBudget(maximum)
+    return new RequestBudget(maximum, 'REST')
   }
 
   url(repository: Repository, path: string) {
@@ -131,80 +105,48 @@ export class RestClient {
     notFound?: 'return-undefined' | 'throw'
     signal?: AbortSignal
   }): Promise<{ data: T; headers: Headers; status: number } | undefined> {
-    if (params.signal?.aborted) {
-      throw createAbortError(params.signal)
-    }
-    params.budget.take()
     const url = new URL(this.url(params.repository, params.path))
     for (const [name, value] of Object.entries(params.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value))
     }
-    const timeoutController = new AbortController()
-    const timeout = setTimeout(
-      () => timeoutController.abort(),
-      params.timeoutMs,
-    )
-    const requestSignal = params.signal
-      ? AbortSignal.any([timeoutController.signal, params.signal])
-      : timeoutController.signal
-    const maxBytes = params.maxBytes ?? this.limits.maxResponseBytes
+    const result = await executeBoundedHttpRequest({
+      label: 'REST',
+      fetch: this.fetch,
+      url,
+      method: params.method,
+      headers: {
+        Accept: 'application/json',
+        Authorization: this.profile.authHeader(this.token),
+        ...params.headers,
+      },
+      body: params.body,
+      token: this.token,
+      budget: params.budget,
+      timeoutMs: params.timeoutMs,
+      maxBytes: params.maxBytes ?? this.limits.maxResponseBytes,
+      notFound: params.notFound,
+      signal: params.signal,
+      createHttpError: (message, status, headers) =>
+        new RestHttpError(message, status, headers),
+    })
+    if (result.notFound) return undefined
+    if (!result.text) {
+      return {
+        data: undefined as T,
+        headers: result.headers,
+        status: result.status,
+      }
+    }
     try {
-      const response = await this.fetch(url, {
-        method: params.method,
-        signal: requestSignal,
-        headers: {
-          Accept: 'application/json',
-          Authorization: this.profile.authHeader(this.token),
-          ...params.headers,
-        },
-        ...(params.body === undefined ? {} : { body: params.body }),
-      })
-      const bytes = await readBoundedBody(response, maxBytes, 'REST')
-      const text = new TextDecoder().decode(bytes)
-      if (response.status === 404 && params.notFound === 'return-undefined') {
-        return undefined
-      }
-      if (!response.ok) {
-        const safeBody = redactToken(text, this.token).slice(0, 500)
-        throw new RestHttpError(
-          `REST ${params.method} request failed with ${response.status}${safeBody ? `: ${safeBody}` : ''}`,
-          response.status,
-          Object.fromEntries(response.headers.entries()),
-        )
-      }
-      if (!text) {
-        return {
-          data: undefined as T,
-          headers: response.headers,
-          status: response.status,
-        }
-      }
-      try {
-        return {
-          data: JSON.parse(text) as T,
-          headers: response.headers,
-          status: response.status,
-        }
-      } catch (error) {
-        throw new Error(
-          `REST ${params.method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
-        )
+      return {
+        data: JSON.parse(result.text) as T,
+        headers: result.headers,
+        status: result.status,
       }
     } catch (error) {
-      if (error instanceof RestHttpError) throw error
-      if (params.signal?.aborted && !timeoutController.signal.aborted) {
-        throw createAbortError(params.signal)
-      }
-      const timedOut = timeoutController.signal.aborted
-      const detail = redactToken(formatErrorMessage(error), this.token)
-      if (detail.startsWith('REST ')) throw new Error(detail)
       throw new Error(
-        timedOut
-          ? `REST ${params.method} request timed out after ${params.timeoutMs}ms`
-          : `REST ${params.method} request failed: ${detail}`,
+        `REST ${params.method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
       )
-    } finally {
-      clearTimeout(timeout)
     }
   }
 

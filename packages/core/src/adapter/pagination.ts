@@ -1,3 +1,25 @@
+export const createConcurrencyLimiter = (concurrency: number) => {
+  if (!Number.isSafeInteger(concurrency) || concurrency <= 0) {
+    throw new Error('Concurrency must be a positive safe integer')
+  }
+  let active = 0
+  const queue: Array<() => void> = []
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= concurrency) {
+      await new Promise<void>((resolve) => queue.push(resolve))
+    } else {
+      active += 1
+    }
+    try {
+      return await task()
+    } finally {
+      const next = queue.shift()
+      if (next) next()
+      else active -= 1
+    }
+  }
+}
+
 export const mapConcurrent = async <Input, Output>(
   inputs: readonly Input[],
   concurrency: number,

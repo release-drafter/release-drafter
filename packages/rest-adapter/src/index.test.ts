@@ -1588,6 +1588,92 @@ describe('GitHub-compatible REST mechanics', () => {
         (result.commits.find((entry) => entry.oid === 'unknown') ?? {}),
     ).toBe(false)
   })
+
+  it('skips malformed out-of-window closed issues while still rejecting malformed in-window issues', async () => {
+    const validFetch = routeFetch((url) => {
+      const path = url.pathname
+      if (path.includes('/compare/')) {
+        return json({
+          commits: [commit('a', '2026-01-02T00:00:00Z')],
+          total_commits: 1,
+        })
+      }
+      if (path.endsWith('/pull'))
+        return json({ message: 'not found' }, { status: 404 })
+      if (path.endsWith('/issues')) {
+        return json(
+          [
+            {
+              number: 1,
+              title: '',
+              state: 'closed',
+              closed_at: '2025-12-31T00:00:00Z',
+            },
+            {
+              number: 2,
+              title: '',
+              state: 'closed',
+              closed_at: null,
+            },
+            {
+              number: 3,
+              title: 'Valid in-window issue',
+              state: 'closed',
+              closed_at: '2026-01-02T12:00:00Z',
+            },
+          ],
+          {},
+          { 'x-total-count': '3' },
+        )
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const result = await createAdapter(validFetch).findChanges(
+      request({
+        includeIssues: true,
+        since: '2026-01-01T00:00:00Z',
+        until: '2026-01-03T00:00:00Z',
+      }),
+    )
+    expect(result.issues?.map(({ number }) => number)).toEqual([3])
+
+    const invalidInWindowFetch = routeFetch((url) => {
+      const path = url.pathname
+      if (path.includes('/compare/')) {
+        return json({
+          commits: [commit('a', '2026-01-02T00:00:00Z')],
+          total_commits: 1,
+        })
+      }
+      if (path.endsWith('/pull'))
+        return json({ message: 'not found' }, { status: 404 })
+      if (path.endsWith('/issues')) {
+        return json(
+          [
+            {
+              number: 4,
+              title: '',
+              state: 'closed',
+              closed_at: '2026-01-02T12:00:00Z',
+            },
+          ],
+          {},
+          { 'x-total-count': '1' },
+        )
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+    await expect(
+      createAdapter(invalidInWindowFetch).findChanges(
+        request({
+          includeIssues: true,
+          since: '2026-01-01T00:00:00Z',
+          until: '2026-01-03T00:00:00Z',
+        }),
+      ),
+    ).rejects.toThrow('Closed issue #4 did not contain a title')
+  })
 })
 
 describe('bounded request helpers', () => {

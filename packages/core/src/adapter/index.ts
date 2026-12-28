@@ -1,5 +1,7 @@
 export * from './encoding.ts'
 export * from './http.ts'
+export * from './http-client.ts'
 export * from './pagination.ts'
 export * from './records.ts'
+export * from './release-assets.ts'
 export * from './retry.ts'

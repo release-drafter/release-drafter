@@ -7,6 +7,7 @@ import {
   comparePullRequestsStably,
   computeRetryDelayMs,
   createAbortError,
+  createConcurrencyLimiter,
   decodeBase64Content,
   extractLabelNames,
   getHeaderValue,
@@ -165,6 +166,54 @@ describe('adapter utilities', () => {
     await expect(mapConcurrent([1], 0, async (n) => n)).rejects.toThrow(
       'Concurrency must be a positive safe integer',
     )
+  })
+
+  it('hands off active slots directly in createConcurrencyLimiter without microtask overshoot', async () => {
+    expect(() => createConcurrencyLimiter(0)).toThrow(
+      'Concurrency must be a positive safe integer',
+    )
+    const limit = createConcurrencyLimiter(1)
+    let active = 0
+    let peakActive = 0
+    let releaseFirst!: () => void
+    const firstReady = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+
+    const track = async (work: () => Promise<void>) => {
+      active += 1
+      peakActive = Math.max(peakActive, active)
+      try {
+        await work()
+      } finally {
+        active -= 1
+      }
+    }
+
+    const firstWork = track(() => firstReady)
+    const task1 = limit(() => firstWork)
+    const task2 = limit(() =>
+      track(async () => {
+        await Promise.resolve()
+      }),
+    )
+
+    // Attach to firstWork after limit() registers its await continuation so
+    // task3 submits right after task1's finally wakes task2, before task2
+    // resumes; peak in-flight count must stay <= 1.
+    let task3: Promise<void> | undefined
+    const scheduleTask3 = firstWork.then(() => {
+      task3 = limit(() =>
+        track(async () => {
+          await Promise.resolve()
+        }),
+      )
+    })
+    releaseFirst()
+    await scheduleTask3
+    await Promise.all([task1, task2, task3])
+
+    expect(peakActive).toBe(1)
   })
 
   it('extracts label names, decodes base64 with whitespace, and orders commits/PRs stably', () => {

@@ -1,4 +1,4 @@
-import { $t as setFailed, A as union70lvwf156dqqyApply, At as computeDefaultValueMorph, B as getNextLinkUrl, Bt as setPrototypeOf, Ct as unfrozenMeta, D as union1k1fv9g0ordwelApply, Dt as Traversal, E as union1k1fv9g0ordwelAllows, F as isAbortError, Ht as throwOnDefault, I as normalizeDelayMs, It as missingTextOf, J as trimTrailingSlashes, K as stripBranchRefPrefix, L as normalizeRetries, Lt as pipeApplied, M as union70lvwf156dqqyTransform, N as computeRetryDelayMs, Nt as failsVal, O as union1k1fv9g0ordwelTransform, Ot as addErrors, P as createAbortError, Pt as keepOwn, Qt as info, R as parseRateLimitDelayMs, Rt as runtimeConfig, S as intersectionva77sf1b4nkweAllows, St as type, Ut as transformedInApply, V as noopLogger, Wt as transformsValid, X as domainahiy0c0rn7cmrAllows, Xt as formatErrorMessage, Y as create1qlp00v14uo0jp, _ as writeActionOutputs, a as getGitHubAdapterOptions, bt as freeze, c as getGitHubOctokit, ct as checkDigest, d as createGitHubOctokit, dt as checkInput, f as deriveEndpoints, ft as contextualValidatorPrototype, g as parseActionInputs, gt as failsIn, h as defineActionInputNames, i as actionLogger, j as union70lvwf156dqqyNode, jt as copyOf, k as union70lvwf156dqqyAllows, kt as addMorphErrs, l as getRepository, lt as checkFacts, m as context, o as getGitHubClientCacheKey, ot as lowercaseString, p as fetchGitHubRepositoryConfig, pt as describeShape, q as stripTagRefPrefix, st as applyNodeErrors, u as createGitHubGraphql, v as actionBooleanSchema, x as sharedActionInputDefinition, xt as siteOf, y as actionLatestSchema, yt as failsWith, z as waitWithAbort, zt as setOwnValue } from "../../chunks/config.js";
+import { A as union1k1fv9g0ordwelTransform, At as addErrors, B as parseRateLimitDelayMs, Bt as runtimeConfig, C as sharedActionInputDefinition, Ct as siteOf, F as computeRetryDelayMs, Ft as failsVal, Gt as transformedInApply, H as getNextLinkUrl, Ht as setPrototypeOf, I as createAbortError, It as keepOwn, J as stripBranchRefPrefix, Kt as transformsValid, L as isAbortError, M as union70lvwf156dqqyApply, Mt as computeDefaultValueMorph, N as union70lvwf156dqqyNode, Nt as copyOf, O as union1k1fv9g0ordwelAllows, P as union70lvwf156dqqyTransform, Q as domainahiy0c0rn7cmrAllows, Qt as formatErrorMessage, R as normalizeDelayMs, Rt as missingTextOf, St as freeze, Tt as unfrozenMeta, U as noopLogger, V as waitWithAbort, Vt as setOwnValue, Wt as throwOnDefault, X as trimTrailingSlashes, Y as stripTagRefPrefix, Z as create1qlp00v14uo0jp, _ as defineActionInputNames, a as getGitHubAdapterOptions, b as actionBooleanSchema, c as getGitHubOctokit, ct as lowercaseString, d as createGitHubOctokit, dt as checkFacts, en as info, f as deriveEndpoints, g as context, h as getErrorStatus, ht as describeShape, i as actionLogger, j as union70lvwf156dqqyAllows, jt as addMorphErrs, k as union1k1fv9g0ordwelApply, kt as Traversal, l as getRepository, lt as applyNodeErrors, m as getErrorHeaders, mt as contextualValidatorPrototype, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as checkInput, tn as setFailed, u as createGitHubGraphql, ut as checkDigest, v as parseActionInputs, vt as failsIn, w as intersectionva77sf1b4nkweAllows, wt as type, x as actionLatestSchema, xt as failsWith, y as writeActionOutputs, z as normalizeRetries, zt as pipeApplied } from "../../chunks/config.js";
 import { A as changeUrl, B as isTimestampInWindow, D as changeForCategory, E as changeDate, F as pullRequestKey$1, I as pullRequestsForChange, L as splitCommitMessage, M as commitAuthors, N as comparePullRequestsByMergeOrder, O as changeReference, P as issueKey, R as compareOptionalTimestamps, S as isIncludedByPreCategories, T as semverIncrementPriority, V as parseTimestampMs, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories, z as isEmptyTimestampWindow } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -1182,6 +1182,52 @@ ${renderTemplate({
 		labels: [...matchedLabels].sort(),
 		pullRequests: [...includedPullRequestNumbers].sort((first, second) => first - second)
 	};
+}, getReadableFileSize = async (file) => {
+	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+	let handle = await open(file, "r");
+	try {
+		let fileStat = await handle.stat();
+		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+		return fileStat.size;
+	} finally {
+		await handle.close();
+	}
+}, sanitizeAssetFilename = (name, options) => {
+	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !options.allowedCharPattern.test(normalized.slice(0, firstDot)), value = normalized.replace(options.disallowedRunsPattern, ".");
+	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? (value = needsDefaultPrefix ? `default.${value}` : value, options.maxLength !== void 0 && value.length > options.maxLength && (value = value.slice(0, options.maxLength).replace(/\.+$/g, "")), value || "default") : "default";
+}, sanitizeReleaseAssetName = (name) => sanitizeAssetFilename(name, {
+	allowedCharPattern: /[a-zA-Z0-9\-_+@]/,
+	disallowedRunsPattern: /[^a-zA-Z0-9\-_+@]+/g
+}), formatAssetCollisionError = (params) => {
+	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
+	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
+}, registerUniqueAssetName = (seen, params) => {
+	let sanitizedName = params.sanitizeName(params.name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
+	if (existing) {
+		if (params.canonical !== void 0 && existing.canonical === params.canonical) return !1;
+		throw Error(formatAssetCollisionError({
+			existingFile: existing.file,
+			existingName: existing.name,
+			existingSanitizedName: existing.sanitizedName,
+			file: params.file,
+			name: params.name,
+			sanitizedName,
+			normalizedKey
+		}));
+	}
+	return seen.set(normalizedKey, {
+		name: params.name,
+		sanitizedName,
+		file: params.file,
+		canonical: params.canonical
+	}), !0;
+}, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
+	let seen = new Map();
+	for (let [name, file] of entries) registerUniqueAssetName(seen, {
+		name,
+		file,
+		sanitizeName
+	});
 }, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
 	400,
 	401,
@@ -1190,11 +1236,7 @@ ${renderTemplate({
 	410,
 	422,
 	451
-]), getErrorCode = (error) => {
-	if (typeof error != "object" || !error) return;
-	let { code } = error;
-	return typeof code == "string" ? code : void 0;
-}, isRetryableUploadStatus = (status, headers) => status === void 0 || status < 400 ? !1 : status === 403 ? parseRateLimitDelayMs(headers, status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status), waitForRetry = async (delayMs, signal) => {
+]), isRetryableUploadStatus = (status, headers) => status === void 0 || status < 400 ? !1 : status === 403 ? parseRateLimitDelayMs(headers, status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status), waitForRetry = async (delayMs, signal) => {
 	try {
 		return await waitWithAbort(delayMs, signal), !signal.aborted;
 	} catch {
@@ -1217,83 +1259,6 @@ ${renderTemplate({
 		});
 		if (logger.warning(`${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
 	}
-}, getReadableFileSize = async (file) => {
-	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
-	let handle = await open(file, "r");
-	try {
-		let fileStat = await handle.stat();
-		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
-		return fileStat.size;
-	} finally {
-		await handle.close();
-	}
-}, sanitizeReleaseAssetName = (name) => {
-	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !/[a-zA-Z0-9\-_+@]/.test(normalized.slice(0, firstDot)), value = normalized.replace(/[^a-zA-Z0-9\-_+@]+/g, ".");
-	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? needsDefaultPrefix ? `default.${value}` : value : "default";
-}, parseFilePatterns = (files) => (files === void 0 ? [] : typeof files == "string" ? [files] : files).flatMap((value) => value.split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean)), formatAssetCollisionError = (params) => {
-	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
-	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
-}, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
-	let seen = new Map();
-	for (let [name, file] of entries) {
-		let sanitizedName = sanitizeName(name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
-		if (existing) throw Error(formatAssetCollisionError({
-			existingFile: existing.file,
-			existingName: existing.name,
-			existingSanitizedName: existing.sanitizedName,
-			file,
-			name,
-			sanitizedName,
-			normalizedKey
-		}));
-		seen.set(normalizedKey, {
-			name,
-			sanitizedName,
-			file
-		});
-	}
-}, resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn", options) => {
-	let logger = options?.logger ?? noopLogger, sanitizeName = options?.sanitizeName ?? sanitizeReleaseAssetName, cwd = options?.cwd, assets = new Map(), seenByNormalizedName = new Map();
-	for (let pattern of patterns) {
-		let matches = [], matchedDirectory = !1, globMatches = cwd ? glob(pattern, { cwd }) : glob(pattern);
-		for await (let rawMatch of globMatches) {
-			let match = cwd && !path.isAbsolute(rawMatch) ? path.resolve(cwd, rawMatch) : rawMatch;
-			try {
-				let entryStat = await stat(match);
-				entryStat.isFile() ? matches.push(match) : entryStat.isDirectory() && (matchedDirectory = !0);
-			} catch (error) {
-				let code = getErrorCode(error);
-				if (code === "ENOENT" || code === "ELOOP") {
-					logger.warning(`Skipping "${match}": unable to stat target (${code}).`);
-					continue;
-				}
-				throw error;
-			}
-		}
-		if (matches.length === 0) {
-			let message = matchedDirectory ? `Pattern "${pattern}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${pattern.replace(/[/\\]+$/, "")}/**" or archive them first.` : `No files matched "${pattern}".`;
-			if (ifNoFilesFound === "error") throw Error(message);
-			ifNoFilesFound === "warn" && logger.warning(message);
-		} else for (let file of matches.sort()) {
-			let name = path.basename(file), sanitizedName = sanitizeName(name), normalizedKey = sanitizedName.toLowerCase(), canonical = await realpath(file), existing = seenByNormalizedName.get(normalizedKey);
-			if (existing && existing.canonical !== canonical) throw Error(formatAssetCollisionError({
-				existingFile: existing.file,
-				existingName: existing.name,
-				existingSanitizedName: existing.sanitizedName,
-				file,
-				name,
-				sanitizedName,
-				normalizedKey
-			}));
-			existing || (assets.set(name, file), seenByNormalizedName.set(normalizedKey, {
-				name,
-				sanitizedName,
-				file,
-				canonical
-			}));
-		}
-	}
-	return assets;
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = 5, signal, worker } = params;
 	if (items.length === 0) return;
@@ -1326,6 +1291,107 @@ ${renderTemplate({
 	let firstErrorIndex = hasError.indexOf(!0);
 	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
 	if (signal?.aborted) throw createAbortError(signal);
+}, uploadSinglePhaseReleaseAssets = async (params) => {
+	let { assets, isNewRelease = !1, concurrency = 5, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, 3), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
+	if (entries.length === 0) return;
+	if (signal?.aborted) throw createAbortError(signal);
+	assertUniqueUploadAssetNames(entries, sanitizeName);
+	let existingAssetIds = new Map();
+	if (!isNewRelease) {
+		let existingAssets = await listAssets({ signal });
+		for (let asset of existingAssets) {
+			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
+			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
+		}
+	}
+	let collectMatchingIds = (name) => {
+		let matched = new Set();
+		for (let key of getMatchingKeys(name)) for (let id of existingAssetIds.get(key) ?? []) matched.add(id);
+		return [...matched];
+	}, deleteAssetsByName = async (name, retrySignal) => {
+		let targetNames = getMatchingKeys(name), currentAssets = await listAssets({
+			allowTotalChange: !0,
+			signal: retrySignal
+		});
+		for (let asset of currentAssets) {
+			if (retrySignal.aborted) return;
+			targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404(asset.id, retrySignal);
+		}
+	};
+	await runConcurrentAssetUploads({
+		items: entries,
+		concurrency,
+		signal,
+		worker: async ([name, file], _index, context) => {
+			let size = await getReadableFileSize(file);
+			if (context.isFailed()) return;
+			let matchingIds = collectMatchingIds(name);
+			if (matchingIds.length > 0) {
+				logger.info(`Replacing release asset ${name}...`);
+				for (let assetId of matchingIds) {
+					if (context.isFailed()) return;
+					await deleteAssetIgnoring404(assetId, context.signal);
+				}
+			}
+			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
+				description: `Uploading release asset ${name}`,
+				maxRetries,
+				retryBaseDelayMs,
+				signal: context.signal,
+				logger,
+				getRetryInfo,
+				operation: async () => {
+					let response = await uploadAsset({
+						name,
+						file,
+						size,
+						signal
+					});
+					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
+				},
+				onRetry: async () => {
+					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
+				}
+			}));
+		}
+	});
+}, getErrorCode = (error) => {
+	if (typeof error != "object" || !error) return;
+	let { code } = error;
+	return typeof code == "string" ? code : void 0;
+}, parseFilePatterns = (files) => (files === void 0 ? [] : typeof files == "string" ? [files] : files).flatMap((value) => value.split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean)), resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn", options) => {
+	let logger = options?.logger ?? noopLogger, sanitizeName = options?.sanitizeName ?? sanitizeReleaseAssetName, cwd = options?.cwd, assets = new Map(), seenByNormalizedName = new Map();
+	for (let pattern of patterns) {
+		let matches = [], matchedDirectory = !1, globMatches = cwd ? glob(pattern, { cwd }) : glob(pattern);
+		for await (let rawMatch of globMatches) {
+			let match = cwd && !path.isAbsolute(rawMatch) ? path.resolve(cwd, rawMatch) : rawMatch;
+			try {
+				let entryStat = await stat(match);
+				entryStat.isFile() ? matches.push(match) : entryStat.isDirectory() && (matchedDirectory = !0);
+			} catch (error) {
+				let code = getErrorCode(error);
+				if (code === "ENOENT" || code === "ELOOP") {
+					logger.warning(`Skipping "${match}": unable to stat target (${code}).`);
+					continue;
+				}
+				throw error;
+			}
+		}
+		if (matches.length === 0) {
+			let message = matchedDirectory ? `Pattern "${pattern}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${pattern.replace(/[/\\]+$/, "")}/**" or archive them first.` : `No files matched "${pattern}".`;
+			if (ifNoFilesFound === "error") throw Error(message);
+			ifNoFilesFound === "warn" && logger.warning(message);
+		} else for (let file of matches.sort()) {
+			let name = path.basename(file);
+			registerUniqueAssetName(seenByNormalizedName, {
+				name,
+				file,
+				sanitizeName,
+				canonical: await realpath(file)
+			}) && assets.set(name, file);
+		}
+	}
+	return assets;
 }, semver = /^[v^~<>=]*?(\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+))?(?:-([\da-z\-]+(?:\.[\da-z\-]+)*))?(?:\+[\da-z\-]+(?:\.[\da-z\-]+)*)?)?)?$/i, validateAndParse = (version) => {
 	if (typeof version != "string") throw TypeError("Invalid argument expected string");
 	let match = version.match(semver);
@@ -1719,6 +1785,38 @@ ${renderTemplate({
 }, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), compareIssuesStably = (left, right) => {
 	let leftMs = parseTimestampMs(left.closedAt), rightMs = parseTimestampMs(right.closedAt);
 	return leftMs !== void 0 == (rightMs !== void 0) ? leftMs !== void 0 && rightMs !== void 0 && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftMs === void 0 ? 1 : -1;
+}, createEmptyChangeSet = (options) => ({
+	commits: [],
+	pullRequests: [],
+	...options.includeIssues ? { issues: options.issues ?? [] } : {},
+	newContributorLogins: new Set(),
+	...options.includeEmptyNewCommitContributors ? { newCommitContributors: [] } : {}
+}), collectClosedIssuesInWindow = async (params) => {
+	let { since, until, baseRef, logger, loadIssues, getClosedAt, normalize } = params;
+	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${baseRef}.`), [];
+	let window = {
+		since,
+		until
+	};
+	if (isEmptyTimestampWindow(window)) return [];
+	let rawIssues = await loadIssues(window), issuesByNumber = new Map();
+	for (let rawIssue of rawIssues) {
+		if (!isTimestampInWindow(getClosedAt(rawIssue), window)) continue;
+		let issue = normalize(rawIssue);
+		issue && (issuesByNumber.has(issue.number) || issuesByNumber.set(issue.number, issue));
+	}
+	return [...issuesByNumber.values()].sort(compareIssuesStably);
+}, validatePullRequestMetadata = (params) => {
+	if (params.verifyNumber && params.returnedNumber !== params.number) throw Error(`${params.label} returned a different ${params.numberFieldLabel ?? "number"}`);
+	let title = params.title?.trim(), baseRefName = params.baseRefName?.trim();
+	if (!title) throw Error(`${params.label} returned a blank title`);
+	if (!baseRefName) throw Error(`${params.label} returned a blank ${params.baseFieldLabel}`);
+	return {
+		number: params.number,
+		title,
+		baseRefName,
+		labels: extractLabelNames(params.labels)
+	};
 }, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, chunkItems = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size)), toPullRequestFieldVariables = (fields) => ({
 	withPullRequestBody: fields.body,
 	withPullRequestURL: fields.url,
@@ -1820,39 +1918,39 @@ ${renderTemplate({
 		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
 	}) : commit.associatedPullRequests
 }), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = async (params) => {
-	let { graphql, logger, request, since } = params;
-	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${request.comparison.baseRef}.`), [];
-	let window = {
+	let { graphql, logger, request, since } = params, repositoryName = `${request.repository.owner}/${request.repository.name}`;
+	return collectClosedIssuesInWindow({
 		since,
-		until: request.until
-	};
-	if (isEmptyTimestampWindow(window)) return [];
-	let repositoryName = `${request.repository.owner}/${request.repository.name}`, issuesByNumber = new Map(), cursor = null;
-	for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
-		let connection = (await graphql(FindClosedIssuesDocument.toString(), {
-			name: request.repository.name,
-			owner: request.repository.owner,
-			cursor,
-			limit: CLOSED_ISSUES_PAGE_SIZE,
-			since,
-			withIssueBody: request.issueFields?.body ?? !0,
-			withIssueURL: request.issueFields?.url ?? !0
-		})).repository?.issues;
-		if (!connection) throw Error("Query returned no closed issues connection");
-		for (let node of connection.nodes ?? []) {
-			if (!node || node.stateReason != null && node.stateReason !== "COMPLETED" || !isTimestampInWindow(node.closedAt, window)) continue;
-			let normalized = normalizeIssue(node, repositoryName);
-			normalized && !issuesByNumber.has(normalized.number) && issuesByNumber.set(normalized.number, normalized);
-		}
-		if (!connection.pageInfo.hasNextPage) break;
-		if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next closed issues page");
-		if (page === CLOSED_ISSUES_MAX_PAGES) {
-			logger.warning(`Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`);
-			break;
-		}
-		cursor = connection.pageInfo.endCursor;
-	}
-	return [...issuesByNumber.values()].sort(compareIssuesStably);
+		until: request.until,
+		baseRef: request.comparison.baseRef,
+		logger,
+		loadIssues: async (window) => {
+			let collected = [], cursor = null;
+			for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
+				let connection = (await graphql(FindClosedIssuesDocument.toString(), {
+					name: request.repository.name,
+					owner: request.repository.owner,
+					cursor,
+					limit: CLOSED_ISSUES_PAGE_SIZE,
+					since: window.since,
+					withIssueBody: request.issueFields?.body ?? !0,
+					withIssueURL: request.issueFields?.url ?? !0
+				})).repository?.issues;
+				if (!connection) throw Error("Query returned no closed issues connection");
+				for (let node of connection.nodes ?? []) node && (node.stateReason == null || node.stateReason === "COMPLETED") && collected.push(node);
+				if (!connection.pageInfo.hasNextPage) break;
+				if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next closed issues page");
+				if (page === CLOSED_ISSUES_MAX_PAGES) {
+					logger.warning(`Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`);
+					break;
+				}
+				cursor = connection.pageInfo.endCursor;
+			}
+			return collected;
+		},
+		getClosedAt: (issue) => issue.closedAt,
+		normalize: (issue) => normalizeIssue(issue, repositoryName)
+	});
 }, STACK_PROBE_BATCH_SIZE = 100, UNSUPPORTED_STACK_FIELD_PATTERN = /(?:Field ['"]?(?:stack|entries|position)['"]? doesn't exist on type ['"]?(?:PullRequest|PullRequestStack|PullRequestStackEntry)['"]?|Cannot query field ['"]?(?:stack|entries|position)['"]? on type ['"]?(?:PullRequest|PullRequestStack|PullRequestStackEntry)['"]?)/i, SECONDARY_VALIDATION_CASCADE_PATTERN = /(?:Variable \$?\w+ is declared by \w+ but not used|Variable "\$?\w+" is never used|Fragment \w+ was defined, but not used|Fragment "\w+" is never used)/i, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, isUnsupportedStackGraphqlErrorEntry = (entry) => {
 	if (typeof entry != "object" || !entry) return !1;
 	let { type, message, extensions } = entry;
@@ -2274,13 +2372,6 @@ ${renderTemplate({
 		cursor = closingIssues.pageInfo.endCursor ?? null, shouldContinue = closingIssues.pageInfo.hasNextPage && !!cursor;
 	}
 	return totalSkipped > 0 && params.logger?.warning(`Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? "" : "s"} for pull request #${params.number}.`), issues;
-}, getErrorStatus = (error) => {
-	if (typeof error != "object" || !error) return;
-	let { status } = error;
-	return typeof status == "number" && Number.isFinite(status) ? status : void 0;
-}, getErrorHeaders = (error) => {
-	let headers = error?.response?.headers;
-	return typeof headers == "object" && headers ? headers : void 0;
 }, buildAssetUploadUrl = (uploadUrl, name) => {
 	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
 	return url.searchParams.set("name", name), url.toString();
@@ -2302,47 +2393,45 @@ ${renderTemplate({
 		assets.push(...nextPage.data), nextUrl = getNextLinkUrl(nextPage.headers.link);
 	}
 	return assets;
-}, deleteAssetIgnoring404 = async (params) => {
-	try {
-		await params.octokit.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {
-			owner: params.owner,
-			repo: params.repo,
-			asset_id: params.assetId,
-			...params.signal ? { request: { signal: params.signal } } : {}
-		});
-	} catch (error) {
-		if (getErrorStatus(error) !== 404) throw error;
-	}
-}, deleteAssetsByName = async (params) => {
-	let targetNames = getMatchingAssetKeys(params.name), assets = await listReleaseAssets(params);
-	for (let asset of assets) {
-		if (params.signal?.aborted) return;
-		targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404({
-			octokit: params.octokit,
-			owner: params.owner,
-			repo: params.repo,
-			assetId: asset.id,
-			signal: params.signal
-		});
-	}
-}, uploadAssetWithRetries = async (params) => {
-	let { file, name, uploadUrl, octokit, owner, repo, releaseId, logger, maxRetries, retryBaseDelayMs, retrySignal, uploadSignal } = params, size = params.initialSize;
-	await retryAssetOperation({
-		description: `Uploading release asset ${name}`,
-		maxRetries,
-		retryBaseDelayMs,
-		signal: retrySignal,
-		logger,
-		getRetryInfo: (error) => ({
-			status: getErrorStatus(error),
-			headers: getErrorHeaders(error)
+}, uploadGitHubReleaseAssets = async (params) => {
+	let { assets, octokit, release, repository } = params;
+	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
+	let owner = repository.owner, repo = repository.name, releaseId = Number(release.id), uploadUrlTemplate = release.uploadUrl;
+	await uploadSinglePhaseReleaseAssets({
+		assets,
+		isNewRelease: params.isNewRelease,
+		concurrency: params.concurrency,
+		maxRetries: params.maxRetries,
+		retryBaseDelayMs: params.retryBaseDelayMs,
+		signal: params.signal,
+		logger: params.logger ?? noopLogger,
+		sanitizeName: sanitizeReleaseAssetName,
+		getMatchingKeys: getMatchingAssetKeys,
+		listAssets: ({ signal }) => listReleaseAssets({
+			octokit,
+			owner,
+			repo,
+			releaseId,
+			signal
 		}),
-		operation: async () => {
-			let fileStream = createReadStream(file), response;
+		deleteAssetIgnoring404: async (assetId, signal) => {
 			try {
-				response = await octokit.request({
+				await octokit.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {
+					owner,
+					repo,
+					asset_id: assetId,
+					request: { signal }
+				});
+			} catch (error) {
+				if (getErrorStatus(error) !== 404) throw error;
+			}
+		},
+		uploadAsset: async ({ name, file, size, signal }) => {
+			let fileStream = createReadStream(file);
+			try {
+				return await octokit.request({
 					method: "POST",
-					url: uploadUrl,
+					url: buildAssetUploadUrl(uploadUrlTemplate, name),
 					data: Readable.toWeb(fileStream),
 					headers: {
 						"content-type": "application/octet-stream",
@@ -2350,91 +2439,17 @@ ${renderTemplate({
 					},
 					request: {
 						retries: 0,
-						...uploadSignal ? { signal: uploadSignal } : {}
+						...signal ? { signal } : {}
 					}
 				});
 			} finally {
 				fileStream.destroyed || fileStream.destroy();
 			}
-			if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
 		},
-		onRetry: async () => {
-			size = await getReadableFileSize(file), retrySignal.aborted || await deleteAssetsByName({
-				octokit,
-				owner,
-				repo,
-				releaseId,
-				name,
-				signal: retrySignal
-			});
-		}
-	});
-}, collectExistingAssetIds = (existingAssetIds, name) => {
-	let matched = new Set();
-	for (let key of getMatchingAssetKeys(name)) {
-		let ids = existingAssetIds.get(key);
-		if (ids) for (let id of ids) matched.add(id);
-	}
-	return [...matched];
-}, uploadGitHubReleaseAssets = async (params) => {
-	let { assets, octokit, release, repository, isNewRelease = !1, concurrency = 5, signal } = params, logger = params.logger ?? noopLogger, maxRetries = normalizeRetries(params.maxRetries, 3), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS);
-	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
-	let entries = [...assets];
-	if (entries.length === 0) return;
-	if (signal?.aborted) throw createAbortError(signal);
-	assertUniqueUploadAssetNames(entries, sanitizeReleaseAssetName);
-	let owner = repository.owner, repo = repository.name, releaseId = Number(release.id), existingAssetIds = new Map();
-	if (!isNewRelease) {
-		let existingAssets = await listReleaseAssets({
-			octokit,
-			owner,
-			repo,
-			releaseId,
-			signal
-		});
-		for (let asset of existingAssets) {
-			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
-			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
-		}
-	}
-	let uploadUrlTemplate = release.uploadUrl;
-	await runConcurrentAssetUploads({
-		items: entries,
-		concurrency,
-		signal,
-		worker: async ([name, file], _index, context) => {
-			let size = await getReadableFileSize(file);
-			if (context.isFailed()) return;
-			let matchingIds = collectExistingAssetIds(existingAssetIds, name);
-			if (matchingIds.length > 0) {
-				logger.info(`Replacing release asset ${name}...`);
-				for (let assetId of matchingIds) {
-					if (context.isFailed()) return;
-					await deleteAssetIgnoring404({
-						octokit,
-						owner,
-						repo,
-						assetId,
-						signal: context.signal
-					});
-				}
-			}
-			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await uploadAssetWithRetries({
-				file,
-				name,
-				initialSize: size,
-				uploadUrl: buildAssetUploadUrl(uploadUrlTemplate, name),
-				octokit,
-				owner,
-				repo,
-				releaseId,
-				logger,
-				maxRetries,
-				retryBaseDelayMs,
-				retrySignal: context.signal,
-				uploadSignal: signal
-			}));
-		}
+		getRetryInfo: (error) => ({
+			status: getErrorStatus(error),
+			headers: getErrorHeaders(error)
+		})
 	});
 }, RELEASE_COUNT_LIMIT = 1e3, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), findErroredPullRequestNumbers = (error, numbers) => {
 	let payload = getGraphqlErrorPayload(error);
@@ -2524,22 +2539,19 @@ ${renderTemplate({
 			}
 		}
 		let effectiveSince = params.since ?? baseCommitDate;
-		if (comparisonCommits.length === 0) return params.includeIssues ? {
-			commits: [],
-			pullRequests: [],
-			issues: await findGitHubClosedIssues({
+		if (comparisonCommits.length === 0) {
+			let issues = params.includeIssues ? await findGitHubClosedIssues({
 				graphql: this.graphql,
 				logger: this.logger,
 				request: params,
 				since: effectiveSince
-			}),
-			newContributorLogins: new Set(),
-			newCommitContributors: []
-		} : {
-			commits: [],
-			pullRequests: [],
-			newContributorLogins: new Set()
-		};
+			}) : void 0;
+			return createEmptyChangeSet({
+				includeIssues: params.includeIssues,
+				issues,
+				includeEmptyNewCommitContributors: params.includeIssues
+			});
+		}
 		let comparisonOids = comparisonCommits.map((commit) => commit.sha), graphCommits = await this.hydrateComparisonCommits(params, comparisonCommits), commitsByOid = new Map(graphCommits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
 		if (missingOids.length > 0) throw Error(`GitHub GraphQL did not return data for ${missingOids.length} comparison commits: ${missingOids.join(", ")}`);
 		let orderedGraphCommits = comparisonOids.map((oid) => commitsByOid.get(oid)), comparisonOidSet = new Set(comparisonOids), repositoryName = `${repository.owner}/${repository.name}`, isBranchRef = comparison.headRef.startsWith("refs/heads/"), isPullRequestRef = comparison.headRef.startsWith("refs/pull/"), emptyAssociationsCanBeClassifiedAsUnassociated = !1, matchingRecentPullRequests = [], stackPullRequests = [], checkedStackPullRequestNumbers = new Set();
@@ -2844,15 +2856,15 @@ ${renderTemplate({
 			owner: repository.owner,
 			repo: repository.name,
 			pull_number: number
-		}), title = response.data.title?.trim(), baseRefName = response.data.base?.ref?.trim();
-		if (!title) throw Error(`Pull request #${number} returned a blank title`);
-		if (!baseRefName) throw Error(`Pull request #${number} returned a blank base branch`);
-		return {
+		});
+		return validatePullRequestMetadata({
+			label: `Pull request #${number}`,
 			number,
-			title,
-			baseRefName,
-			labels: extractLabelNames(response.data.labels)
-		};
+			title: response.data.title,
+			baseRefName: response.data.base?.ref,
+			baseFieldLabel: "base branch",
+			labels: response.data.labels
+		});
 	}
 	async resolveCommitish({ repository, commitish }) {
 		if (commitish.startsWith("refs/heads/")) return stripBranchRefPrefix(commitish);

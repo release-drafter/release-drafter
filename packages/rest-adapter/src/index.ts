@@ -9,7 +9,6 @@ import {
   type GetPullRequestRequest,
   type Issue,
   isEmptyTimestampWindow,
-  isTimestampInWindow,
   type ListReleasesRequest,
   type PullRequestReader,
   type PullRequestValidationData,
@@ -23,11 +22,12 @@ import {
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
+  collectClosedIssuesInWindow,
   compareCommitsStably,
-  compareIssuesStably,
   comparePullRequestsStably,
+  createEmptyChangeSet,
   decodeBase64Content,
-  extractLabelNames,
+  validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
 import { mapConcurrent, RestClient } from './client.ts'
 import {
@@ -113,21 +113,14 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     )
     const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
-      if (!params.includeIssues) {
-        return {
-          commits: [],
-          pullRequests: [],
-          newContributorLogins: new Set(),
-        }
-      }
-      const issues = await this.findClosedIssues(params, budget, baseCommitDate)
-      return {
-        commits: [],
-        pullRequests: [],
+      const issues = params.includeIssues
+        ? await this.findClosedIssues(params, budget, baseCommitDate)
+        : undefined
+      return createEmptyChangeSet({
+        includeIssues: params.includeIssues,
         issues,
-        newContributorLogins: new Set(),
-        newCommitContributors: [],
-      }
+        includeEmptyNewCommitContributors: params.includeIssues,
+      })
     }
 
     const needsIssueRequest =
@@ -286,39 +279,32 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
         params.comparison.baseRef,
         budget,
       ))
-    if (!since) {
-      this.client.logger.warning(
-        `Skipping closed issues because no baseline timestamp could be determined for ${params.comparison.baseRef}.`,
-      )
-      return []
-    }
-    const window = { since, until: params.until }
-    if (isEmptyTimestampWindow(window)) return []
-    const rawIssues = await this.client.paginate<RestIssue>({
-      repository: params.repository,
-      path: this.profile.endpoints.issues(params.repository),
-      budget,
-      query: {
-        state: 'closed',
-        type: 'issues',
-        since,
+    return collectClosedIssuesInWindow({
+      since,
+      until: params.until,
+      baseRef: params.comparison.baseRef,
+      logger: this.client.logger,
+      loadIssues: async (window) => {
+        const rawIssues = await this.client.paginate<RestIssue>({
+          repository: params.repository,
+          path: this.profile.endpoints.issues(params.repository),
+          budget,
+          query: {
+            state: 'closed',
+            type: 'issues',
+            since: window.since,
+          },
+        })
+        return rawIssues.filter(
+          (issue) =>
+            issue.pull_request == null &&
+            (!issue.state || issue.state === 'closed'),
+        )
       },
+      getClosedAt: (issue) => issue.closed_at,
+      normalize: (issue) =>
+        normalizeIssue(params.repository, issue, params.issueFields),
     })
-    const issuesByNumber = new Map<number, Issue>()
-    for (const issue of rawIssues) {
-      if (issue.pull_request != null) continue
-      if (issue.state && issue.state !== 'closed') continue
-      if (!isTimestampInWindow(issue.closed_at, window)) continue
-      const normalized = normalizeIssue(
-        params.repository,
-        issue,
-        params.issueFields,
-      )
-      if (!issuesByNumber.has(normalized.number)) {
-        issuesByNumber.set(normalized.number, normalized)
-      }
-    }
-    return [...issuesByNumber.values()].sort(compareIssuesStably)
   }
 
   private async hasPriorMergedPullRequest(params: {
@@ -501,21 +487,16 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       budget: this.client.newBudget(),
     })
     const pullRequest = response?.data
-    const title = pullRequest?.title?.trim()
-    const baseRefName = pullRequest?.base?.ref?.trim()
-    if (pullRequest?.number !== number)
-      throw new Error(`Pull request #${number} returned a different number`)
-    if (!title)
-      throw new Error(`Pull request #${number} returned a blank title`)
-    if (!baseRefName)
-      throw new Error(`Pull request #${number} returned a blank base branch`)
-
-    return {
+    return validatePullRequestMetadata({
+      label: `Pull request #${number}`,
       number,
-      title,
-      baseRefName,
-      labels: extractLabelNames(pullRequest.labels),
-    }
+      returnedNumber: pullRequest?.number,
+      verifyNumber: true,
+      title: pullRequest?.title,
+      baseRefName: pullRequest?.base?.ref,
+      baseFieldLabel: 'base branch',
+      labels: pullRequest?.labels,
+    })
   }
 
   async getDefaultBranch(repository: Repository): Promise<string> {
