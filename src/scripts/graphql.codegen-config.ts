@@ -18,7 +18,6 @@ const githubConfig: CodegenConfig = {
     assumeValid: true,
     documentMode: 'string',
     pureMagicComment: true,
-    enumsAsTypes: true,
     useTypeImports: true,
     scalars: {
       URI: 'string',
@@ -29,10 +28,7 @@ const githubConfig: CodegenConfig = {
   generates: {
     'packages/github-adapter/src/types/github.graphql.generated.ts': {
       documents: 'packages/github-adapter/src/graphql/**/*.gql',
-      plugins: ['typescript', 'typescript-operations', 'typed-document-node'],
-      config: {
-        onlyOperationTypes: true,
-      },
+      plugins: ['typescript-operations', 'typed-document-node'],
     },
   },
 }

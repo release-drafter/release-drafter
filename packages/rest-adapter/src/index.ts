@@ -5,6 +5,7 @@ import {
   type Commit,
   commitAuthorKey,
   compareCommitsStably,
+  compareIssuesStably,
   comparePullRequestsStably,
   type CreateReleaseRequest,
   decodeBase64Content,
@@ -16,6 +17,9 @@ import {
   formatErrorMessage,
   type GetPullRequestRequest,
   getReadableFileSize,
+  type Issue,
+  isEmptyTimestampWindow,
+  isTimestampInWindow,
   type ListReleasesRequest,
   normalizeDelayMs,
   normalizeRetries,
@@ -37,6 +41,7 @@ import type {
   RestAdapterOptions,
   RestCommit,
   RestForgeProfile,
+  RestIssue,
   RestPullRequest,
   RestRelease,
   RestReleaseAsset,
@@ -152,6 +157,42 @@ const normalizePullRequest = (
   }
 }
 
+const normalizeIssue = (
+  repository: Repository,
+  issue: RestIssue,
+  selection: FindChangesRequest['issueFields'],
+): Issue => {
+  if (!Number.isSafeInteger(issue.number) || (issue.number ?? 0) <= 0) {
+    throw new Error('Closed issue did not contain a valid number')
+  }
+  const number = issue.number as number
+  if (!issue.title) {
+    throw new Error(`Closed issue #${number} did not contain a title`)
+  }
+  const login = loginOf(issue.user)
+  const includeBody = selection?.body ?? true
+  const includeUrl = selection?.url ?? true
+  return {
+    number,
+    title: issue.title,
+    repository: repositoryKey(repository),
+    createdAt: issue.created_at ?? null,
+    closedAt: issue.closed_at ?? null,
+    labels: extractLabelNames(issue.labels),
+    ...(login
+      ? {
+          author: {
+            login,
+            ...(issue.user?.html_url ? { url: issue.user.html_url } : {}),
+            ...(issue.user?.type ? { type: issue.user.type } : {}),
+          },
+        }
+      : {}),
+    ...(includeBody ? { body: issue.body ?? null } : {}),
+    ...(includeUrl && issue.html_url ? { url: issue.html_url } : {}),
+  }
+}
+
 const normalizeRelease = (release: RestRelease): Release => {
   if (release.id === undefined || !release.tag_name) {
     throw new Error('Release response omitted its id or tag name')
@@ -165,6 +206,7 @@ const normalizeRelease = (release: RestRelease): Release => {
       ? { targetCommitish: release.target_commitish }
       : {}),
     ...(release.created_at ? { createdAt: release.created_at } : {}),
+    ...(release.published_at ? { publishedAt: release.published_at } : {}),
     ...(release.draft !== undefined ? { draft: release.draft } : {}),
     ...(release.prerelease !== undefined
       ? { prerelease: release.prerelease }
@@ -236,13 +278,41 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       )
     }
     const rawCommits = commitsValue as RestCommit[]
+    const baseCommit = comparison?.base_commit as RestCommit | undefined
+    const baseCommitDate =
+      baseCommit?.commit?.committer?.date ??
+      baseCommit?.commit?.author?.date ??
+      baseCommit?.created ??
+      undefined
     const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
-      return { commits: [], pullRequests: [], newContributorLogins: new Set() }
+      if (!params.includeIssues) {
+        return {
+          commits: [],
+          pullRequests: [],
+          newContributorLogins: new Set(),
+        }
+      }
+      const issues = await this.findClosedIssues(params, budget, baseCommitDate)
+      return {
+        commits: [],
+        pullRequests: [],
+        issues,
+        newContributorLogins: new Set(),
+        newCommitContributors: [],
+      }
     }
 
+    const needsIssueRequest =
+      Boolean(params.includeIssues) &&
+      !isEmptyTimestampWindow({
+        since: params.since ?? baseCommitDate,
+        until: params.until,
+      })
     budget.ensureAvailable(
-      commits.length + (params.includeChangedFiles ? 1 : 0),
+      commits.length +
+        (params.includeChangedFiles ? 1 : 0) +
+        (needsIssueRequest ? 1 : 0),
     )
     const associated = await mapConcurrent(
       commits,
@@ -342,13 +412,93 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       params.includeCommits && params.includeNewContributors
         ? await this.findNewCommitContributors(params, commits, budget)
         : []
+    const issues = params.includeIssues
+      ? await this.findClosedIssues(params, budget, baseCommitDate)
+      : undefined
 
     return {
       commits,
       pullRequests,
+      ...(params.includeIssues ? { issues: issues ?? [] } : {}),
       newContributorLogins,
       newCommitContributors,
     }
+  }
+
+  private async resolveBaseTimestamp(
+    repository: Repository,
+    baseRef: string,
+    budget: ReturnType<RestClient['newBudget']>,
+  ): Promise<string | undefined> {
+    try {
+      const normalizedRef = stripBranchRefPrefix(
+        baseRef.replace(/^refs\/tags\//, ''),
+      )
+      const response = await this.client.requestJson<RestCommit>({
+        repository,
+        path: this.profile.endpoints.gitCommit(repository, normalizedRef),
+        budget,
+      })
+      return (
+        response?.data.commit?.committer?.date ??
+        response?.data.commit?.author?.date ??
+        response?.data.created ??
+        undefined
+      )
+    } catch (error) {
+      this.client.logger.debug(
+        `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
+      )
+      return undefined
+    }
+  }
+
+  private async findClosedIssues(
+    params: FindChangesRequest,
+    budget: ReturnType<RestClient['newBudget']>,
+    baseCommitDate: string | undefined,
+  ): Promise<Issue[]> {
+    const since =
+      params.since ??
+      baseCommitDate ??
+      (await this.resolveBaseTimestamp(
+        params.repository,
+        params.comparison.baseRef,
+        budget,
+      ))
+    if (!since) {
+      this.client.logger.warning(
+        `Skipping closed issues because no baseline timestamp could be determined for ${params.comparison.baseRef}.`,
+      )
+      return []
+    }
+    const window = { since, until: params.until }
+    if (isEmptyTimestampWindow(window)) return []
+    const rawIssues = await this.client.paginate<RestIssue>({
+      repository: params.repository,
+      path: this.profile.endpoints.issues(params.repository),
+      budget,
+      query: {
+        state: 'closed',
+        type: 'issues',
+        ...(since ? { since } : {}),
+      },
+    })
+    const issuesByNumber = new Map<number, Issue>()
+    for (const issue of rawIssues) {
+      if (issue.pull_request != null) continue
+      if (issue.state && issue.state !== 'closed') continue
+      if (!isTimestampInWindow(issue.closed_at, window)) continue
+      const normalized = normalizeIssue(
+        params.repository,
+        issue,
+        params.issueFields,
+      )
+      if (!issuesByNumber.has(normalized.number)) {
+        issuesByNumber.set(normalized.number, normalized)
+      }
+    }
+    return [...issuesByNumber.values()].sort(compareIssuesStably)
   }
 
   private async hasPriorMergedPullRequest(params: {
@@ -938,6 +1088,7 @@ export const createRestEndpoints = () => {
     pullFiles: (repository: Repository, number: number) =>
       `${repoPath(repository)}/pulls/${encoded(number)}/files`,
     pulls: (repository: Repository) => `${repoPath(repository)}/pulls`,
+    issues: (repository: Repository) => `${repoPath(repository)}/issues`,
     gitCommit: (repository: Repository, ref: string) =>
       `${repoPath(repository)}/git/commits/${encoded(ref)}`,
     pull: (repository: Repository, number: number) =>
@@ -965,6 +1116,7 @@ export const createGiteaCompatibleRestProfile = (
       draftReleases: true,
       releaseAssets: true,
       linkedIssues: false,
+      issues: true,
     },
     qualifiedRefMode,
     apiPath: '/api/v1',

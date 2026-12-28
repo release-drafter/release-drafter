@@ -300,4 +300,44 @@ describe('JSON schema', () => {
       default: 'any',
     })
   })
+
+  it('should expose include-issues, issue-template, and when.change-type(s) in the JSON schema', () => {
+    const properties = drafterSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >
+    expect(properties['include-issues']).toMatchObject({
+      type: 'boolean',
+      default: false,
+    })
+    expect(properties['issue-template']).toMatchObject({ type: 'string' })
+
+    const whenAnyOf = (
+      properties.categories as {
+        items?: {
+          properties?: {
+            when?: {
+              anyOf?: Array<{
+                type?: string
+                properties?: Record<string, unknown>
+                items?: { properties?: Record<string, unknown> }
+              }>
+            }
+          }
+        }
+      }
+    )?.items?.properties?.when?.anyOf
+    const single = whenAnyOf?.find((entry) => entry.type === 'object')
+    const multiple = whenAnyOf?.find((entry) => entry.type === 'array')?.items
+
+    for (const condition of [single, multiple]) {
+      expect(condition?.properties?.['change-type']).toMatchObject({
+        enum: ['commit', 'issue', 'pull-request'],
+      })
+      expect(condition?.properties?.['change-types']).toMatchObject({
+        type: 'array',
+        items: { enum: ['commit', 'issue', 'pull-request'] },
+      })
+    }
+  })
 })

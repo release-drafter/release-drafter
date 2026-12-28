@@ -1,0 +1,43 @@
+query findClosedIssues(
+  $name: String!
+  $owner: String!
+  $cursor: String
+  $limit: Int!
+  $since: DateTime
+  $withIssueBody: Boolean!
+  $withIssueURL: Boolean!
+) {
+  repository(name: $name, owner: $owner) {
+    issues(
+      states: [CLOSED]
+      filterBy: { since: $since }
+      orderBy: { field: UPDATED_AT, direction: DESC }
+      first: $limit
+      after: $cursor
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        number
+        title
+        body @include(if: $withIssueBody)
+        url @include(if: $withIssueURL)
+        createdAt
+        closedAt
+        stateReason
+        author {
+          __typename
+          login
+          url
+        }
+        labels(first: 100) {
+          nodes {
+            name
+          }
+        }
+      }
+    }
+  }
+}

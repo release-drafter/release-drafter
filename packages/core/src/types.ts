@@ -81,6 +81,7 @@ export type Release = {
   body?: string | null
   targetCommitish?: string
   createdAt?: string
+  publishedAt?: string
   draft?: boolean
   prerelease?: boolean
   url?: string
@@ -90,6 +91,7 @@ export type Release = {
 export type ChangeSet = {
   commits: Commit[]
   pullRequests: PullRequest[]
+  issues?: Issue[]
   newContributorLogins: ReadonlySet<string>
   newCommitContributors?: readonly CommitAuthor[]
 }
@@ -119,6 +121,7 @@ export type ForgeCapabilities = {
   draftReleases: boolean
   releaseAssets?: boolean
   linkedIssues?: boolean
+  issues?: boolean
 }
 
 export type RefComparison = {
@@ -135,19 +138,25 @@ export type PullRequestFieldSelection = {
 
 export type IssueFieldSelection = {
   body: boolean
+  url?: boolean
 }
 
 export type FindChangesRequest = {
   repository: Repository
   comparison: RefComparison
   pullRequestFields: PullRequestFieldSelection
+  issueFields?: IssueFieldSelection
   pullRequestLimit: number
   historyLimit: number
   includeChangedFiles: boolean
   includeNewContributors: boolean
   includeCommits?: boolean
   includeLinkedIssues?: boolean
-  issueFields?: IssueFieldSelection
+  includeIssues?: boolean
+  /** Exclusive lower ISO-8601 timestamp bound for timestamp-scoped changes such as closed issues. */
+  since?: string
+  /** Inclusive upper ISO-8601 timestamp bound for timestamp-scoped changes such as closed issues. */
+  until?: string
 }
 
 export type GetPullRequestRequest = {
@@ -165,6 +174,11 @@ export type PullRequestValidationData = Pick<
 
 export type ListReleasesRequest = {
   repository: Repository
+}
+
+export type GetReleaseByTagRequest = {
+  repository: Repository
+  tag: string
 }
 
 export type ResolveCommitishRequest = {
@@ -197,9 +211,16 @@ export type UploadReleaseAssetsRequest = {
   signal?: AbortSignal
 }
 
+export type ChangeType = Change['type']
+
 export type ParsedChangeCondition = Omit<
   ChangeConditionConfig,
-  'path' | 'label' | 'exclude-label' | 'conventional'
+  | 'path'
+  | 'label'
+  | 'exclude-label'
+  | 'conventional'
+  | 'change-type'
+  | 'change-types'
 > & {
   labels: string[]
   'exclude-labels': string[]
@@ -209,6 +230,7 @@ export type ParsedChangeCondition = Omit<
     ChangeConditionConfig['exclude-labels-mode']
   >
   'paths-mode': NonNullable<ChangeConditionConfig['paths-mode']>
+  'change-types'?: ChangeType[]
   conventional?: {
     types: string[]
     scopes: string[]
@@ -273,6 +295,7 @@ export type ParsedConfig = Omit<
   | 'change-authors-exclude-merge-commits'
   | 'preserve-manual-content'
   | 'use-linked-issues'
+  | 'include-issues'
 > & {
   commitish: string
   latest: LatestReleaseSetting
@@ -284,6 +307,7 @@ export type ParsedConfig = Omit<
   'change-authors-exclude-merge-commits'?: boolean
   'preserve-manual-content'?: boolean
   'use-linked-issues'?: boolean
+  'include-issues'?: boolean
 }
 
 export type ReleaseInput = {
@@ -333,7 +357,7 @@ export type DraftReleaseResult = {
   plan: ReleasePlan
   release?: Release
   releasePayload: ReleasePayload
-  /** Unique, sorted labels matched by configuration conditions on included pull requests and linked issues. */
+  /** Unique, sorted labels matched by configuration conditions on included pull requests and issues. */
   labels: string[]
   /** Unique, sorted numbers of included merged pull requests. */
   pullRequests: number[]

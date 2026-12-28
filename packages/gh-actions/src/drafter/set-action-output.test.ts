@@ -1,4 +1,11 @@
 import * as core from '@actions/core'
+import {
+  configSchema,
+  draftRelease,
+  type ForgeAdapter,
+  mergeInputAndConfig,
+  noopLogger,
+} from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { setActionOutput } from './set-action-output.ts'
 
@@ -77,6 +84,69 @@ describe('Drafter action outputs', () => {
       pullRequests: [],
     })
     expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
+    expect(core.setOutput).toHaveBeenCalledWith('pull_requests', '[]')
+  })
+
+  it('serializes labels from standalone closed issues with empty pull_requests', async () => {
+    const adapter: ForgeAdapter = {
+      capabilities: { draftReleases: true, issues: true },
+      listReleases: async () => [
+        {
+          id: 1,
+          tagName: 'v1.0.0',
+          publishedAt: '2026-01-01T00:00:00Z',
+          draft: false,
+        },
+      ],
+      findChanges: async () => ({
+        commits: [],
+        pullRequests: [],
+        issues: [
+          {
+            number: 501,
+            title: 'feat: standalone issue',
+            closedAt: '2026-01-05T00:00:00Z',
+            repository: 'owner/repo',
+            labels: ['enhancement', 'triage'],
+          },
+        ],
+        newContributorLogins: new Set(),
+      }),
+      resolveCommitish: async () => 'main',
+      createRelease: async () => ({ id: 2, tagName: 'v1.1.0', draft: true }),
+      updateRelease: async () => ({ id: 2, tagName: 'v1.1.0', draft: true }),
+    }
+    const config = mergeInputAndConfig({
+      config: configSchema.assert({
+        template: '$CHANGES',
+        'include-issues': true,
+        categories: [
+          {
+            title: 'Features',
+            'semver-increment': 'minor',
+            when: { label: 'enhancement' },
+          },
+        ],
+      }),
+      input: {},
+      defaultCommitish: 'main',
+      logger: noopLogger,
+    })
+
+    const result = await draftRelease({
+      adapter,
+      config,
+      input: { publish: false, dryRun: true },
+      logger: noopLogger,
+      repository: {
+        owner: 'owner',
+        name: 'repo',
+        serverUrl: 'https://github.com',
+      },
+    })
+    setActionOutput(result)
+
+    expect(core.setOutput).toHaveBeenCalledWith('labels', '["enhancement"]')
     expect(core.setOutput).toHaveBeenCalledWith('pull_requests', '[]')
   })
 })

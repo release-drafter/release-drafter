@@ -220,6 +220,50 @@ export const buildReleasePlan = (params: {
     : { action: 'create' as const, releasePayload }
 }
 
+const RELEASE_LIST_LOOKUP_THRESHOLD = 1000
+
+const normalizeTagRef = (ref: string) => ref.replace(/^refs\/tags\//, '')
+
+const isNonTagRef = (ref: string) =>
+  ref.startsWith('refs/heads/') || ref.startsWith('refs/pull/')
+
+const findPublishedReleaseByRef = (
+  releases: readonly Release[],
+  ref: string,
+): Release | undefined => {
+  const normalizedTag = normalizeTagRef(ref)
+  return releases.find(
+    (release) => !release.draft && release.tagName === normalizedTag,
+  )
+}
+
+const releaseTimestamp = (release: Release | undefined) =>
+  release?.publishedAt ?? release?.createdAt
+
+const resolvePublishedReleaseTimestamp = async (params: {
+  adapter: Pick<ForgeAdapter, 'getReleaseByTag'>
+  repository: Repository
+  releases: readonly Release[]
+  ref: string
+}): Promise<string | undefined> => {
+  const existing = findPublishedReleaseByRef(params.releases, params.ref)
+  if (existing) return releaseTimestamp(existing)
+  if (
+    params.releases.length < RELEASE_LIST_LOOKUP_THRESHOLD ||
+    !params.adapter.getReleaseByTag ||
+    isNonTagRef(params.ref)
+  ) {
+    return undefined
+  }
+  const tag = normalizeTagRef(params.ref)
+  if (!tag) return undefined
+  const fetched = await params.adapter.getReleaseByTag({
+    repository: params.repository,
+    tag,
+  })
+  return fetched && !fetched.draft ? releaseTimestamp(fetched) : undefined
+}
+
 export const draftRelease = async (params: {
   adapter: ForgeAdapter
   config: ParsedConfig
@@ -253,6 +297,12 @@ export const draftRelease = async (params: {
       'This forge adapter does not support uploading release assets.',
     )
   }
+  const includeIssues = Boolean(config['include-issues'])
+  if (includeIssues && adapter.capabilities.issues !== true) {
+    throw new Error(
+      'This forge adapter does not support including closed issues.',
+    )
+  }
   const publishAfterUpload =
     hasAssets &&
     adapter.capabilities.draftReleases &&
@@ -278,7 +328,10 @@ export const draftRelease = async (params: {
     effectiveConfig['pr-template'] ?? effectiveConfig['change-template']
   const issueTemplate =
     effectiveConfig['issue-template'] ?? effectiveConfig['change-template']
-  const findChangesForBase = (baseRef: string) =>
+  const findChangesForBase = (
+    baseRef: string,
+    window?: { since?: string; until?: string },
+  ) =>
     adapter.findChanges({
       repository,
       comparison: {
@@ -308,12 +361,26 @@ export const draftRelease = async (params: {
       ].some((template) => template?.includes('$NEW_CONTRIBUTORS')),
       includeCommits: effectiveConfig['include-commits'],
       includeLinkedIssues: useLinkedIssues,
-      ...(useLinkedIssues
+      ...(includeIssues
+        ? {
+            includeIssues: true,
+            ...(window?.since !== undefined ? { since: window.since } : {}),
+            ...(window?.until !== undefined ? { until: window.until } : {}),
+          }
+        : {}),
+      ...(useLinkedIssues || includeIssues
         ? {
             issueFields: {
               body:
                 issueTemplate.includes('$CHANGE_BODY') ||
                 issueTemplate.includes('$ISSUE_BODY'),
+              ...(includeIssues
+                ? {
+                    url:
+                      issueTemplate.includes('$CHANGE_URL') ||
+                      issueTemplate.includes('$ISSUE_URL'),
+                  }
+                : {}),
             },
           }
         : {}),
@@ -326,16 +393,43 @@ export const draftRelease = async (params: {
   let targetCommitish: string | undefined
 
   if (input.from) {
-    ;[releases, changeSet, targetCommitish] = await Promise.all([
-      adapter.listReleases({ repository }),
-      findChangesForBase(input.from),
-      adapter.resolveCommitish({ repository, commitish: config.commitish }),
-    ])
-    ;({ draftRelease, lastRelease } = selectPreviousReleases({
-      config,
-      logger,
-      releases,
-    }))
+    if (includeIssues) {
+      releases = await adapter.listReleases({ repository })
+      ;({ draftRelease, lastRelease } = selectPreviousReleases({
+        config,
+        logger,
+        releases,
+      }))
+      const [since, until] = await Promise.all([
+        resolvePublishedReleaseTimestamp({
+          adapter,
+          repository,
+          releases,
+          ref: input.from,
+        }),
+        resolvePublishedReleaseTimestamp({
+          adapter,
+          repository,
+          releases,
+          ref: config.commitish,
+        }),
+      ])
+      ;[changeSet, targetCommitish] = await Promise.all([
+        findChangesForBase(input.from, { since, until }),
+        adapter.resolveCommitish({ repository, commitish: config.commitish }),
+      ])
+    } else {
+      ;[releases, changeSet, targetCommitish] = await Promise.all([
+        adapter.listReleases({ repository }),
+        findChangesForBase(input.from),
+        adapter.resolveCommitish({ repository, commitish: config.commitish }),
+      ])
+      ;({ draftRelease, lastRelease } = selectPreviousReleases({
+        config,
+        logger,
+        releases,
+      }))
+    }
   } else {
     releases = await adapter.listReleases({ repository })
     ;({ draftRelease, lastRelease } = selectPreviousReleases({
@@ -347,8 +441,19 @@ export const draftRelease = async (params: {
       ? `refs/tags/${lastRelease.tagName}`
       : undefined
     if (comparisonBase) {
+      const window = includeIssues
+        ? {
+            since: releaseTimestamp(lastRelease),
+            until: await resolvePublishedReleaseTimestamp({
+              adapter,
+              repository,
+              releases,
+              ref: config.commitish,
+            }),
+          }
+        : undefined
       ;[changeSet, targetCommitish] = await Promise.all([
-        findChangesForBase(comparisonBase),
+        findChangesForBase(comparisonBase, window),
         adapter.resolveCommitish({ repository, commitish: config.commitish }),
       ])
     } else {
@@ -357,6 +462,7 @@ export const draftRelease = async (params: {
       )
       changeSet = {
         commits: [],
+        issues: [],
         newContributorLogins: new Set<string>(),
         newCommitContributors: [],
         pullRequests: [],
@@ -366,6 +472,7 @@ export const draftRelease = async (params: {
 
   const {
     commits,
+    issues = [],
     newContributorLogins,
     newCommitContributors = [],
     pullRequests,
@@ -390,6 +497,11 @@ export const draftRelease = async (params: {
       ? draftRelease
       : releases.find((release) => !release.draft && release.tagName === tag)
 
+  if (includeIssues && issues.length > 0) {
+    logger.info(
+      `Found ${issues.length} closed issue${issues.length === 1 ? '' : 's'} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(', ')}`,
+    )
+  }
   const {
     releasePayload,
     labels,
@@ -399,6 +511,7 @@ export const draftRelease = async (params: {
     commits,
     config: effectiveConfig,
     input: draftInput,
+    issues,
     lastRelease,
     logger,
     newContributorLogins,

@@ -1,18 +1,24 @@
-import { Ft as formatErrorMessage, I as intersectionjwoce80uu70f1Allows, Jt as setFailed, K as checkDigest, Kt as error, R as intersection5et56k08qt8isAllows, S as intersectionva77sf1b4nkweAllows, Y as checkInput, Z as describeShape, _ as writeActionOutputs, _t as failsVal, at as siteOf, bt as missingTextOf, et as failsIn, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, lt as Issues, m as context, n as ConfigError, q as checkFacts, qt as info, rt as failsWith, tt as failsKeyWith, ut as ThrownIssues, vt as keepOwn, x as sharedActionInputDefinition } from "../../chunks/config.js";
+import { I as intersectionjwoce80uu70f1Allows, It as formatErrorMessage, K as checkDigest, R as intersection5et56k08qt8isAllows, S as intersectionva77sf1b4nkweAllows, Xt as info, Y as checkInput, Yt as error, Z as describeShape, Zt as setFailed, _ as writeActionOutputs, _t as failsVal, at as siteOf, bt as missingTextOf, et as failsIn, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, lt as Issues, m as context, n as ConfigError, q as checkFacts, rt as failsWith, tt as failsKeyWith, ut as ThrownIssues, vt as keepOwn, x as sharedActionInputDefinition } from "../../chunks/config.js";
 import { C as matchesCategoryCondition, g as evaluateCategories, n as mergeInputAndConfig, t as getReleaseDrafterConfig } from "../../chunks/get-release-drafter-config.js";
 import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py7g121k28i9p.js";
 // packages/core/src/pull-request-validation.ts
-var projectPullRequestValidationCategories = (categories) => categories.flatMap((category) => {
-	if (category.when.length === 0) return [category];
-	let when = category.when.flatMap((condition) => condition.conventional === void 0 && condition.labels.length === 0 && (condition.paths.length > 0 || condition["exclude-labels"].length === 0) ? [] : [{
-		...condition,
-		paths: []
-	}]);
-	return when.length > 0 ? [{
-		...category,
-		when
-	}] : [];
-}), evaluatePullRequest = (pullRequest, categories) => {
+var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), projectPullRequestValidationCategories = (categories) => {
+	let hasNonPullRequestPreInclude = categories.some((category) => category.type === "pre-include" && category.when.some(excludesPullRequests));
+	return categories.flatMap((category) => {
+		if (category.when.length === 0) return [category];
+		let when = category.when.flatMap((condition) => {
+			let hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || condition["exclude-labels"].length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, isPreIncludeWithTypeFilter = category.type === "pre-include" && hasNonPullRequestPreInclude, isTypeOnlyPreCategory = (category.type === "pre-include" || category.type === "pre-exclude") && hasChangeTypes && condition.paths.length === 0;
+			return !hasPullRequestMetadata && !isPreIncludeWithTypeFilter && !isTypeOnlyPreCategory ? [] : [{
+				...condition,
+				paths: []
+			}];
+		});
+		return when.length > 0 ? [{
+			...category,
+			when
+		}] : [];
+	});
+}, evaluatePullRequest = (pullRequest, categories) => {
 	let evaluation = evaluateCategories(pullRequest, projectPullRequestValidationCategories(categories));
 	if (!evaluation.included) return {
 		valid: !0,
@@ -106,25 +112,36 @@ var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {
 		let name = "title" in category ? category.title : void 0;
 		info(`Category ${index + 1}${name ? ` (${JSON.stringify(name)})` : ""}, type ${category.type}: ${JSON.stringify(category.when)}`), category.when.length === 0 && info("Fallback category: cannot satisfy Check PR on its own."), category.when.forEach((condition, conditionIndex) => {
+			let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request");
 			if (!condition.conventional && condition.labels.length === 0 && condition["exclude-labels"].length === 0) {
+				if (hasChangeTypes && (condition.paths.length === 0 || !changeTypeMatches)) {
+					info(`Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? "matches" : "does not match"} pull requests.`);
+					return;
+				}
 				info(`Condition ${conditionIndex + 1}: ignored (path-only).`);
 				return;
 			}
 			if (!condition.conventional && condition.labels.length === 0 && condition.paths.length > 0) {
+				if (!changeTypeMatches) {
+					info(`Condition ${conditionIndex + 1}: change-type does not match pull requests.`);
+					return;
+				}
 				info(`Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`);
 				return;
 			}
 			let titleMatches = matchesCategoryCondition({
 				...condition,
+				"change-types": void 0,
 				paths: [],
 				labels: [],
 				"exclude-labels": []
 			}, pullRequest), labelsMatch = matchesCategoryCondition({
 				...condition,
+				"change-types": void 0,
 				paths: [],
 				conventional: void 0
-			}, pullRequest);
-			info(`Condition ${conditionIndex + 1}: title ${titleMatches ? "matches" : "does not match"}, labels ${labelsMatch ? "match" : "do not match"}. Path predicates are ignored.`);
+			}, pullRequest), changeTypeDetail = hasChangeTypes ? `change-type ${changeTypeMatches ? "matches" : "does not match"}, ` : "";
+			info(`Condition ${conditionIndex + 1}: ${changeTypeDetail}title ${titleMatches ? "matches" : "does not match"}, labels ${labelsMatch ? "match" : "do not match"}. Path predicates are ignored.`);
 		});
 	});
 };

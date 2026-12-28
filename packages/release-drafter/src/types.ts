@@ -131,6 +131,7 @@ export interface Release {
   body?: string | null
   targetCommitish?: string
   createdAt?: string
+  publishedAt?: string
   draft?: boolean
   prerelease?: boolean
   url?: string
@@ -140,6 +141,7 @@ export interface Release {
 export interface ChangeSet {
   commits: Commit[]
   pullRequests: PullRequest[]
+  issues?: Issue[]
   newContributorLogins: ReadonlySet<string>
   newCommitContributors?: readonly CommitAuthor[]
 }
@@ -162,6 +164,7 @@ export interface ReleasePayload {
 
 export interface IssueFieldSelection {
   body: boolean
+  url?: boolean
 }
 
 export interface FindChangesRequest {
@@ -176,17 +179,27 @@ export interface FindChangesRequest {
     baseRefName: boolean
     headRefName: boolean
   }
+  issueFields?: IssueFieldSelection
   pullRequestLimit: number
   historyLimit: number
   includeChangedFiles: boolean
   includeNewContributors: boolean
   includeCommits?: boolean
   includeLinkedIssues?: boolean
-  issueFields?: IssueFieldSelection
+  includeIssues?: boolean
+  /** Exclusive lower ISO-8601 timestamp bound for timestamp-scoped changes such as closed issues. */
+  since?: string
+  /** Inclusive upper ISO-8601 timestamp bound for timestamp-scoped changes such as closed issues. */
+  until?: string
 }
 
 export interface ListReleasesRequest {
   repository: Repository
+}
+
+export interface GetReleaseByTagRequest {
+  repository: Repository
+  tag: string
 }
 
 export interface ResolveCommitishRequest {
@@ -228,8 +241,10 @@ export interface ForgeAdapter {
     draftReleases: boolean
     releaseAssets?: boolean
     linkedIssues?: boolean
+    issues?: boolean
   }
   listReleases(params: ListReleasesRequest): Promise<Release[]>
+  getReleaseByTag?(params: GetReleaseByTagRequest): Promise<Release | undefined>
   findChanges(params: FindChangesRequest): Promise<ChangeSet>
   resolveCommitish(params: ResolveCommitishRequest): Promise<string>
   createRelease(params: CreateReleaseRequest): Promise<Release>
@@ -307,6 +322,7 @@ export interface ParsedChangeCondition {
   'labels-mode': 'any' | 'all' | 'only' | 'exactly'
   'exclude-labels-mode': 'any' | 'all'
   'paths-mode': 'any' | 'all' | 'only' | 'exactly'
+  'change-types'?: ('pull-request' | 'commit' | 'issue')[]
   conventional?: {
     types: string[]
     scopes: string[]
@@ -371,6 +387,7 @@ export interface ParsedGroupChange {
 export interface DraftReleaseConfig {
   'include-commits': boolean
   'use-linked-issues'?: boolean
+  'include-issues'?: boolean
   'change-template': string
   'pr-template'?: string
   'commit-template'?: string
@@ -444,7 +461,7 @@ export interface DraftReleaseResult {
   plan: ReleasePlan
   release?: Release
   releasePayload: ReleasePayload
-  /** Unique, sorted labels matched by configuration conditions on included pull requests and linked issues. */
+  /** Unique, sorted labels matched by configuration conditions on included pull requests and issues. */
   labels: string[]
   /** Unique, sorted numbers of included merged pull requests. */
   pullRequests: number[]

@@ -541,4 +541,31 @@ describe('check PR runner', () => {
     )
     expect(core.setOutput).not.toHaveBeenCalled()
   })
+
+  it('logs change-type mismatches accurately without misreporting path-only or label mismatches', async () => {
+    const value = dependencies(
+      'fix bug',
+      [
+        { title: 'Closed Issues', when: { 'change-type': 'issue' } },
+        {
+          title: 'Bug Issues',
+          when: { 'change-type': 'issue', label: 'bug' },
+        },
+      ],
+      { payload: payload('fix bug', ['bug']) },
+    )
+
+    await expect(checkPullRequest(value)).rejects.toThrow(
+      'No configured changelog or version-resolver category matches the title or labels of pull request #42.',
+    )
+
+    const infos = vi.mocked(core.info).mock.calls.map(([message]) => message)
+    expect(infos).toContain(
+      'Condition 1: change-type does not match pull requests.',
+    )
+    expect(infos).toContain(
+      'Condition 1: change-type does not match, title matches, labels match. Path predicates are ignored.',
+    )
+    expect(infos).not.toContain('Condition 1: ignored (path-only).')
+  })
 })

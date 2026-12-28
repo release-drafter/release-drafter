@@ -3,6 +3,7 @@ import type {
   CreateReleaseRequest,
   FindChangesRequest,
   ForgeAdapter,
+  GetReleaseByTagRequest,
   Issue,
   Logger,
   PullRequestReader,
@@ -15,8 +16,11 @@ import type {
   UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
+  compareIssuesStably,
   extractLabelNames,
   formatErrorMessage,
+  isEmptyTimestampWindow,
+  isTimestampInWindow,
   mapConcurrent,
   noopLogger,
   stripBranchRefPrefix,
@@ -35,6 +39,7 @@ import {
 import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
+  FindClosedIssuesDocument,
   FindRecentMergedPullRequestsDocument,
   HydrateComparisonCommitsByIdsDocument,
   HydrateComparisonCommitsDocument,
@@ -45,11 +50,13 @@ import {
 import type {
   GitHubAdapterOptions,
   GraphCommit,
+  GraphIssue,
   GraphPullRequest,
   RepositoryConfigRequest,
 } from './types/github.ts'
 import {
   normalizeCommit,
+  normalizeIssue,
   normalizePullRequest,
   normalizeRelease,
 } from './utils/normalize.ts'
@@ -80,6 +87,11 @@ const LINKED_ISSUES_BATCH_SIZE = Math.min(
   ),
 )
 const CONTRIBUTOR_SEARCH_BATCH_SIZE = 20
+const CLOSED_ISSUES_PAGE_SIZE = Math.min(
+  100,
+  Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101)),
+)
+const CLOSED_ISSUES_MAX_PAGES = 20
 
 const clampPullRequestLimit = (pullRequestLimit: number) =>
   Math.min(Math.max(1, pullRequestLimit), 100)
@@ -235,6 +247,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     draftReleases: true,
     releaseAssets: true,
     linkedIssues: true,
+    issues: true,
   } as const
   readonly serverUrl: string
   readonly apiUrl: string
@@ -292,6 +305,33 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     return releases.map(normalizeRelease)
   }
 
+  async getReleaseByTag({
+    repository,
+    tag,
+  }: GetReleaseByTagRequest): Promise<Release | undefined> {
+    try {
+      const response = await this.octokit.request(
+        'GET /repos/{owner}/{repo}/releases/tags/{tag}',
+        {
+          owner: repository.owner,
+          repo: repository.name,
+          tag,
+        },
+      )
+      return normalizeRelease(response.data)
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        (error as { status?: unknown }).status === 404
+      ) {
+        return undefined
+      }
+      throw error
+    }
+  }
+
   async getDefaultBranch(repository: Repository): Promise<string> {
     const response = await this.octokit.request('GET /repos/{owner}/{repo}', {
       owner: repository.owner,
@@ -305,6 +345,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   async findChanges(params: FindChangesRequest): Promise<ChangeSet> {
     const { repository, comparison } = params
     const comparisonCommits: Array<{ sha: string; nodeId?: string }> = []
+    let baseCommitDate: string | undefined
     // GraphQL Ref.compare cannot resolve all comparisons that use arbitrary
     // SHAs, tags, or non-linear histories. REST returns the comparison commit
     // OIDs (and node IDs), and GraphQL loads the data for those commits.
@@ -318,8 +359,18 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       },
     )) {
       const data = response.data as unknown as {
+        base_commit?: {
+          commit?: {
+            committer?: { date?: string | null } | null
+            author?: { date?: string | null } | null
+          } | null
+        } | null
         commits: Array<{ sha: string; node_id?: string | null }>
       }
+      baseCommitDate ??=
+        data.base_commit?.commit?.committer?.date ??
+        data.base_commit?.commit?.author?.date ??
+        undefined
       for (const commit of data.commits) {
         const nodeId = commit.node_id?.trim()
         comparisonCommits.push({
@@ -328,8 +379,22 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         })
       }
     }
+    const effectiveSince = params.since ?? baseCommitDate
     if (comparisonCommits.length === 0) {
-      return { commits: [], pullRequests: [], newContributorLogins: new Set() }
+      if (!params.includeIssues) {
+        return {
+          commits: [],
+          pullRequests: [],
+          newContributorLogins: new Set(),
+        }
+      }
+      const issues = await this.findClosedIssues(params, effectiveSince)
+      return {
+        commits: [],
+        pullRequests: [],
+        issues,
+        newContributorLogins: new Set(),
+      }
     }
     const comparisonOids = comparisonCommits.map((commit) => commit.sha)
 
@@ -551,6 +616,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       changedFiles,
       linkedIssues,
       { newContributorLogins, newCommitContributors },
+      issues,
     ] = await Promise.all([
       params.includeChangedFiles
         ? this.loadChangedFiles(repository, graphPullRequests)
@@ -570,6 +636,9 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
               ChangeSet['newCommitContributors']
             >,
           }),
+      params.includeIssues
+        ? this.findClosedIssues(params, effectiveSince)
+        : Promise.resolve(undefined),
     ])
 
     const pullRequests = graphPullRequests.map((pullRequest) => ({
@@ -591,9 +660,79 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     return {
       commits,
       pullRequests,
+      ...(params.includeIssues ? { issues: issues ?? [] } : {}),
       newContributorLogins,
       newCommitContributors,
     }
+  }
+
+  private async findClosedIssues(
+    params: FindChangesRequest,
+    since: string | undefined,
+  ): Promise<Issue[]> {
+    if (!since) {
+      this.logger.warning(
+        `Skipping closed issues because no baseline timestamp could be determined for ${params.comparison.baseRef}.`,
+      )
+      return []
+    }
+    const window = { since, until: params.until }
+    if (isEmptyTimestampWindow(window)) return []
+    const repositoryName = `${params.repository.owner}/${params.repository.name}`
+    const issuesByNumber = new Map<number, Issue>()
+    let cursor: string | null = null
+
+    for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
+      const data: {
+        repository?: {
+          issues?: {
+            pageInfo: { hasNextPage: boolean; endCursor?: string | null }
+            nodes?: Array<GraphIssue | null> | null
+          } | null
+        } | null
+      } = await this.graphql(FindClosedIssuesDocument.toString(), {
+        name: params.repository.name,
+        owner: params.repository.owner,
+        cursor,
+        limit: CLOSED_ISSUES_PAGE_SIZE,
+        since: since ?? null,
+        withIssueBody: params.issueFields?.body ?? true,
+        withIssueURL: params.issueFields?.url ?? true,
+      })
+
+      const connection = data.repository?.issues
+      if (!connection) {
+        throw new Error('Query returned no closed issues connection')
+      }
+
+      for (const node of connection.nodes ?? []) {
+        if (!node) continue
+        if (node.stateReason != null && node.stateReason !== 'COMPLETED') {
+          continue
+        }
+        if (!isTimestampInWindow(node.closedAt, window)) continue
+        const normalized = normalizeIssue(node, repositoryName)
+        if (normalized && !issuesByNumber.has(normalized.number)) {
+          issuesByNumber.set(normalized.number, normalized)
+        }
+      }
+
+      if (!connection.pageInfo.hasNextPage) break
+      if (!connection.pageInfo.endCursor) {
+        throw new Error(
+          'Query returned no end cursor for the next closed issues page',
+        )
+      }
+      if (page === CLOSED_ISSUES_MAX_PAGES) {
+        this.logger.warning(
+          `Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`,
+        )
+        break
+      }
+      cursor = connection.pageInfo.endCursor
+    }
+
+    return [...issuesByNumber.values()].sort(compareIssuesStably)
   }
 
   private async hydrateComparisonCommits(

@@ -132,7 +132,33 @@ var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|
 		}
 	});
 	return await Promise.all(workers), outputs;
-}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/, supportedFlags = new Set("gimsuy"), parseRegexLiteral = (value) => {
+}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), compareIssuesStably = (left, right) => {
+	let leftMs = left.closedAt ? Date.parse(left.closedAt) : NaN, rightMs = right.closedAt ? Date.parse(right.closedAt) : NaN, leftValid = Number.isFinite(leftMs);
+	return leftValid === Number.isFinite(rightMs) ? leftValid && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftValid ? -1 : 1;
+}, isTimestampInWindow = (timestamp, window) => {
+	if (!timestamp) return !1;
+	let valueMs = Date.parse(timestamp);
+	if (!Number.isFinite(valueMs)) return !1;
+	if (window.since !== void 0) {
+		let sinceMs = Date.parse(window.since);
+		if (!Number.isFinite(sinceMs) || valueMs <= sinceMs) return !1;
+	}
+	if (window.until !== void 0) {
+		let untilMs = Date.parse(window.until);
+		if (!Number.isFinite(untilMs) || valueMs > untilMs) return !1;
+	}
+	return !0;
+}, isEmptyTimestampWindow = (window) => {
+	if (window.since !== void 0) {
+		let sinceMs = Date.parse(window.since);
+		if (!Number.isFinite(sinceMs)) return !0;
+		if (window.until !== void 0) {
+			let untilMs = Date.parse(window.until);
+			if (!Number.isFinite(untilMs) || untilMs <= sinceMs) return !0;
+		}
+	} else if (window.until !== void 0 && !Number.isFinite(Date.parse(window.until))) return !0;
+	return !1;
+}, regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/, supportedFlags = new Set("gimsuy"), parseRegexLiteral = (value) => {
 	if (!regexLiteral.test(value)) return;
 	let delimiter = value.lastIndexOf("/"), flags = [...new Set(value.slice(delimiter + 1))].filter((flag) => supportedFlags.has(flag)).join("");
 	return {
@@ -5512,4 +5538,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsBranches as $, union70lvwf156dqqyApply as A, parseRegexLiteral as At, held as B, normalizeRetries as Bt, union1m1vc7z0yvd7npAllows as C, setOwnValue as Ct, union1k1fv9g0ordwelApply as D, transformedInApply as Dt, union1k1fv9g0ordwelAllows as E, throwOnDefault as Et, domainahiy0c0rn7cmrAllows as F, formatErrorMessage as Ft, applyNodeErrors as G, waitWithAbort as Gt, unionmzsp1a11bklzeAllows as H, stripBranchRefPrefix as Ht, intersectionjwoce80uu70f1Allows as I, getNextLinkUrl as It, checkHeld as J, setFailed as Jt, checkDigest as K, error as Kt, intersectionovbqhc0t5nbksAllows as L, isAbortError as Lt, union70lvwf156dqqyTransform as M, computeRetryDelayMs as Mt, noopLogger as N, createAbortError as Nt, union1k1fv9g0ordwelTransform as O, transformsValid as Ot, create1qlp00v14uo0jp as P, extractLabelNames as Pt, failsAt as Q, intersection5et56k08qt8isAllows as R, mapConcurrent as Rt, intersectionva77sf1b4nkweAllows as S, runtimeConfig as St, union1m1vc7z0yvd7npTransform as T, silentCtx as Tt, hole1rmk9hu1qbyv9h as U, stripTagPrefix as Ut, create1vh395w0jelxgl as V, parseRateLimitDelayMs as Vt, lowercaseString as W, trimTrailingSlashes as Wt, contextualValidatorPrototype as X, checkInput as Y, describeShape as Z, writeActionOutputs as _, failsVal as _t, getGitHubAdapterOptions as a, siteOf as at, actionPositiveIntegerSchema as b, missingTextOf as bt, getGitHubOctokit as c, unreadErrors as ct, createGitHubOctokit as d, Traversal as dt, failsIn as et, deriveEndpoints as f, addErrors as ft, parseActionInputs as g, describePredicate as gt, defineActionInputNames as h, copyOf as ht, actionLogger as i, freeze as it, union70lvwf156dqqyNode as j, stringToRegex as jt, union70lvwf156dqqyAllows as k, createPathMatcher as kt, getRepository as l, Issues as lt, context as m, computeDefaultValueMorph as mt, ConfigError as n, failsListed as nt, getGitHubClientCacheKey as o, type as ot, fetchGitHubRepositoryConfig as p, addMorphErrs as pt, checkFacts as q, info as qt, describeConfigTarget as r, failsWith as rt, getGitHubGraphql as s, unfrozenMeta as st, composeConfigGet as t, failsKeyWith as tt, createGitHubGraphql as u, ThrownIssues as ut, actionBooleanSchema as v, keepOwn as vt, union1m1vc7z0yvd7npApply as w, setPrototypeOf as wt, sharedActionInputDefinition as x, pipeApplied as xt, actionLatestSchema as y, listedIssue as yt, plainObject as z, normalizeDelayMs as zt };
+export { failsBranches as $, union70lvwf156dqqyApply as A, parseRegexLiteral as At, held as B, isTimestampInWindow as Bt, union1m1vc7z0yvd7npAllows as C, setOwnValue as Ct, union1k1fv9g0ordwelApply as D, transformedInApply as Dt, union1k1fv9g0ordwelAllows as E, throwOnDefault as Et, domainahiy0c0rn7cmrAllows as F, extractLabelNames as Ft, applyNodeErrors as G, stripBranchRefPrefix as Gt, unionmzsp1a11bklzeAllows as H, normalizeDelayMs as Ht, intersectionjwoce80uu70f1Allows as I, formatErrorMessage as It, checkHeld as J, waitWithAbort as Jt, checkDigest as K, stripTagPrefix as Kt, intersectionovbqhc0t5nbksAllows as L, getNextLinkUrl as Lt, union70lvwf156dqqyTransform as M, compareIssuesStably as Mt, noopLogger as N, computeRetryDelayMs as Nt, union1k1fv9g0ordwelTransform as O, transformsValid as Ot, create1qlp00v14uo0jp as P, createAbortError as Pt, failsAt as Q, intersection5et56k08qt8isAllows as R, isAbortError as Rt, intersectionva77sf1b4nkweAllows as S, runtimeConfig as St, union1m1vc7z0yvd7npTransform as T, silentCtx as Tt, hole1rmk9hu1qbyv9h as U, normalizeRetries as Ut, create1vh395w0jelxgl as V, mapConcurrent as Vt, lowercaseString as W, parseRateLimitDelayMs as Wt, contextualValidatorPrototype as X, info as Xt, checkInput as Y, error as Yt, describeShape as Z, setFailed as Zt, writeActionOutputs as _, failsVal as _t, getGitHubAdapterOptions as a, siteOf as at, actionPositiveIntegerSchema as b, missingTextOf as bt, getGitHubOctokit as c, unreadErrors as ct, createGitHubOctokit as d, Traversal as dt, failsIn as et, deriveEndpoints as f, addErrors as ft, parseActionInputs as g, describePredicate as gt, defineActionInputNames as h, copyOf as ht, actionLogger as i, freeze as it, union70lvwf156dqqyNode as j, stringToRegex as jt, union70lvwf156dqqyAllows as k, createPathMatcher as kt, getRepository as l, Issues as lt, context as m, computeDefaultValueMorph as mt, ConfigError as n, failsListed as nt, getGitHubClientCacheKey as o, type as ot, fetchGitHubRepositoryConfig as p, addMorphErrs as pt, checkFacts as q, trimTrailingSlashes as qt, describeConfigTarget as r, failsWith as rt, getGitHubGraphql as s, unfrozenMeta as st, composeConfigGet as t, failsKeyWith as tt, createGitHubGraphql as u, ThrownIssues as ut, actionBooleanSchema as v, keepOwn as vt, union1m1vc7z0yvd7npApply as w, setPrototypeOf as wt, sharedActionInputDefinition as x, pipeApplied as xt, actionLatestSchema as y, listedIssue as yt, plainObject as z, isEmptyTimestampWindow as zt };

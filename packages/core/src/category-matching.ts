@@ -11,7 +11,9 @@ type ParsedCondition = ParsedCategory['when'][number]
 
 export type PullRequestLike = Partial<
   Pick<PullRequest, 'title' | 'labels' | 'changedFiles'>
->
+> & {
+  changeType?: Change['type']
+}
 export type ChangelogCategory = Extract<ParsedCategory, { type: 'changelog' }>
 export type VersionResolverCategory = Extract<
   ParsedCategory,
@@ -208,12 +210,23 @@ const matchesConventionalTitle = (
   )
 }
 
+const matchesChangeType = (
+  condition: ParsedCondition,
+  pullRequest: PullRequestLike,
+) => {
+  const expectedTypes = condition['change-types']
+  if (!expectedTypes || expectedTypes.length === 0) return true
+  const actualType = pullRequest.changeType ?? 'pull-request'
+  return expectedTypes.includes(actualType)
+}
+
 export const matchesCategoryCondition = (
   condition: ParsedCondition,
   pullRequest: PullRequestLike,
 ) => {
   const actualLabels = unique(getPullRequestLabels(pullRequest))
   return (
+    matchesChangeType(condition, pullRequest) &&
     matchesPullRequestLabels(condition, actualLabels) &&
     matchesExcludedLabels(condition, actualLabels) &&
     matchesPullRequestPaths(condition, pullRequest) &&

@@ -213,8 +213,9 @@ The result contains these fields:
 - `html_url` and `upload_url`: release URLs when available
 - `tag_name`, `name`, and `body`: the resolved release payload
 - `labels`: a JSON array of unique, sorted labels matched by successful
-  configuration conditions on included PRs. Only labels present on those PRs
-  contribute. Excluded PRs and unrelated labels are omitted; empty results are `[]`
+  configuration conditions on included PRs and issues (linked and standalone
+  closed issues). Only labels present on those included changes contribute.
+  Excluded changes and unrelated labels are omitted; empty results are `[]`
 - `pull_requests`: a JSON array of unique, ascending-sorted numbers of included
   merged pull requests (or merge request IIDs on GitLab) after `pre-include` and
   `pre-exclude` filtering. Direct commits without pull request associations are
@@ -403,8 +404,8 @@ release payload. If the adapter writes a release, the result also contains the
 created or updated release.
 
 `DraftReleaseResult.labels` contains the unique, sorted labels matched by
-successful configuration conditions on included PRs and linked issues,
-including in dry-run mode.
+successful configuration conditions on included PRs and issues (linked and
+standalone closed issues), including in dry-run mode.
 It respects compound title/path predicates and category exclusivity. It is an
 empty array when no configured labels match.
 
@@ -418,8 +419,10 @@ no pull requests are included or no comparison base is available.
 The v8 `DraftReleaseConfig` uses generic change templates. Set
 `include-commits: true` to include commits without pull request associations,
 set `use-linked-issues: true` (GitHub only) to list closing linked issues
-instead of their pull requests, use `sort-by: date` or `title`, and use
-`$CHANGE_*`, `$PR_*`, `$COMMIT_*`, and `$ISSUE_*` variables. The removed
+instead of their pull requests, set `include-issues: true` to include closed
+issues in the release window, use `sort-by: date` or `title`, and use
+`$CHANGE_*`, `$PR_*`, `$COMMIT_*`, and `$ISSUE_*` variables (with optional
+`pr-template`, `commit-template`, and `issue-template` overrides). The removed
 unprefixed per-change variables and `sort-by: merged_at` are not accepted.
 
 Importing `release-drafter` does not start the CLI, read environment variables,

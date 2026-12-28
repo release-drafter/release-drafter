@@ -121,11 +121,23 @@ const logMatchingRules = (
     if (category.when.length === 0)
       core.info('Fallback category: cannot satisfy Check PR on its own.')
     category.when.forEach((condition, conditionIndex) => {
+      const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
+      const changeTypeMatches =
+        !hasChangeTypes || condition['change-types']!.includes('pull-request')
       if (
         !condition.conventional &&
         condition.labels.length === 0 &&
         condition['exclude-labels'].length === 0
       ) {
+        if (
+          hasChangeTypes &&
+          (condition.paths.length === 0 || !changeTypeMatches)
+        ) {
+          core.info(
+            `Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? 'matches' : 'does not match'} pull requests.`,
+          )
+          return
+        }
         core.info(`Condition ${conditionIndex + 1}: ignored (path-only).`)
         return
       }
@@ -134,21 +146,41 @@ const logMatchingRules = (
         condition.labels.length === 0 &&
         condition.paths.length > 0
       ) {
+        if (!changeTypeMatches) {
+          core.info(
+            `Condition ${conditionIndex + 1}: change-type does not match pull requests.`,
+          )
+          return
+        }
         core.info(
           `Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`,
         )
         return
       }
       const titleMatches = matchesCategoryCondition(
-        { ...condition, paths: [], labels: [], 'exclude-labels': [] },
+        {
+          ...condition,
+          'change-types': undefined,
+          paths: [],
+          labels: [],
+          'exclude-labels': [],
+        },
         pullRequest,
       )
       const labelsMatch = matchesCategoryCondition(
-        { ...condition, paths: [], conventional: undefined },
+        {
+          ...condition,
+          'change-types': undefined,
+          paths: [],
+          conventional: undefined,
+        },
         pullRequest,
       )
+      const changeTypeDetail = hasChangeTypes
+        ? `change-type ${changeTypeMatches ? 'matches' : 'does not match'}, `
+        : ''
       core.info(
-        `Condition ${conditionIndex + 1}: title ${titleMatches ? 'matches' : 'does not match'}, labels ${labelsMatch ? 'match' : 'do not match'}. Path predicates are ignored.`,
+        `Condition ${conditionIndex + 1}: ${changeTypeDetail}title ${titleMatches ? 'matches' : 'does not match'}, labels ${labelsMatch ? 'match' : 'do not match'}. Path predicates are ignored.`,
       )
     })
   })

@@ -139,7 +139,7 @@ const drafterOutputs = {
   body: { description: 'The body of the drafted release.' },
   labels: {
     description:
-      'A JSON array of unique, sorted labels matched by configuration conditions on included merged pull requests. Empty results are [].',
+      'A JSON array of unique, sorted labels matched by configuration conditions on included merged pull requests and issues. Empty results are [].',
   },
   pull_requests: {
     description:

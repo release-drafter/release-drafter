@@ -38,6 +38,19 @@ export const conventionalObjectDefaults = {
 export const changeConditionSchema = plainObject.and(
   type({
     /**
+     * Change type predicate: matches a change of this type (`pull-request`, `commit`, or `issue`).
+     *
+     * Shorthand for adding a single value to `change-types`.
+     * If `change-type` and `change-types` are both specified, they are combined.
+     */
+    'change-type?': "'pull-request' | 'commit' | 'issue'",
+    /**
+     * Change types predicate: matches a change whose type is in this list (`pull-request`, `commit`, or `issue`).
+     *
+     * If `change-type` and `change-types` are both specified, they are combined.
+     */
+    'change-types?': "('pull-request' | 'commit' | 'issue')[]",
+    /**
      * Conventional commit predicate: matches a change whose title or message
      * follows the conventional commit shape, e.g. `feat(api)!: add endpoint`.
      */
@@ -401,6 +414,10 @@ export const configSchema = plainObject.and(
      */
     'use-linked-issues?': 'boolean',
     /**
+     * Include closed issues in the release window as changes.
+     */
+    'include-issues?': 'boolean',
+    /**
      * The generic fallback template for every change.
      */
     'change-template?': 'string',
@@ -413,7 +430,7 @@ export const configSchema = plainObject.and(
      */
     'commit-template?': 'string',
     /**
-     * An optional issue-specific template used when `use-linked-issues` is enabled. Falls back to change-template.
+     * An optional issue-specific template used when `use-linked-issues` or `include-issues` is enabled. Falls back to change-template.
      */
     'issue-template?': 'string',
     /**
@@ -564,6 +581,7 @@ export type RawConfig = typeof configSchema.infer
 export const configSchemaDefaults = {
   'include-commits': false,
   'use-linked-issues': false,
+  'include-issues': false,
   'change-template': '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
   'change-author-template': '$AUTHOR_MENTION',
   'change-authors-exclude-bots': false,
@@ -664,6 +682,8 @@ export const applyConfigDefaults = (raw: RawConfig) => {
       raw['include-commits'] ?? configSchemaDefaults['include-commits'],
     'use-linked-issues':
       raw['use-linked-issues'] ?? configSchemaDefaults['use-linked-issues'],
+    'include-issues':
+      raw['include-issues'] ?? configSchemaDefaults['include-issues'],
     'change-template':
       raw['change-template'] ?? configSchemaDefaults['change-template'],
     'change-author-template':

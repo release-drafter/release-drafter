@@ -1,6 +1,7 @@
 import type { Commit, Issue, PullRequest, Release } from '@release-drafter/core'
 import type {
   GraphCommit,
+  GraphIssue,
   GraphLinkedIssue,
   GraphPullRequest,
 } from '../types/github.ts'
@@ -12,6 +13,7 @@ export const normalizeRelease = (release: {
   body?: string | null
   target_commitish?: string
   created_at?: string
+  published_at?: string | null
   draft?: boolean
   prerelease?: boolean
   html_url?: string
@@ -23,13 +25,17 @@ export const normalizeRelease = (release: {
   ...(release.body !== undefined ? { body: release.body } : {}),
   targetCommitish: release.target_commitish,
   createdAt: release.created_at,
+  ...(release.published_at ? { publishedAt: release.published_at } : {}),
   draft: release.draft,
   prerelease: release.prerelease,
   url: release.html_url,
   uploadUrl: release.upload_url,
 })
 
-export const normalizeIssue = (issue: GraphLinkedIssue): Issue | undefined => {
+export const normalizeIssue = (
+  issue: GraphLinkedIssue | GraphIssue,
+  fallbackRepository?: string,
+): Issue | undefined => {
   if (
     typeof issue.number !== 'number' ||
     !Number.isSafeInteger(issue.number) ||
@@ -38,6 +44,10 @@ export const normalizeIssue = (issue: GraphLinkedIssue): Issue | undefined => {
   ) {
     return undefined
   }
+  const repository =
+    'repository' in issue
+      ? (issue.repository?.nameWithOwner ?? fallbackRepository ?? null)
+      : (fallbackRepository ?? null)
   return {
     number: issue.number,
     title: issue.title,
@@ -45,7 +55,7 @@ export const normalizeIssue = (issue: GraphLinkedIssue): Issue | undefined => {
     ...(issue.url ? { url: issue.url } : {}),
     ...(issue.createdAt !== undefined ? { createdAt: issue.createdAt } : {}),
     ...(issue.closedAt !== undefined ? { closedAt: issue.closedAt } : {}),
-    repository: issue.repository?.nameWithOwner ?? null,
+    repository,
     author: issue.author
       ? {
           login: issue.author.login,
@@ -58,7 +68,6 @@ export const normalizeIssue = (issue: GraphLinkedIssue): Issue | undefined => {
     ),
   }
 }
-
 export const normalizePullRequest = (
   pullRequest: GraphPullRequest,
 ): PullRequest => ({
