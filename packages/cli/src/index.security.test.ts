@@ -294,12 +294,41 @@ describe('CLI runtime security', () => {
     expect(result.adapterFactory).not.toHaveBeenCalled()
   })
 
+  it('selects github automatically for GHE.com API and GraphQL endpoints', async () => {
+    const result = await invoke(
+      [
+        'acme/widgets',
+        '--to',
+        'main',
+        '--server-url',
+        'https://octocorp.ghe.com',
+        '--api-url',
+        'https://api.octocorp.ghe.com',
+        '--graphql-url',
+        'https://api.octocorp.ghe.com/graphql',
+      ],
+      { env: { GH_TOKEN: 'github-hosted-token' } },
+    )
+
+    expect(result.code).toBe(0)
+    expect(result.adapterFactory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'github-hosted-token',
+        serverUrl: 'https://octocorp.ghe.com',
+        apiUrl: 'https://api.octocorp.ghe.com',
+        graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
+      }),
+    )
+  })
+
   it('rejects a GHE.com API endpoint on the web origin', async () => {
     const result = await invoke(
       [
         'acme/widgets',
         '--to',
         'main',
+        '--forge',
+        'github',
         '--server-url',
         'https://octocorp.ghe.com',
         '--api-url',

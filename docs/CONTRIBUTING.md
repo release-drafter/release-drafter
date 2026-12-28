@@ -256,8 +256,9 @@ The CI forge conformance jobs run the matrix for changes to these inputs:
 - The conformance suites and fixtures under `src/tests/integration/forge-conformance`
   and `src/tests/integration/gitlab`, excluding the mocked GitHub unit suite.
 - `.github/workflows/ci.yml`, `.node-version`, `.npmrc`, root
-  TypeScript configurations, `vitest.forge.config.ts`, `vitest.gitlab.config.ts`,
-  or `src/scripts/forge-conformance-router.ts`.
+  TypeScript configurations, `vite.workspace.config.ts`,
+  `vitest.forge.config.ts`, `vitest.gitlab.config.ts`, or
+  `src/scripts/forge-conformance-router.ts`.
 - Runtime dependency or module-resolution settings in the core, public package,
   or adapter manifests. Root manifest triggers are limited to conformance
   commands, Vite+, Vitest, Vite, Testcontainers, installation overrides, and runtime

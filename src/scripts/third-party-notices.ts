@@ -67,18 +67,54 @@ const stripOuterParens = (expression: string): string => {
   return current
 }
 
-/** Check whether an SPDX license identifier or simple OR/AND expression is allowed. */
+const splitTopLevel = (
+  expression: string,
+  operator: 'OR' | 'AND',
+): string[] | undefined => {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  const pattern = new RegExp(`^\\s+${operator}\\s+`, 'i')
+  for (let index = 0; index < expression.length; index += 1) {
+    const char = expression[index]
+    if (char === '(') {
+      depth += 1
+      continue
+    }
+    if (char === ')') {
+      depth -= 1
+      if (depth < 0) return undefined
+      continue
+    }
+    if (depth === 0) {
+      const match = pattern.exec(expression.slice(index))
+      if (match) {
+        parts.push(expression.slice(start, index))
+        index += match[0].length - 1
+        start = index + 1
+      }
+    }
+  }
+  if (depth !== 0) return undefined
+  if (parts.length === 0) return []
+  parts.push(expression.slice(start))
+  return parts
+}
+
+/** Check whether an SPDX license identifier or compound OR/AND expression is allowed. */
 export const isAllowedLicense = (license: unknown): boolean => {
   if (typeof license !== 'string') return false
   const expression = stripOuterParens(license)
   if (!expression) return false
-  if (/\s+OR\s+/i.test(expression)) {
-    return expression.split(/\s+OR\s+/i).some((part) => isAllowedLicense(part))
+  const orParts = splitTopLevel(expression, 'OR')
+  if (orParts === undefined) return false
+  if (orParts.length > 0) {
+    return orParts.some((part) => isAllowedLicense(part))
   }
-  if (/\s+AND\s+/i.test(expression)) {
-    return expression
-      .split(/\s+AND\s+/i)
-      .every((part) => isAllowedLicense(part))
+  const andParts = splitTopLevel(expression, 'AND')
+  if (andParts === undefined) return false
+  if (andParts.length > 0) {
+    return andParts.every((part) => isAllowedLicense(part))
   }
   return ALLOWED_LICENSES.has(expression.toLowerCase())
 }

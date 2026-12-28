@@ -229,6 +229,26 @@ describe('adapter utilities', () => {
       ),
     ).toBeLessThan(0)
     expect(
+      compareCommitsStably(
+        { oid: 'a', committedAt: '2026-01-01T12:00:00+02:00' },
+        { oid: 'b', committedAt: '2026-01-01T11:00:00Z' },
+      ),
+    ).toBeLessThan(0)
+    expect(
+      comparePullRequestsStably(
+        {
+          number: 2,
+          baseRepository: 'org/repo',
+          mergedAt: '2026-01-01T12:00:00+02:00',
+        },
+        {
+          number: 1,
+          baseRepository: 'org/repo',
+          mergedAt: '2026-01-01T11:00:00Z',
+        },
+      ),
+    ).toBeLessThan(0)
+    expect(
       comparePullRequestsStably(
         {
           number: 1,

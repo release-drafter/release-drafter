@@ -558,6 +558,46 @@ describe('option mapping', () => {
     expect(forwarded).toBe(value)
   })
 
+  it('accepts space-separated --latest legacy and stops option normalization after --', async () => {
+    const result = await invoke([
+      'acme/widgets',
+      '--to',
+      'main',
+      '--latest',
+      'legacy',
+    ])
+
+    expect(result.code).toBe(0)
+    expect(result.draft.mock.calls[0][0].config.latest).toBe('legacy')
+
+    const beforeSeparator = await invoke([
+      '--to',
+      'main',
+      '--latest',
+      '--',
+      'acme/widgets',
+    ])
+    expect(beforeSeparator.code).toBe(0)
+    expect(beforeSeparator.draft.mock.calls[0][0].config.latest).toBe(true)
+    expect(beforeSeparator.draft.mock.calls[0][0].repository).toMatchObject({
+      owner: 'acme',
+      name: 'widgets',
+    })
+
+    // Options after -- stay raw positionals rather than collapsing --latest legacy.
+    const afterSeparator = await invoke([
+      '--to',
+      'main',
+      '--',
+      '--latest',
+      'legacy',
+    ])
+    expect(afterSeparator.code).toBe(2)
+    expect(afterSeparator.stderr.text()).toContain(
+      'Exactly one repository argument is required.',
+    )
+  })
+
   it('forwards --discussion-category-name and emits discussion_category_name in JSON output when publishing', async () => {
     const result = await invoke(
       [

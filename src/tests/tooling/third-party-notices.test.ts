@@ -46,8 +46,15 @@ describe('third-party notices plugin', () => {
     expect(isAllowedLicense('BlueOak-1.0.0')).toBe(true)
     expect(isAllowedLicense('(MIT OR GPL-3.0)')).toBe(true)
     expect(isAllowedLicense('(MIT AND ISC)')).toBe(true)
+    expect(isAllowedLicense('(MIT OR BSD-3-Clause) AND ISC')).toBe(true)
+    expect(isAllowedLicense('ISC AND (GPL-3.0-only OR MIT)')).toBe(true)
 
     expect(isAllowedLicense('(MIT AND GPL-3.0)')).toBe(false)
+    expect(
+      isAllowedLicense('(GPL-3.0-only OR MIT OR ISC) AND GPL-3.0-only'),
+    ).toBe(false)
+    expect(isAllowedLicense('(MIT OR ISC')).toBe(false)
+    expect(isAllowedLicense('MIT) OR ISC')).toBe(false)
     expect(isAllowedLicense('GPL-3.0')).toBe(false)
     expect(isAllowedLicense('')).toBe(false)
     expect(isAllowedLicense(undefined)).toBe(false)

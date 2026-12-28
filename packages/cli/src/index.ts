@@ -18,10 +18,9 @@ import {
 } from '@release-drafter/core'
 import { parseCommandLine, USAGE } from './parse-args.ts'
 import {
-  type AdapterOptions,
   type CliAdapter,
+  type CreateForgeAdapterParams,
   createForgeAdapter,
-  type ForgeName,
   getForgeAssetNameSanitizer,
   resolveForgeEndpoints,
   resolveToken,
@@ -30,11 +29,15 @@ import {
 
 export {
   type CliAdapter,
+  type CreateForgeAdapterParams,
   createForgeAdapter,
   DEFAULT_SERVER_URLS,
   type ForgeName,
+  type GitHubAdapterOptions,
   type GitLabAdapterLimits,
+  type GitLabAdapterOptions,
   type RestAdapterLimits,
+  type RestAdapterOptions,
 } from './resolve-forge.ts'
 export const CLI_PACKAGE_NAME = '@release-drafter/cli' as const
 export const CLI_VERSION = '8.0.0'
@@ -58,11 +61,9 @@ export type CliDependencies = {
   env?: NodeJS.ProcessEnv
   cwd?: string | (() => string)
   readLocalFile?: LocalConfigFileReader
-  adapterFactory?: (params: {
-    forge: ForgeName
-    options: AdapterOptions
-    repository: Repository
-  }) => CliAdapter
+  adapterFactory?: (
+    params: CreateForgeAdapterParams & { repository: Repository },
+  ) => CliAdapter
   draft?: DraftFunction
   version?: string
 }
@@ -218,19 +219,24 @@ export async function runCli(
         apiUrl: options.apiUrl,
         graphqlUrl: options.graphqlUrl,
       })
-    const adapter = adapterFactory({
-      forge: options.forge,
-      repository: options.repository,
-      options: {
-        token,
-        serverUrl: options.serverUrl,
-        apiUrl: adapterApiUrl,
-        ...(options.forge === 'github'
-          ? { graphqlUrl: adapterGraphqlUrl }
-          : {}),
-        logger,
-      },
-    })
+    const baseAdapterOptions = {
+      token,
+      serverUrl: options.serverUrl,
+      apiUrl: adapterApiUrl,
+      logger,
+    }
+    const adapter =
+      options.forge === 'github'
+        ? adapterFactory({
+            forge: 'github',
+            repository: options.repository,
+            options: { ...baseAdapterOptions, graphqlUrl: adapterGraphqlUrl },
+          })
+        : adapterFactory({
+            forge: options.forge,
+            repository: options.repository,
+            options: baseAdapterOptions,
+          })
     let pullRequest:
       | Awaited<ReturnType<PullRequestReader['getPullRequest']>>
       | undefined

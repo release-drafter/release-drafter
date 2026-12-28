@@ -19,7 +19,7 @@ import type {
 export { selectPreviousReleases } from './release/select-previous-releases.ts'
 
 export const isPullRequestMergeRef = (commitish: string): boolean =>
-  /^refs\/pull\/\d+\/merge$/.test(commitish)
+  /^refs\/(?:pull|merge-requests)\/\d+\/merge$/.test(commitish)
 
 export const protectReleaseInput = (params: {
   commitish: string
@@ -87,7 +87,9 @@ export const buildReleasePlan = (params: {
 const RELEASE_LIST_LOOKUP_THRESHOLD = 1000
 
 const isNonTagRef = (ref: string) =>
-  ref.startsWith('refs/heads/') || ref.startsWith('refs/pull/')
+  ref.startsWith('refs/heads/') ||
+  ref.startsWith('refs/pull/') ||
+  ref.startsWith('refs/merge-requests/')
 
 const findPublishedReleaseByRef = (
   releases: readonly Release[],

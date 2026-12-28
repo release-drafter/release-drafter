@@ -76,12 +76,20 @@ const normalizeOptionalBooleans = (argv: readonly string[]) => {
   const normalized: string[] = []
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
+    if (argument === '--') {
+      normalized.push(...argv.slice(index))
+      break
+    }
     if (!optionalBooleans.has(argument)) {
       normalized.push(argument)
       continue
     }
     const next = argv[index + 1]
-    if (next === 'true' || next === 'false') {
+    if (
+      next === 'true' ||
+      next === 'false' ||
+      (argument === '--latest' && next === 'legacy')
+    ) {
       normalized.push(`${argument}=${next}`)
       index += 1
     } else {

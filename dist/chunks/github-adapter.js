@@ -1,14 +1,7 @@
-// packages/core/src/adapter/pagination.ts
-var mapConcurrent = async (inputs, concurrency, callback) => {
-	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
-	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-		for (; next < inputs.length;) {
-			let index = next;
-			next += 1, outputs[index] = await callback(inputs[index], index);
-		}
-	});
-	return await Promise.all(workers), outputs;
-}, TypedDocumentString = class extends String {
+import { n as Octokit, t as paginateRest } from "./vendor.js";
+import { J as formatErrorMessage, S as trimTrailingSlashes, a as normalizeDelayMs, b as stripBranchRefPrefix, c as parseRetryAfterMs, f as decodeBase64Content, i as isAbortError, l as waitWithAbort, n as computeRetryDelayMs, o as normalizeRetries, p as noopLogger, s as parseRateLimitDelayMs, t as mapConcurrent, u as getHeaderValue } from "./core.js";
+// packages/github-adapter/src/types/github.graphql.generated.ts
+var TypedDocumentString = class extends String {
 	__apiType;
 	value;
 	__meta__;
@@ -67,7 +60,7 @@ var mapConcurrent = async (inputs, concurrency, callback) => {
 }, wrapPullRequestResourceError = (resource, numbers, cause) => Error(numbers.length === 1 ? `Failed to list ${resource} for pull request #${numbers[0]}.` : `Failed to list ${resource} for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), loadPullRequestConnection = async (params) => {
 	let { repository, pullRequests, batchSize, concurrency, resource, fetchFirstPageBatch, fetchRemainingPages } = params;
 	if (pullRequests.length === 0) return new Map();
-	let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, firstPages = (await mapConcurrent(chunkItems(pullRequests.map((pullRequest) => pullRequest.number), batchSize), concurrency, fetchFirstPageBatch)).flat(), results = new Map(), paginated = [];
+	let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, chunks = chunkItems(pullRequests.map((pullRequest) => pullRequest.number), batchSize), firstPages = (await mapConcurrent(chunks, concurrency, fetchFirstPageBatch)).flat(), results = new Map(), paginated = [];
 	for (let page of firstPages) page.nextCursor ? paginated.push({
 		number: page.number,
 		items: page.items,
@@ -141,5 +134,117 @@ var mapConcurrent = async (inputs, concurrency, callback) => {
 		number,
 		initialCursor: nextCursor
 	})
-});
-export { PollCommitAssociationsDocument as _, wrapPullRequestResourceError as a, mapConcurrent as b, chunkItems as c, FindClosedIssuesDocument as d, FindPullRequestLinkedIssuesDocument as f, HydrateComparisonCommitsDocument as g, HydrateComparisonCommitsByIdsDocument as h, loadPullRequestConnection as i, recoverPartialGraphqlData as l, FindRecentMergedPullRequestsDocument as m, loadGitHubChangedFiles as n, GRAPHQL_NODE_LIMIT_BUDGET as o, FindPullRequestStackDocument as p, findErroredPullRequestNumbers as r, buildBatchedPullRequestQuery as s, findGitHubPullRequestChangedFiles as t, toPullRequestFieldVariables as u, ResolveCommitishDocument as v, ResolvePullRequestCommitishDocument as y };
+}), DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
+	400,
+	401,
+	403,
+	404,
+	410,
+	422,
+	451
+], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, getErrorStatus = (error) => {
+	if (typeof error != "object" || !error) return;
+	let { status } = error;
+	return typeof status == "number" && Number.isFinite(status) ? status : void 0;
+}, getErrorHeaders = (error) => {
+	let headers = error?.response?.headers;
+	return typeof headers == "object" && headers ? headers : void 0;
+}, isGraphqlRequest = (options) => options.method?.toUpperCase() === "POST" && typeof options.query == "string", isTransientGraphqlResponse = (response) => {
+	let errors = response?.data?.errors;
+	return !Array.isArray(errors) || errors.length === 0 ? !1 : errors.every((entry) => {
+		let message = entry?.message;
+		return typeof message == "string" && TRANSIENT_GRAPHQL_ERROR_PATTERN.test(message);
+	});
+}, fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
+	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref ? stripBranchRefPrefix(ref) : void 0, fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {
+		owner: repository.owner,
+		repo: repository.name,
+		path,
+		...canonicalRef ? { ref: canonicalRef } : {},
+		mediaType: { format: "raw" }
+	}), response;
+	try {
+		response = await fetchConfig();
+	} catch (error) {
+		throw typeof error == "object" && error && "status" in error && error.status === 404 ? Error(`Config file not found with error 404. (target: ${target})`) : Error(`Failed to fetch config from repo: ${formatErrorMessage(error)}`);
+	}
+	if (response.data == null) throw Error(`Fetched content is null, expected a file. (target: ${target})`);
+	if (Array.isArray(response.data)) throw Error(`Fetched content is a directory (array), expected a file. (target: ${target})`);
+	let contentType = response.headers?.["content-type"], isContentObject = typeof response.data == "object" && response.data !== null && !Array.isArray(response.data) && "content" in response.data;
+	if (contentType && !contentType.startsWith("application/vnd.github.v3.raw") && !contentType.startsWith("text/plain") && !isContentObject) throw Error(`Fetched content has wrong content-type (${contentType}), expected a raw file. (target: ${target})`);
+	if (typeof response.data == "string") return response.data;
+	if ("type" in response.data && response.data.type !== "file") throw Error(`Fetched content has wrong type (${response.data.type}), expected a file. (target: ${target})`);
+	if ("content" in response.data && typeof response.data.content == "string") return response.data.encoding === "base64" ? decodeBase64Content(response.data.content) : response.data.content;
+	throw Error(`Fetched content is not a string. (target: ${target})`);
+}, GitHubOctokitClient = Octokit.plugin(paginateRest, function(octokit, octokitOptions) {
+	let retryOptions = octokitOptions.retry;
+	if (retryOptions?.enabled === !1) return;
+	let defaultRetries = normalizeRetries(retryOptions?.retries, DEFAULT_REQUEST_RETRIES), allowRateLimited403 = retryOptions?.doNotRetry === void 0, doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY), baseDelayMs = normalizeDelayMs(retryOptions?.retryAfterBaseValue, DEFAULT_RETRY_AFTER_BASE_MS), maxDelayMs = normalizeDelayMs(retryOptions?.maxRetryDelayMs, DEFAULT_MAX_RETRY_DELAY_MS);
+	octokit.hook.wrap("request", async (request, options) => {
+		let retries = normalizeRetries(options.request?.retries, defaultRetries), signal = options.request?.signal, graphqlRequest = isGraphqlRequest(options);
+		for (let attempt = 0;; attempt += 1) try {
+			let response = await request(options);
+			if (graphqlRequest && isTransientGraphqlResponse(response) && !signal?.aborted && attempt < retries) {
+				let retryAfterMs = parseRetryAfterMs(getHeaderValue(response.headers, "retry-after")), delayMs = computeRetryDelayMs({
+					attempt,
+					retryAfterMs,
+					baseDelayMs,
+					maxDelayMs
+				});
+				octokit.log.debug(`GitHub GraphQL transient error; retrying in ${delayMs}ms (attempt ${attempt + 1}/${retries}).`), await waitWithAbort(delayMs, signal);
+				continue;
+			}
+			return response;
+		} catch (error) {
+			if (signal?.aborted || isAbortError(error)) throw error;
+			let status = getErrorStatus(error), errorHeaders = getErrorHeaders(error), rateLimitDelayMs = parseRateLimitDelayMs(errorHeaders, status), isRetryable403RateLimit = allowRateLimited403 && status === 403 && rateLimitDelayMs !== void 0;
+			if (status === void 0 || status < 400 || doNotRetry.has(status) && !isRetryable403RateLimit || attempt >= retries) throw error;
+			let delayMs = computeRetryDelayMs({
+				attempt,
+				retryAfterMs: rateLimitDelayMs,
+				baseDelayMs,
+				maxDelayMs
+			});
+			octokit.log.debug(`GitHub request failed with status ${status}; retrying in ${delayMs}ms (attempt ${attempt + 1}/${retries}).`), await waitWithAbort(delayMs, signal);
+		}
+	});
+}), getGitHubHostedApiOrigin = (serverUrl) => {
+	try {
+		let server = new URL(serverUrl);
+		if (server.protocol !== "https:" || server.port !== "" || trimTrailingSlashes(server.pathname) !== "") return;
+		let hostname = server.hostname.toLowerCase();
+		return hostname === "github.com" ? "https://api.github.com" : hostname.endsWith(".ghe.com") ? `https://api.${hostname}` : void 0;
+	} catch {}
+}, deriveEndpoints = (options) => {
+	let serverUrl = trimTrailingSlashes(options.serverUrl ?? "https://github.com"), hostedApiOrigin = getGitHubHostedApiOrigin(serverUrl);
+	return {
+		serverUrl,
+		apiUrl: trimTrailingSlashes(options.apiUrl ?? hostedApiOrigin ?? `${serverUrl}/api/v3`),
+		graphqlUrl: trimTrailingSlashes(options.graphqlUrl ?? (hostedApiOrigin ? `${hostedApiOrigin}/graphql` : `${serverUrl}/api/graphql`))
+	};
+}, createGitHubOctokit = (options) => {
+	if (!options.token?.trim()) throw Error("GitHub authentication token is required");
+	if (options.octokit) return options.octokit;
+	let endpoints = deriveEndpoints(options), logger = options.logger ?? noopLogger;
+	return new GitHubOctokitClient({
+		auth: options.token,
+		baseUrl: endpoints.apiUrl,
+		log: {
+			...logger,
+			warn: logger.warning.bind(logger)
+		},
+		request: {
+			fetch: options.fetch ?? globalThis.fetch,
+			...options.requestAgent ? { agent: options.requestAgent } : {},
+			...options.requestRetries === void 0 ? {} : { retries: options.requestRetries }
+		},
+		graphql: { baseUrl: endpoints.graphqlUrl }
+	});
+}, createGitHubGraphql = (octokit, graphqlUrl) => {
+	let graphqlEndpoint = new URL(graphqlUrl);
+	return octokit.graphql.defaults ? octokit.graphql.defaults({
+		baseUrl: graphqlEndpoint.origin,
+		url: `${graphqlEndpoint.pathname}${graphqlEndpoint.search}`
+	}) : octokit.graphql;
+};
+export { PollCommitAssociationsDocument as C, HydrateComparisonCommitsDocument as S, ResolvePullRequestCommitishDocument as T, FindClosedIssuesDocument as _, getErrorHeaders as a, FindRecentMergedPullRequestsDocument as b, loadGitHubChangedFiles as c, wrapPullRequestResourceError as d, GRAPHQL_NODE_LIMIT_BUDGET as f, toPullRequestFieldVariables as g, recoverPartialGraphqlData as h, fetchGitHubRepositoryConfig as i, findErroredPullRequestNumbers as l, chunkItems as m, createGitHubOctokit as n, getErrorStatus as o, buildBatchedPullRequestQuery as p, deriveEndpoints as r, findGitHubPullRequestChangedFiles as s, createGitHubGraphql as t, loadPullRequestConnection as u, FindPullRequestLinkedIssuesDocument as v, ResolveCommitishDocument as w, HydrateComparisonCommitsByIdsDocument as x, FindPullRequestStackDocument as y };

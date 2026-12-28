@@ -1,5 +1,6 @@
 import type { Logger } from '../ports.ts'
 import {
+  compareOptionalTimestamps,
   isEmptyTimestampWindow,
   isTimestampInWindow,
   parseTimestampMs,
@@ -27,14 +28,14 @@ export const compareCommitsStably = (
   left: Pick<Commit, 'oid' | 'committedAt'>,
   right: Pick<Commit, 'oid' | 'committedAt'>,
 ): number =>
-  (left.committedAt ?? '').localeCompare(right.committedAt ?? '') ||
+  compareOptionalTimestamps(left.committedAt, right.committedAt) ||
   left.oid.localeCompare(right.oid)
 
 export const comparePullRequestsStably = (
   left: Pick<PullRequest, 'number' | 'mergedAt' | 'baseRepository'>,
   right: Pick<PullRequest, 'number' | 'mergedAt' | 'baseRepository'>,
 ): number =>
-  (left.mergedAt ?? '').localeCompare(right.mergedAt ?? '') ||
+  compareOptionalTimestamps(left.mergedAt, right.mergedAt) ||
   (left.baseRepository ?? '').localeCompare(right.baseRepository ?? '') ||
   left.number - right.number
 

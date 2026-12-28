@@ -238,4 +238,57 @@ describe('GitLab projectDetails caching', () => {
     ).rejects.toBe(waiterReason)
     expect(fetch).toHaveBeenCalledTimes(2)
   })
+
+  it('evicts the cache entry synchronously when the last waiter aborts so a concurrent new caller starts fresh', async () => {
+    let resolveAbortedFetch!: () => void
+    const abortedFetchDelay = new Promise<void>((resolve) => {
+      resolveAbortedFetch = resolve
+    })
+    let calls = 0
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      calls += 1
+      if (calls === 1) {
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              void abortedFetchDelay.then(() =>
+                reject(
+                  Object.assign(new Error('Aborted'), { name: 'AbortError' }),
+                ),
+              )
+            },
+            { once: true },
+          )
+        })
+      }
+      return Response.json({ id: 55, default_branch: 'main' })
+    })
+    const client = new GitLabClient(
+      {
+        token: 'token',
+        fetch,
+        defaults: defaultGitLabAdapterLimits,
+        limits: { retries: 0 },
+      },
+      repository,
+    )
+
+    const controller = new AbortController()
+    const first = client.projectDetails(
+      'owner/repo',
+      client.budget(),
+      controller.signal,
+    )
+    controller.abort(new Error('cancelled'))
+    // Immediately issue a new request before the aborted first fetch rejects.
+    const second = client.projectDetails('owner/repo', client.budget())
+    resolveAbortedFetch()
+
+    await expect(first).rejects.toThrow('cancelled')
+    await expect(second).resolves.toMatchObject({
+      data: { id: 55, default_branch: 'main' },
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
 })
