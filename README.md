@@ -39,6 +39,64 @@ jobs:
           config-name: release-drafter.yml
 ```
 
+### Token permissions
+
+The example above uses the workflow's `GITHUB_TOKEN`; no personal access token
+is required for a single-repository workflow. Keep the workflow-level or
+job-level `permissions` as narrow as the features you use. To use a custom
+token (such as a fine-grained personal access token or GitHub App token), pass
+it through the `token` input.
+
+For a fine-grained personal access token, grant access to the target repository
+and any other repository referenced by `config-name`, `_extends`, or the
+organization's `.github` fallback repository. GitHub automatically grants
+**Metadata: Read-only** for selected repositories (which covers repository
+metadata lookups such as reading the default branch). Select these repository
+permissions based on the action and features you use:
+
+| Permission    | Access | Why it is needed                                                                                                                                                                                                               |
+| ------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contents      | Read   | Load configuration through the Contents API (including Check PR, `_extends`, and the `.github` fallback unless using `file:`), list releases, compare commits, and check direct-commit history.                                |
+| Contents      | Write  | Create and update draft or published releases and upload or replace release assets when `files` is configured (not needed with `dry-run: true`).                                                                               |
+| Pull requests | Read   | Read pull requests associated with commits (`associatedPullRequests`), recent merged pull requests, pull request refs, changed files (when path rules are configured), and prior merged pull requests for `$NEW_CONTRIBUTORS`. |
+| Pull requests | Write  | Add or remove pull request labels in the Autolabeler action (also covers reading changed files for `files` rules and existing labels for `sync-labels: true`).                                                                 |
+
+By action:
+
+- **Release Drafter**: needs **Contents: Read and write** (or **Contents:
+  Read-only** with `dry-run: true`) and **Pull requests: Read-only** — even on
+  `push` events, because commit hydration queries `associatedPullRequests`.
+- **Autolabeler**: needs **Contents: Read-only** (unless loading configuration
+  with `file:`) and **Pull requests: Read and write** (in `dry-run: true` mode,
+  **Pull requests: Read-only** suffices if rules use `files` or
+  `sync-labels: true`, and no **Pull requests** permission is needed
+  otherwise).
+- **Check PR**: needs only **Contents: Read-only** (unless loading
+  configuration with `file:`) on the target repository and any external
+  `config-name`, `_extends`, or `.github` fallback repository. It reads the
+  pull request title and labels from the workflow event payload and performs no
+  writes. (The CLI `check-pr` command also needs **Pull requests: Read-only**
+  to fetch pull request metadata through the REST API.)
+
+The GitHub GraphQL API uses the same underlying repository permissions as the
+corresponding REST resources; there is no separate "GraphQL" permission to
+select. No separate **Issues** permission is required: Autolabeler's label
+endpoints (`/issues/{issue_number}/labels`) and `$NEW_CONTRIBUTORS`'s GraphQL
+`search(type: ISSUE)` query (`is:pr is:merged`) operate only on pull requests,
+so **Pull requests** permission covers both.
+
+For a classic personal access token, use the `repo` scope for private
+repositories and `public_repo` for public repositories. Do not add
+administration, secrets, Actions, or workflow-file permissions solely for
+release drafting.
+
+Workflows triggered by `pull_request` from forks receive a read-only
+`GITHUB_TOKEN`. Release Drafter is normally run from `push` events on the
+default branch, and Check PR works on `pull_request` from forks because it only
+needs `contents: read`. Autolabeler can use `pull_request_target` when labeling
+fork pull requests, but that event must not check out or execute untrusted code
+from the pull request.
+
 ## Use outside GitHub Actions
 
 The `release-drafter` package provides a command-line interface and a programmatic
@@ -796,11 +854,10 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   auto_label:
-    permissions:
-      pull-requests: write
     runs-on: ubuntu-slim
     steps:
       # Runs Autolabeler.
