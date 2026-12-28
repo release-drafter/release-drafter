@@ -36,10 +36,13 @@ export const actionPositiveIntegerSchema = type(
   '0 < number.integer <= 9007199254740991',
 ).or(type('string.integer.parse').to('number.integer > 0'))
 
+/** Validates a non-empty GitHub API token input. */
+export const actionTokenSchema = type('string > 0').message(
+  "Unable to find a token. Please see input 'token'.",
+)
+
 /** Input fields shared across all GitHub Actions entrypoints. */
 export const sharedActionInputDefinition = {
   'config-name': "string = 'release-drafter.yml'",
-  token: type('string > 0').message(
-    "Unable to find a token. Please see input 'token'.",
-  ),
+  token: actionTokenSchema,
 } as const

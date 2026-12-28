@@ -1,11 +1,11 @@
 import { type } from 'arktype'
 import {
   actionBooleanSchema,
-  sharedActionInputDefinition,
+  actionTokenSchema,
 } from '../common/shared-input.schema.ts'
 
 export const actionInputSchema = type({
-  token: sharedActionInputDefinition.token,
+  token: actionTokenSchema,
   'pull-requests': "string = '[]'",
   'issues?': 'string',
   'tag-name': type('string > 0').message("Missing required input 'tag-name'."),

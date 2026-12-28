@@ -77,8 +77,12 @@ export const computeRetryDelayMs = (params: {
 export const isAbortError = (error: unknown): boolean =>
   error instanceof Error && error.name === 'AbortError'
 
-export const createAbortError = (signal: AbortSignal): unknown =>
-  signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' })
+export const createAbortError = (signal: AbortSignal): unknown => {
+  if (signal.reason != null) return signal.reason
+  const error = new Error('Aborted')
+  error.name = 'AbortError'
+  return error
+}
 
 export const waitWithAbort = (
   delayMs: number,
