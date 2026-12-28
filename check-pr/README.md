@@ -55,8 +55,9 @@ even if the PR proposes a valid replacement.
 
 A condition that contains `conventional` validates the title. A condition that
 contains `label`, `labels`, `exclude-label`, or `exclude-labels` validates the
-current labels. If a condition contains both types of rule, the title and labels
-must match.
+current labels (supporting exact names, `*` wildcards such as `ui/*`, and
+`/pattern/flags` regular expressions such as `/^area\//i`). If a condition
+contains both types of rule, the title and labels must match.
 
 The action does not evaluate `path` or `paths`. A condition that relies only on
 path rules (including path rules combined only with `exclude-label` or
@@ -73,12 +74,13 @@ make the pull request valid.
 The `labels` output uses the base configuration. The action sets it after both
 configurations load successfully and both PR checks have been evaluated,
 before reporting validation success, a skip, or a failure. It uses the same
-projected conditions as validation: path predicates are ignored. Only labels
-present on the PR and matched by a successful `label` or `labels` condition are
-returned. Excluded labels (`exclude-label` / `exclude-labels`), unrelated
-labels, and labels from failed conditions or unselected categories are omitted.
-Title-only, exclude-only, and fallback matches add no labels. For a skipped PR,
-matching pre-include and pre-exclude labels explain the skip; changelog and
+projected conditions as validation: path predicates are ignored. Only actual
+labels present on the PR and matched by a successful `label` or `labels`
+condition are returned (never raw wildcard or regex pattern strings). Excluded
+labels (`exclude-label` / `exclude-labels`), unrelated labels, and labels from
+failed conditions or unselected categories are omitted. Title-only,
+exclude-only, and fallback matches add no labels. For a skipped PR, matching
+pre-include and pre-exclude labels explain the skip; changelog and
 version-resolver categories are not selected.
 
 Unsupported or malformed events and configuration-loading failures do not set

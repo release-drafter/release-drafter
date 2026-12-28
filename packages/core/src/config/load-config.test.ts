@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, type Mock } from 'vite-plus/test'
-import { type LoadConfigOptions, loadConfig } from './load-config.ts'
+import {
+  ConfigLoadError,
+  type LoadConfigOptions,
+  loadConfig,
+} from './load-config.ts'
 
 const repository = {
   owner: 'acme',
@@ -358,6 +362,25 @@ describe('configuration parsing and inheritance', () => {
     })
     expect(params.logger.warning).toHaveBeenCalledWith(
       expect.stringContaining('Recursion detected'),
+    )
+  })
+
+  it('throws a schema ConfigLoadError for invalid category label regular expressions', async () => {
+    const params = options({
+      reader: {
+        getRepositoryConfig: vi.fn<
+          LoadConfigOptions['reader']['getRepositoryConfig']
+        >(
+          async () =>
+            'template: safe\ncategories:\n  - title: UI\n    when:\n      label: "/[unclosed/"\n',
+        ),
+      },
+    })
+    const error = await loadConfig(params).catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(ConfigLoadError)
+    expect((error as ConfigLoadError).kind).toBe('schema')
+    expect((error as ConfigLoadError).message).toContain(
+      'categories[0].when.label: Invalid label regular expression "/[unclosed/"',
     )
   })
 })

@@ -1,13 +1,22 @@
-const regexLiteral = /^\/.+\/[AJUXgimsux]*$/
+const regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/
 const supportedFlags = new Set('gimsuy')
+
+/** Parses a `/pattern/flags` literal into its source and supported JS flags. */
+export const parseRegexLiteral = (
+  value: string,
+): { source: string; flags: string } | undefined => {
+  if (!regexLiteral.test(value)) return undefined
+
+  const delimiter = value.lastIndexOf('/')
+  const flags = [...new Set(value.slice(delimiter + 1))]
+    .filter((flag) => supportedFlags.has(flag))
+    .join('')
+  return { source: value.slice(1, delimiter), flags }
+}
 
 /** Converts a regex literal or plain text matcher into a regular expression. */
 export const stringToRegex = (search: string) => {
-  if (!regexLiteral.test(search)) return new RegExp(RegExp.escape(search), 'g')
-
-  const delimiter = search.lastIndexOf('/')
-  const flags = [...new Set(search.slice(delimiter + 1))]
-    .filter((flag) => supportedFlags.has(flag))
-    .join('')
-  return new RegExp(search.slice(1, delimiter), flags)
+  const literal = parseRegexLiteral(search)
+  if (!literal) return new RegExp(RegExp.escape(search), 'g')
+  return new RegExp(literal.source, literal.flags)
 }

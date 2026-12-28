@@ -370,4 +370,87 @@ describe('pull request validation', () => {
       labels: [],
     })
   })
+
+  it('accepts wildcard and regex label conditions and reports actual matched PR labels', () => {
+    const parsed = categories([
+      {
+        title: 'UI & Area',
+        when: { labels: ['ui/*', '/^area\\//i'], 'labels-mode': 'all' },
+      },
+    ])
+
+    expect(
+      evaluatePullRequest(
+        {
+          title: 'Update modal',
+          labels: ['ui/modal', 'Area/Web', 'unrelated'],
+        },
+        parsed,
+      ),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: ['Area/Web', 'ui/modal'],
+    })
+
+    expect(
+      evaluatePullRequest(
+        { title: 'Update modal', labels: ['ui/modal'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+  })
+
+  it('skips PRs matching wildcard pre-exclude labels and reports actual matched labels', () => {
+    const parsed = categories([
+      { type: 'pre-exclude', when: { label: 'skip/*' } },
+      { title: 'Features', when: { conventional: true } },
+    ])
+
+    expect(
+      evaluatePullRequest(
+        { title: 'not conventional', labels: ['skip/changelog', 'ui/button'] },
+        parsed,
+      ),
+    ).toEqual({ valid: true, skipped: true, labels: ['skip/changelog'] })
+  })
+
+  it('respects wildcard and regex exclude-labels in pull request validation', () => {
+    const parsed = categories([
+      {
+        title: 'UI',
+        when: { label: 'ui/*', 'exclude-labels': ['deps/*', '/^bot\\//i'] },
+      },
+    ])
+
+    expect(
+      evaluatePullRequest(
+        { title: 'Update button', labels: ['ui/button', 'deps/npm'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+
+    expect(
+      evaluatePullRequest(
+        { title: 'Update button', labels: ['ui/button'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: ['ui/button'],
+    })
+  })
 })

@@ -6,6 +6,7 @@ import {
   stripBranchRefPrefix,
   trimTrailingSlashes,
 } from '../adapter-utils.ts'
+import { validateConfigLabelPatterns } from '../label-matcher.ts'
 import type { Repository } from '../types.ts'
 import {
   applyConfigDefaults,
@@ -859,6 +860,17 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
       undefined,
       parsed.summary,
       { cause: new TraversalError(parsed) },
+    )
+  }
+  const labelPatternErrors = validateConfigLabelPatterns(parsed)
+  if (labelPatternErrors.length > 0) {
+    const summary = labelPatternErrors.join('\n')
+    throw new ConfigLoadError(
+      `Invalid merged config rooted at ${describeTarget(files[0].target)}:\n${summary}`,
+      'schema',
+      files.map((file) => file.target),
+      undefined,
+      summary,
     )
   }
   return applyConfigDefaults(parsed)

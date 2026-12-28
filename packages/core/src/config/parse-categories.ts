@@ -1,3 +1,4 @@
+import { createLabelMatcher } from '../label-matcher.ts'
 import type { Logger } from '../ports.ts'
 import {
   type CategoryConfig,
@@ -330,6 +331,17 @@ export function parseCategories(
       ],
       exclusive: false,
     })
+  }
+
+  for (const category of parsedCategories) {
+    for (const condition of category.when) {
+      for (const label of condition.labels) {
+        createLabelMatcher(label)
+      }
+      for (const label of condition['exclude-labels']) {
+        createLabelMatcher(label)
+      }
+    }
   }
 
   return parsedCategories

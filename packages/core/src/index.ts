@@ -2,6 +2,10 @@ export * from './adapter-utils.ts'
 export * from './category-matching.ts'
 export * from './change.ts'
 export * from './config/index.ts'
+export {
+  createLabelMatcher,
+  validateConfigLabelPatterns,
+} from './label-matcher.ts'
 export { createPathMatcher } from './path-matcher.ts'
 export * from './ports.ts'
 export * from './pull-request-validation.ts'

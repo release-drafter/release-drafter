@@ -347,6 +347,52 @@ describe('check PR runner', () => {
     await expect(checkPullRequest(failValue)).rejects.toThrow('No configured')
   })
 
+  it('matches wildcard and regex label conditions and outputs actual matched PR labels', async () => {
+    const value = dependencies(
+      'Update widgets',
+      [
+        {
+          title: 'UI',
+          when: { labels: ['ui/*', '/^area\\//i'] },
+        },
+      ],
+      {
+        payload: payload('Update widgets', [
+          'ui/button',
+          'Area/Web',
+          'unrelated',
+        ]),
+      },
+    )
+    await expect(checkPullRequest(value)).resolves.toBeUndefined()
+    expect(core.setOutput).toHaveBeenCalledWith(
+      'labels',
+      JSON.stringify(['Area/Web', 'ui/button']),
+    )
+  })
+
+  it('logs pattern conditions and failure status when wildcard or regex labels do not match', async () => {
+    const value = dependencies(
+      'Update widgets',
+      [
+        {
+          title: 'UI',
+          when: { labels: ['ui/*', '/^area\\//i'], 'labels-mode': 'all' },
+        },
+      ],
+      {
+        payload: payload('Update widgets', ['ui/button']),
+      },
+    )
+    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
+    expect(core.info).toHaveBeenCalledWith(
+      expect.stringContaining('"labels":["ui/*","/^area\\\\//i"]'),
+    )
+    expect(core.info).toHaveBeenCalledWith(
+      'Condition 1: title matches, labels do not match. Path predicates are ignored.',
+    )
+  })
+
   it('fetches base and proposed configs concurrently while preserving base-then-proposed logs and output', async () => {
     const startedRefs: string[] = []
     let releaseBase!: () => void
