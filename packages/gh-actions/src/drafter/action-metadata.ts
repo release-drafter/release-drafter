@@ -36,4 +36,5 @@ export const actionOutputNames = [
   'body',
   'labels',
   'pull_requests',
+  'issues',
 ] as const

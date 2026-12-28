@@ -60,14 +60,15 @@ another repository (`config-name`, `_extends`, or an organization `.github`
 fallback). GitHub automatically grants **Metadata: Read-only** on selected
 repositories.
 
-| Permission    | Access | Required for                                                                                                                                                                                                     |
-| ------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contents      | Read   | All actions loading config via the Contents API (not needed with `file:`), plus Drafter release listing and commit comparison.                                                                                   |
-| Contents      | Write  | Drafter creating/updating releases and uploading `files` assets (only `contents: read` is needed with `dry-run: true`).                                                                                          |
-| Pull requests | Read   | Drafter (even on `push`, for `associatedPullRequests`, PR refs, `when.paths`, and `$NEW_CONTRIBUTORS`), CLI `check-pr`, and Autolabeler `dry-run: true` when using `files`, `sync-labels: true`, or `pr-number`. |
-| Pull requests | Write  | Autolabeler adding/removing labels (also covers reading changed files and existing labels for `sync-labels: true`).                                                                                              |
-| Discussions   | Write  | Drafter publishing with `discussion-category-name` and `publish: true`.                                                                                                                                          |
-| Issues        | Read   | Drafter with `include-issues: true` or `use-linked-issues: true` (including target repos for cross-repo linked issues).                                                                                          |
+| Permission    | Access | Required for                                                                                                                                                                                                                                                                   |
+| ------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contents      | Read   | All actions loading config via the Contents API (not needed with `file:`), plus Drafter release listing and commit comparison.                                                                                                                                                 |
+| Contents      | Write  | Drafter creating/updating releases and uploading `files` assets (only `contents: read` is needed with `dry-run: true`).                                                                                                                                                        |
+| Pull requests | Read   | Drafter (even on `push`, for `associatedPullRequests`, PR refs, `when.paths`, and `$NEW_CONTRIBUTORS`), CLI `check-pr`, Autolabeler `dry-run: true` when using `files`, `sync-labels: true`, or `pr-number`, and Comment when discovering closing issues from `pull-requests`. |
+| Pull requests | Write  | Autolabeler adding/removing labels (also covers reading changed files and existing labels for `sync-labels: true`).                                                                                                                                                            |
+| Discussions   | Write  | Drafter publishing with `discussion-category-name` and `publish: true`.                                                                                                                                                                                                        |
+| Issues        | Read   | Drafter with `include-issues: true` or `use-linked-issues: true` (including target repos for cross-repo linked issues).                                                                                                                                                        |
+| Issues        | Write  | Comment posting release notifications on resolved issues.                                                                                                                                                                                                                      |
 
 GraphQL uses the same permissions as REST, and `pull-requests` covers
 Autolabeler's label endpoints and `$NEW_CONTRIBUTORS` without needing `issues`.
@@ -915,6 +916,7 @@ steps:
 | `body`             | Body of the drafted release.                                                                                                       |
 | `labels`           | JSON array of unique, sorted labels matched by configuration conditions on included merged PRs and issues. Empty results are `[]`. |
 | `pull_requests`    | JSON array of unique, ascending-sorted numbers of included merged PRs. Empty results are `[]`.                                     |
+| `issues`           | JSON array of unique, ascending-sorted numbers of included same-repository issues. Empty results are `[]`.                         |
 | `html_url`         | URL for viewing the release, for example `https://github.com/octocat/Hello-World/releases/v1.0.0`.                                 |
 | `upload_url`       | URL for uploading release assets.                                                                                                  |
 | `resolved_version` | Version from the [version resolver](#version-resolver), for example `6.3.1`.                                                       |
@@ -936,10 +938,14 @@ steps:
   categorized, fallback, uncategorized, grouped, and closing PRs of included
   linked issues, even if the template omits `$CHANGES`). Excluded PRs,
   standalone closed issues, and direct commits are omitted. Pass it to
-  downstream steps or a separate job with its own `permissions` when automation
-  needs to act on included PRs without granting Release Drafter write access to
-  PRs or issues.
-- Both outputs cover the release comparison range, work in `dry-run` mode, and
+  downstream steps or a separate job with its own `permissions` (such as the
+  [Comment action](#comment-on-resolved-issues)) when automation needs to act on
+  included PRs without granting Release Drafter write access to PRs or issues.
+- **`issues`** contains unique, ascending-sorted numbers of included
+  same-repository issues (when `use-linked-issues: true` or
+  `include-issues: true` is enabled) and omits cross-repository linked issues
+  because bare issue numbers are repository-scoped.
+- These outputs cover the release comparison range, work in `dry-run` mode, and
   return `[]` when empty or when no comparison base exists. Drafter and Check PR
   return `labels` as JSON arrays; Autolabeler returns a comma-separated string.
 
@@ -969,6 +975,15 @@ configurations (including `_extends` chains) and verifies that the pull request
 matches configured category title/label conditions, reporting errors via GitHub
 annotations. See [`check-pr/README.md`](check-pr/README.md) for workflow setup,
 permissions, validation rules, and outputs.
+
+## Comment on resolved issues
+
+The Comment action (`release-drafter/release-drafter/comment@v8`) posts
+idempotent release notifications on resolved same-repository issues from
+Release Drafter's `pull_requests` or `issues` output in a separate post-publish
+job so Release Drafter never needs `issues: write`. See
+[`comment/README.md`](comment/README.md) for workflow setup, permissions,
+templates, inputs, and outputs.
 
 ## Use outside GitHub Actions
 

@@ -158,6 +158,10 @@ describe('smoke config migration e2e', () => {
             "pull_requests",
             "[1,2,3,4]",
           ],
+          [
+            "issues",
+            "[]",
+          ],
         ]
       `)
     },

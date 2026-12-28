@@ -225,6 +225,10 @@ The result contains these fields:
   `pre-exclude` filtering, including closing pull requests of included linked
   issues. Standalone closed issues and direct commits without pull request
   associations are omitted; empty results are `[]`
+- `issues`: a JSON array of unique, ascending-sorted numbers of included
+  same-repository issues (when `use-linked-issues: true` or
+  `include-issues: true` is enabled). Cross-repository linked issues are omitted
+  because bare issue numbers are repository-scoped; empty results are `[]`
 - `resolved_version`, `major_version`, `minor_version`, `patch_version`, and
   `prerelease_version`: calculated version fields when available
 - `target_commitish`: the resolved release target
@@ -251,7 +255,8 @@ For example:
   "dry_run": true,
   "body": "## What's Changed\n",
   "labels": ["api/user", "feature"],
-  "pull_requests": [12, 34]
+  "pull_requests": [12, 34],
+  "issues": []
 }
 ```
 
@@ -421,6 +426,12 @@ fallback, uncategorized, grouped, and closing pull requests of included linked
 issues, omits excluded pull requests, standalone closed issues, and direct
 commits without pull request associations, and is an empty array when no pull
 requests are included or no comparison base is available.
+
+`DraftReleaseResult.issues` contains the unique, ascending-sorted numbers of
+included same-repository issues (when `use-linked-issues: true` or
+`include-issues: true` is enabled), including in dry-run mode. Cross-repository
+linked issues are omitted, and the array is empty when no same-repository issues
+are included.
 
 The v8 `DraftReleaseConfig` uses generic change templates. Set
 `include-commits: true` to include commits without pull request associations,

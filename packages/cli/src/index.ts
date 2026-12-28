@@ -116,6 +116,7 @@ const resultDocument = (result: DraftReleaseResult) => {
     body: payload.body,
     labels: result.labels,
     pull_requests: result.pullRequests,
+    issues: result.issues,
   }
 }
 

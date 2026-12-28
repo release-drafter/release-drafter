@@ -713,29 +713,30 @@ describe('linked issues', () => {
       },
     ]
 
-    const { releasePayload, labels } = await buildReleasePayloadWithMetadata({
-      adapter: { resolveCommitish: async () => 'main' },
-      commits,
-      pullRequests: [pr],
-      config: makeConfig({
-        'change-authors-exclude-merge-commits': true,
-        categories: [
-          {
-            title: 'Observability',
-            'semver-increment': 'minor',
-            when: {
-              labels: ['area/*', '/^type\\/(feature|enhancement)$/'],
-              'labels-mode': 'all',
-              'exclude-label': 'status/*',
+    const { releasePayload, labels, issues } =
+      await buildReleasePayloadWithMetadata({
+        adapter: { resolveCommitish: async () => 'main' },
+        commits,
+        pullRequests: [pr],
+        config: makeConfig({
+          'change-authors-exclude-merge-commits': true,
+          categories: [
+            {
+              title: 'Observability',
+              'semver-increment': 'minor',
+              when: {
+                labels: ['area/*', '/^type\\/(feature|enhancement)$/'],
+                'labels-mode': 'all',
+                'exclude-label': 'status/*',
+              },
             },
-          },
-        ],
-      }),
-      input: { publish: false },
-      lastRelease: { id: 1, tagName: 'v1.0.0' },
-      logger: noopLogger,
-      repository,
-    })
+          ],
+        }),
+        input: { publish: false },
+        lastRelease: { id: 1, tagName: 'v1.0.0' },
+        logger: noopLogger,
+        repository,
+      })
 
     expect(releasePayload.body).toContain('## Observability')
     expect(releasePayload.body).toContain(
@@ -746,5 +747,33 @@ describe('linked issues', () => {
     )
     expect(releasePayload.body).toContain('Experimental metrics spike (#202)')
     expect(labels).toEqual(['area/observability', 'type/feature'])
+    expect(issues).toEqual([201, 202])
+  })
+
+  it('excludes cross-repository issues from the same-repository issues output', async () => {
+    const sameRepoIssue = makeIssue({
+      number: 15,
+      title: 'Same repo fix',
+      repository: 'Owner/Repo',
+    })
+    const crossRepoIssue = makeIssue({
+      number: 99,
+      title: 'External repo fix',
+      repository: 'other/repo',
+    })
+    const { issues } = await buildReleasePayloadWithMetadata({
+      adapter: { resolveCommitish: async () => 'main' },
+      commits: [],
+      pullRequests: [
+        makePullRequest({ linkedIssues: [sameRepoIssue, crossRepoIssue] }),
+      ],
+      config: makeConfig(),
+      input: { publish: false },
+      lastRelease: { id: 1, tagName: 'v1.0.0' },
+      logger: noopLogger,
+      repository,
+    })
+
+    expect(issues).toEqual([15])
   })
 })

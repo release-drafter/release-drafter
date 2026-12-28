@@ -1,0 +1,9 @@
+name: 'Release Drafter - Comment'
+description: 'Comment on resolved issues when a release is published.'
+author: release-drafter
+branding:
+  icon: message-square
+  color: orange
+runs:
+  using: node24
+  main: ../dist/actions/comment/run.js

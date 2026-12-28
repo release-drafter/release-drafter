@@ -34,6 +34,12 @@ jobs:
           config-name: file:release-drafter.autolabeler.tests.yml
           dry-run: true
 
+      - uses: ./comment
+        with:
+          pull-requests: '[]'
+          tag-name: v0.0.0
+          dry-run: true
+
   tests:
     name: Tests & Build-Checks
     # The checks run a few seconds faster and more consistently on Arm.

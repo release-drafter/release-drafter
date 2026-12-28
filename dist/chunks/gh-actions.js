@@ -1,5 +1,5 @@
-import { B as unreadErrors, Ct as warning, D as deepFreeze, F as freeze, G as addErrors, I as own, P as failsWith, R as type, St as setOutput, U as TransformErrors, W as Traversal, X as callMorph, _ as lowercaseString, _t as debug, bt as info, ft as throwOnDefault, it as pipeApplied, ot as pipeTransformed, st as runtimeConfig, v as parseBoolean, vt as error, x as applyNodeErrors, y as parseInteger, yt as getInput } from "./vendor.js";
-import { C as create1qlp00v14uo0jp, E as intersectionjwoce80uu70f1Node, P as unionmzsp1a11bklzeAllows, g as ConfigLoadError, h as validateDrafterConfig, m as loadConfigChain, y as createNodeLocalConfigFileReader } from "./core.js";
+import { B as type, D as deepFreeze, F as freeze, G as TransformErrors, H as unreadErrors, I as holdHoles, K as Traversal, L as own, P as failsWith, Q as callMorph, St as info, Tt as warning, _ as lowercaseString, bt as error, ct as pipeTransformed, lt as runtimeConfig, mt as throwOnDefault, ot as pipeApplied, q as addErrors, v as parseBoolean, wt as setOutput, x as applyNodeErrors, xt as getInput, y as parseInteger, yt as debug } from "./vendor.js";
+import { C as createrp4f0d09qbxa5, E as intersectionjwoce80uu70f1Node, P as unionmzsp1a11bklzeAllows, g as ConfigLoadError, h as validateDrafterConfig, m as loadConfigChain, y as createNodeLocalConfigFileReader } from "./core.js";
 import { i as fetchGitHubRepositoryConfig, n as createGitHubOctokit, r as deriveEndpoints, t as createGitHubGraphql } from "./github-adapter.js";
 import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
@@ -118,21 +118,21 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 		meta: jsonl5dixm0iqn8g0
 	},
 	meta: jsonl5dixm0iqn8g0
-}), created3 = ((allows, attributes) => {
+}), created3 = ((allows, attributes, id, holes = []) => {
 	let validator = (data, pipedFromCtx, onFail) => allows(data) ? data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = allows, validator;
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), own(validator, attributes), validator.allows = allows, holdHoles(validator, id, holes);
 })(intersectionva77sf1b4nkweAllows, {
 	expression: expression1gjisfn1fy0h5o(),
 	description: "a string and non-empty",
 	json: json1gpdfuj02z1crc,
 	toJSON: () => json1gpdfuj02z1crc
-}), resolveActionToken = (inputs) => {
+}, "5u706g0u"), resolveActionToken = (inputs) => {
 	let token = inputs.token || process.env.GITHUB_TOKEN || "";
 	return {
 		...inputs,
 		token
 	};
-}, actionBooleanSchema = create1qlp00v14uo0jp(apply1tv5vp70qflprr, union70lvwf156dqqyNode), actionLatestSchema = create1qlp00v14uo0jp(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode), actionPositiveIntegerSchema = create1qlp00v14uo0jp(apply1nns1t06akv40, union1m1vc7z0yvd7npNode), sharedActionInputDefinition = {
+}, actionBooleanSchema = createrp4f0d09qbxa5(apply1tv5vp70qflprr, union70lvwf156dqqyNode), actionLatestSchema = createrp4f0d09qbxa5(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode), actionPositiveIntegerSchema = createrp4f0d09qbxa5(apply1nns1t06akv40, union1m1vc7z0yvd7npNode), sharedActionInputDefinition = {
 	"config-name": "string = 'release-drafter.yml'",
 	token: created3
 }, defineActionInputNames = () => (names, ..._missing) => names, readActionInputs = (names) => {

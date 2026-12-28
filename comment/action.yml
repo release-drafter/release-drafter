@@ -1,0 +1,50 @@
+name: 'Release Drafter - Comment'
+description: 'Comment on resolved issues when a release is published.'
+author: release-drafter
+branding:
+  icon: message-square
+  color: orange
+runs:
+  using: node24
+  main: ../dist/actions/comment/run.js
+inputs:
+  token:
+    description: |
+      Access token for GitHub API requests. Default: github.token.
+    default: ${{ github.token }}
+  pull-requests:
+    description: |
+      A JSON array of included pull request numbers, typically passed from Release Drafter's `pull_requests` output, used to discover closing issues when `issues` is omitted. Defaults to `[]`.
+    required: false
+    default: '[]'
+  issues:
+    description: |
+      Optional JSON array of same-repository issue numbers, typically passed from Release Drafter's `issues` output when `use-linked-issues: true` or `include-issues: true` is enabled. When provided (including `[]`), skips GraphQL `closingIssuesReferences` discovery and validates each supplied issue as closed via REST.
+    required: false
+    default: ''
+  tag-name:
+    description: |
+      The published release tag name, typically passed from Release Drafter's `tag_name` output.
+    required: true
+  release-url:
+    description: |
+      The release URL used to format `$RELEASE_LINK` and `$RELEASE_URL`, typically passed from Release Drafter's `html_url` output.
+    required: false
+    default: ''
+  comment-template:
+    description: |
+      Markdown template for resolved issue comments. Supports `$TAG_NAME`, `$RELEASE_URL`, and `$RELEASE_LINK`.
+    required: false
+    default: ''
+  dry-run:
+    description: |
+      Prevents posting comments and logs the issues that would receive comments.
+    required: false
+    default: ''
+outputs:
+  resolved_issues:
+    description: A JSON array of unique, sorted same-repository closed issue numbers resolved from explicit `issues` input or GraphQL `closingIssuesReferences`. Empty results are [].
+  commented_issues:
+    description: A JSON array of unique, sorted issue numbers commented on during this run. Empty results are [].
+  skipped_issues:
+    description: A JSON array of unique, sorted issue numbers skipped because a release comment already existed. Empty results are [].

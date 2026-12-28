@@ -1215,4 +1215,67 @@ describe('draftRelease closed issues orchestration', () => {
     expect(request.since).toBeUndefined()
     expect(request.until).toBeUndefined()
   })
+
+  it('deduplicates same-repository issues across use-linked-issues and include-issues in DraftReleaseResult.issues', async () => {
+    const linkedIssue: Issue = {
+      number: 50,
+      title: 'Fix linked bug',
+      closedAt: '2026-01-10T00:00:00Z',
+      repository: 'owner/repo',
+    }
+    const crossRepoIssue: Issue = {
+      number: 75,
+      title: 'External linked bug',
+      closedAt: '2026-01-11T00:00:00Z',
+      repository: 'other/repo',
+    }
+    const standaloneIssue: Issue = {
+      number: 12,
+      title: 'Standalone closed issue',
+      closedAt: '2026-01-12T00:00:00Z',
+      repository: 'Owner/Repo',
+    }
+    const forge: ForgeAdapter = {
+      ...createAdapter(
+        [
+          {
+            id: 1,
+            tagName: 'v1.0.0',
+            publishedAt: '2026-01-01T00:00:00Z',
+            draft: false,
+          },
+        ],
+        [linkedIssue, standaloneIssue],
+      ),
+      capabilities: { draftReleases: true, linkedIssues: true, issues: true },
+      findChanges: vi.fn<ForgeAdapter['findChanges']>(async () => ({
+        commits: [],
+        pullRequests: [
+          {
+            number: 101,
+            title: 'fix: resolve #50',
+            baseRepository: 'owner/repo',
+            mergedAt: '2026-01-10T00:00:00Z',
+            linkedIssues: [linkedIssue, crossRepoIssue],
+          },
+        ],
+        issues: [linkedIssue, standaloneIssue],
+        newContributorLogins: new Set(),
+      })),
+    }
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: buildConfig({
+        'use-linked-issues': true,
+        'include-issues': true,
+      }),
+      input: { publish: false, dryRun: true },
+      logger: noopLogger,
+      repository,
+    })
+
+    expect(result.issues).toEqual([12, 50])
+    expect(result.pullRequests).toEqual([101])
+  })
 })
