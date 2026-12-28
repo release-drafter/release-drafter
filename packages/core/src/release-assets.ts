@@ -6,7 +6,7 @@ import {
   isAbortError,
   parseRateLimitDelayMs,
   waitWithAbort,
-} from './adapter-utils.ts'
+} from './adapter/retry.ts'
 import { type Logger, noopLogger } from './ports.ts'
 import type { IfNoFilesFound } from './types.ts'
 

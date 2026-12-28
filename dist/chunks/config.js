@@ -89,8 +89,12 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-// packages/core/src/adapter-utils.ts
-var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), parseRetryAfterMs = (value, now = Date.now()) => {
+// packages/core/src/adapter/http.ts
+var getHeaderValue = (headers, headerName) => {
+	if (!headers) return;
+	let lower = headerName.toLowerCase();
+	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
+}, getNextLinkUrl = (linkHeader) => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1], trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, parseRetryAfterMs = (value, now = Date.now()) => {
 	let trimmed = value?.trim();
 	if (!trimmed) return;
 	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
@@ -100,10 +104,6 @@ var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|
 	if (!HTTP_DATE_PATTERN.test(trimmed)) return;
 	let timestamp = Date.parse(/GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`);
 	if (Number.isFinite(timestamp)) return Math.max(0, timestamp - now);
-}, getHeaderValue = (headers, headerName) => {
-	if (!headers) return;
-	let lower = headerName.toLowerCase();
-	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
 }, parseRateLimitDelayMs = (headers, status, now = Date.now()) => {
 	let retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"), now);
 	if (retryAfterMs !== void 0) return retryAfterMs;
@@ -123,42 +123,7 @@ var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|
 		signal?.removeEventListener("abort", onAbort), resolve();
 	}, delayMs);
 	signal?.addEventListener("abort", onAbort, { once: !0 });
-}), getNextLinkUrl = (linkHeader) => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1], mapConcurrent = async (inputs, concurrency, callback) => {
-	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
-	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-		for (; next < inputs.length;) {
-			let index = next;
-			next += 1, outputs[index] = await callback(inputs[index], index);
-		}
-	});
-	return await Promise.all(workers), outputs;
-}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), compareIssuesStably = (left, right) => {
-	let leftMs = left.closedAt ? Date.parse(left.closedAt) : NaN, rightMs = right.closedAt ? Date.parse(right.closedAt) : NaN, leftValid = Number.isFinite(leftMs);
-	return leftValid === Number.isFinite(rightMs) ? leftValid && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftValid ? -1 : 1;
-}, isTimestampInWindow = (timestamp, window) => {
-	if (!timestamp) return !1;
-	let valueMs = Date.parse(timestamp);
-	if (!Number.isFinite(valueMs)) return !1;
-	if (window.since !== void 0) {
-		let sinceMs = Date.parse(window.since);
-		if (!Number.isFinite(sinceMs) || valueMs <= sinceMs) return !1;
-	}
-	if (window.until !== void 0) {
-		let untilMs = Date.parse(window.until);
-		if (!Number.isFinite(untilMs) || valueMs > untilMs) return !1;
-	}
-	return !0;
-}, isEmptyTimestampWindow = (window) => {
-	if (window.since !== void 0) {
-		let sinceMs = Date.parse(window.since);
-		if (!Number.isFinite(sinceMs)) return !0;
-		if (window.until !== void 0) {
-			let untilMs = Date.parse(window.until);
-			if (!Number.isFinite(untilMs) || untilMs <= sinceMs) return !0;
-		}
-	} else if (window.until !== void 0 && !Number.isFinite(Date.parse(window.until))) return !0;
-	return !1;
-}, regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/, supportedFlags = new Set("gimsuy"), parseRegexLiteral = (value) => {
+}), regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/, supportedFlags = new Set("gimsuy"), parseRegexLiteral = (value) => {
 	if (!regexLiteral.test(value)) return;
 	let delimiter = value.lastIndexOf("/"), flags = [...new Set(value.slice(delimiter + 1))].filter((flag) => supportedFlags.has(flag)).join("");
 	return {
@@ -4094,19 +4059,7 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	open,
 	realpath,
 	stat
-}), SUPPORTED_EXTENSIONS = [
-	"json",
-	"yml",
-	"yaml"
-], MAX_EXTENDS_DEPTH = 33, ConfigLoadError = class extends Error {
-	kind;
-	targets;
-	position;
-	detail;
-	constructor(message, kind, targets, position, detail, options) {
-		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError";
-	}
-}, sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
+}), sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
 	let repository = `${target.repository.owner}/${target.repository.name}`, ref = target.ref ? `@${target.ref}` : "";
 	return `${target.scheme}:${repository}:${target.path}${ref}`;
 }, safeTargetText = (target) => target.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]+@/i, "$1"), targetError = (target, detail) => Error(`Invalid config target "${safeTargetText(target)}": ${detail} Expected [github:][[owner/]repo:]filepath[@ref], file:relative/path, or a matching repository blob URL.`), parseBlobUrl = (target, repository) => {
@@ -4189,9 +4142,6 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 		ref: (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
 		hasExplicitRepository: repositorySpecifier !== void 0
 	};
-}, ensureSupportedExtension = (target) => {
-	let extension = target.path.split(".").pop()?.toLowerCase();
-	if (!extension || !SUPPORTED_EXTENSIONS.includes(extension)) throw Error(`Unsupported config extension for ${describeTarget(target)}. Supported extensions are .json, .yml, and .yaml.`);
 }, normalizeRepositoryPath = (target, parent) => {
 	let rawPath = target.path.replaceAll("\\", "/"), normalized;
 	if (rawPath.startsWith("/")) normalized = posix.normalize(rawPath).replace(/^\/+/, "");
@@ -4202,6 +4152,51 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	}
 	if (!normalized || normalized === ".." || normalized.startsWith("../")) throw Error(`Repository config path escapes the repository for ${describeTarget(target)}.`);
 	return normalized;
+}, toMergeableList = (value, strategy, key, description) => {
+	if (value == null) return [];
+	if (!Array.isArray(value)) throw Error(`Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`);
+	return value;
+}, mergeConfigChain = (files, logger) => {
+	let merged = {};
+	for (let { config, target } of [...files].reverse()) {
+		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
+		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
+		for (let [key, value] of Object.entries(ownConfig)) {
+			let strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
+			if (strategy === "override") {
+				Object.defineProperty(merged, key, {
+					value,
+					enumerable: !0,
+					writable: !0,
+					configurable: !0
+				});
+				continue;
+			}
+			let inherited = toMergeableList(Object.hasOwn(merged, key) ? merged[key] : void 0, strategy, key, `the value inherited by ${describeTarget(target)}`), own = toMergeableList(value, strategy, key, `the value in ${describeTarget(target)}`);
+			Object.defineProperty(merged, key, {
+				value: strategy === "append" ? [...inherited, ...own] : [...own, ...inherited],
+				enumerable: !0,
+				writable: !0,
+				configurable: !0
+			}), logger.info(`_extends strategy ${strategy} merged ${own.length} '${key}' item(s) in ${describeTarget(target)}.`);
+		}
+	}
+	return merged;
+}, SUPPORTED_EXTENSIONS = [
+	"json",
+	"yml",
+	"yaml"
+], MAX_EXTENDS_DEPTH = 33, ConfigLoadError = class extends Error {
+	kind;
+	targets;
+	position;
+	detail;
+	constructor(message, kind, targets, position, detail, options) {
+		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError";
+	}
+}, ensureSupportedExtension = (target) => {
+	let extension = target.path.split(".").pop()?.toLowerCase();
+	if (!extension || !SUPPORTED_EXTENSIONS.includes(extension)) throw Error(`Unsupported config extension for ${describeTarget(target)}. Supported extensions are .json, .yml, and .yaml.`);
 }, normalizeLocalPathLexically = (target, parent, cwd) => {
 	if (isAbsolute(target.path)) throw Error(`Local config path must be relative for ${describeTarget(target)}.`);
 	let base = parent?.scheme === "file" ? dirname(parent.path) : "", candidate = resolve(cwd, base, target.path), relativePath = relative(resolve(cwd), candidate);
@@ -4321,37 +4316,7 @@ ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new T
 	target.repository.name,
 	target.ref ?? "",
 	target.path
-].join("\0"), localFileAlreadyLoaded = (files, candidate) => candidate.scheme === "github" && files.some(({ target }) => target.scheme === "file" && sameRepository(target.repository, candidate.repository) && target.path.replaceAll("\\", "/") === candidate.path.replaceAll("\\", "/")), toMergeableList = (value, strategy, key, description) => {
-	if (value == null) return [];
-	if (!Array.isArray(value)) throw Error(`Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`);
-	return value;
-}, mergeConfigChain = (files, logger) => {
-	let merged = {};
-	for (let { config, target } of [...files].reverse()) {
-		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
-		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
-		for (let [key, value] of Object.entries(ownConfig)) {
-			let strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
-			if (strategy === "override") {
-				Object.defineProperty(merged, key, {
-					value,
-					enumerable: !0,
-					writable: !0,
-					configurable: !0
-				});
-				continue;
-			}
-			let inherited = toMergeableList(Object.hasOwn(merged, key) ? merged[key] : void 0, strategy, key, `the value inherited by ${describeTarget(target)}`), own = toMergeableList(value, strategy, key, `the value in ${describeTarget(target)}`);
-			Object.defineProperty(merged, key, {
-				value: strategy === "append" ? [...inherited, ...own] : [...own, ...inherited],
-				enumerable: !0,
-				writable: !0,
-				configurable: !0
-			}), logger.info(`_extends strategy ${strategy} merged ${own.length} '${key}' item(s) in ${describeTarget(target)}.`);
-		}
-	}
-	return merged;
-};
+].join("\0"), localFileAlreadyLoaded = (files, candidate) => candidate.scheme === "github" && files.some(({ target }) => target.scheme === "file" && sameRepository(target.repository, candidate.repository) && target.path.replaceAll("\\", "/") === candidate.path.replaceAll("\\", "/"));
 async function loadConfigChain(options) {
 	let initialTarget = parseConfigTarget(options.target, {
 		repository: options.repository,
@@ -5538,4 +5503,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsBranches as $, union70lvwf156dqqyApply as A, parseRegexLiteral as At, held as B, isTimestampInWindow as Bt, union1m1vc7z0yvd7npAllows as C, setOwnValue as Ct, union1k1fv9g0ordwelApply as D, transformedInApply as Dt, union1k1fv9g0ordwelAllows as E, throwOnDefault as Et, domainahiy0c0rn7cmrAllows as F, extractLabelNames as Ft, applyNodeErrors as G, stripBranchRefPrefix as Gt, unionmzsp1a11bklzeAllows as H, normalizeDelayMs as Ht, intersectionjwoce80uu70f1Allows as I, formatErrorMessage as It, checkHeld as J, trimTrailingSlashes as Jt, checkDigest as K, stripTagPrefix as Kt, intersectionovbqhc0t5nbksAllows as L, getNextLinkUrl as Lt, union70lvwf156dqqyTransform as M, compareIssuesStably as Mt, noopLogger as N, computeRetryDelayMs as Nt, union1k1fv9g0ordwelTransform as O, transformsValid as Ot, create1qlp00v14uo0jp as P, createAbortError as Pt, failsAt as Q, setFailed as Qt, intersection5et56k08qt8isAllows as R, isAbortError as Rt, intersectionva77sf1b4nkweAllows as S, runtimeConfig as St, union1m1vc7z0yvd7npTransform as T, silentCtx as Tt, hole1rmk9hu1qbyv9h as U, normalizeRetries as Ut, create1vh395w0jelxgl as V, mapConcurrent as Vt, lowercaseString as W, parseRateLimitDelayMs as Wt, contextualValidatorPrototype as X, error as Xt, checkInput as Y, waitWithAbort as Yt, describeShape as Z, info as Zt, writeActionOutputs as _, failsVal as _t, getGitHubAdapterOptions as a, siteOf as at, actionPositiveIntegerSchema as b, missingTextOf as bt, getGitHubOctokit as c, unreadErrors as ct, createGitHubOctokit as d, Traversal as dt, failsIn as et, deriveEndpoints as f, addErrors as ft, parseActionInputs as g, describePredicate as gt, defineActionInputNames as h, copyOf as ht, actionLogger as i, freeze as it, union70lvwf156dqqyNode as j, stringToRegex as jt, union70lvwf156dqqyAllows as k, createPathMatcher as kt, getRepository as l, Issues as lt, context as m, computeDefaultValueMorph as mt, ConfigError as n, failsListed as nt, getGitHubClientCacheKey as o, type as ot, fetchGitHubRepositoryConfig as p, addMorphErrs as pt, checkFacts as q, stripTagRefPrefix as qt, describeConfigTarget as r, failsWith as rt, getGitHubGraphql as s, unfrozenMeta as st, composeConfigGet as t, failsKeyWith as tt, createGitHubGraphql as u, ThrownIssues as ut, actionBooleanSchema as v, keepOwn as vt, union1m1vc7z0yvd7npApply as w, setPrototypeOf as wt, sharedActionInputDefinition as x, pipeApplied as xt, actionLatestSchema as y, listedIssue as yt, plainObject as z, isEmptyTimestampWindow as zt };
+export { failsBranches as $, union70lvwf156dqqyApply as A, parseRegexLiteral as At, held as B, stripBranchRefPrefix as Bt, union1m1vc7z0yvd7npAllows as C, setOwnValue as Ct, union1k1fv9g0ordwelApply as D, transformedInApply as Dt, union1k1fv9g0ordwelAllows as E, throwOnDefault as Et, domainahiy0c0rn7cmrAllows as F, normalizeDelayMs as Ft, applyNodeErrors as G, error as Gt, unionmzsp1a11bklzeAllows as H, stripTagRefPrefix as Ht, intersectionjwoce80uu70f1Allows as I, normalizeRetries as It, checkHeld as J, checkDigest as K, info as Kt, intersectionovbqhc0t5nbksAllows as L, parseRateLimitDelayMs as Lt, union70lvwf156dqqyTransform as M, computeRetryDelayMs as Mt, noopLogger as N, createAbortError as Nt, union1k1fv9g0ordwelTransform as O, transformsValid as Ot, create1qlp00v14uo0jp as P, isAbortError as Pt, failsAt as Q, intersection5et56k08qt8isAllows as R, waitWithAbort as Rt, intersectionva77sf1b4nkweAllows as S, runtimeConfig as St, union1m1vc7z0yvd7npTransform as T, silentCtx as Tt, hole1rmk9hu1qbyv9h as U, trimTrailingSlashes as Ut, create1vh395w0jelxgl as V, stripTagPrefix as Vt, lowercaseString as W, getNextLinkUrl as Wt, contextualValidatorPrototype as X, checkInput as Y, describeShape as Z, writeActionOutputs as _, failsVal as _t, getGitHubAdapterOptions as a, siteOf as at, actionPositiveIntegerSchema as b, missingTextOf as bt, getGitHubOctokit as c, unreadErrors as ct, createGitHubOctokit as d, Traversal as dt, failsIn as et, deriveEndpoints as f, addErrors as ft, parseActionInputs as g, describePredicate as gt, defineActionInputNames as h, copyOf as ht, actionLogger as i, freeze as it, union70lvwf156dqqyNode as j, stringToRegex as jt, union70lvwf156dqqyAllows as k, createPathMatcher as kt, getRepository as l, Issues as lt, context as m, computeDefaultValueMorph as mt, ConfigError as n, failsListed as nt, getGitHubClientCacheKey as o, type as ot, fetchGitHubRepositoryConfig as p, addMorphErrs as pt, checkFacts as q, setFailed as qt, describeConfigTarget as r, failsWith as rt, getGitHubGraphql as s, unfrozenMeta as st, composeConfigGet as t, failsKeyWith as tt, createGitHubGraphql as u, ThrownIssues as ut, actionBooleanSchema as v, keepOwn as vt, union1m1vc7z0yvd7npApply as w, setPrototypeOf as wt, sharedActionInputDefinition as x, pipeApplied as xt, actionLatestSchema as y, listedIssue as yt, plainObject as z, formatErrorMessage as zt };

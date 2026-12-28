@@ -22,7 +22,7 @@ import {
   stripTagPrefix,
   trimTrailingSlashes,
   waitWithAbort,
-} from './adapter-utils.ts'
+} from './index.ts'
 
 describe('adapter utilities', () => {
   it('trims trailing slashes and strips refs/heads/ and tag prefixes', () => {

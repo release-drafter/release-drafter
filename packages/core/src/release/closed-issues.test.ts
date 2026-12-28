@@ -3,7 +3,7 @@ import {
   compareIssuesStably,
   isEmptyTimestampWindow,
   isTimestampInWindow,
-} from '../adapter-utils.ts'
+} from '../adapter/records.ts'
 import { evaluateChanges } from '../category-matching.ts'
 import {
   changeDate,

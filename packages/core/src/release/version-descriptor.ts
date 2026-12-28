@@ -10,7 +10,7 @@ import {
   type SemVer,
   tryParse,
 } from 'verkit'
-import { stripTagPrefix } from '../adapter-utils.ts'
+import { stripTagPrefix } from '../adapter/refs.ts'
 import type { Config } from '../config/config.schema.ts'
 import type { Logger } from '../ports.ts'
 import type { Release } from '../types.ts'
