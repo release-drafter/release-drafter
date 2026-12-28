@@ -40,7 +40,7 @@ export {
   type RestAdapterOptions,
 } from './resolve-forge.ts'
 export const CLI_PACKAGE_NAME = '@release-drafter/cli' as const
-export const CLI_VERSION = '8.0.0'
+export const CLI_VERSION = '8.1.0'
 
 export interface WritableStream {
   write(chunk: string): unknown
