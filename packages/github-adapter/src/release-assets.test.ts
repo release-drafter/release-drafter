@@ -82,6 +82,7 @@ describe('GitHub release assets', () => {
       expect(adapter.capabilities).toEqual({
         draftReleases: true,
         releaseAssets: true,
+        releaseDiscussions: true,
         linkedIssues: true,
         issues: true,
       })

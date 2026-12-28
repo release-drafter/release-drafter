@@ -227,6 +227,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
     draftReleases: false,
     releaseAssets: true,
+    releaseDiscussions: false,
     linkedIssues: false,
     issues: true,
   } as const
@@ -551,12 +552,23 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       )
     }
 
+    const loadClosedIssues = async (): Promise<Issue[] | undefined> => {
+      if (!request.includeIssues) return undefined
+      return limit(async () => {
+        if (failed) return []
+        try {
+          return await this.findClosedIssues(client, project, request, budget)
+        } catch (error) {
+          failed = true
+          throw error
+        }
+      })
+    }
+
     const [, , issues] = await Promise.all([
       loadChangedFiles(),
       loadNewContributors(),
-      request.includeIssues
-        ? this.findClosedIssues(client, project, request, budget)
-        : Promise.resolve(undefined),
+      loadClosedIssues(),
     ])
 
     for (const [login, message] of contributorWarnings) {

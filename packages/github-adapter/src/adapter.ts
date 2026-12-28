@@ -246,6 +246,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {
     draftReleases: true,
     releaseAssets: true,
+    releaseDiscussions: true,
     linkedIssues: true,
     issues: true,
   } as const
@@ -394,6 +395,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         pullRequests: [],
         issues,
         newContributorLogins: new Set(),
+        newCommitContributors: [],
       }
     }
     const comparisonOids = comparisonCommits.map((commit) => commit.sha)
@@ -625,7 +627,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         ? this.loadLinkedIssues(
             repository,
             graphPullRequests,
-            params.issueFields?.body ?? false,
+            params.issueFields?.body ?? true,
           )
         : Promise.resolve(new Map<string, Issue[]>()),
       params.includeNewContributors

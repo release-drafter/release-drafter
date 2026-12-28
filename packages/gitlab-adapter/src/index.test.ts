@@ -1294,6 +1294,7 @@ describe('GitLabAdapter', () => {
     expect(instance.capabilities).toEqual({
       draftReleases: false,
       releaseAssets: true,
+      releaseDiscussions: false,
       linkedIssues: false,
       issues: true,
     })
@@ -1671,6 +1672,69 @@ describe('GitLabAdapter', () => {
       [['file.ts'], ['file.ts'], ['file.ts']],
     )
     expect(result.newContributorLogins).toEqual(new Set(['user1']))
+  })
+
+  it('enforces the shared concurrency limit across diffs, contributors, and closed issues', async () => {
+    let active = 0
+    let peakActive = 0
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = pathOf(input)
+      if (path.includes('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [commit('a', '2026-01-02T00:00:00Z')],
+        })
+      }
+      if (path.includes('/commits/a/merge_requests')) {
+        return json([mergeRequest(1, { changes_count: '1' })])
+      }
+      if (
+        path.includes('/diffs') ||
+        /\/merge_requests\/\d+$/.test(path) ||
+        path.includes('/issues')
+      ) {
+        active += 1
+        peakActive = Math.max(peakActive, active)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        active -= 1
+        if (path.includes('/diffs')) {
+          return json([{ new_path: 'file.ts' }], {}, { 'x-total': '1' })
+        }
+        if (path.includes('/issues')) {
+          return json(
+            [
+              {
+                iid: 10,
+                title: 'Closed issue',
+                state: 'closed',
+                confidential: false,
+                created_at: '2026-01-01T00:00:00Z',
+                closed_at: '2026-01-02T12:00:00Z',
+                labels: ['bug'],
+              },
+            ],
+            {},
+            { 'x-total': '1' },
+          )
+        }
+        return json(mergeRequest(1, { first_contribution: true }))
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const result = await adapter(fetch, { concurrency: 1 }).findChanges(
+      request({
+        includeChangedFiles: true,
+        includeNewContributors: true,
+        includeIssues: true,
+        since: '2026-01-01T00:00:00Z',
+      }),
+    )
+
+    expect(peakActive).toBe(1)
+    expect(result.pullRequests[0]?.changedFiles).toEqual(['file.ts'])
+    expect(result.newContributorLogins).toEqual(new Set(['user1']))
+    expect(result.issues?.map(({ number }) => number)).toEqual([10])
   })
 
   it('stops queued contributor lookups and suppresses contributor warnings when diff loading fails', async () => {

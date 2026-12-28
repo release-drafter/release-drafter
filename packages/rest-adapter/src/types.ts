@@ -1,4 +1,9 @@
-import type { Logger, PullRequest, Repository } from '@release-drafter/core'
+import type {
+  ForgeCapabilities,
+  Logger,
+  PullRequest,
+  Repository,
+} from '@release-drafter/core'
 
 export type Fetch = typeof globalThis.fetch
 
@@ -43,12 +48,7 @@ type RestResponseProfile = {
 }
 
 export type RestForgeProfile = {
-  readonly capabilities: {
-    draftReleases: boolean
-    releaseAssets?: boolean
-    linkedIssues?: boolean
-    issues?: boolean
-  }
+  readonly capabilities: ForgeCapabilities
   readonly qualifiedRefMode: 'normalize' | 'preserve'
   readonly apiPath: string
   readonly authHeader: (token: string) => string

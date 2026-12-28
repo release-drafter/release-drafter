@@ -805,6 +805,185 @@ describe('closed issue changes', () => {
       selectedCategoryCount: 0,
       labels: [],
     })
+
+    // Adding an independent issue-only pre-include must not turn a path-gated
+    // exclude-label pre-include branch into a catch-all when PR-evaluable
+    // pre-include branches already exist.
+    const labeledAndPathPreIncludeWithIssuePreInclude = buildConfig({
+      categories: [
+        {
+          type: 'pre-include',
+          when: [
+            { label: 'ready*' },
+            { path: 'docs/**', 'exclude-label': 'internal/*' },
+          ],
+        },
+        { type: 'pre-include', when: { 'change-type': 'issue' } },
+        { title: 'Bug Fixes', when: { label: 'bug' } },
+      ],
+    })
+    expect(
+      evaluatePullRequest(
+        { title: 'unlabeled pr', labels: [] },
+        labeledAndPathPreIncludeWithIssuePreInclude.categories,
+      ),
+    ).toEqual({
+      valid: true,
+      skipped: true,
+      labels: [],
+    })
+
+    // A labeled issue-only pre-include branch does not satisfy PRs, so a
+    // sibling path-only branch must still prevent PRs from being falsely skipped.
+    const labeledIssueAndPathPreInclude = buildConfig({
+      categories: [
+        {
+          type: 'pre-include',
+          when: [
+            { 'change-type': 'issue', label: 'public' },
+            { path: 'docs/**' },
+          ],
+        },
+        { title: 'Bug Fixes', when: { label: 'bug' } },
+      ],
+    })
+    expect(
+      evaluatePullRequest(
+        { title: 'unlabeled pr', labels: [] },
+        labeledIssueAndPathPreInclude.categories,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+  })
+
+  it('merges missing issue metadata and uses repository fallback when deduplicating linked and closed issues', async () => {
+    const sparseLinkedIssue: Issue = { number: 5, title: 'Sparse linked' }
+    const richClosedIssue: Issue = {
+      number: 5,
+      title: 'Sparse linked',
+      body: 'Full body',
+      url: 'https://example.test/owner/repo/issues/5',
+      createdAt: '2026-01-01T00:00:00Z',
+      closedAt: '2026-01-04T00:00:00Z',
+      repository: 'owner/repo',
+      author: { login: 'reporter' },
+      labels: ['breaking/major'],
+    }
+    const prWithoutBaseRepo: PullRequest = {
+      number: 7,
+      title: 'Fix #5',
+      mergedAt: '2026-01-04T00:00:00Z',
+      author: { login: 'coder' },
+      linkedIssues: [sparseLinkedIssue],
+    }
+
+    const result = await buildReleasePayload({
+      adapter: { resolveCommitish: async () => 'main' },
+      commits: [],
+      pullRequests: [prWithoutBaseRepo],
+      issues: [richClosedIssue],
+      config: buildConfig({
+        'use-linked-issues': true,
+        'include-issues': true,
+        'issue-template': '* $ISSUE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
+        categories: [
+          { type: 'pre-include', when: { label: 'breaking/*' } },
+          {
+            title: 'Breaking Changes',
+            'semver-increment': 'major',
+            when: { label: 'breaking/*' },
+          },
+        ],
+      }),
+      input: { publish: false },
+      lastRelease: { id: 1, tagName: 'v1.0.0' },
+      logger: noopLogger,
+      repository: {
+        owner: 'owner',
+        name: 'repo',
+        serverUrl: 'https://example.test',
+      },
+    })
+
+    expect(result.resolvedVersion).toBe('2.0.0')
+    expect(result.body).toContain('* Sparse linked (#5) @coder')
+    // Must not mutate adapter-owned issue objects.
+    expect(sparseLinkedIssue.labels).toBeUndefined()
+    expect(sparseLinkedIssue.closedAt).toBeUndefined()
+  })
+
+  it('prefers the release repository over unrelated PR baseRepository and enriches null body and partial author metadata', async () => {
+    const linkedLocal: Issue = {
+      number: 5,
+      title: 'Local issue',
+      body: null,
+      author: { login: 'reporter' },
+    }
+    const closedLocal: Issue = {
+      number: 5,
+      title: 'Local issue',
+      body: 'Detailed notes',
+      author: {
+        login: 'reporter',
+        url: 'https://example.test/reporter',
+        type: 'User',
+      },
+      closedAt: '2026-01-04T00:00:00Z',
+    }
+    const foreignLinked: Issue = {
+      number: 5,
+      title: 'Foreign issue',
+      repository: 'other/repo',
+      closedAt: '2026-01-04T00:00:00Z',
+    }
+
+    const changes = selectChanges({
+      commits: [],
+      repository: { owner: 'owner', name: 'repo' },
+      pullRequests: [
+        {
+          number: 7,
+          title: 'Fix local #5',
+          mergedAt: '2026-01-04T00:00:00Z',
+          linkedIssues: [linkedLocal],
+        },
+        {
+          number: 8,
+          title: 'Foreign PR',
+          baseRepository: 'other/repo',
+          mergedAt: '2026-01-04T00:00:00Z',
+          linkedIssues: [foreignLinked],
+        },
+      ],
+      issues: [closedLocal],
+      config: buildConfig({
+        'use-linked-issues': true,
+        'include-issues': true,
+      }),
+    })
+
+    expect(changes).toHaveLength(2)
+    const rendered = generateChangeLog({
+      changes,
+      commits: [],
+      config: buildConfig({
+        categories: [],
+        'issue-template':
+          '* $ISSUE_TITLE ($CHANGE_REFERENCE) [$ISSUE_AUTHOR]($ISSUE_AUTHOR_URL): $ISSUE_BODY',
+      }),
+      logger: noopLogger,
+      serverUrl: 'https://example.test',
+    })
+    expect(rendered).toContain(
+      '* Local issue (#5) [reporter](https://example.test/reporter): Detailed notes',
+    )
+    expect(rendered).toContain('* Foreign issue (#5) [ghost]():')
+    expect(linkedLocal.body).toBeNull()
+    expect(linkedLocal.author).toEqual({ login: 'reporter' })
   })
 
   it('keeps issues separate from group-changes rules', async () => {

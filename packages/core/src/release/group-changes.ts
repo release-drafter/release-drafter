@@ -1,3 +1,4 @@
+import { comparePullRequestsByMergeOrder } from '../change.ts'
 import type { Logger } from '../ports.ts'
 import type { ParsedGroupChange, PullRequest } from '../types.ts'
 import { renderTemplate } from './render-template/index.ts'
@@ -66,7 +67,7 @@ export const groupChanges = (params: {
   return keys
     .map((key) => {
       const grouped = [...(members.get(key) ?? [])].sort((a, b) =>
-        byMergeOrder(a.pullRequest, b.pullRequest),
+        comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest),
       )
       const representative = grouped[grouped.length - 1].pullRequest
       const rule = ruleOf.get(key)
@@ -107,13 +108,6 @@ const matchRule = (pullRequest: PullRequest, rules: ParsedGroupChange[]) => {
       return { values, groups, index, rule }
   }
   return undefined
-}
-
-/** Orders members the way they were merged, oldest first. */
-const byMergeOrder = (a: PullRequest, b: PullRequest) => {
-  if (a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt)
-    return a.mergedAt < b.mergedAt ? -1 : 1
-  return a.number - b.number
 }
 
 const groupTitle = (params: {

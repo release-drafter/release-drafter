@@ -568,4 +568,22 @@ describe('check PR runner', () => {
     )
     expect(infos).not.toContain('Condition 1: ignored (path-only).')
   })
+
+  it('logs change-type-only changelog conditions as ignored rather than matching pull requests', async () => {
+    const value = dependencies(
+      'Regular PR',
+      [{ title: 'Pull Requests', when: { 'change-type': 'pull-request' } }],
+      { payload: payload('Regular PR', []) },
+    )
+
+    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
+
+    const infos = vi.mocked(core.info).mock.calls.map(([message]) => message)
+    expect(infos).toContain(
+      'Condition 1: ignored (change-type-only without title or label predicates).',
+    )
+    expect(infos).not.toContain(
+      'Condition 1: change-type matches pull requests.',
+    )
+  })
 })
