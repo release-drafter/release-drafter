@@ -48,67 +48,81 @@ const unique = (values: string[]) => [...new Set(values)]
 const getPullRequestLabels = (pullRequest: PullRequestLike) =>
   (pullRequest.labels ?? []).filter((label) => label.length > 0)
 
-const pathMatcherCache = new WeakMap<
-  ParsedCondition,
-  { paths: readonly string[]; matchers: Array<(path: string) => boolean> }
->()
-
-const getPathMatchers = (
-  condition: ParsedCondition,
-): Array<(path: string) => boolean> => {
-  const cached = pathMatcherCache.get(condition)
-  if (
-    cached &&
-    cached.paths.length === condition.paths.length &&
-    cached.paths.every((path, index) => path === condition.paths[index])
-  ) {
-    return cached.matchers
-  }
-  const paths = [...condition.paths]
-  const matchers = unique(paths).map((path) => createPathMatcher([path]))
-  pathMatcherCache.set(condition, { paths, matchers })
-  return matchers
+type Matcher = (value: string) => boolean
+type CachedMatchers = {
+  patterns: readonly string[]
+  matchers: Matcher[]
 }
 
-type CachedLabelMatchers = {
-  labels: readonly string[]
-  matchers: LabelMatcher[]
-}
+const pathMatcherCache = new WeakMap<ParsedCondition, CachedMatchers>()
+const labelMatcherCache = new WeakMap<ParsedCondition, CachedMatchers>()
+const excludeLabelMatcherCache = new WeakMap<ParsedCondition, CachedMatchers>()
 
-const labelMatcherCache = new WeakMap<ParsedCondition, CachedLabelMatchers>()
-const excludeLabelMatcherCache = new WeakMap<
-  ParsedCondition,
-  CachedLabelMatchers
->()
-
-const getCachedLabelMatchers = (
-  cache: WeakMap<ParsedCondition, CachedLabelMatchers>,
+const getCachedMatchers = (
+  cache: WeakMap<ParsedCondition, CachedMatchers>,
   condition: ParsedCondition,
   patterns: readonly string[],
-): LabelMatcher[] => {
+  compile: (pattern: string) => Matcher,
+): Matcher[] => {
   const cached = cache.get(condition)
   if (
     cached &&
-    cached.labels.length === patterns.length &&
-    cached.labels.every((label, index) => label === patterns[index])
+    cached.patterns.length === patterns.length &&
+    cached.patterns.every((pattern, index) => pattern === patterns[index])
   ) {
     return cached.matchers
   }
-  const labels = [...patterns]
-  const matchers = unique(labels).map(createLabelMatcher)
-  cache.set(condition, { labels, matchers })
+  const snapshot = [...patterns]
+  const matchers = unique(snapshot).map(compile)
+  cache.set(condition, { patterns: snapshot, matchers })
   return matchers
 }
 
+const compilePathMatcher = (path: string) => createPathMatcher([path])
+
+const getPathMatchers = (condition: ParsedCondition): Matcher[] =>
+  getCachedMatchers(
+    pathMatcherCache,
+    condition,
+    condition.paths,
+    compilePathMatcher,
+  )
+
 const getLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
-  getCachedLabelMatchers(labelMatcherCache, condition, condition.labels)
+  getCachedMatchers(
+    labelMatcherCache,
+    condition,
+    condition.labels,
+    createLabelMatcher,
+  )
 
 const getExcludeLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
-  getCachedLabelMatchers(
+  getCachedMatchers(
     excludeLabelMatcherCache,
     condition,
     condition['exclude-labels'] ?? [],
+    createLabelMatcher,
   )
+
+const matchesMode = (
+  values: readonly string[],
+  matchers: readonly Matcher[],
+  mode: 'any' | 'all' | 'only' | 'exactly',
+) => {
+  switch (mode) {
+    case 'all':
+      return matchers.every((matcher) => values.some(matcher))
+    case 'only':
+      return values.every((value) => matchers.some((matcher) => matcher(value)))
+    case 'exactly':
+      return (
+        matchers.every((matcher) => values.some(matcher)) &&
+        values.every((value) => matchers.some((matcher) => matcher(value)))
+      )
+    default:
+      return values.some((value) => matchers.some((matcher) => matcher(value)))
+  }
+}
 
 const matchesPullRequestLabels = (
   condition: ParsedCondition,
@@ -116,27 +130,11 @@ const matchesPullRequestLabels = (
 ) => {
   if (condition.labels.length === 0) return true
   if (actualLabels.length === 0) return false
-  const matchers = getLabelMatchers(condition)
-
-  switch (condition['labels-mode']) {
-    case 'all':
-      return matchers.every((matcher) => actualLabels.some(matcher))
-    case 'only':
-      return actualLabels.every((label) =>
-        matchers.some((matcher) => matcher(label)),
-      )
-    case 'exactly':
-      return (
-        matchers.every((matcher) => actualLabels.some(matcher)) &&
-        actualLabels.every((label) =>
-          matchers.some((matcher) => matcher(label)),
-        )
-      )
-    default:
-      return actualLabels.some((label) =>
-        matchers.some((matcher) => matcher(label)),
-      )
-  }
+  return matchesMode(
+    actualLabels,
+    getLabelMatchers(condition),
+    condition['labels-mode'],
+  )
 }
 
 const matchesExcludedLabels = (
@@ -144,16 +142,12 @@ const matchesExcludedLabels = (
   actualLabels: readonly string[],
 ) => {
   const excludedLabels = condition['exclude-labels'] ?? []
-  if (excludedLabels.length === 0) return true
-  if (actualLabels.length === 0) return true
-  const matchers = getExcludeLabelMatchers(condition)
-
-  switch (condition['exclude-labels-mode'] ?? 'any') {
-    case 'all':
-      return !matchers.every((matcher) => actualLabels.some(matcher))
-    default:
-      return !matchers.some((matcher) => actualLabels.some(matcher))
-  }
+  if (excludedLabels.length === 0 || actualLabels.length === 0) return true
+  return !matchesMode(
+    actualLabels,
+    getExcludeLabelMatchers(condition),
+    condition['exclude-labels-mode'] ?? 'any',
+  )
 }
 
 const matchesPullRequestPaths = (
@@ -163,25 +157,11 @@ const matchesPullRequestPaths = (
   if (condition.paths.length === 0) return true
   const changedFiles = unique(pullRequest.changedFiles ?? [])
   if (changedFiles.length === 0) return false
-  const matchers = getPathMatchers(condition)
-
-  switch (condition['paths-mode']) {
-    case 'all':
-      return matchers.every((matcher) => changedFiles.some(matcher))
-    case 'only':
-      return changedFiles.every((file) =>
-        matchers.some((matcher) => matcher(file)),
-      )
-    case 'exactly':
-      return (
-        matchers.every((matcher) => changedFiles.some(matcher)) &&
-        changedFiles.every((file) => matchers.some((matcher) => matcher(file)))
-      )
-    default:
-      return changedFiles.some((file) =>
-        matchers.some((matcher) => matcher(file)),
-      )
-  }
+  return matchesMode(
+    changedFiles,
+    getPathMatchers(condition),
+    condition['paths-mode'],
+  )
 }
 
 export const parseConventionalTitle = (title?: string) => {

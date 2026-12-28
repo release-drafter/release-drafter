@@ -53,6 +53,16 @@ const collectLabelPatternError = (
   }
 }
 
+const collectLabelPatternList = (
+  errors: string[],
+  fieldPath: string,
+  patterns: readonly string[] | undefined,
+) => {
+  patterns?.forEach((pattern, index) => {
+    collectLabelPatternError(errors, `${fieldPath}[${index}]`, pattern)
+  })
+}
+
 /** Validates every label pattern in a raw configuration, returning human-readable errors. */
 export const validateConfigLabelPatterns = (config: RawConfig): string[] => {
   const errors: string[] = []
@@ -62,9 +72,7 @@ export const validateConfigLabelPatterns = (config: RawConfig): string[] => {
     if (category.label !== undefined) {
       collectLabelPatternError(errors, `${prefix}.label`, category.label)
     }
-    category.labels?.forEach((label, labelIndex) => {
-      collectLabelPatternError(errors, `${prefix}.labels[${labelIndex}]`, label)
-    })
+    collectLabelPatternList(errors, `${prefix}.labels`, category.labels)
 
     const when = category.when
     if (!when) return
@@ -79,9 +87,7 @@ export const validateConfigLabelPatterns = (config: RawConfig): string[] => {
       if (condition.label !== undefined) {
         collectLabelPatternError(errors, `${path}.label`, condition.label)
       }
-      condition.labels?.forEach((label, labelIndex) => {
-        collectLabelPatternError(errors, `${path}.labels[${labelIndex}]`, label)
-      })
+      collectLabelPatternList(errors, `${path}.labels`, condition.labels)
       if (condition['exclude-label'] !== undefined) {
         collectLabelPatternError(
           errors,
@@ -89,31 +95,23 @@ export const validateConfigLabelPatterns = (config: RawConfig): string[] => {
           condition['exclude-label'],
         )
       }
-      condition['exclude-labels']?.forEach((label, labelIndex) => {
-        collectLabelPatternError(
-          errors,
-          `${path}.exclude-labels[${labelIndex}]`,
-          label,
-        )
-      })
+      collectLabelPatternList(
+        errors,
+        `${path}.exclude-labels`,
+        condition['exclude-labels'],
+      )
     }
   })
 
-  config['exclude-labels']?.forEach((label, index) => {
-    collectLabelPatternError(errors, `exclude-labels[${index}]`, label)
-  })
-  config['include-labels']?.forEach((label, index) => {
-    collectLabelPatternError(errors, `include-labels[${index}]`, label)
-  })
+  collectLabelPatternList(errors, 'exclude-labels', config['exclude-labels'])
+  collectLabelPatternList(errors, 'include-labels', config['include-labels'])
 
   for (const increment of ['major', 'minor', 'patch'] as const) {
-    config['version-resolver']?.[increment]?.labels.forEach((label, index) => {
-      collectLabelPatternError(
-        errors,
-        `version-resolver.${increment}.labels[${index}]`,
-        label,
-      )
-    })
+    collectLabelPatternList(
+      errors,
+      `version-resolver.${increment}.labels`,
+      config['version-resolver']?.[increment]?.labels,
+    )
   }
 
   return errors

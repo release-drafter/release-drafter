@@ -32,6 +32,7 @@ import {
   retryAssetOperation,
   runConcurrentAssetUploads,
   stripBranchRefPrefix,
+  stripTagRefPrefix,
   type UpdateReleaseRequest,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
@@ -60,6 +61,22 @@ const pullRequestKey = (repository: Repository, number: number) =>
 
 const loginOf = (user: RestUser | null | undefined) =>
   user?.login?.trim() || user?.username?.trim() || undefined
+
+const normalizeRestAuthor = (user: RestUser | null | undefined) => {
+  const login = loginOf(user)
+  if (!login) return undefined
+  return {
+    login,
+    ...(user?.html_url ? { url: user.html_url } : {}),
+    ...(user?.type ? { type: user.type } : {}),
+  }
+}
+
+const commitTimestamp = (commit: RestCommit | undefined) =>
+  commit?.commit?.committer?.date ??
+  commit?.commit?.author?.date ??
+  commit?.created ??
+  undefined
 
 const normalizeCommit = (commit: RestCommit): Commit => {
   if (!commit.sha)
@@ -115,7 +132,7 @@ const normalizePullRequest = (
       `Associated pull request #${number} did not contain a title`,
     )
   }
-  const login = loginOf(pullRequest.user)
+  const author = normalizeRestAuthor(pullRequest.user)
   const baseRepository =
     pullRequest.base?.repo?.full_name ?? repositoryKey(repository)
   const headRepository = pullRequest.head?.repo?.full_name
@@ -128,17 +145,7 @@ const normalizePullRequest = (
     mergedAt: pullRequest.merged_at ?? null,
     mergeCommitOid: pullRequest.merge_commit_sha ?? null,
     labels: extractLabelNames(pullRequest.labels),
-    ...(login
-      ? {
-          author: {
-            login,
-            ...(pullRequest.user?.html_url
-              ? { url: pullRequest.user.html_url }
-              : {}),
-            ...(pullRequest.user?.type ? { type: pullRequest.user.type } : {}),
-          },
-        }
-      : {}),
+    ...(author ? { author } : {}),
     ...(selection.body ? { body: pullRequest.body ?? null } : {}),
     ...(selection.url && pullRequest.html_url
       ? { url: pullRequest.html_url }
@@ -169,7 +176,7 @@ const normalizeIssue = (
   if (!issue.title) {
     throw new Error(`Closed issue #${number} did not contain a title`)
   }
-  const login = loginOf(issue.user)
+  const author = normalizeRestAuthor(issue.user)
   const includeBody = selection?.body ?? true
   const includeUrl = selection?.url ?? true
   return {
@@ -179,15 +186,7 @@ const normalizeIssue = (
     createdAt: issue.created_at ?? null,
     closedAt: issue.closed_at ?? null,
     labels: extractLabelNames(issue.labels),
-    ...(login
-      ? {
-          author: {
-            login,
-            ...(issue.user?.html_url ? { url: issue.user.html_url } : {}),
-            ...(issue.user?.type ? { type: issue.user.type } : {}),
-          },
-        }
-      : {}),
+    ...(author ? { author } : {}),
     ...(includeBody ? { body: issue.body ?? null } : {}),
     ...(includeUrl && issue.html_url ? { url: issue.html_url } : {}),
   }
@@ -278,12 +277,9 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       )
     }
     const rawCommits = commitsValue as RestCommit[]
-    const baseCommit = comparison?.base_commit as RestCommit | undefined
-    const baseCommitDate =
-      baseCommit?.commit?.committer?.date ??
-      baseCommit?.commit?.author?.date ??
-      baseCommit?.created ??
-      undefined
+    const baseCommitDate = commitTimestamp(
+      comparison?.base_commit as RestCommit | undefined,
+    )
     const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
       if (!params.includeIssues) {
@@ -431,20 +427,13 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     budget: ReturnType<RestClient['newBudget']>,
   ): Promise<string | undefined> {
     try {
-      const normalizedRef = stripBranchRefPrefix(
-        baseRef.replace(/^refs\/tags\//, ''),
-      )
+      const normalizedRef = stripBranchRefPrefix(stripTagRefPrefix(baseRef))
       const response = await this.client.requestJson<RestCommit>({
         repository,
         path: this.profile.endpoints.gitCommit(repository, normalizedRef),
         budget,
       })
-      return (
-        response?.data.commit?.committer?.date ??
-        response?.data.commit?.author?.date ??
-        response?.data.created ??
-        undefined
-      )
+      return commitTimestamp(response?.data)
     } catch (error) {
       this.client.logger.debug(
         `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
@@ -481,7 +470,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       query: {
         state: 'closed',
         type: 'issues',
-        ...(since ? { since } : {}),
+        since,
       },
     })
     const issuesByNumber = new Map<number, Issue>()
@@ -792,7 +781,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       repository,
       path: this.profile.endpoints.gitCommit(
         repository,
-        ref.replace(/^refs\/tags\//, ''),
+        stripTagRefPrefix(ref),
       ),
       budget,
     })

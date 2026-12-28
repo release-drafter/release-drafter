@@ -1,10 +1,46 @@
-import type { Commit, Issue, PullRequest, Release } from '@release-drafter/core'
+import {
+  type Commit,
+  type CommitAuthor,
+  extractLabelNames,
+  type Issue,
+  type PullRequest,
+  type Release,
+  type ReleaseAuthor,
+} from '@release-drafter/core'
 import type {
   GraphCommit,
   GraphIssue,
   GraphLinkedIssue,
   GraphPullRequest,
 } from '../types/github.ts'
+
+const normalizeGraphAuthor = (
+  author:
+    | { __typename?: string; login: string; url?: string }
+    | null
+    | undefined,
+): ReleaseAuthor | null | undefined =>
+  author
+    ? {
+        login: author.login,
+        url: author.url,
+        type: author.__typename,
+      }
+    : author
+
+const normalizeGraphCommitAuthor = (
+  author: GraphCommit['author'],
+): CommitAuthor | null | undefined =>
+  author
+    ? {
+        name: author.name,
+        login: author.user?.login,
+        email: author.email,
+        avatarUrl: author.avatarUrl,
+        url: author.user?.url,
+        type: author.user?.__typename,
+      }
+    : author
 
 export const normalizeRelease = (release: {
   id: string | number
@@ -56,18 +92,11 @@ export const normalizeIssue = (
     ...(issue.createdAt !== undefined ? { createdAt: issue.createdAt } : {}),
     ...(issue.closedAt !== undefined ? { closedAt: issue.closedAt } : {}),
     repository,
-    author: issue.author
-      ? {
-          login: issue.author.login,
-          url: issue.author.url,
-          type: issue.author.__typename,
-        }
-      : issue.author,
-    labels: (issue.labels?.nodes ?? []).flatMap((label) =>
-      label?.name ? [label.name] : [],
-    ),
+    author: normalizeGraphAuthor(issue.author),
+    labels: extractLabelNames(issue.labels?.nodes),
   }
 }
+
 export const normalizePullRequest = (
   pullRequest: GraphPullRequest,
 ): PullRequest => ({
@@ -80,16 +109,8 @@ export const normalizePullRequest = (
   headRefName: pullRequest.headRefName,
   baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null,
   isCrossRepository: pullRequest.isCrossRepository,
-  author: pullRequest.author
-    ? {
-        login: pullRequest.author.login,
-        url: pullRequest.author.url,
-        type: pullRequest.author.__typename,
-      }
-    : pullRequest.author,
-  labels: (pullRequest.labels?.nodes ?? []).flatMap((label) =>
-    label?.name ? [label.name] : [],
-  ),
+  author: normalizeGraphAuthor(pullRequest.author),
+  labels: extractLabelNames(pullRequest.labels?.nodes),
   mergeCommitOid: pullRequest.mergeCommit?.oid,
 })
 
@@ -103,28 +124,10 @@ export const normalizeCommit = (commit: GraphCommit): Commit => ({
   ...(typeof commit.parents?.totalCount === 'number'
     ? { parentCount: commit.parents.totalCount }
     : {}),
-  author: commit.author
-    ? {
-        name: commit.author.name,
-        login: commit.author.user?.login,
-        email: commit.author.email,
-        avatarUrl: commit.author.avatarUrl,
-        url: commit.author.user?.url,
-        type: commit.author.user?.__typename,
-      }
-    : commit.author,
+  author: normalizeGraphCommitAuthor(commit.author),
   authors: commit.authors
-    ? (commit.authors.nodes ?? []).map((author) =>
-        author
-          ? {
-              name: author.name,
-              login: author.user?.login,
-              email: author.email,
-              avatarUrl: author.avatarUrl,
-              url: author.user?.url,
-              type: author.user?.__typename,
-            }
-          : author,
+    ? (commit.authors.nodes ?? []).map(
+        (author) => normalizeGraphCommitAuthor(author) ?? null,
       )
     : commit.authors,
   associationStatus:

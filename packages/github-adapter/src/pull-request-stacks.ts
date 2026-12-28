@@ -2,6 +2,12 @@ import type { FindChangesRequest, Logger } from '@release-drafter/core'
 import { mapConcurrent } from '@release-drafter/core'
 import { FindPullRequestStackDocument } from './types/github.graphql.generated.ts'
 import type { GraphPullRequest } from './types/github.ts'
+import {
+  buildBatchedPullRequestQuery,
+  chunkItems,
+  recoverPartialGraphqlData,
+  toPullRequestFieldVariables,
+} from './utils/graphql.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
 
 // Stage 1 probes only `stack { id }` (no nested connections or fragments), so
@@ -147,27 +153,16 @@ export const isUnsupportedStackSchemaError = (error: unknown): boolean => {
 const recoverPartialStackProbeRepository = (
   error: unknown,
 ): StackProbeResponse['repository'] | undefined => {
-  if (typeof error !== 'object' || error === null || !('errors' in error)) {
-    return undefined
-  }
-  const { errors, data } = error as {
-    errors?: unknown
-    data?: StackProbeResponse | null
-  }
-  if (!Array.isArray(errors) || errors.length === 0) return undefined
-  const onlyPullRequestNotFound = errors.every((entry) => {
-    if (typeof entry !== 'object' || entry === null) return false
-    const { type, path } = entry as { type?: unknown; path?: unknown }
-    return (
+  const recovered = recoverPartialGraphqlData<StackProbeResponse>(
+    error,
+    ({ type, path }) =>
       type === 'NOT_FOUND' &&
       Array.isArray(path) &&
       path[0] === 'repository' &&
       typeof path[1] === 'string' &&
-      /^pr\d+$/.test(path[1])
-    )
-  })
-  if (!onlyPullRequestNotFound) return undefined
-  return data?.repository ?? undefined
+      /^pr\d+$/.test(path[1]),
+  )
+  return recovered?.data?.repository ?? undefined
 }
 
 const probePullRequestStacksBatch = async (
@@ -175,27 +170,12 @@ const probePullRequestStacksBatch = async (
   request: FindChangesRequest,
   numbers: readonly number[],
 ): Promise<Array<{ number: number; stack: { id?: string | null } | null }>> => {
-  const variables: Record<string, string | number> = {
-    owner: request.repository.owner,
-    name: request.repository.name,
-    ...Object.fromEntries(
-      numbers.map((number, index) => [`number${index}`, number]),
-    ),
-  }
-  const query = `query probePullRequestStacks(
-  $owner: String!
-  $name: String!
-  ${numbers.map((_, index) => `$number${index}: Int!`).join('\n  ')}
-) {
-  repository(owner: $owner, name: $name) {
-    ${numbers
-      .map(
-        (_, index) =>
-          `pr${index}: pullRequest(number: $number${index}) { stack { id } }`,
-      )
-      .join('\n    ')}
-  }
-}`
+  const { query, variables } = buildBatchedPullRequestQuery({
+    operationName: 'probePullRequestStacks',
+    repository: request.repository,
+    numbers,
+    selection: 'stack { id }',
+  })
 
   let repositoryData: StackProbeResponse['repository']
   try {
@@ -236,10 +216,7 @@ const fetchPullRequestStackEntries = async (
         name: request.repository.name,
         number,
         cursor,
-        withPullRequestBody: request.pullRequestFields.body,
-        withPullRequestURL: request.pullRequestFields.url,
-        withBaseRefName: request.pullRequestFields.baseRefName,
-        withHeadRefName: request.pullRequestFields.headRefName,
+        ...toPullRequestFieldVariables(request.pullRequestFields),
       },
     )
     const stack = data?.repository?.pullRequest?.stack
@@ -337,14 +314,7 @@ export const discoverGitHubPullRequestStacks = async ({
     }
   }
 
-  const chunks = Array.from(
-    { length: Math.ceil(candidateNumbers.length / STACK_PROBE_BATCH_SIZE) },
-    (_, index) =>
-      candidateNumbers.slice(
-        index * STACK_PROBE_BATCH_SIZE,
-        index * STACK_PROBE_BATCH_SIZE + STACK_PROBE_BATCH_SIZE,
-      ),
-  )
+  const chunks = chunkItems(candidateNumbers, STACK_PROBE_BATCH_SIZE)
 
   let nextStackQuerySupported: boolean | undefined = stackQuerySupported
   const markUnsupported = () => {

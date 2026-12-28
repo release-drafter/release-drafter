@@ -80,21 +80,29 @@ const commitAuthorName = (author: CommitAuthor | null | undefined) => {
   return author.login ?? author.name ?? 'ghost'
 }
 
+const pushToMap = <Key, Value>(
+  map: Map<Key, Value[]>,
+  key: Key,
+  value: Value,
+) => {
+  const existing = map.get(key)
+  if (existing) existing.push(value)
+  else map.set(key, [value])
+}
+
+const formatPullRequestNumbers = (pullRequests: readonly PullRequest[]) =>
+  pullRequests.map(({ number }) => `#${number}`).join(', ')
+
 const indexCommitsForPullRequests = (commits: readonly Commit[]) => {
   const byOid = new Map<string, number[]>()
   const byPullRequest = new Map<string, number[]>()
 
   for (const [index, commit] of commits.entries()) {
-    const existingByOid = byOid.get(commit.oid)
-    if (existingByOid) existingByOid.push(index)
-    else byOid.set(commit.oid, [index])
+    pushToMap(byOid, commit.oid, index)
 
     for (const pr of commit.associatedPullRequests ?? []) {
       if (!pr) continue
-      const key = pullRequestKey(pr)
-      const existingByPr = byPullRequest.get(key)
-      if (existingByPr) existingByPr.push(index)
-      else byPullRequest.set(key, [index])
+      pushToMap(byPullRequest, pullRequestKey(pr), index)
     }
   }
 
@@ -168,6 +176,20 @@ export const changeToString = (params: {
       multiline: target === 'change-body',
     })
 
+  const renderOptionalBody = (rawBody: string | null | undefined) =>
+    rawBody == null && !hasSectionRule
+      ? ''
+      : renderText(rawBody ?? '', 'change-body')
+
+  const sharedAuthorsOptions = {
+    serverUrl: params.serverUrl,
+    excludeBots: config['change-authors-exclude-bots'],
+    noAuthorsTemplate,
+    authorTemplate,
+    authorsSeparator: config['change-authors-separator'],
+    authorsFinalSeparator: config['change-authors-final-separator'],
+  }
+
   return params.changes
     .map((change) => {
       if (change.type === 'pull-request') {
@@ -175,16 +197,11 @@ export const changeToString = (params: {
         const groupPullRequests = change.group?.pullRequests ?? [pullRequest]
         const authors = prNeedsAuthors
           ? generateAuthorsSentence({
+              ...sharedAuthorsOptions,
               commits: getPullRequestCommits?.(groupPullRequests) ?? [],
               pullRequests: groupPullRequests,
-              serverUrl: params.serverUrl,
-              excludeBots: config['change-authors-exclude-bots'],
               excludeMergeCommits:
                 config['change-authors-exclude-merge-commits'],
-              noAuthorsTemplate,
-              authorTemplate,
-              authorsSeparator: config['change-authors-separator'],
-              authorsFinalSeparator: config['change-authors-final-separator'],
             })
           : ''
         const author = formatReleaseAuthor(pullRequest.author)
@@ -193,10 +210,7 @@ export const changeToString = (params: {
           change.group?.title ?? pullRequest.title,
           'change-title',
         )
-        const body =
-          pullRequest.body == null && !hasSectionRule
-            ? ''
-            : renderText(pullRequest.body ?? '', 'change-body')
+        const body = renderOptionalBody(pullRequest.body)
         return renderTemplate({
           template: prTemplate,
           object: {
@@ -211,9 +225,7 @@ export const changeToString = (params: {
             $CHANGE_AUTHORS: authors,
             $CHANGE_DATE: pullRequest.mergedAt ?? '',
             $PR_NUMBER: pullRequest.number,
-            $PR_NUMBERS: groupPullRequests
-              .map(({ number }) => `#${number}`)
-              .join(', '),
+            $PR_NUMBERS: formatPullRequestNumbers(groupPullRequests),
             $PR_TITLE: title,
             $PR_BODY: body,
             $PR_URL: pullRequest.url ?? '',
@@ -232,19 +244,14 @@ export const changeToString = (params: {
         const hasClosingPullRequests = pullRequests.length > 0
         const authors = issueNeedsAuthors
           ? generateAuthorsSentence({
+              ...sharedAuthorsOptions,
               commits: hasClosingPullRequests
                 ? (getPullRequestCommits?.(pullRequests) ?? [])
                 : [],
               pullRequests,
               issues: hasClosingPullRequests ? [] : [issue],
-              serverUrl: params.serverUrl,
-              excludeBots: config['change-authors-exclude-bots'],
               excludeMergeCommits:
                 config['change-authors-exclude-merge-commits'],
-              noAuthorsTemplate,
-              authorTemplate,
-              authorsSeparator: config['change-authors-separator'],
-              authorsFinalSeparator: config['change-authors-final-separator'],
             })
           : ''
         const primaryAuthor = hasClosingPullRequests
@@ -255,10 +262,7 @@ export const changeToString = (params: {
         const issueAuthor = formatReleaseAuthor(issue.author)
         const issueAuthorUrl = issue.author?.url ?? ''
         const title = renderText(issue.title, 'change-title')
-        const body =
-          issue.body == null && !hasSectionRule
-            ? ''
-            : renderText(issue.body ?? '', 'change-body')
+        const body = renderOptionalBody(issue.body)
         const reference = changeReference(change)
         const date = changeDate(change) ?? ''
         return renderTemplate({
@@ -283,24 +287,17 @@ export const changeToString = (params: {
             $ISSUE_AUTHOR_URL: issueAuthorUrl,
             $ISSUE_CREATED_DATE: issue.createdAt ?? '',
             $ISSUE_CLOSED_DATE: issue.closedAt ?? '',
-            $PR_NUMBERS: pullRequests
-              .map(({ number }) => `#${number}`)
-              .join(', '),
+            $PR_NUMBERS: formatPullRequestNumbers(pullRequests),
           },
         })
       }
       const { commit } = change
       const authors = commitNeedsAuthors
         ? generateAuthorsSentence({
+            ...sharedAuthorsOptions,
             commits: [],
             pullRequests: [],
             directCommits: [commit],
-            serverUrl: params.serverUrl,
-            excludeBots: config['change-authors-exclude-bots'],
-            noAuthorsTemplate,
-            authorTemplate,
-            authorsSeparator: config['change-authors-separator'],
-            authorsFinalSeparator: config['change-authors-final-separator'],
           })
         : ''
       const message = splitCommitMessage(commit.message)

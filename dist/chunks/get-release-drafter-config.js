@@ -1,4 +1,4 @@
-import { $ as failsBranches, At as parseRegexLiteral, B as held, H as unionmzsp1a11bklzeAllows, I as intersectionjwoce80uu70f1Allows, It as formatErrorMessage, J as checkHeld, K as checkDigest, L as intersectionovbqhc0t5nbksAllows, Q as failsAt, R as intersection5et56k08qt8isAllows, Tt as silentCtx, U as hole1rmk9hu1qbyv9h, V as create1vh395w0jelxgl, Xt as info, _t as failsVal, at as siteOf, et as failsIn, gt as describePredicate, jt as stringToRegex, kt as createPathMatcher, lt as Issues, n as ConfigError, nt as failsListed, r as describeConfigTarget, rt as failsWith, t as composeConfigGet, tt as failsKeyWith, ut as ThrownIssues, yt as listedIssue, z as plainObject } from "./config.js";
+import { $ as failsBranches, At as parseRegexLiteral, B as held, H as unionmzsp1a11bklzeAllows, I as intersectionjwoce80uu70f1Allows, It as formatErrorMessage, J as checkHeld, K as checkDigest, L as intersectionovbqhc0t5nbksAllows, Q as failsAt, R as intersection5et56k08qt8isAllows, Tt as silentCtx, U as hole1rmk9hu1qbyv9h, V as create1vh395w0jelxgl, Zt as info, _t as failsVal, at as siteOf, et as failsIn, gt as describePredicate, jt as stringToRegex, kt as createPathMatcher, lt as Issues, n as ConfigError, nt as failsListed, r as describeConfigTarget, rt as failsWith, t as composeConfigGet, tt as failsKeyWith, ut as ThrownIssues, yt as listedIssue, z as plainObject } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function joinOr(parts) {
@@ -242,7 +242,7 @@ var CommitParser = class {
 		return aSubMs === bSubMs ? 0 : aSubMs < bSubMs ? -1 : 1;
 	}
 	return a === b ? 0 : a < b ? -1 : 1;
-}, compareOptionalTimestamps = (left, right) => left && right ? compareTimestamps(left, right) : !left && !right ? 0 : left ? 1 : -1, comparePullRequestsByMergeOrder = (a, b) => compareOptionalTimestamps(a.mergedAt, b.mergedAt) || a.number - b.number, latestPullRequestMergedAt = (pullRequests) => {
+}, compareOptionalTimestamps = (left, right) => left && right ? compareTimestamps(left, right) : !left && !right ? 0 : left ? 1 : -1, comparePullRequestsByMergeOrder = (a, b) => compareOptionalTimestamps(a.mergedAt, b.mergedAt) || a.number - b.number, pullRequestsForChange = (change) => change.type === "pull-request" ? [change.pullRequest] : change.type === "issue" ? change.pullRequests : [], latestPullRequestMergedAt = (pullRequests) => {
 	let latest;
 	for (let pullRequest of pullRequests) pullRequest.mergedAt && (!latest || compareTimestamps(pullRequest.mergedAt, latest) > 0) && (latest = pullRequest.mergedAt);
 	return latest;
@@ -315,13 +315,15 @@ var CommitParser = class {
 	} catch (error) {
 		errors.push(`${fieldPath}: ${formatErrorMessage(error)}`);
 	}
+}, collectLabelPatternList = (errors, fieldPath, patterns) => {
+	patterns?.forEach((pattern, index) => {
+		collectLabelPatternError(errors, `${fieldPath}[${index}]`, pattern);
+	});
 }, validateConfigLabelPatterns = (config) => {
 	let errors = [];
 	config.categories?.forEach((category, categoryIndex) => {
 		let prefix = `categories[${categoryIndex}]`;
-		category.label !== void 0 && collectLabelPatternError(errors, `${prefix}.label`, category.label), category.labels?.forEach((label, labelIndex) => {
-			collectLabelPatternError(errors, `${prefix}.labels[${labelIndex}]`, label);
-		});
+		category.label !== void 0 && collectLabelPatternError(errors, `${prefix}.label`, category.label), collectLabelPatternList(errors, `${prefix}.labels`, category.labels);
 		let when = category.when;
 		if (!when) return;
 		let conditions = Array.isArray(when) ? when.map((condition, whenIndex) => ({
@@ -331,23 +333,13 @@ var CommitParser = class {
 			condition: when,
 			path: `${prefix}.when`
 		}];
-		for (let { condition, path } of conditions) condition.label !== void 0 && collectLabelPatternError(errors, `${path}.label`, condition.label), condition.labels?.forEach((label, labelIndex) => {
-			collectLabelPatternError(errors, `${path}.labels[${labelIndex}]`, label);
-		}), condition["exclude-label"] !== void 0 && collectLabelPatternError(errors, `${path}.exclude-label`, condition["exclude-label"]), condition["exclude-labels"]?.forEach((label, labelIndex) => {
-			collectLabelPatternError(errors, `${path}.exclude-labels[${labelIndex}]`, label);
-		});
-	}), config["exclude-labels"]?.forEach((label, index) => {
-		collectLabelPatternError(errors, `exclude-labels[${index}]`, label);
-	}), config["include-labels"]?.forEach((label, index) => {
-		collectLabelPatternError(errors, `include-labels[${index}]`, label);
-	});
+		for (let { condition, path } of conditions) condition.label !== void 0 && collectLabelPatternError(errors, `${path}.label`, condition.label), collectLabelPatternList(errors, `${path}.labels`, condition.labels), condition["exclude-label"] !== void 0 && collectLabelPatternError(errors, `${path}.exclude-label`, condition["exclude-label"]), collectLabelPatternList(errors, `${path}.exclude-labels`, condition["exclude-labels"]);
+	}), collectLabelPatternList(errors, "exclude-labels", config["exclude-labels"]), collectLabelPatternList(errors, "include-labels", config["include-labels"]);
 	for (let increment of [
 		"major",
 		"minor",
 		"patch"
-	]) config["version-resolver"]?.[increment]?.labels.forEach((label, index) => {
-		collectLabelPatternError(errors, `version-resolver.${increment}.labels[${index}]`, label);
-	});
+	]) collectLabelPatternList(errors, `version-resolver.${increment}.labels`, config["version-resolver"]?.[increment]?.labels);
 	return errors;
 }, conventionalParser = new CommitParser({
 	headerPattern: /^(\w*)(?:\((.*)\))?!?: (.*)$/,
@@ -356,47 +348,25 @@ var CommitParser = class {
 	patch: 1,
 	minor: 2,
 	major: 3
-}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), pathMatcherCache = new WeakMap(), getPathMatchers = (condition) => {
-	let cached = pathMatcherCache.get(condition);
-	if (cached && cached.paths.length === condition.paths.length && cached.paths.every((path, index) => path === condition.paths[index])) return cached.matchers;
-	let paths = [...condition.paths], matchers = unique(paths).map((path) => createPathMatcher([path]));
-	return pathMatcherCache.set(condition, {
-		paths,
-		matchers
-	}), matchers;
-}, labelMatcherCache = new WeakMap(), excludeLabelMatcherCache = new WeakMap(), getCachedLabelMatchers = (cache, condition, patterns) => {
+}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), pathMatcherCache = new WeakMap(), labelMatcherCache = new WeakMap(), excludeLabelMatcherCache = new WeakMap(), getCachedMatchers = (cache, condition, patterns, compile) => {
 	let cached = cache.get(condition);
-	if (cached && cached.labels.length === patterns.length && cached.labels.every((label, index) => label === patterns[index])) return cached.matchers;
-	let labels = [...patterns], matchers = unique(labels).map(createLabelMatcher);
+	if (cached && cached.patterns.length === patterns.length && cached.patterns.every((pattern, index) => pattern === patterns[index])) return cached.matchers;
+	let snapshot = [...patterns], matchers = unique(snapshot).map(compile);
 	return cache.set(condition, {
-		labels,
+		patterns: snapshot,
 		matchers
 	}), matchers;
-}, getLabelMatchers = (condition) => getCachedLabelMatchers(labelMatcherCache, condition, condition.labels), getExcludeLabelMatchers = (condition) => getCachedLabelMatchers(excludeLabelMatcherCache, condition, condition["exclude-labels"] ?? []), matchesPullRequestLabels = (condition, actualLabels) => {
-	if (condition.labels.length === 0) return !0;
-	if (actualLabels.length === 0) return !1;
-	let matchers = getLabelMatchers(condition);
-	switch (condition["labels-mode"]) {
-		case "all": return matchers.every((matcher) => actualLabels.some(matcher));
-		case "only": return actualLabels.every((label) => matchers.some((matcher) => matcher(label)));
-		case "exactly": return matchers.every((matcher) => actualLabels.some(matcher)) && actualLabels.every((label) => matchers.some((matcher) => matcher(label)));
-		default: return actualLabels.some((label) => matchers.some((matcher) => matcher(label)));
+}, compilePathMatcher = (path) => createPathMatcher([path]), getPathMatchers = (condition) => getCachedMatchers(pathMatcherCache, condition, condition.paths, compilePathMatcher), getLabelMatchers = (condition) => getCachedMatchers(labelMatcherCache, condition, condition.labels, createLabelMatcher), getExcludeLabelMatchers = (condition) => getCachedMatchers(excludeLabelMatcherCache, condition, condition["exclude-labels"] ?? [], createLabelMatcher), matchesMode = (values, matchers, mode) => {
+	switch (mode) {
+		case "all": return matchers.every((matcher) => values.some(matcher));
+		case "only": return values.every((value) => matchers.some((matcher) => matcher(value)));
+		case "exactly": return matchers.every((matcher) => values.some(matcher)) && values.every((value) => matchers.some((matcher) => matcher(value)));
+		default: return values.some((value) => matchers.some((matcher) => matcher(value)));
 	}
-}, matchesExcludedLabels = (condition, actualLabels) => {
-	if ((condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0) return !0;
-	let matchers = getExcludeLabelMatchers(condition);
-	return (condition["exclude-labels-mode"] ?? "any") === "all" ? !matchers.every((matcher) => actualLabels.some(matcher)) : !matchers.some((matcher) => actualLabels.some(matcher));
-}, matchesPullRequestPaths = (condition, pullRequest) => {
+}, matchesPullRequestLabels = (condition, actualLabels) => condition.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, getLabelMatchers(condition), condition["labels-mode"]), matchesExcludedLabels = (condition, actualLabels) => (condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, getExcludeLabelMatchers(condition), condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (condition, pullRequest) => {
 	if (condition.paths.length === 0) return !0;
 	let changedFiles = unique(pullRequest.changedFiles ?? []);
-	if (changedFiles.length === 0) return !1;
-	let matchers = getPathMatchers(condition);
-	switch (condition["paths-mode"]) {
-		case "all": return matchers.every((matcher) => changedFiles.some(matcher));
-		case "only": return changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
-		case "exactly": return matchers.every((matcher) => changedFiles.some(matcher)) && changedFiles.every((file) => matchers.some((matcher) => matcher(file)));
-		default: return changedFiles.some((file) => matchers.some((matcher) => matcher(file)));
-	}
+	return changedFiles.length !== 0 && matchesMode(changedFiles, getPathMatchers(condition), condition["paths-mode"]);
 }, parseConventionalTitle = (title) => {
 	if (!title) return;
 	let parsed = conventionalParser.parse(title);
@@ -1194,4 +1164,4 @@ ${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
 ${labelPatternErrors.join("\n")}`, contexts);
 	return applyConfigDefaults(result);
 };
-export { changeUrl as A, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, issueKey as F, pullRequestKey as I, splitCommitMessage as L, commitAuthors as M, compareOptionalTimestamps as N, changeReference as O, comparePullRequestsByMergeOrder as P, isIncludedByPreCategories as S, semverIncrementPriority as T, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthorKey as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y };
+export { changeUrl as A, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, issueKey as F, pullRequestKey as I, pullRequestsForChange as L, commitAuthors as M, compareOptionalTimestamps as N, changeReference as O, comparePullRequestsByMergeOrder as P, splitCommitMessage as R, isIncludedByPreCategories as S, semverIncrementPriority as T, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthorKey as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y };

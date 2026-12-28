@@ -22,6 +22,7 @@ import {
   type Release,
   type ResolveCommitishRequest,
   stripBranchRefPrefix,
+  stripTagRefPrefix,
   trimTrailingSlashes,
   type UpdateReleaseRequest,
   type UploadReleaseAssetsRequest,
@@ -59,6 +60,19 @@ const repositoryKey = (request: FindChangesRequest) =>
 const mergeRequestKey = (repository: string, iid: number) =>
   `${repository}#${iid}`
 
+const commitTimestamp = (commit: GitLabCommit | null | undefined) =>
+  commit?.committed_date ?? commit?.created_at
+
+const normalizeGitLabAuthor = (author: GitLabMergeRequest['author']) => {
+  const login = author?.username?.trim()
+  if (!login) return undefined
+  return {
+    login,
+    ...(author?.web_url ? { url: author.web_url } : {}),
+    ...(author?.bot ? { type: 'Bot' as const } : {}),
+  }
+}
+
 const createConcurrencyLimiter = (limit: number) => {
   let active = 0
   const waiting: Array<() => void> = []
@@ -84,7 +98,7 @@ const normalizeCommit = (
 ): Commit => {
   if (!commit.id)
     throw new Error('GitLab comparison contained a commit without an id')
-  const committedAt = commit.committed_date ?? commit.created_at
+  const committedAt = commitTimestamp(commit)
   const serverUrl = trimTrailingSlashes(repository.serverUrl)
   const repositoryPath = `${repository.owner}/${repository.name}`
   return {
@@ -128,7 +142,7 @@ const normalizeMergeRequest = (
       `Associated GitLab merge request !${mergeRequest.iid} omitted its title`,
     )
   }
-  const authorLogin = mergeRequest.author?.username?.trim()
+  const author = normalizeGitLabAuthor(mergeRequest.author)
   const baseRepository = repositoryKey(request)
   return {
     number: mergeRequest.iid as number,
@@ -142,17 +156,7 @@ const normalizeMergeRequest = (
     mergeCommitOid:
       mergeRequest.merge_commit_sha ?? mergeRequest.squash_commit_sha ?? null,
     labels: extractLabelNames(mergeRequest.labels),
-    ...(authorLogin
-      ? {
-          author: {
-            login: authorLogin,
-            ...(mergeRequest.author?.web_url
-              ? { url: mergeRequest.author.web_url }
-              : {}),
-            ...(mergeRequest.author?.bot ? { type: 'Bot' as const } : {}),
-          },
-        }
-      : {}),
+    ...(author ? { author } : {}),
     ...(request.pullRequestFields.body
       ? { body: mergeRequest.description ?? null }
       : {}),
@@ -178,7 +182,7 @@ const normalizeIssue = (
   if (!issue.title) {
     throw new Error(`GitLab issue #${issue.iid} omitted its title`)
   }
-  const authorLogin = issue.author?.username?.trim()
+  const author = normalizeGitLabAuthor(issue.author)
   const includeBody = request.issueFields?.body ?? true
   const includeUrl = request.issueFields?.url ?? true
   return {
@@ -188,15 +192,7 @@ const normalizeIssue = (
     createdAt: issue.created_at ?? null,
     closedAt: issue.closed_at ?? null,
     labels: extractLabelNames(issue.labels),
-    ...(authorLogin
-      ? {
-          author: {
-            login: authorLogin,
-            ...(issue.author?.web_url ? { url: issue.author.web_url } : {}),
-            ...(issue.author?.bot ? { type: 'Bot' as const } : {}),
-          },
-        }
-      : {}),
+    ...(author ? { author } : {}),
     ...(includeBody ? { body: issue.description ?? null } : {}),
     ...(includeUrl && issue.web_url ? { url: issue.web_url } : {}),
   }
@@ -594,14 +590,14 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     try {
       if (baseRef.startsWith('refs/tags/')) {
         const tag = (
-          await client.tag(project, baseRef.slice('refs/tags/'.length), budget)
+          await client.tag(project, stripTagRefPrefix(baseRef), budget)
         ).data
-        return tag.commit?.committed_date ?? tag.commit?.created_at
+        return commitTimestamp(tag.commit)
       }
       const commit = (
         await client.commit(project, stripBranchRefPrefix(baseRef), budget)
       ).data
-      return commit.committed_date ?? commit.created_at
+      return commitTimestamp(commit)
     } catch (error) {
       client.logger.debug(
         `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
@@ -733,7 +729,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     try {
       const response = await client.tag(
         project,
-        commitish.slice('refs/tags/'.length),
+        stripTagRefPrefix(commitish),
         client.budget(),
       )
       if (!response.data.commit?.id)
