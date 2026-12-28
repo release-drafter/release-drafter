@@ -2,6 +2,7 @@ import * as core from '@actions/core'
 import {
   draftRelease,
   formatErrorMessage,
+  isPullRequestMergeRef,
   mergeInputAndConfig,
   type ReleaseInput,
 } from '@release-drafter/core'
@@ -48,14 +49,11 @@ export async function run(): Promise<void> {
     )
     // Upload to the draft first, then publish: assets cannot be added to an
     // immutable release after it is published.
-    const isPullRequestMergeRef = /^refs\/pull\/\d+\/merge$/.test(
-      config.commitish,
-    )
     const publishAfterUpload =
       assets.size > 0 &&
       releaseInput.publish &&
       !releaseInput.dryRun &&
-      !isPullRequestMergeRef
+      !isPullRequestMergeRef(config.commitish)
     if (publishAfterUpload) {
       core.info('Drafting release before uploading assets and publishing...')
     }

@@ -98,13 +98,16 @@ export const selectPreviousReleases = (params: {
   }
 }
 
+export const isPullRequestMergeRef = (commitish: string): boolean =>
+  /^refs\/pull\/\d+\/merge$/.test(commitish)
+
 export const protectReleaseInput = (params: {
   commitish: string
   input: ReleaseInput
   logger: Logger
 }) => {
   const { commitish, input, logger } = params
-  if (!/^refs\/pull\/\d+\/merge$/.test(commitish)) return input
+  if (!isPullRequestMergeRef(commitish)) return input
   if (!input.dryRun) {
     logger.warning(
       `${commitish} points to an ephemeral pull request merge commit; forcing dry-run mode and disabling publish. Set dry-run: true explicitly to suppress this warning.`,

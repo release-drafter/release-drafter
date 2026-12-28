@@ -81,6 +81,96 @@ export const parseRetryAfterMs = (
   return Math.max(0, timestamp - now)
 }
 
+export const getHeaderValue = (
+  headers: Record<string, unknown> | undefined,
+  headerName: string,
+): string | undefined => {
+  if (!headers) return undefined
+  const lower = headerName.toLowerCase()
+  for (const [key, value] of Object.entries(headers)) {
+    if (
+      key.toLowerCase() === lower &&
+      (typeof value === 'string' || typeof value === 'number')
+    ) {
+      return String(value)
+    }
+  }
+  return undefined
+}
+
+export const parseRateLimitDelayMs = (
+  headers: Record<string, unknown> | undefined,
+  status: number | undefined,
+  now: number = Date.now(),
+): number | undefined => {
+  const retryAfterMs = parseRetryAfterMs(
+    getHeaderValue(headers, 'retry-after'),
+    now,
+  )
+  if (retryAfterMs !== undefined) return retryAfterMs
+  if (status !== 403 && status !== 429) return undefined
+  const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
+  const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
+  if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
+    const resetMs = Number(reset) * 1_000
+    if (Number.isFinite(resetMs)) {
+      return Math.max(0, resetMs - now)
+    }
+  }
+  return undefined
+}
+
+export const normalizeRetries = (value: unknown, fallback: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(0, Math.floor(value))
+}
+
+export const normalizeDelayMs = (value: unknown, fallback: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return fallback
+  }
+  return value
+}
+
+export const computeRetryDelayMs = (params: {
+  attempt: number
+  retryAfterMs: number | undefined
+  baseDelayMs: number
+  maxDelayMs: number
+}): number => {
+  const rawDelay =
+    params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs
+  return Math.min(Math.max(0, rawDelay), params.maxDelayMs)
+}
+
+export const isAbortError = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'AbortError'
+
+export const waitWithAbort = (
+  delayMs: number,
+  signal?: AbortSignal,
+): Promise<void> => {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason)
+  }
+  if (delayMs <= 0) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, delayMs)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+export const getNextLinkUrl = (
+  linkHeader: string | undefined,
+): string | undefined => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1]
+
 export const mapConcurrent = async <Input, Output>(
   inputs: readonly Input[],
   concurrency: number,

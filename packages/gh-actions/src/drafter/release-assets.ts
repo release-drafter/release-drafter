@@ -4,9 +4,15 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import * as core from '@actions/core'
 import {
-  parseRetryAfterMs,
+  computeRetryDelayMs,
+  getNextLinkUrl,
+  isAbortError,
+  normalizeDelayMs,
+  normalizeRetries,
+  parseRateLimitDelayMs,
   type Release,
   type Repository,
+  waitWithAbort,
 } from '@release-drafter/core'
 import type { GitHubOctokit } from '@release-drafter/github-adapter'
 
@@ -19,18 +25,6 @@ const DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 60_000
 const NON_RETRYABLE_UPLOAD_STATUSES = new Set([
   400, 401, 403, 404, 410, 422, 451,
 ])
-
-const normalizeRetries = (value: unknown, fallback: number): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return Math.max(0, Math.floor(value))
-}
-
-const normalizeDelayMs = (value: unknown, fallback: number): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return fallback
-  }
-  return value
-}
 
 const getErrorCode = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null) return undefined
@@ -46,9 +40,6 @@ const getErrorStatus = (error: unknown): number | undefined => {
     : undefined
 }
 
-const isAbortError = (error: unknown): boolean =>
-  error instanceof Error && error.name === 'AbortError'
-
 const getErrorHeaders = (
   error: unknown,
 ): Record<string, unknown> | undefined => {
@@ -59,68 +50,26 @@ const getErrorHeaders = (
     : undefined
 }
 
-const getHeaderValue = (
-  headers: Record<string, unknown> | undefined,
-  headerName: string,
-): string | undefined => {
-  if (!headers) return undefined
-  const lower = headerName.toLowerCase()
-  for (const [key, value] of Object.entries(headers)) {
-    if (
-      key.toLowerCase() === lower &&
-      (typeof value === 'string' || typeof value === 'number')
-    ) {
-      return String(value)
-    }
-  }
-  return undefined
-}
-
-const getRateLimitDelayMs = (
-  headers: Record<string, unknown> | undefined,
-  status: number | undefined,
-): number | undefined => {
-  const retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, 'retry-after'))
-  if (retryAfterMs !== undefined) return retryAfterMs
-  if (status !== 403 && status !== 429) return undefined
-  const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
-  const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
-  if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
-    const resetMs = Number(reset) * 1_000
-    if (Number.isFinite(resetMs)) {
-      return Math.max(0, resetMs - Date.now())
-    }
-  }
-  return undefined
-}
-
 const isRetryableUploadError = (error: unknown): boolean => {
   if (isAbortError(error)) return false
   const status = getErrorStatus(error)
   if (status === undefined || status < 400) return false
   if (status === 403) {
-    return getRateLimitDelayMs(getErrorHeaders(error), status) !== undefined
+    return parseRateLimitDelayMs(getErrorHeaders(error), status) !== undefined
   }
   return !NON_RETRYABLE_UPLOAD_STATUSES.has(status)
 }
 
-const waitForRetry = (
+const waitForRetry = async (
   delayMs: number,
   signal: AbortSignal,
 ): Promise<boolean> => {
-  if (signal.aborted) return Promise.resolve(false)
-  if (delayMs <= 0) return Promise.resolve(true)
-  return new Promise((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve(false)
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve(true)
-    }, delayMs)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
+  try {
+    await waitWithAbort(delayMs, signal)
+    return !signal.aborted
+  } catch {
+    return false
+  }
 }
 
 const getReadableFileSize = async (file: string): Promise<number> => {
@@ -291,9 +240,6 @@ type ReleaseAssetSummary = {
   name: string
 }
 
-const getNextPageUrl = (linkHeader: string | undefined): string | undefined =>
-  linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1]
-
 const listReleaseAssets = async (params: {
   octokit: GitHubOctokit
   owner: string
@@ -315,7 +261,7 @@ const listReleaseAssets = async (params: {
     },
   )
   const assets: ReleaseAssetSummary[] = [...firstPage.data]
-  let nextUrl = getNextPageUrl(firstPage.headers.link)
+  let nextUrl = getNextLinkUrl(firstPage.headers.link)
   while (nextUrl) {
     if (params.signal?.aborted) return assets
     const nextPage = (await params.octokit.request({
@@ -327,7 +273,7 @@ const listReleaseAssets = async (params: {
       headers: { link?: string }
     }
     assets.push(...nextPage.data)
-    nextUrl = getNextPageUrl(nextPage.headers.link)
+    nextUrl = getNextLinkUrl(nextPage.headers.link)
   }
   return assets
 }
@@ -435,14 +381,12 @@ const uploadAssetWithRetries = async (params: {
       }
       if (retrySignal.aborted) return
       const status = getErrorStatus(error)
-      const rateLimitDelayMs = getRateLimitDelayMs(
-        getErrorHeaders(error),
-        status,
-      )
-      const delayMs = Math.min(
-        Math.max(0, rateLimitDelayMs ?? (attempt + 1) ** 2 * retryBaseDelayMs),
-        DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
-      )
+      const delayMs = computeRetryDelayMs({
+        attempt,
+        retryAfterMs: parseRateLimitDelayMs(getErrorHeaders(error), status),
+        baseDelayMs: retryBaseDelayMs,
+        maxDelayMs: DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
+      })
       core.warning(
         `Uploading release asset ${name} failed (status ${status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
       )

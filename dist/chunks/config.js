@@ -100,7 +100,30 @@ var NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|
 	if (!HTTP_DATE_PATTERN.test(trimmed)) return;
 	let timestamp = Date.parse(/GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`);
 	if (Number.isFinite(timestamp)) return Math.max(0, timestamp - now);
-}, mapConcurrent = async (inputs, concurrency, callback) => {
+}, getHeaderValue = (headers, headerName) => {
+	if (!headers) return;
+	let lower = headerName.toLowerCase();
+	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
+}, parseRateLimitDelayMs = (headers, status, now = Date.now()) => {
+	let retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"), now);
+	if (retryAfterMs !== void 0) return retryAfterMs;
+	if (status !== 403 && status !== 429) return;
+	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
+	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
+		let resetMs = Number(reset) * 1e3;
+		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - now);
+	}
+}, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, computeRetryDelayMs = (params) => {
+	let rawDelay = params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs;
+	return Math.min(Math.max(0, rawDelay), params.maxDelayMs);
+}, isAbortError = (error) => error instanceof Error && error.name === "AbortError", waitWithAbort = (delayMs, signal) => signal?.aborted ? Promise.reject(signal.reason) : delayMs <= 0 ? Promise.resolve() : new Promise((resolve, reject) => {
+	let onAbort = () => {
+		clearTimeout(timer), reject(signal?.reason);
+	}, timer = setTimeout(() => {
+		signal?.removeEventListener("abort", onAbort), resolve();
+	}, delayMs);
+	signal?.addEventListener("abort", onAbort, { once: !0 });
+}), getNextLinkUrl = (linkHeader) => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1], mapConcurrent = async (inputs, concurrency, callback) => {
 	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
 	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
 		for (; next < inputs.length;) {
@@ -5226,42 +5249,19 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 	410,
 	422,
 	451
-], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, getHeaderValue = (headers, headerName) => {
-	if (!headers) return;
-	let lower = headerName.toLowerCase();
-	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
-}, getRetryAfterHeader = (headers) => getHeaderValue(headers, "retry-after"), getRateLimitDelayMs = (headers, status) => {
-	let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(headers));
-	if (retryAfterMs !== void 0) return retryAfterMs;
-	if (status !== 403 && status !== 429) return;
-	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
-	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
-		let resetMs = Number(reset) * 1e3;
-		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - Date.now());
-	}
-}, getErrorStatus = (error) => {
+], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
 	let { status } = error;
 	return typeof status == "number" && Number.isFinite(status) ? status : void 0;
 }, getErrorHeaders = (error) => {
 	let headers = error?.response?.headers;
 	return typeof headers == "object" && headers ? headers : void 0;
-}, isAbortError = (error) => error instanceof Error && error.name === "AbortError", isGraphqlRequest = (options) => options.method?.toUpperCase() === "POST" && typeof options.query == "string", isTransientGraphqlResponse = (response) => {
+}, isGraphqlRequest = (options) => options.method?.toUpperCase() === "POST" && typeof options.query == "string", isTransientGraphqlResponse = (response) => {
 	let errors = response?.data?.errors;
 	return !Array.isArray(errors) || errors.length === 0 ? !1 : errors.every((entry) => {
 		let message = entry?.message;
 		return typeof message == "string" && TRANSIENT_GRAPHQL_ERROR_PATTERN.test(message);
 	});
-}, waitWithAbort = (delayMs, signal) => signal?.aborted ? Promise.reject(signal.reason) : delayMs <= 0 ? Promise.resolve() : new Promise((resolve, reject) => {
-	let onAbort = () => {
-		clearTimeout(timer), reject(signal?.reason);
-	}, timer = setTimeout(() => {
-		signal?.removeEventListener("abort", onAbort), resolve();
-	}, delayMs);
-	signal?.addEventListener("abort", onAbort, { once: !0 });
-}), computeRetryDelayMs = (params) => {
-	let rawDelay = params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs;
-	return Math.min(Math.max(0, rawDelay), params.maxDelayMs);
 }, GitHubOctokitClient = Octokit.plugin(paginateRest, function(octokit, octokitOptions) {
 	let retryOptions = octokitOptions.retry;
 	if (retryOptions?.enabled === !1) return;
@@ -5271,7 +5271,7 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 		for (let attempt = 0;; attempt += 1) try {
 			let response = await request(options);
 			if (graphqlRequest && isTransientGraphqlResponse(response) && !signal?.aborted && attempt < retries) {
-				let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(response.headers)), delayMs = computeRetryDelayMs({
+				let retryAfterMs = parseRetryAfterMs(getHeaderValue(response.headers, "retry-after")), delayMs = computeRetryDelayMs({
 					attempt,
 					retryAfterMs,
 					baseDelayMs,
@@ -5283,7 +5283,7 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 			return response;
 		} catch (error) {
 			if (signal?.aborted || isAbortError(error)) throw error;
-			let status = getErrorStatus(error), rateLimitDelayMs = getRateLimitDelayMs(getErrorHeaders(error), status), isRetryable403RateLimit = allowRateLimited403 && status === 403 && rateLimitDelayMs !== void 0;
+			let status = getErrorStatus(error), rateLimitDelayMs = parseRateLimitDelayMs(getErrorHeaders(error), status), isRetryable403RateLimit = allowRateLimited403 && status === 403 && rateLimitDelayMs !== void 0;
 			if (status === void 0 || status < 400 || doNotRetry.has(status) && !isRetryable403RateLimit || attempt >= retries) throw error;
 			let delayMs = computeRetryDelayMs({
 				attempt,
@@ -5452,4 +5452,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsWith as $, stringToRegex as A, stripBranchRefPrefix as At, lowercaseString as B, union1k1fv9g0ordwelApply as C, transformedInApply as Ct, union70lvwf156dqqyNode as D, formatErrorMessage as Dt, union70lvwf156dqqyApply as E, extractLabelNames as Et, plainObject as F, setFailed as Ft, checkInput as G, checkDigest as H, held as I, warning as It, failsAt as J, contextualValidatorPrototype as K, create1vh395w0jelxgl as L, domainahiy0c0rn7cmrAllows as M, trimTrailingSlashes as Mt, intersectionovbqhc0t5nbksAllows as N, error as Nt, union70lvwf156dqqyTransform as O, mapConcurrent as Ot, intersection5et56k08qt8isAllows as P, info as Pt, failsListed as Q, unionmzsp1a11bklzeAllows as R, union1k1fv9g0ordwelAllows as S, throwOnDefault as St, union70lvwf156dqqyAllows as T, createPathMatcher as Tt, checkFacts as U, applyNodeErrors as V, checkHeld as W, failsIn as X, failsBranches as Y, failsKeyWith as Z, writeActionOutputs as _, pipeApplied as _t, getGitHubAdapterOptions as a, Issues as at, sharedActionInputDefinition as b, setPrototypeOf as bt, getGitHubOctokit as c, addErrors as ct, createGitHubOctokit as d, copyOf as dt, freeze as et, deriveEndpoints as f, describePredicate as ft, parseActionInputs as g, missingTextOf as gt, defineActionInputNames as h, listedIssue as ht, actionLogger as i, unreadErrors as it, create1qlp00v14uo0jp as j, stripTagPrefix as jt, noopLogger as k, parseRetryAfterMs as kt, getRepository as l, addMorphErrs as lt, context as m, keepOwn as mt, ConfigError as n, type as nt, getGitHubClientCacheKey as o, ThrownIssues as ot, fetchGitHubRepositoryConfig as p, failsVal as pt, describeShape as q, describeConfigTarget as r, unfrozenMeta as rt, getGitHubGraphql as s, Traversal as st, composeConfigGet as t, siteOf as tt, createGitHubGraphql as u, computeDefaultValueMorph as ut, actionBooleanSchema as v, runtimeConfig as vt, union1k1fv9g0ordwelTransform as w, transformsValid as wt, intersectionva77sf1b4nkweAllows as x, silentCtx as xt, actionLatestSchema as y, setOwnValue as yt, hole1rmk9hu1qbyv9h as z };
+export { failsWith as $, stringToRegex as A, isAbortError as At, lowercaseString as B, info as Bt, union1k1fv9g0ordwelApply as C, transformedInApply as Ct, union70lvwf156dqqyNode as D, extractLabelNames as Dt, union70lvwf156dqqyApply as E, computeRetryDelayMs as Et, plainObject as F, stripBranchRefPrefix as Ft, checkInput as G, checkDigest as H, warning as Ht, held as I, stripTagPrefix as It, failsAt as J, contextualValidatorPrototype as K, create1vh395w0jelxgl as L, trimTrailingSlashes as Lt, domainahiy0c0rn7cmrAllows as M, normalizeDelayMs as Mt, intersectionovbqhc0t5nbksAllows as N, normalizeRetries as Nt, union70lvwf156dqqyTransform as O, formatErrorMessage as Ot, intersection5et56k08qt8isAllows as P, parseRateLimitDelayMs as Pt, failsListed as Q, unionmzsp1a11bklzeAllows as R, waitWithAbort as Rt, union1k1fv9g0ordwelAllows as S, throwOnDefault as St, union70lvwf156dqqyAllows as T, createPathMatcher as Tt, checkFacts as U, applyNodeErrors as V, setFailed as Vt, checkHeld as W, failsIn as X, failsBranches as Y, failsKeyWith as Z, writeActionOutputs as _, pipeApplied as _t, getGitHubAdapterOptions as a, Issues as at, sharedActionInputDefinition as b, setPrototypeOf as bt, getGitHubOctokit as c, addErrors as ct, createGitHubOctokit as d, copyOf as dt, freeze as et, deriveEndpoints as f, describePredicate as ft, parseActionInputs as g, missingTextOf as gt, defineActionInputNames as h, listedIssue as ht, actionLogger as i, unreadErrors as it, create1qlp00v14uo0jp as j, mapConcurrent as jt, noopLogger as k, getNextLinkUrl as kt, getRepository as l, addMorphErrs as lt, context as m, keepOwn as mt, ConfigError as n, type as nt, getGitHubClientCacheKey as o, ThrownIssues as ot, fetchGitHubRepositoryConfig as p, failsVal as pt, describeShape as q, describeConfigTarget as r, unfrozenMeta as rt, getGitHubGraphql as s, Traversal as st, composeConfigGet as t, siteOf as tt, createGitHubGraphql as u, computeDefaultValueMorph as ut, actionBooleanSchema as v, runtimeConfig as vt, union1k1fv9g0ordwelTransform as w, transformsValid as wt, intersectionva77sf1b4nkweAllows as x, silentCtx as xt, actionLatestSchema as y, setOwnValue as yt, hole1rmk9hu1qbyv9h as z, error as zt };

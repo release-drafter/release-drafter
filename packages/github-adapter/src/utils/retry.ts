@@ -1,5 +1,14 @@
 import type { Octokit, OctokitOptions } from '@octokit/core'
-import { parseRetryAfterMs } from '@release-drafter/core'
+import {
+  computeRetryDelayMs,
+  getHeaderValue,
+  isAbortError,
+  normalizeDelayMs,
+  normalizeRetries,
+  parseRateLimitDelayMs,
+  parseRetryAfterMs,
+  waitWithAbort,
+} from '@release-drafter/core'
 
 type RetryPluginOptions = {
   enabled?: boolean
@@ -15,57 +24,6 @@ const DEFAULT_RETRY_AFTER_BASE_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 60_000
 const TRANSIENT_GRAPHQL_ERROR_PATTERN =
   /Something went wrong while executing your query/
-
-const normalizeRetries = (value: unknown, fallback: number): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return Math.max(0, Math.floor(value))
-}
-
-const normalizeDelayMs = (value: unknown, fallback: number): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return fallback
-  }
-  return value
-}
-
-const getHeaderValue = (
-  headers: Record<string, unknown> | undefined,
-  headerName: string,
-): string | undefined => {
-  if (!headers) return undefined
-  const lower = headerName.toLowerCase()
-  for (const [key, value] of Object.entries(headers)) {
-    if (
-      key.toLowerCase() === lower &&
-      (typeof value === 'string' || typeof value === 'number')
-    ) {
-      return String(value)
-    }
-  }
-  return undefined
-}
-
-const getRetryAfterHeader = (
-  headers: Record<string, unknown> | undefined,
-): string | undefined => getHeaderValue(headers, 'retry-after')
-
-const getRateLimitDelayMs = (
-  headers: Record<string, unknown> | undefined,
-  status: number | undefined,
-): number | undefined => {
-  const retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(headers))
-  if (retryAfterMs !== undefined) return retryAfterMs
-  if (status !== 403 && status !== 429) return undefined
-  const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
-  const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
-  if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
-    const resetMs = Number(reset) * 1_000
-    if (Number.isFinite(resetMs)) {
-      return Math.max(0, resetMs - Date.now())
-    }
-  }
-  return undefined
-}
 
 const getErrorStatus = (error: unknown): number | undefined => {
   if (typeof error !== 'object' || error === null) return undefined
@@ -85,9 +43,6 @@ const getErrorHeaders = (
     : undefined
 }
 
-const isAbortError = (error: unknown): boolean =>
-  error instanceof Error && error.name === 'AbortError'
-
 const isGraphqlRequest = (options: {
   method?: string
   query?: unknown
@@ -105,38 +60,6 @@ const isTransientGraphqlResponse = (response: unknown): boolean => {
       TRANSIENT_GRAPHQL_ERROR_PATTERN.test(message)
     )
   })
-}
-
-const waitWithAbort = (
-  delayMs: number,
-  signal?: AbortSignal,
-): Promise<void> => {
-  if (signal?.aborted) {
-    return Promise.reject(signal.reason)
-  }
-  if (delayMs <= 0) return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(signal?.reason)
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      resolve()
-    }, delayMs)
-    signal?.addEventListener('abort', onAbort, { once: true })
-  })
-}
-
-const computeRetryDelayMs = (params: {
-  attempt: number
-  retryAfterMs: number | undefined
-  baseDelayMs: number
-  maxDelayMs: number
-}): number => {
-  const rawDelay =
-    params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs
-  return Math.min(Math.max(0, rawDelay), params.maxDelayMs)
 }
 
 export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
@@ -175,8 +98,9 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
           attempt < retries
         ) {
           const retryAfterMs = parseRetryAfterMs(
-            getRetryAfterHeader(
+            getHeaderValue(
               response.headers as Record<string, unknown> | undefined,
+              'retry-after',
             ),
           )
           const delayMs = computeRetryDelayMs({
@@ -198,7 +122,7 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
         }
         const status = getErrorStatus(error)
         const errorHeaders = getErrorHeaders(error)
-        const rateLimitDelayMs = getRateLimitDelayMs(errorHeaders, status)
+        const rateLimitDelayMs = parseRateLimitDelayMs(errorHeaders, status)
         const isRetryable403RateLimit =
           allowRateLimited403 &&
           status === 403 &&
@@ -211,10 +135,9 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
         ) {
           throw error
         }
-        const retryAfterMs = rateLimitDelayMs
         const delayMs = computeRetryDelayMs({
           attempt,
-          retryAfterMs,
+          retryAfterMs: rateLimitDelayMs,
           baseDelayMs,
           maxDelayMs,
         })
