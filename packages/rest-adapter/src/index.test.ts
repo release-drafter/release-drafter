@@ -558,6 +558,7 @@ describe('REST response fallbacks', () => {
           prerelease: false,
           targetCommitish: 'main',
           makeLatest: false,
+          discussionCategoryName: 'Announcements',
         },
       })
     },

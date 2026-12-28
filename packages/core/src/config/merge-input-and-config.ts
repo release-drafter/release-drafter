@@ -103,6 +103,7 @@ const applyOverrides = (
   // Existing override handling for a mixed-type input (`boolean | 'legacy'`).
   // Generalize if another input needs the same pattern.
   applyLatestOverride(config, input, logger)
+  applyDiscussionCategoryNameOverride(config, input, logger)
   applyStringOverride(config, input, 'filter-by-range', logger)
   applyReleaseModeOverrides(config, input, logger)
 }
@@ -121,6 +122,26 @@ const applyLatestOverride = (
     )
   }
   config.latest = inputValue
+}
+
+const applyDiscussionCategoryNameOverride = (
+  config: MutableConfig,
+  input: CommonConfig,
+  logger: Logger,
+) => {
+  const configValue = config['discussion-category-name']?.trim() || undefined
+  const inputValue = input['discussion-category-name']?.trim() || undefined
+  const resolved = inputValue ?? configValue
+  if (inputValue && configValue && configValue !== inputValue) {
+    logger.info(
+      `Input's discussion-category-name "${inputValue}" overrides config's discussion-category-name "${configValue}"`,
+    )
+  }
+  if (resolved) {
+    config['discussion-category-name'] = resolved
+  } else {
+    delete config['discussion-category-name']
+  }
 }
 
 const applyReleaseModeOverrides = (

@@ -273,6 +273,64 @@ describe('drafter e2e', () => {
       expect(publishScope.isDone()).toBe(true)
     })
 
+    it('sends discussion_category_name only on final publish when uploading assets', async () => {
+      await mockContext('push')
+      await mockInput('files', path.join(dir, 'dist', 'app.zip'))
+      await mockInput('publish', 'true')
+      await mockInput('discussion-category-name', 'Announcements')
+      mocks.config.mockReturnValue('config')
+      const gqlScope = mockGraphqlQuery({
+        payload: 'graphql-comparison-no-prs',
+      })
+      const scope = nockGetAndPostReleases({
+        fetchedReleases: ['release'],
+        replyRelease: 'release-draft',
+      })
+      const uploads: Record<string, string> = {}
+      const uploadScope = nockUpload('app.zip', uploads)
+      const publishScope = nock('https://api.github.com')
+        .patch(`${repoPath}/releases/${releaseId}`, mocks.patchReleaseBody)
+        .reply(200, {
+          id: releaseId,
+          tag_name: 'v2.0.1',
+          draft: false,
+          prerelease: false,
+          html_url:
+            'https://github.com/toolmantim/release-drafter-test-project/releases/tag/v2.0.1',
+          upload_url: `https://uploads.github.com${repoPath}/releases/${releaseId}/assets{?name,label}`,
+        })
+
+      await runDrafter()
+
+      expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      const draftBody = (
+        mocks.postReleaseBody.mock.lastCall as
+          | [Record<string, unknown>]
+          | undefined
+      )?.[0]
+      expect(draftBody?.draft).toBe(true)
+      expect(Object.hasOwn(draftBody ?? {}, 'discussion_category_name')).toBe(
+        false,
+      )
+      expect(mocks.patchReleaseBody.mock.lastCall).toEqual([
+        expect.objectContaining({
+          draft: false,
+          discussion_category_name: 'Announcements',
+        }),
+      ])
+      expect(
+        mocks.core.info.mock.calls.some(
+          ([message]) =>
+            typeof message === 'string' &&
+            message.includes("Ignoring 'discussion-category-name'"),
+        ),
+      ).toBe(false)
+      expect(scope.isDone()).toBe(true)
+      expect(gqlScope.isDone()).toBe(true)
+      expect(uploadScope.isDone()).toBe(true)
+      expect(publishScope.isDone()).toBe(true)
+    })
+
     it('preserves prerelease and latest when creating and publishing a prerelease with assets', async () => {
       await mockContext('push')
       await mockInput('files', path.join(dir, 'dist', 'app.zip'))

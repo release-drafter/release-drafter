@@ -241,6 +241,65 @@ describe('GitHubAdapter', () => {
     },
   )
 
+  it.each(['create', 'update'] as const)(
+    'sends discussion_category_name only for non-draft release %s requests',
+    async (operation) => {
+      const octokit = mockOctokit()
+      const route =
+        operation === 'create'
+          ? 'POST /repos/{owner}/{repo}/releases'
+          : 'PATCH /repos/{owner}/{repo}/releases/{release_id}'
+      vi.mocked(octokit.request).mockResolvedValue({
+        data: { id: 1, tag_name: 'v1' },
+      } as never)
+
+      const send = async (draft: boolean, discussionCategoryName?: string) => {
+        const payload = {
+          name: 'v1',
+          tag: 'v1',
+          body: 'Notes',
+          targetCommitish: 'main',
+          prerelease: false,
+          makeLatest: true,
+          draft,
+          ...(discussionCategoryName !== undefined
+            ? { discussionCategoryName }
+            : {}),
+        }
+        if (operation === 'create')
+          await adapter(octokit).createRelease({ repository, payload })
+        else
+          await adapter(octokit).updateRelease({
+            repository,
+            release: { id: 1, tagName: 'v1' },
+            payload,
+          })
+      }
+
+      await send(false, '  Announcements  ')
+      expect(octokit.request).toHaveBeenLastCalledWith(
+        route,
+        expect.objectContaining({ discussion_category_name: 'Announcements' }),
+      )
+
+      await send(true, 'Announcements')
+      const draftCall = vi.mocked(octokit.request).mock.lastCall?.[1] as
+        | Record<string, unknown>
+        | undefined
+      expect(Object.hasOwn(draftCall ?? {}, 'discussion_category_name')).toBe(
+        false,
+      )
+
+      await send(false, '   ')
+      const blankCall = vi.mocked(octokit.request).mock.lastCall?.[1] as
+        | Record<string, unknown>
+        | undefined
+      expect(Object.hasOwn(blankCall ?? {}, 'discussion_category_name')).toBe(
+        false,
+      )
+    },
+  )
+
   it('reads normalized pull request validation data', async () => {
     const octokit = mockOctokit()
     vi.mocked(octokit.request).mockResolvedValue({

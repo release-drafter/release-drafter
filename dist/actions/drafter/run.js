@@ -973,6 +973,8 @@ ${renderTemplate({
 			$RESOLVED_TAG: tag
 		}
 	});
+	let draft = !input.publish, configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, discussionCategoryName = draft ? void 0 : configuredDiscussionCategoryName;
+	configuredDiscussionCategoryName && draft && !params.suppressDraftDiscussionCategoryNotice && logger.info(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`);
 	let releasePayload = {
 		name: renderReleaseName({
 			inputName: input.name,
@@ -985,14 +987,15 @@ ${renderTemplate({
 		targetCommitish: await targetCommitishPromise,
 		prerelease: config.prerelease,
 		makeLatest: config.latest,
-		draft: !input.publish,
+		draft,
+		...discussionCategoryName ? { discussionCategoryName } : {},
 		resolvedVersion: versionInfo?.$RESOLVED_VERSION,
 		majorVersion: versionInfo?.$RESOLVED_VERSION_MAJOR,
 		minorVersion: versionInfo?.$RESOLVED_VERSION_MINOR,
 		patchVersion: versionInfo?.$RESOLVED_VERSION_PATCH,
 		prereleaseVersion: versionInfo?.$RESOLVED_VERSION_PRERELEASE
 	};
-	return logger.info("Release payload built successfully"), logger.info(`  name:                        ${releasePayload.name}`), logger.info(`  tag:                         ${releasePayload.tag}`), logger.info(`  body:                        ${releasePayload.body.length} characters long`), logger.info(`  targetCommitish:             ${releasePayload.targetCommitish}`), logger.info(`  prerelease:                  ${releasePayload.prerelease}`), logger.info(`  make_latest:                 ${releasePayload.makeLatest}`), logger.info(`  draft:                       ${releasePayload.draft}${releasePayload.draft ? "" : " (will be published !)"}`), logger.info(`  RESOLVED_VERSION:            ${releasePayload.resolvedVersion}`), logger.info(`  RESOLVED_VERSION_MAJOR:      ${releasePayload.majorVersion}`), logger.info(`  RESOLVED_VERSION_MINOR:      ${releasePayload.minorVersion}`), logger.info(`  RESOLVED_VERSION_PATCH:      ${releasePayload.patchVersion}`), logger.info(`  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`), {
+	return logger.info("Release payload built successfully"), logger.info(`  name:                        ${releasePayload.name}`), logger.info(`  tag:                         ${releasePayload.tag}`), logger.info(`  body:                        ${releasePayload.body.length} characters long`), logger.info(`  targetCommitish:             ${releasePayload.targetCommitish}`), logger.info(`  prerelease:                  ${releasePayload.prerelease}`), logger.info(`  make_latest:                 ${releasePayload.makeLatest}`), releasePayload.discussionCategoryName && logger.info(`  discussion_category_name:    ${releasePayload.discussionCategoryName}`), logger.info(`  draft:                       ${releasePayload.draft}${releasePayload.draft ? "" : " (will be published !)"}`), logger.info(`  RESOLVED_VERSION:            ${releasePayload.resolvedVersion}`), logger.info(`  RESOLVED_VERSION_MAJOR:      ${releasePayload.majorVersion}`), logger.info(`  RESOLVED_VERSION_MINOR:      ${releasePayload.minorVersion}`), logger.info(`  RESOLVED_VERSION_PATCH:      ${releasePayload.patchVersion}`), logger.info(`  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`), {
 		releasePayload,
 		labels: [...new Set(changes.flatMap((change) => {
 			if (change.type !== "pull-request") return [];
@@ -1333,7 +1336,8 @@ ${renderTemplate({
 		newCommitContributors,
 		pullRequests,
 		repository,
-		targetCommitish
+		targetCommitish,
+		suppressDraftDiscussionCategoryNotice: publishAfterUpload
 	}), plan = buildReleasePlan({
 		draftRelease: adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === releasePayload.tag),
 		input: draftInput,
@@ -1344,19 +1348,28 @@ ${renderTemplate({
 		plan,
 		repository
 	}), finalReleasePayload = releasePayload;
-	return hasAssets && assets && (release ? (await adapter.uploadReleaseAssets({
-		assets,
-		release,
-		repository,
-		isNewRelease: plan.action === "create"
-	}), publishAfterUpload && (logger.info("Publishing release..."), finalReleasePayload = {
-		...releasePayload,
-		draft: !1
-	}, release = await adapter.updateRelease({
-		repository,
-		release,
-		payload: finalReleasePayload
-	}))) : logger.info(`[dry-run] Would upload release assets: ${[...assets.values()].join(", ")}`)), {
+	if (hasAssets && assets) {
+		if (!release) logger.info(`[dry-run] Would upload release assets: ${[...assets.values()].join(", ")}`);
+		else if (await adapter.uploadReleaseAssets({
+			assets,
+			release,
+			repository,
+			isNewRelease: plan.action === "create"
+		}), publishAfterUpload) {
+			logger.info("Publishing release...");
+			let discussionCategoryName = config["discussion-category-name"]?.trim() || void 0;
+			finalReleasePayload = {
+				...releasePayload,
+				draft: !1,
+				...discussionCategoryName ? { discussionCategoryName } : {}
+			}, release = await adapter.updateRelease({
+				repository,
+				release,
+				payload: finalReleasePayload
+			});
+		}
+	}
+	return {
 		plan,
 		release,
 		releasePayload: finalReleasePayload,
@@ -2047,6 +2060,7 @@ ${renderTemplate({
 		return data.repository.object.oid;
 	}
 	async createRelease({ repository, payload }) {
+		let discussionCategoryName = this.toDiscussionCategoryName(payload);
 		return normalizeRelease((await this.octokit.request("POST /repos/{owner}/{repo}/releases", {
 			owner: repository.owner,
 			repo: repository.name,
@@ -2054,12 +2068,14 @@ ${renderTemplate({
 			draft: payload.draft,
 			prerelease: payload.prerelease,
 			make_latest: this.toMakeLatest(payload),
+			...discussionCategoryName ? { discussion_category_name: discussionCategoryName } : {},
 			name: payload.name,
 			tag_name: payload.tag,
 			target_commitish: payload.targetCommitish
 		})).data);
 	}
 	async updateRelease({ repository, release, payload }) {
+		let discussionCategoryName = this.toDiscussionCategoryName(payload);
 		return normalizeRelease((await this.octokit.request("PATCH /repos/{owner}/{repo}/releases/{release_id}", {
 			owner: repository.owner,
 			repo: repository.name,
@@ -2068,6 +2084,7 @@ ${renderTemplate({
 			draft: payload.draft,
 			prerelease: payload.prerelease,
 			make_latest: this.toMakeLatest(payload),
+			...discussionCategoryName ? { discussion_category_name: discussionCategoryName } : {},
 			...payload.name || release.name ? { name: payload.name || release.name || void 0 } : {},
 			...payload.tag || release.tagName ? { tag_name: payload.tag || release.tagName } : {},
 			...payload.targetCommitish ? { target_commitish: payload.targetCommitish } : {}
@@ -2082,6 +2099,10 @@ ${renderTemplate({
 	}
 	toMakeLatest(payload) {
 		return payload.prerelease ? "false" : payload.makeLatest === "legacy" ? "legacy" : payload.makeLatest ? "true" : "false";
+	}
+	toDiscussionCategoryName(payload) {
+		let categoryName = payload.discussionCategoryName?.trim();
+		if (categoryName && !payload.draft) return categoryName;
 	}
 	async getRepositoryConfig(request) {
 		return fetchGitHubRepositoryConfig(this.octokit, request);
@@ -2129,7 +2150,7 @@ ${renderTemplate({
 	alters: !0,
 	ctxMorph: !0,
 	tfs: !0
-}), intersectionv5ly9j1w4s4laR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersectionv5ly9j1w4s4laR7 = default1ndmbq80u6izbo, intersectionv5ly9j1w4s4laR9 = defaultm08bm20yowkl0, intersectionv5ly9j1w4s4laApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersectionv5ly9j1w4s4laR2.m)) && optionall0rmd407ruvmzApply(data, ctx) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || typeof data["prerelease-identifier"] == "string" || !!ctx?._e && !failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || typeof data.commitish == "string" || !!ctx?._e && !failsVal(ctx, data, "commitish", "domain", "a string")) && (!("header" in data) || typeof data.header == "string" || !!ctx?._e && !failsVal(ctx, data, "header", "domain", "a string")) && (!("footer" in data) || typeof data.footer == "string" || !!ctx?._e && !failsVal(ctx, data, "footer", "domain", "a string")) && (!("filter-by-range" in data) || typeof data["filter-by-range"] == "string" || !!ctx?._e && !failsVal(ctx, data, "filter-by-range", "domain", "a string")) && (!("from" in data) || typeof data.from == "string" || !!ctx?._e && !failsVal(ctx, data, "from", "domain", "a string")) && (!("name" in data) || typeof data.name == "string" || !!ctx?._e && !failsVal(ctx, data, "name", "domain", "a string")) && (!("tag" in data) || typeof data.tag == "string" || !!ctx?._e && !failsVal(ctx, data, "tag", "domain", "a string")) && (!("version" in data) || typeof data.version == "string" || !!ctx?._e && !failsVal(ctx, data, "version", "domain", "a string")) && optionalg6j5460at0usjApply(data, ctx) && (!("files" in data) || typeof data.files == "string" || !!ctx?._e && !failsVal(ctx, data, "files", "domain", "a string")) && optionalnaznd51xceb2jApply(data, ctx) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optionall0rmd407ruvmzApply = (data, ctx) => {
+}), intersection15e5taq178e88xR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersection15e5taq178e88xR7 = default1ndmbq80u6izbo, intersection15e5taq178e88xR9 = defaultm08bm20yowkl0, intersection15e5taq178e88xApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection15e5taq178e88xR2.m)) && optionall0rmd407ruvmzApply(data, ctx) && (!("discussion-category-name" in data) || typeof data["discussion-category-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "discussion-category-name", "domain", "a string")) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || typeof data["prerelease-identifier"] == "string" || !!ctx?._e && !failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || typeof data.commitish == "string" || !!ctx?._e && !failsVal(ctx, data, "commitish", "domain", "a string")) && (!("header" in data) || typeof data.header == "string" || !!ctx?._e && !failsVal(ctx, data, "header", "domain", "a string")) && (!("footer" in data) || typeof data.footer == "string" || !!ctx?._e && !failsVal(ctx, data, "footer", "domain", "a string")) && (!("filter-by-range" in data) || typeof data["filter-by-range"] == "string" || !!ctx?._e && !failsVal(ctx, data, "filter-by-range", "domain", "a string")) && (!("from" in data) || typeof data.from == "string" || !!ctx?._e && !failsVal(ctx, data, "from", "domain", "a string")) && (!("name" in data) || typeof data.name == "string" || !!ctx?._e && !failsVal(ctx, data, "name", "domain", "a string")) && (!("tag" in data) || typeof data.tag == "string" || !!ctx?._e && !failsVal(ctx, data, "tag", "domain", "a string")) && (!("version" in data) || typeof data.version == "string" || !!ctx?._e && !failsVal(ctx, data, "version", "domain", "a string")) && optionalg6j5460at0usjApply(data, ctx) && (!("files" in data) || typeof data.files == "string" || !!ctx?._e && !failsVal(ctx, data, "files", "domain", "a string")) && optionalnaznd51xceb2jApply(data, ctx) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optionall0rmd407ruvmzApply = (data, ctx) => {
 	if ("latest" in data) {
 		if (ctx.path.push("latest"), transformsValid(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) transformedInApply(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
 		else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) return ctx.path.pop(), !1;
@@ -2171,9 +2192,9 @@ ${renderTemplate({
 		ctx.path.pop();
 	}
 	return !0;
-}, intersectionv5ly9j1w4s4la = [
-	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || "from" in data && typeof data.from != "string" || "name" in data && typeof data.name != "string" || "tag" in data && typeof data.tag != "string" || "version" in data && typeof data.version != "string" || "publish" in data && !union70lvwf156dqqyAllows(data.publish) || "files" in data && typeof data.files != "string" || "if-no-files-found" in data && !morph1h8oj3x0kxfkadAllows(data["if-no-files-found"]) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"])),
-	intersectionv5ly9j1w4s4laApply,
+}, intersection15e5taq178e88x = [
+	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "discussion-category-name" in data && typeof data["discussion-category-name"] != "string" || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || "from" in data && typeof data.from != "string" || "name" in data && typeof data.name != "string" || "tag" in data && typeof data.tag != "string" || "version" in data && typeof data.version != "string" || "publish" in data && !union70lvwf156dqqyAllows(data.publish) || "files" in data && typeof data.files != "string" || "if-no-files-found" in data && !morph1h8oj3x0kxfkadAllows(data["if-no-files-found"]) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"])),
+	intersection15e5taq178e88xApply,
 	(data, ctx) => {
 		let errN = ctx.errN, out = data, value0 = data.latest, transformed0 = value0;
 		"latest" in data && (ctx.path.push("latest"), transformed0 = union1k1fv9g0ordwelTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = copyOf(data), setOwnValue(out, "latest", transformed0));
@@ -2189,26 +2210,26 @@ ${renderTemplate({
 		if ("dry-run" in data && (ctx.path.push("dry-run"), transformed5 = union70lvwf156dqqyTransform(value5, ctx), ctx.path.pop()), Object.is(transformed5, value5) || (out === data && (out = copyOf(data)), setOwnValue(out, "dry-run", transformed5)), ctx.errN > errN) return data;
 		if ("config-name" in data || (out === data && (out = copyOf(data)), out["config-name"] = "release-drafter.yml"), !("publish" in data)) {
 			out === data && (out = copyOf(data));
-			let defaulted = intersectionv5ly9j1w4s4laR7(out, ctx);
+			let defaulted = intersection15e5taq178e88xR7(out, ctx);
 			defaulted !== out && addMorphErrs(ctx, defaulted);
 		}
 		if (!("if-no-files-found" in data)) {
 			out === data && (out = copyOf(data));
-			let defaulted = intersectionv5ly9j1w4s4laR9(out, ctx);
+			let defaulted = intersection15e5taq178e88xR9(out, ctx);
 			defaulted !== out && addMorphErrs(ctx, defaulted);
 		}
-		return ctx.errN > errN ? data : (out !== data && keepOwn(out, data, "config-name", "token", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range", "from", "name", "tag", "version", "publish", "files", "if-no-files-found", "dry-run"), out);
+		return ctx.errN > errN ? data : (out !== data && keepOwn(out, data, "config-name", "token", "latest", "discussion-category-name", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range", "from", "name", "tag", "version", "publish", "files", "if-no-files-found", "dry-run"), out);
 	}
-], intersectionv5ly9j1w4s4laNode = freeze({
+], intersection15e5taq178e88xNode = freeze({
 	tfs: !0,
-	tApply: intersectionv5ly9j1w4s4la[1],
-	tTransform: intersectionv5ly9j1w4s4la[2],
-	allows: intersectionv5ly9j1w4s4la[0]
+	tApply: intersection15e5taq178e88x[1],
+	tTransform: intersection15e5taq178e88x[2],
+	allows: intersection15e5taq178e88x[0]
 }), created1 = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersectionv5ly9j1w4s4laNode), actionInputSchema = ((p0, p1, p2, p3) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), checkDigest(p1, "207rkv3ffcd"), created1))(sharedActionInputDefinition, commonConfigDefinition, actionBooleanSchema, actionLatestSchema), actionInputNames = defineActionInputNames()([
+}, intersection15e5taq178e88xNode), actionInputSchema = ((p0, p1, p2, p3) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), checkDigest(p1, "uj7l3sfgmv"), created1))(sharedActionInputDefinition, commonConfigDefinition, actionBooleanSchema, actionLatestSchema), actionInputNames = defineActionInputNames()([
 	"config-name",
 	"token",
 	"name",
@@ -2217,6 +2238,7 @@ ${renderTemplate({
 	"from",
 	"publish",
 	"latest",
+	"discussion-category-name",
 	"prerelease",
 	"prerelease-identifier",
 	"include-pre-releases",

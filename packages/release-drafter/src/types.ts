@@ -33,6 +33,7 @@ export interface ConfigOverrides {
   header?: string
   footer?: string
   latest?: LatestReleaseSetting
+  'discussion-category-name'?: string
   prerelease?: boolean
   'prerelease-identifier'?: string
   'include-pre-releases'?: boolean
@@ -135,6 +136,7 @@ export interface ReleasePayload {
   prerelease: boolean
   makeLatest: LatestReleaseSetting
   draft: boolean
+  discussionCategoryName?: string
   resolvedVersion?: string
   majorVersion?: string | null
   minorVersion?: string | null
@@ -372,6 +374,7 @@ export interface DraftReleaseConfig {
   'category-template': string
   template: string
   latest: LatestReleaseSetting
+  'discussion-category-name'?: string
   prerelease: boolean
   'prerelease-identifier'?: string
   'include-pre-releases'?: boolean

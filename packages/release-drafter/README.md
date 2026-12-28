@@ -68,6 +68,8 @@ Options:
       --publish [true|false]   Publish the release when true (default: false)
       --prerelease [true|false]
       --latest [true|false|legacy]
+      --discussion-category-name <name>
+                               GitHub Discussion category when publishing
       --files <glob>           Release asset glob(s); repeatable or multiline
       --if-no-files-found <m>  Unmatched --files: warn (default), error, ignore
       --json                   Write one JSON result document to stdout
@@ -82,7 +84,9 @@ Options:
 
 `--publish` and `--prerelease` accept `true` or `false`. `--latest` also accepts
 `legacy`, which lets GitHub choose the latest release. If you omit a value, the
-CLI uses `true`.
+CLI uses `true`. `--discussion-category-name` creates and links a GitHub
+Discussion in the named category when `--publish true` is set; it is supported
+only on GitHub and requires `discussions: write` permission on the token.
 
 GitHub is the default forge. Gitea defaults to `https://gitea.com`, Forgejo
 defaults to `https://codeberg.org`, and GitLab defaults to
@@ -220,6 +224,8 @@ The result contains these fields:
 - `target_commitish`: the resolved release target
 - `draft`, `prerelease`, `latest`, and `dry_run`: resolved release and execution
   booleans
+- `discussion_category_name`: GitHub Discussion category name, when publishing
+  with `discussion-category-name` configured
 
 For example:
 
@@ -372,7 +378,8 @@ configuration and supplies the default release commitish. `cwd` sets the base
 directory for local files; it defaults to the current working directory. Local
 paths and their symlink targets must stay within that directory. Repository
 configurations cannot extend local files. `overrides` applies common config
-values, such as `commitish`, `prerelease`, and `latest`, after inheritance.
+values, such as `commitish`, `prerelease`, `latest`, and
+`discussion-category-name`, after inheritance.
 `logger` is optional and defaults to a no-op logger.
 
 ```ts

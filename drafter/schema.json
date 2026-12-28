@@ -287,6 +287,9 @@
     "commitish": {
       "type": "string"
     },
+    "discussion-category-name": {
+      "type": "string"
+    },
     "exclude-contributors": {
       "type": "array",
       "items": {

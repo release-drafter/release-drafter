@@ -97,6 +97,7 @@ type ParsedOptions = {
   publish: boolean
   prerelease?: boolean
   latest?: LatestReleaseSetting
+  discussionCategoryName?: string
   files: string[]
   ifNoFilesFound: IfNoFilesFound
   json: boolean
@@ -126,6 +127,8 @@ Options:
       --publish [true|false]   Publish the release when true (default: false)
       --prerelease [true|false]
       --latest [true|false|legacy]
+      --discussion-category-name <name>
+                               GitHub Discussion category when publishing
       --files <glob>           Release asset glob(s); repeatable or multiline
       --if-no-files-found <m>  Unmatched --files: warn (default), error, ignore
       --json                   Write one JSON result document to stdout
@@ -193,6 +196,7 @@ const OPTION_DEFINITIONS = {
   publish: { type: 'string' },
   prerelease: { type: 'string' },
   latest: { type: 'string' },
+  'discussion-category-name': { type: 'string' },
   files: { type: 'string', multiple: true },
   'if-no-files-found': { type: 'string' },
   json: { type: 'boolean', default: false },
@@ -420,6 +424,7 @@ const parseCommandLine = (argv: readonly string[]) => {
       values.publish !== undefined ||
       values.prerelease !== undefined ||
       values.latest !== undefined ||
+      values['discussion-category-name'] !== undefined ||
       (values.files !== undefined && values.files.length > 0) ||
       values['if-no-files-found'] !== undefined)
   )
@@ -450,6 +455,7 @@ const parseCommandLine = (argv: readonly string[]) => {
     // Existing parse handling for a mixed-type input (`boolean | 'legacy'`).
     // Generalize if another input needs the same pattern.
     latest: parseOptionalLatest(values.latest),
+    discussionCategoryName: values['discussion-category-name'],
     files: parseFilePatterns(values.files),
     ifNoFilesFound: parseIfNoFilesFound(values['if-no-files-found']),
     json: values.json,
@@ -556,6 +562,9 @@ const resultDocument = (result: DraftReleaseResult) => {
     draft: payload.draft,
     prerelease: payload.prerelease,
     latest: payload.makeLatest,
+    ...(payload.discussionCategoryName
+      ? { discussion_category_name: payload.discussionCategoryName }
+      : {}),
     dry_run: dryRun,
     body: payload.body,
     labels: result.labels,
@@ -714,6 +723,9 @@ export async function runCli(
         ? { prerelease: options.prerelease }
         : {}),
       ...(options.latest !== undefined ? { latest: options.latest } : {}),
+      ...(options.discussionCategoryName !== undefined
+        ? { 'discussion-category-name': options.discussionCategoryName }
+        : {}),
     }
     const config = mergeInputAndConfig({
       config: validatedConfig,

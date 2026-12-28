@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   configSchema,
   mergeInputAndConfig,
   type RawConfig,
 } from '../config/index.ts'
-import { noopLogger } from '../ports.ts'
+import { type Logger, noopLogger } from '../ports.ts'
 import type { Commit, PullRequest, Release, ReleaseInput } from '../types.ts'
 import { buildReleasePayload } from './build-release-payload.ts'
 
@@ -14,6 +14,7 @@ const buildPayload = (
     commits?: Commit[]
     input?: Partial<ReleaseInput>
     lastRelease?: Release
+    logger?: Logger
     pullRequests?: PullRequest[]
   } = {},
 ) => {
@@ -23,6 +24,7 @@ const buildPayload = (
     ...params,
   }
   const input = { publish: false, ...params.input }
+  const logger = params.logger ?? noopLogger
   return buildReleasePayload({
     adapter: {
       resolveCommitish: async ({ commitish }) => commitish,
@@ -41,11 +43,11 @@ const buildPayload = (
         ),
       ),
       input: {},
-      logger: noopLogger,
+      logger,
     }),
     input,
     lastRelease: options.lastRelease,
-    logger: noopLogger,
+    logger,
     pullRequests: options.pullRequests,
     repository: {
       owner: 'example',
@@ -363,7 +365,6 @@ describe('resolved tag in release bodies', () => {
     expect(payload.body).not.toContain('$RESOLVED_TAG')
     expect(payload.body).not.toContain('$OWNER')
   })
-
   it.each([
     {
       description: 'date and emoji in name input',
@@ -392,4 +393,42 @@ describe('resolved tag in release bodies', () => {
       expect(payload.body).toBe('compare/v1.2.3...v1.2.4; version=1.2.4')
     },
   )
+
+  it('includes discussionCategoryName when publishing and omits it with an info log when drafting', async () => {
+    const publishInfo = vi.fn<(message: string) => void>()
+    const publishLogger: Logger = {
+      debug: vi.fn<(message: string) => void>(),
+      info: publishInfo,
+      warning: vi.fn<(error: string | Error) => void>(),
+      error: vi.fn<(error: string | Error) => void>(),
+    }
+    const published = await buildPayload({
+      config: { 'discussion-category-name': 'Announcements' },
+      input: { publish: true },
+      logger: publishLogger,
+    })
+    expect(published.draft).toBe(false)
+    expect(published.discussionCategoryName).toBe('Announcements')
+    expect(publishInfo).toHaveBeenCalledWith(
+      '  discussion_category_name:    Announcements',
+    )
+
+    const draftInfo = vi.fn<(message: string) => void>()
+    const draftLogger: Logger = {
+      debug: vi.fn<(message: string) => void>(),
+      info: draftInfo,
+      warning: vi.fn<(error: string | Error) => void>(),
+      error: vi.fn<(error: string | Error) => void>(),
+    }
+    const drafted = await buildPayload({
+      config: { 'discussion-category-name': 'Announcements' },
+      input: { publish: false },
+      logger: draftLogger,
+    })
+    expect(drafted.draft).toBe(true)
+    expect(drafted.discussionCategoryName).toBeUndefined()
+    expect(draftInfo).toHaveBeenCalledWith(
+      "Ignoring 'discussion-category-name' (\"Announcements\") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.",
+    )
+  })
 })

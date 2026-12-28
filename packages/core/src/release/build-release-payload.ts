@@ -37,7 +37,10 @@ export type BuildReleasePayloadParams = {
 }
 
 export const buildReleasePayloadWithMetadata = async (
-  params: BuildReleasePayloadParams & { targetCommitish?: string },
+  params: BuildReleasePayloadParams & {
+    targetCommitish?: string
+    suppressDraftDiscussionCategoryNotice?: boolean
+  },
 ): Promise<{
   releasePayload: ReleasePayload
   labels: string[]
@@ -142,6 +145,22 @@ export const buildReleasePayloadWithMetadata = async (
     object: { ...versionInfo, $RESOLVED_TAG: tag },
   })
 
+  const draft = !input.publish
+  const configuredDiscussionCategoryName =
+    config['discussion-category-name']?.trim() || undefined
+  const discussionCategoryName = draft
+    ? undefined
+    : configuredDiscussionCategoryName
+  if (
+    configuredDiscussionCategoryName &&
+    draft &&
+    !params.suppressDraftDiscussionCategoryNotice
+  ) {
+    logger.info(
+      `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`,
+    )
+  }
+
   const releasePayload: ReleasePayload = {
     name: renderReleaseName({
       inputName: input.name,
@@ -154,7 +173,8 @@ export const buildReleasePayloadWithMetadata = async (
     targetCommitish: await targetCommitishPromise,
     prerelease: config.prerelease,
     makeLatest: config.latest,
-    draft: !input.publish,
+    draft,
+    ...(discussionCategoryName ? { discussionCategoryName } : {}),
     resolvedVersion: versionInfo?.$RESOLVED_VERSION,
     majorVersion: versionInfo?.$RESOLVED_VERSION_MAJOR,
     minorVersion: versionInfo?.$RESOLVED_VERSION_MINOR,
@@ -173,6 +193,11 @@ export const buildReleasePayloadWithMetadata = async (
   )
   logger.info(`  prerelease:                  ${releasePayload.prerelease}`)
   logger.info(`  make_latest:                 ${releasePayload.makeLatest}`)
+  if (releasePayload.discussionCategoryName) {
+    logger.info(
+      `  discussion_category_name:    ${releasePayload.discussionCategoryName}`,
+    )
+  }
   logger.info(
     `  draft:                       ${releasePayload.draft}${!releasePayload.draft ? ' (will be published !)' : ''}`,
   )
