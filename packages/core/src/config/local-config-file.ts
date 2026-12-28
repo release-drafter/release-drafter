@@ -54,7 +54,10 @@ export class LocalConfigFileBoundaryError extends Error {
   }
 }
 
-const isWithin = (parent: string, candidate: string): boolean => {
+export const isPathWithinBase = (
+  parent: string,
+  candidate: string,
+): boolean => {
   const relativePath = relative(parent, candidate)
   return Boolean(
     relativePath &&
@@ -99,7 +102,7 @@ export const createLocalConfigFileReader =
 
       try {
         const canonicalPath = await fileSystem.realpath(path)
-        if (!isWithin(canonicalCwd, canonicalPath)) {
+        if (!isPathWithinBase(canonicalCwd, canonicalPath)) {
           throw new LocalConfigFileBoundaryError(
             'Local config path must remain within cwd.',
             'outside-cwd',

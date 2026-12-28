@@ -1,11 +1,11 @@
 import {
-  compareIssuesStably,
   type FindChangesRequest,
   type Issue,
   isEmptyTimestampWindow,
   isTimestampInWindow,
   type Logger,
 } from '@release-drafter/core'
+import { compareIssuesStably } from '@release-drafter/core/adapter'
 import { FindClosedIssuesDocument } from './types/github.graphql.generated.ts'
 import type { GraphIssue } from './types/github.ts'
 import { GRAPHQL_NODE_LIMIT_BUDGET } from './utils/graphql.ts'

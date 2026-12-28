@@ -15,12 +15,8 @@ import type {
   UpdateReleaseRequest,
   UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
-import {
-  extractLabelNames,
-  mapConcurrent,
-  noopLogger,
-  stripBranchRefPrefix,
-} from '@release-drafter/core'
+import { noopLogger, stripBranchRefPrefix } from '@release-drafter/core'
+import { extractLabelNames, mapConcurrent } from '@release-drafter/core/adapter'
 import { findGitHubClosedIssues } from './closed-issues.ts'
 import {
   backfillRecentPullRequestAssociations,

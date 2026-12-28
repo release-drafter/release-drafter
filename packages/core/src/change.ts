@@ -1,3 +1,4 @@
+import { compareOptionalTimestamps, compareTimestamps } from './timestamps.ts'
 import type {
   Change,
   Commit,
@@ -5,6 +6,8 @@ import type {
   Issue,
   PullRequest,
 } from './types.ts'
+
+export { compareOptionalTimestamps, compareTimestamps }
 
 export const pullRequestKey = (
   pullRequest: Pick<PullRequest, 'baseRepository' | 'number'>,
@@ -15,33 +18,6 @@ export const issueKey = (
   fallbackRepository?: string | null,
 ) =>
   `${(issue.repository ?? fallbackRepository ?? '').toLowerCase()}#${issue.number}`
-
-const subMillisecondRemainder = (timestamp: string): string => {
-  const match = /:\d{2}\.(\d+)/.exec(timestamp)
-  if (!match || match[1].length <= 3) return ''
-  return match[1].slice(3).replace(/0+$/, '')
-}
-
-export const compareTimestamps = (a: string, b: string): number => {
-  const aTime = Date.parse(a)
-  const bTime = Date.parse(b)
-  if (Number.isFinite(aTime) && Number.isFinite(bTime)) {
-    if (aTime !== bTime) return aTime - bTime
-    const aSubMs = subMillisecondRemainder(a)
-    const bSubMs = subMillisecondRemainder(b)
-    return aSubMs === bSubMs ? 0 : aSubMs < bSubMs ? -1 : 1
-  }
-  return a === b ? 0 : a < b ? -1 : 1
-}
-
-export const compareOptionalTimestamps = (
-  left: string | null | undefined,
-  right: string | null | undefined,
-): number => {
-  if (left && right) return compareTimestamps(left, right)
-  if (!left && !right) return 0
-  return left ? 1 : -1
-}
 
 export const comparePullRequestsByMergeOrder = (
   a: Pick<PullRequest, 'mergedAt' | 'number'>,

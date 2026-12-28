@@ -1,5 +1,5 @@
 import type { FindChangesRequest, Logger } from '@release-drafter/core'
-import { mapConcurrent } from '@release-drafter/core'
+import { mapConcurrent } from '@release-drafter/core/adapter'
 import { FindPullRequestStackDocument } from './types/github.graphql.generated.ts'
 import type { GraphPullRequest } from './types/github.ts'
 import {

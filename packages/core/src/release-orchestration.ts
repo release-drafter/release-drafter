@@ -1,4 +1,4 @@
-import { stripTagRefPrefix } from './adapter/refs.ts'
+import { stripTagRefPrefix } from './refs.ts'
 import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import { buildReleasePayloadWithMetadata } from './release/build-release-payload.ts'

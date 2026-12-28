@@ -17,6 +17,11 @@ const categoryMigrationDocumentationUrl =
 const withMigrationDocumentationLink = (message: string) =>
   `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`
 
+export const mergeSingularAndPlural = <T>(
+  plural: readonly T[] | undefined,
+  singular: T | undefined,
+): T[] => [...(plural ?? []), ...(singular !== undefined ? [singular] : [])]
+
 const normalizeConventional = (
   conventional: ChangeConditionConfig['conventional'],
   logger: Logger,
@@ -29,14 +34,8 @@ const normalizeConventional = (
     return { types: [], scopes: [], breaking: undefined }
   }
 
-  const types = [
-    ...(conventional.types || []),
-    ...(conventional.type ? [conventional.type] : []),
-  ]
-  const scopes = [
-    ...(conventional.scopes || []),
-    ...(conventional.scope ? [conventional.scope] : []),
-  ]
+  const types = mergeSingularAndPlural(conventional.types, conventional.type)
+  const scopes = mergeSingularAndPlural(conventional.scopes, conventional.scope)
   const breaking = conventional.breaking
 
   if (types.length === 0 && scopes.length === 0 && breaking === undefined) {
@@ -81,9 +80,7 @@ export function parseCategories(
   >,
   logger: Logger,
 ) {
-  const _categories = structuredClone(categories.categories ?? [])
-
-  const parsedCategories = _categories.map((cat) => {
+  const parsedCategories = (categories.categories ?? []).map((cat) => {
     const {
       // Deprecated fields
       labels,
@@ -107,7 +104,7 @@ export function parseCategories(
       rawSemverIncrement ?? categorySchemaDefaults['semver-increment']
     const exclusive = rawExclusive ?? categorySchemaDefaults.exclusive
 
-    const deprecatedLabels = [...(labels || []), ...(label ? [label] : [])]
+    const deprecatedLabels = mergeSingularAndPlural(labels, label)
 
     if (deprecatedLabels.length > 0) {
       logger.warning(
@@ -144,10 +141,7 @@ export function parseCategories(
           logger,
         )
         const changeTypes = [
-          ...new Set([
-            ...(rawChangeTypes ?? []),
-            ...(changeType ? [changeType] : []),
-          ]),
+          ...new Set(mergeSingularAndPlural(rawChangeTypes, changeType)),
         ]
 
         // Deprecated category-level labels are shorthand for adding the same
@@ -163,16 +157,15 @@ export function parseCategories(
           'paths-mode':
             condition['paths-mode'] ??
             changeConditionSchemaDefaults['paths-mode'],
-          paths: [...(condition.paths || []), ...(path ? [path] : [])],
+          paths: mergeSingularAndPlural(condition.paths, path),
           labels: [
             ...deprecatedLabels,
-            ...(condition.labels || []),
-            ...(label ? [label] : []),
+            ...mergeSingularAndPlural(condition.labels, label),
           ],
-          'exclude-labels': [
-            ...(condition['exclude-labels'] || []),
-            ...(excludeLabel ? [excludeLabel] : []),
-          ],
+          'exclude-labels': mergeSingularAndPlural(
+            condition['exclude-labels'],
+            excludeLabel,
+          ),
           ...(changeTypes.length > 0 ? { 'change-types': changeTypes } : {}),
           ...(normalizedConventional
             ? { conventional: normalizedConventional }

@@ -3,9 +3,9 @@ import {
   type FindChangesRequest,
   formatErrorMessage,
   type Logger,
-  mapConcurrent,
   type Repository,
 } from '@release-drafter/core'
+import { mapConcurrent } from '@release-drafter/core/adapter'
 import type { GraphPullRequest } from './types/github.ts'
 import { chunkItems } from './utils/graphql.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'

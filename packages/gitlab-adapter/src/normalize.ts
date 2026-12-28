@@ -1,12 +1,12 @@
 import {
   type Commit,
-  extractLabelNames,
   type FindChangesRequest,
   type Issue,
   type PullRequest,
   type Release,
   trimTrailingSlashes,
 } from '@release-drafter/core'
+import { extractLabelNames } from '@release-drafter/core/adapter'
 import type {
   GitLabCommit,
   GitLabIssue,

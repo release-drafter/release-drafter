@@ -1,8 +1,5 @@
-import {
-  decodeBase64Content,
-  formatErrorMessage,
-  stripBranchRefPrefix,
-} from '@release-drafter/core'
+import { formatErrorMessage, stripBranchRefPrefix } from '@release-drafter/core'
+import { decodeBase64Content } from '@release-drafter/core/adapter'
 import type { RepositoryConfigRequest } from './types/github.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
 

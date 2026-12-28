@@ -1,12 +1,14 @@
 import { compareVersions } from 'compare-versions'
 import { coerce, normalizeRange, satisfies } from 'verkit'
-import { stripBranchRefPrefix, stripTagPrefix } from '../adapter/refs.ts'
 import type { Logger } from '../ports.ts'
+import { stripBranchRefPrefix } from '../refs.ts'
+import { parseTimestampMs } from '../timestamps.ts'
 import type {
   PreviousReleaseConfig,
   PreviousReleases,
   Release,
 } from '../types.ts'
+import { stripTagPrefix } from './version-descriptor.ts'
 
 const compareCodeUnitsDesc = (first: string, second: string): number =>
   first === second ? 0 : first > second ? -1 : 1
@@ -28,14 +30,16 @@ const compareReleaseIdsDesc = (
 
 const sortDraftReleases = (releases: Release[]): Release[] =>
   [...releases].sort((first, second) => {
-    const firstCreatedAt = Date.parse(first.createdAt ?? '')
-    const secondCreatedAt = Date.parse(second.createdAt ?? '')
-    const firstHasCreatedAt = Number.isFinite(firstCreatedAt)
-    const secondHasCreatedAt = Number.isFinite(secondCreatedAt)
-    if (firstHasCreatedAt !== secondHasCreatedAt) {
-      return secondHasCreatedAt ? 1 : -1
+    const firstCreatedAt = parseTimestampMs(first.createdAt)
+    const secondCreatedAt = parseTimestampMs(second.createdAt)
+    if ((firstCreatedAt !== undefined) !== (secondCreatedAt !== undefined)) {
+      return secondCreatedAt !== undefined ? 1 : -1
     }
-    if (firstHasCreatedAt && firstCreatedAt !== secondCreatedAt) {
+    if (
+      firstCreatedAt !== undefined &&
+      secondCreatedAt !== undefined &&
+      firstCreatedAt !== secondCreatedAt
+    ) {
       return secondCreatedAt - firstCreatedAt
     }
 
@@ -57,11 +61,11 @@ const sortReleases = (params: { releases: Release[]; tagPrefix?: string }) => {
       )
       if (semverOrder !== 0) return semverOrder
     } catch {
-      const firstCreatedAt = new Date(first.createdAt ?? '').getTime()
-      const secondCreatedAt = new Date(second.createdAt ?? '').getTime()
+      const firstCreatedAt = parseTimestampMs(first.createdAt)
+      const secondCreatedAt = parseTimestampMs(second.createdAt)
       if (
-        Number.isFinite(firstCreatedAt) &&
-        Number.isFinite(secondCreatedAt) &&
+        firstCreatedAt !== undefined &&
+        secondCreatedAt !== undefined &&
         firstCreatedAt !== secondCreatedAt
       ) {
         return firstCreatedAt - secondCreatedAt

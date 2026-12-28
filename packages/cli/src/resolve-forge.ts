@@ -2,6 +2,7 @@ import type {
   ForgeAdapter,
   PullRequestReader,
   Repository,
+  RepositoryConfigReader,
 } from '@release-drafter/core'
 import { trimTrailingSlashes } from '@release-drafter/core'
 import { ForgejoAdapter } from '@release-drafter/forgejo-adapter'
@@ -21,14 +22,8 @@ export class UsageError extends Error {}
 export type ForgeName = 'github' | 'gitea' | 'forgejo' | 'gitlab'
 
 export type CliAdapter = ForgeAdapter &
-  PullRequestReader & {
-    getDefaultBranch(repository: Repository): Promise<string>
-    getRepositoryConfig(options: {
-      repository: Repository
-      path: string
-      ref?: string
-    }): Promise<string>
-  }
+  PullRequestReader &
+  RepositoryConfigReader
 
 export type AdapterOptions =
   | GitHubAdapterOptions

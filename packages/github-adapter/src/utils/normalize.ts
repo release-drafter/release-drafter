@@ -1,12 +1,12 @@
-import {
-  type Commit,
-  type CommitAuthor,
-  extractLabelNames,
-  type Issue,
-  type PullRequest,
-  type Release,
-  type ReleaseAuthor,
+import type {
+  Commit,
+  CommitAuthor,
+  Issue,
+  PullRequest,
+  Release,
+  ReleaseAuthor,
 } from '@release-drafter/core'
+import { extractLabelNames } from '@release-drafter/core/adapter'
 import type {
   GraphCommit,
   GraphIssue,

@@ -1,4 +1,4 @@
-import { trimTrailingSlashes } from '../adapter/refs.ts'
+import { trimTrailingSlashes } from '../refs.ts'
 import {
   type CategoryEvaluation,
   filterChangesByPreCategories,

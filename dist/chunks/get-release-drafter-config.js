@@ -1,4 +1,4 @@
-import { $ as failsBranches, At as parseRegexLiteral, B as held, H as unionmzsp1a11bklzeAllows, I as intersectionjwoce80uu70f1Allows, J as checkHeld, K as checkDigest, Kt as info, L as intersectionovbqhc0t5nbksAllows, Q as failsAt, R as intersection5et56k08qt8isAllows, Tt as silentCtx, U as hole1rmk9hu1qbyv9h, V as create1vh395w0jelxgl, _t as failsVal, at as siteOf, et as failsIn, gt as describePredicate, jt as stringToRegex, kt as createPathMatcher, lt as Issues, n as ConfigError, nt as failsListed, r as describeConfigTarget, rt as failsWith, t as composeConfigGet, tt as failsKeyWith, ut as ThrownIssues, yt as listedIssue, z as plainObject, zt as formatErrorMessage } from "./config.js";
+import { $ as intersectionovbqhc0t5nbksAllows, Et as ThrownIssues, Ft as listedIssue, G as describeTarget, Gt as createPathMatcher, Jt as stringToRegex, Kt as createLabelMatcher, Mt as describePredicate, Nt as failsVal, Q as intersectionjwoce80uu70f1Allows, Qt as info, Tt as Issues, U as parseCategories, Vt as silentCtx, W as ConfigLoadError, Yt as stringToStatelessRegex, Z as applyConfigDefaults, _t as failsKeyWith, at as hole1rmk9hu1qbyv9h, ct as checkDigest, et as intersection5et56k08qt8isAllows, gt as failsIn, ht as failsBranches, it as unionmzsp1a11bklzeAllows, mt as failsAt, n as ConfigError, qt as validateConfigLabelPatterns, r as describeConfigTarget, rt as create1vh395w0jelxgl, t as composeConfigGet, tt as plainObject, ut as checkHeld, vt as failsListed, xt as siteOf, yt as failsWith } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function joinOr(parts) {
@@ -231,18 +231,44 @@ var CommitParser = class {
 		for (; this.isLineAvailable();) this.parseMeta(), this.parseNotes() ? isBody = !1 : this.parseBodyAndFooter(isBody) || (isBody = !1);
 		return this.parseBreakingHeader(), this.parseMentions(input), this.parseRevert(input), this.cleanupCommit(), commit;
 	}
-}, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository ?? ""}#${pullRequest.number}`, issueKey = (issue, fallbackRepository) => `${(issue.repository ?? fallbackRepository ?? "").toLowerCase()}#${issue.number}`, subMillisecondRemainder = (timestamp) => {
+}, subMillisecondRemainder = (timestamp) => {
 	let match = /:\d{2}\.(\d+)/.exec(timestamp);
 	return !match || match[1].length <= 3 ? "" : match[1].slice(3).replace(/0+$/, "");
+}, parseTimestampMs = (timestamp) => {
+	if (!timestamp) return;
+	let ms = Date.parse(timestamp);
+	return Number.isFinite(ms) ? ms : void 0;
 }, compareTimestamps = (a, b) => {
-	let aTime = Date.parse(a), bTime = Date.parse(b);
-	if (Number.isFinite(aTime) && Number.isFinite(bTime)) {
+	let aTime = parseTimestampMs(a), bTime = parseTimestampMs(b);
+	if (aTime !== void 0 && bTime !== void 0) {
 		if (aTime !== bTime) return aTime - bTime;
 		let aSubMs = subMillisecondRemainder(a), bSubMs = subMillisecondRemainder(b);
 		return aSubMs === bSubMs ? 0 : aSubMs < bSubMs ? -1 : 1;
 	}
 	return a === b ? 0 : a < b ? -1 : 1;
-}, compareOptionalTimestamps = (left, right) => left && right ? compareTimestamps(left, right) : !left && !right ? 0 : left ? 1 : -1, comparePullRequestsByMergeOrder = (a, b) => compareOptionalTimestamps(a.mergedAt, b.mergedAt) || a.number - b.number, pullRequestsForChange = (change) => change.type === "pull-request" ? [change.pullRequest] : change.type === "issue" ? change.pullRequests : [], latestPullRequestMergedAt = (pullRequests) => {
+}, compareOptionalTimestamps = (left, right) => left && right ? compareTimestamps(left, right) : !left && !right ? 0 : left ? 1 : -1, isTimestampInWindow = (timestamp, window) => {
+	let valueMs = parseTimestampMs(timestamp);
+	if (valueMs === void 0) return !1;
+	if (window.since !== void 0) {
+		let sinceMs = parseTimestampMs(window.since);
+		if (sinceMs === void 0 || valueMs <= sinceMs) return !1;
+	}
+	if (window.until !== void 0) {
+		let untilMs = parseTimestampMs(window.until);
+		if (untilMs === void 0 || valueMs > untilMs) return !1;
+	}
+	return !0;
+}, isEmptyTimestampWindow = (window) => {
+	if (window.since !== void 0) {
+		let sinceMs = parseTimestampMs(window.since);
+		if (sinceMs === void 0) return !0;
+		if (window.until !== void 0) {
+			let untilMs = parseTimestampMs(window.until);
+			if (untilMs === void 0 || untilMs <= sinceMs) return !0;
+		}
+	} else if (window.until !== void 0 && parseTimestampMs(window.until) === void 0) return !0;
+	return !1;
+}, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository ?? ""}#${pullRequest.number}`, issueKey = (issue, fallbackRepository) => `${(issue.repository ?? fallbackRepository ?? "").toLowerCase()}#${issue.number}`, comparePullRequestsByMergeOrder = (a, b) => compareOptionalTimestamps(a.mergedAt, b.mergedAt) || a.number - b.number, pullRequestsForChange = (change) => change.type === "pull-request" ? [change.pullRequest] : change.type === "issue" ? change.pullRequests : [], latestPullRequestMergedAt = (pullRequests) => {
 	let latest;
 	for (let pullRequest of pullRequests) pullRequest.mergedAt && (!latest || compareTimestamps(pullRequest.mergedAt, latest) > 0) && (latest = pullRequest.mergedAt);
 	return latest;
@@ -293,54 +319,6 @@ var CommitParser = class {
 	if (author?.login) return `login:${author.login.toLowerCase()}`;
 	if (author?.email) return `email:${author.email.toLowerCase()}`;
 	if (author?.name) return `name:${author.name}`;
-}, createLabelMatcher = (pattern) => {
-	let literal = parseRegexLiteral(pattern);
-	if (literal) {
-		let flags = literal.flags.replace(/[gy]/g, ""), regex;
-		try {
-			regex = new RegExp(literal.source, flags);
-		} catch (error) {
-			throw Error(`Invalid label regular expression "${pattern}": ${formatErrorMessage(error)}`, { cause: error });
-		}
-		return (label) => regex.test(label);
-	}
-	if (pattern.includes("*")) {
-		let source = pattern.replace(/\*+/g, "*").split("*").map((segment) => RegExp.escape(segment)).join(".*"), regex = RegExp(`^${source}$`, "s");
-		return (label) => regex.test(label);
-	}
-	return (label) => label === pattern;
-}, collectLabelPatternError = (errors, fieldPath, pattern) => {
-	try {
-		createLabelMatcher(pattern);
-	} catch (error) {
-		errors.push(`${fieldPath}: ${formatErrorMessage(error)}`);
-	}
-}, collectLabelPatternList = (errors, fieldPath, patterns) => {
-	patterns?.forEach((pattern, index) => {
-		collectLabelPatternError(errors, `${fieldPath}[${index}]`, pattern);
-	});
-}, validateConfigLabelPatterns = (config) => {
-	let errors = [];
-	config.categories?.forEach((category, categoryIndex) => {
-		let prefix = `categories[${categoryIndex}]`;
-		category.label !== void 0 && collectLabelPatternError(errors, `${prefix}.label`, category.label), collectLabelPatternList(errors, `${prefix}.labels`, category.labels);
-		let when = category.when;
-		if (!when) return;
-		let conditions = Array.isArray(when) ? when.map((condition, whenIndex) => ({
-			condition,
-			path: `${prefix}.when[${whenIndex}]`
-		})) : [{
-			condition: when,
-			path: `${prefix}.when`
-		}];
-		for (let { condition, path } of conditions) condition.label !== void 0 && collectLabelPatternError(errors, `${path}.label`, condition.label), collectLabelPatternList(errors, `${path}.labels`, condition.labels), condition["exclude-label"] !== void 0 && collectLabelPatternError(errors, `${path}.exclude-label`, condition["exclude-label"]), collectLabelPatternList(errors, `${path}.exclude-labels`, condition["exclude-labels"]);
-	}), collectLabelPatternList(errors, "exclude-labels", config["exclude-labels"]), collectLabelPatternList(errors, "include-labels", config["include-labels"]);
-	for (let increment of [
-		"major",
-		"minor",
-		"patch"
-	]) collectLabelPatternList(errors, `version-resolver.${increment}.labels`, config["version-resolver"]?.[increment]?.labels);
-	return errors;
 }, conventionalParser = new CommitParser({
 	headerPattern: /^(\w*)(?:\((.*)\))?!?: (.*)$/,
 	breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/
@@ -607,126 +585,17 @@ var CommitParser = class {
 }, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
-}, created9 = create1vh395w0jelxgl(intersection1hdj7kw07nmp3yAllows, intersection1hdj7kw07nmp3yApply), factory4 = (p0, p1, p2, p3) => (checkHeld(p0), checkHeld(p1), checkHeld(p2), checkDigest(p3, "uj7l3sfgmv"), created9), conventionalObjectSchema = held(create1vh395w0jelxgl(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), plainObject), conventionalObjectDefaults = {
-	types: [],
-	scopes: []
-}, changeConditionSchema = held(create1vh395w0jelxgl(intersectionow2dlu0h9hw3hAllows, intersectionow2dlu0h9hw3hApply), plainObject, conventionalObjectSchema), changeConditionSchemaDefaults = {
-	labels: [],
-	"labels-mode": "any",
-	"exclude-labels": [],
-	"exclude-labels-mode": "any",
-	paths: [],
-	"paths-mode": "any"
-}, categorySchema = held(create1vh395w0jelxgl(intersectionlg52om1gq634aAllows, intersectionlg52om1gq634aApply), plainObject, changeConditionSchema), categorySchemaDefaults = {
-	type: "changelog",
-	exclusive: !1,
-	"collapse-after": -1,
-	"semver-increment": "patch",
-	labels: [],
-	when: []
-}, versionResolverSchema = held(create1vh395w0jelxgl(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), plainObject), versionResolverDefaults = {
-	major: { labels: [] },
-	minor: { labels: [] },
-	patch: { labels: [] },
-	default: "patch"
-}, configSchema = factory4(plainObject, categorySchema, versionResolverSchema, commonConfigDefinition), configSchemaDefaults = {
-	"include-commits": !1,
-	"use-linked-issues": !1,
-	"include-issues": !1,
-	"change-template": "* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS",
-	"change-author-template": "$AUTHOR_MENTION",
-	"change-authors-exclude-bots": !1,
-	"change-authors-exclude-merge-commits": !1,
-	"change-authors-separator": ", ",
-	"no-changes-template": "* No changes",
-	"version-template": "$MAJOR.$MINOR.$PATCH$PRERELEASE",
-	"exclude-labels": [],
-	"include-labels": [],
-	"include-paths": [],
-	"exclude-paths": [],
-	"exclude-contributors": [],
-	"new-contributor-template": "* $AUTHOR_MENTION made their first contribution in $CHANGE_REFERENCE",
-	"no-new-contributor-template": "* No new contributors",
-	"no-contributors-template": "No contributors",
-	"sort-by": "date",
-	"sort-direction": "descending",
-	"filter-by-commitish": !1,
-	"pull-request-limit": 5,
-	"history-limit": 15,
-	replacers: [],
-	"group-changes": [],
-	categories: [],
-	"version-resolver": versionResolverDefaults,
-	"category-template": "## $TITLE",
-	template: "",
-	"preserve-manual-content": !1
-}, applyConditionDefaults = (condition) => {
-	let { conventional, ...rest } = condition;
-	return {
-		...rest,
-		...conventional === void 0 ? {} : { conventional: conventional === !0 || {
-			...conventional,
-			types: [...conventional.types ?? conventionalObjectDefaults.types],
-			scopes: [...conventional.scopes ?? conventionalObjectDefaults.scopes]
-		} },
-		labels: [...condition.labels ?? changeConditionSchemaDefaults.labels],
-		"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
-		"exclude-labels": [...condition["exclude-labels"] ?? changeConditionSchemaDefaults["exclude-labels"]],
-		"exclude-labels-mode": condition["exclude-labels-mode"] ?? changeConditionSchemaDefaults["exclude-labels-mode"],
-		paths: [...condition.paths ?? changeConditionSchemaDefaults.paths],
-		"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"]
-	};
-}, applyCategoryDefaults = (category) => {
-	let rawWhen = category.when, when = rawWhen === void 0 ? [] : (Array.isArray(rawWhen) ? rawWhen : [rawWhen]).map(applyConditionDefaults);
-	return {
-		...category,
-		type: category.type ?? categorySchemaDefaults.type,
-		exclusive: category.exclusive ?? categorySchemaDefaults.exclusive,
-		"collapse-after": category["collapse-after"] ?? categorySchemaDefaults["collapse-after"],
-		"semver-increment": category["semver-increment"] ?? categorySchemaDefaults["semver-increment"],
-		labels: [...category.labels ?? categorySchemaDefaults.labels],
-		when
-	};
-}, applyConfigDefaults = (raw) => {
-	let versionResolver = raw["version-resolver"];
-	return {
-		...raw,
-		"include-commits": raw["include-commits"] ?? configSchemaDefaults["include-commits"],
-		"use-linked-issues": raw["use-linked-issues"] ?? configSchemaDefaults["use-linked-issues"],
-		"include-issues": raw["include-issues"] ?? configSchemaDefaults["include-issues"],
-		"change-template": raw["change-template"] ?? configSchemaDefaults["change-template"],
-		"change-author-template": raw["change-author-template"] ?? configSchemaDefaults["change-author-template"],
-		"change-authors-exclude-bots": raw["change-authors-exclude-bots"] ?? configSchemaDefaults["change-authors-exclude-bots"],
-		"change-authors-exclude-merge-commits": raw["change-authors-exclude-merge-commits"] ?? configSchemaDefaults["change-authors-exclude-merge-commits"],
-		"change-authors-separator": raw["change-authors-separator"] ?? configSchemaDefaults["change-authors-separator"],
-		"no-changes-template": raw["no-changes-template"] ?? configSchemaDefaults["no-changes-template"],
-		"version-template": raw["version-template"] ?? configSchemaDefaults["version-template"],
-		"exclude-labels": [...raw["exclude-labels"] ?? configSchemaDefaults["exclude-labels"]],
-		"include-labels": [...raw["include-labels"] ?? configSchemaDefaults["include-labels"]],
-		"include-paths": [...raw["include-paths"] ?? configSchemaDefaults["include-paths"]],
-		"exclude-paths": [...raw["exclude-paths"] ?? configSchemaDefaults["exclude-paths"]],
-		"exclude-contributors": [...raw["exclude-contributors"] ?? configSchemaDefaults["exclude-contributors"]],
-		"new-contributor-template": raw["new-contributor-template"] ?? configSchemaDefaults["new-contributor-template"],
-		"no-new-contributor-template": raw["no-new-contributor-template"] ?? configSchemaDefaults["no-new-contributor-template"],
-		"no-contributors-template": raw["no-contributors-template"] ?? configSchemaDefaults["no-contributors-template"],
-		"sort-by": raw["sort-by"] ?? configSchemaDefaults["sort-by"],
-		"sort-direction": raw["sort-direction"] ?? configSchemaDefaults["sort-direction"],
-		"filter-by-commitish": raw["filter-by-commitish"] ?? configSchemaDefaults["filter-by-commitish"],
-		"pull-request-limit": raw["pull-request-limit"] ?? configSchemaDefaults["pull-request-limit"],
-		"history-limit": raw["history-limit"] ?? configSchemaDefaults["history-limit"],
-		replacers: (raw.replacers ?? configSchemaDefaults.replacers).map((replacer) => ({ ...replacer })),
-		"group-changes": (raw["group-changes"] ?? configSchemaDefaults["group-changes"]).map((group) => ({ ...group })),
-		categories: (raw.categories ?? []).map(applyCategoryDefaults),
-		"version-resolver": {
-			major: { labels: [...versionResolver?.major?.labels ?? versionResolverDefaults.major.labels] },
-			minor: { labels: [...versionResolver?.minor?.labels ?? versionResolverDefaults.minor.labels] },
-			patch: { labels: [...versionResolver?.patch?.labels ?? versionResolverDefaults.patch.labels] },
-			default: versionResolver?.default ?? versionResolverDefaults.default
-		},
-		"category-template": raw["category-template"] ?? configSchemaDefaults["category-template"],
-		template: raw.template ?? configSchemaDefaults.template,
-		"preserve-manual-content": raw["preserve-manual-content"] ?? configSchemaDefaults["preserve-manual-content"]
-	};
+}, created0 = create1vh395w0jelxgl(intersectiontoefef1mt9ck6Allows, intersectiontoefef1mt9ck6Apply), created1 = create1vh395w0jelxgl(intersectionow2dlu0h9hw3hAllows, intersectionow2dlu0h9hw3hApply), created2 = create1vh395w0jelxgl(intersectionlg52om1gq634aAllows, intersectionlg52om1gq634aApply), created8 = create1vh395w0jelxgl(intersection1acieqv0ntbzruAllows, intersection1acieqv0ntbzruApply), created9 = create1vh395w0jelxgl(intersection1hdj7kw07nmp3yAllows, intersection1hdj7kw07nmp3yApply), factory0 = (p0) => (checkHeld(p0), created0), factory1 = (p0, p1) => (checkHeld(p1), checkHeld(p0), created1), factory2 = (p0, p1) => (checkHeld(p1), checkHeld(p0), created2), factory3 = (p0) => (checkHeld(p0), created8), factory4 = (p0, p1, p2, p3) => (checkHeld(p1), checkHeld(p2), checkHeld(p0), checkDigest(p3, "uj7l3sfgmv"), created9), conventionalObjectSchema = factory0(plainObject), changeConditionSchema = factory1(plainObject, conventionalObjectSchema), categorySchema = factory2(plainObject, changeConditionSchema), versionResolverSchema = factory3(plainObject), configSchema = factory4(plainObject, categorySchema, versionResolverSchema, commonConfigDefinition), validateDrafterConfig = (rawConfig, targets = []) => {
+	let location = targets.length > 0 ? ` rooted at ${describeTarget(targets[0])}` : "", parsed = configSchema(rawConfig);
+	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
+${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
+	let labelPatternErrors = validateConfigLabelPatterns(parsed);
+	if (labelPatternErrors.length > 0) {
+		let summary = labelPatternErrors.join("\n");
+		throw new ConfigLoadError(`Invalid merged config${location}:
+${summary}`, "schema", targets, void 0, summary);
+	}
+	return applyConfigDefaults(parsed);
 }, LETTER_DASH_NUMBER = "[a-zA-Z0-9-]", NUMERIC_IDENTIFIER = String.raw`0|[1-9]\d*`, NUMERIC_IDENTIFIER_LOOSE = String.raw`\d+`, NON_NUMERIC_IDENTIFIER = String.raw`\d*[a-zA-Z-]${LETTER_DASH_NUMBER}*`, MAIN_VERSION = String.raw`(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})\.(${NUMERIC_IDENTIFIER})`, MAIN_VERSION_LOOSE = String.raw`(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})\.(${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE_IDENTIFIER = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER})`, PRERELEASE_IDENTIFIER_LOOSE = `(?:${NON_NUMERIC_IDENTIFIER}|${NUMERIC_IDENTIFIER_LOOSE})`, PRERELEASE = String.raw`(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))`, PRERELEASE_LOOSE = String.raw`(?:-?(${PRERELEASE_IDENTIFIER_LOOSE}(?:\.${PRERELEASE_IDENTIFIER_LOOSE})*))`, BUILD_IDENTIFIER = `${LETTER_DASH_NUMBER}+`, BUILD = String.raw`(?:\+(${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*))`, FULL_PLAIN = `v?${MAIN_VERSION}${PRERELEASE}?${BUILD}?`, LOOSE_PLAIN = String.raw`[v=\s]*${MAIN_VERSION_LOOSE}${PRERELEASE_LOOSE}?${BUILD}?`, GREATER_LESS_THAN = "((?:<|>)?=?)", XRANGE_IDENTIFIER = String.raw`${NUMERIC_IDENTIFIER}|x|X|\*`, XRANGE_IDENTIFIER_LOOSE = String.raw`${NUMERIC_IDENTIFIER_LOOSE}|x|X|\*`, XRANGE_PLAIN = String.raw`[v=\s]*(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:\.(${XRANGE_IDENTIFIER})(?:${PRERELEASE})?${BUILD}?)?)?`, XRANGE_PLAIN_LOOSE = String.raw`[v=\s]*(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:\.(${XRANGE_IDENTIFIER_LOOSE})(?:${PRERELEASE_LOOSE})?${BUILD}?)?)?`, LONE_TILDE = "(?:~>?)", LONE_CARET = String.raw`(?:\^)`, COERCE_PLAIN = String.raw`(^|[^\d])(\d{1,${16}})(?:\.(\d{1,${16}}))?(?:\.(\d{1,${16}}))?`, COERCE = String.raw`${COERCE_PLAIN}(?:$|[^\d])`, COERCE_FULL = String.raw`${COERCE_PLAIN}(?:${PRERELEASE})?(?:${BUILD})?(?:$|[^\d])`;
 function makeSafeRegexSource(source) {
 	let replacements = [
@@ -926,137 +795,13 @@ function satisfies(version, range, options = {}) {
 		return parsed ? testParsedRange(range, parsed) : !1;
 	}(parsed, version) : !1;
 }
-// packages/core/src/config/parse-categories.ts
-var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558", withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`, normalizeConventional = (conventional, logger) => {
-	if (!conventional) return;
-	if (conventional === !0) return {
-		types: [],
-		scopes: [],
-		breaking: void 0
-	};
-	let types = [...conventional.types || [], ...conventional.type ? [conventional.type] : []], scopes = [...conventional.scopes || [], ...conventional.scope ? [conventional.scope] : []], breaking = conventional.breaking;
-	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
-		types,
-		scopes,
-		breaking
-	};
-};
-function parseCategories(categories, deprecatedConfig, logger) {
-	let parsedCategories = structuredClone(categories.categories ?? []).map((cat) => {
-		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = [...labels || [], ...label ? [label] : []];
-		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
-		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
-			let { path, label, "exclude-label": excludeLabel, conventional, "change-type": changeType, "change-types": rawChangeTypes, ..._cond } = condition, normalizedConventional = normalizeConventional(conventional, logger), changeTypes = [...new Set([...rawChangeTypes ?? [], ...changeType ? [changeType] : []])];
-			return {
-				..._cond,
-				"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
-				"exclude-labels-mode": condition["exclude-labels-mode"] ?? changeConditionSchemaDefaults["exclude-labels-mode"],
-				"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"],
-				paths: [...condition.paths || [], ...path ? [path] : []],
-				labels: [
-					...deprecatedLabels,
-					...condition.labels || [],
-					...label ? [label] : []
-				],
-				"exclude-labels": [...condition["exclude-labels"] || [], ...excludeLabel ? [excludeLabel] : []],
-				...changeTypes.length > 0 ? { "change-types": changeTypes } : {},
-				...normalizedConventional ? { conventional: normalizedConventional } : {}
-			};
-		}).filter((condition) => condition.paths.length > 0 || condition.labels.length > 0 || condition["exclude-labels"].length > 0 || !!condition.conventional || (condition["change-types"]?.length ?? 0) > 0), categoryType = _cat.type ?? categorySchemaDefaults.type;
-		switch (categoryType) {
-			case "changelog": return {
-				type: "changelog",
-				when: parsedWhenConditions,
-				"collapse-after": collapseAfter,
-				"semver-increment": semverIncrement,
-				exclusive,
-				title
-			};
-			case "version-resolver": return title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), {
-				type: "version-resolver",
-				when: parsedWhenConditions,
-				"semver-increment": semverIncrement,
-				exclusive
-			};
-			case "pre-exclude":
-			case "pre-include":
-				if (title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), exclusive) throw Error(`"exclusive" can only be set on categories of type "changelog" or "version-resolver"; it cannot be used on category of type "${categoryType}".`);
-				return semverIncrement !== "patch" && logger.warning(`"semver-increment" "${semverIncrement}" ignored for category of type "${categoryType}"`), {
-					type: categoryType,
-					when: parsedWhenConditions
-				};
-			default: throw Error(`Unsupported category type: ${String(categoryType)}`);
-		}
-	});
-	for (let { type, labelsKey, pathsKey } of [{
-		type: "pre-exclude",
-		labelsKey: "exclude-labels",
-		pathsKey: "exclude-paths"
-	}, {
-		type: "pre-include",
-		labelsKey: "include-labels",
-		pathsKey: "include-paths"
-	}]) {
-		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
-		if (labels.length !== 0 || paths.length !== 0) {
-			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
-			parsedCategories.push({
-				type,
-				when: [{
-					labels,
-					"labels-mode": "any",
-					"exclude-labels": [],
-					"exclude-labels-mode": "any",
-					paths,
-					"paths-mode": "any"
-				}]
-			});
-		}
-	}
-	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
-	if (versionResolverDefault !== versionResolverDefaults.default) {
-		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
-		parsedCategories.push({
-			type: "version-resolver",
-			"semver-increment": versionResolverDefault,
-			when: [],
-			exclusive: !1
-		});
-	}
-	for (let increment of [
-		"major",
-		"minor",
-		"patch"
-	]) {
-		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
-		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
-			type: "version-resolver",
-			"semver-increment": increment,
-			when: [{
-				labels,
-				"labels-mode": "any",
-				"exclude-labels": [],
-				"exclude-labels-mode": "any",
-				paths: [],
-				"paths-mode": "any"
-			}],
-			exclusive: !1
-		}));
-	}
-	for (let category of parsedCategories) for (let condition of category.when) {
-		for (let label of condition.labels) createLabelMatcher(label);
-		for (let label of condition["exclude-labels"]) createLabelMatcher(label);
-	}
-	return parsedCategories;
-}
 // packages/core/src/config/parse-group-changes.ts
 var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.test(name), parseGroupChanges = (params) => {
 	let { groupChanges, logger } = params;
 	return groupChanges.flatMap((groupChange) => {
 		let pattern;
 		try {
-			let converted = stringToRegex(groupChange.pattern);
-			pattern = new RegExp(converted.source, converted.flags.replace(/[gy]/g, ""));
+			pattern = stringToStatelessRegex(groupChange.pattern);
 		} catch {
 			return logger.warning(`Bad group-changes pattern: '${groupChange.pattern}'`), [];
 		}
@@ -1156,12 +901,11 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		let remotePath = `${repo.owner}/${repo.repo}/${filepath}${ref ? `@${ref}` : ""}`, location = scheme === "file" ? `locally from "${filepath}"` : `from "${remotePath}"${ref ? "" : " on the default branch"}`;
 		info(`Config fetched ${location}.`);
 	});
-	let result = configSchema(config);
-	if (result instanceof Issues) throw new ConfigError(`Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(", ")}:
-${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
-	let labelPatternErrors = validateConfigLabelPatterns(result);
-	if (labelPatternErrors.length > 0) throw new ConfigError(`Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(", ")}:
-${labelPatternErrors.join("\n")}`, contexts);
-	return applyConfigDefaults(result);
+	try {
+		return validateDrafterConfig(config);
+	} catch (error) {
+		throw error instanceof ConfigLoadError && error.kind === "schema" ? new ConfigError(`Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(", ")}:
+${error.detail ?? error.message}`, contexts, void 0, error.cause === void 0 ? void 0 : { cause: error.cause }) : error;
+	}
 };
-export { changeUrl as A, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, issueKey as F, pullRequestKey as I, pullRequestsForChange as L, commitAuthors as M, compareOptionalTimestamps as N, changeReference as O, comparePullRequestsByMergeOrder as P, splitCommitMessage as R, isIncludedByPreCategories as S, semverIncrementPriority as T, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthorKey as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y };
+export { changeUrl as A, isTimestampInWindow as B, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, pullRequestKey as F, pullRequestsForChange as I, splitCommitMessage as L, commitAuthors as M, comparePullRequestsByMergeOrder as N, changeReference as O, issueKey as P, compareOptionalTimestamps as R, isIncludedByPreCategories as S, semverIncrementPriority as T, parseTimestampMs as V, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthorKey as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y, isEmptyTimestampWindow as z };

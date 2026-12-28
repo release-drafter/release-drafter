@@ -58,6 +58,7 @@ describe('workspace foundation', () => {
 
     expect(core.pack.entry).toEqual({
       index: resolve('packages/core/src/index.ts'),
+      'adapter/index': resolve('packages/core/src/adapter/index.ts'),
     })
     expect(actions.pack.entry).toEqual({
       index: resolve('packages/gh-actions/src/index.ts'),

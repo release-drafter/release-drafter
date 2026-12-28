@@ -1,5 +1,5 @@
 import { posix } from 'node:path'
-import { stripBranchRefPrefix, trimTrailingSlashes } from '../adapter/refs.ts'
+import { stripBranchRefPrefix, trimTrailingSlashes } from '../refs.ts'
 import type { Repository } from '../types.ts'
 
 type ConfigScheme = 'file' | 'github'

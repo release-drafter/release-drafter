@@ -1,17 +1,19 @@
 import { openAsBlob } from 'node:fs'
 import {
-  createAbortError,
   formatErrorMessage,
   type Logger,
   noopLogger,
+  type Repository,
+  trimTrailingSlashes,
+} from '@release-drafter/core'
+import {
+  createAbortError,
   paginateBounded,
   parseRateLimitDelayMs,
   readBoundedBody,
-  type Repository,
   redactToken,
-  trimTrailingSlashes,
   waitWithAbort,
-} from '@release-drafter/core'
+} from '@release-drafter/core/adapter'
 import type {
   GitLabAdapterLimits,
   GitLabAdapterOptions,

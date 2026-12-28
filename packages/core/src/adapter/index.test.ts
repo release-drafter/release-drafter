@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { formatErrorMessage } from '../errors.ts'
+import { stripBranchRefPrefix, trimTrailingSlashes } from '../refs.ts'
+import { stripTagPrefix } from '../release/version-descriptor.ts'
 import {
   compareCommitsStably,
   comparePullRequestsStably,
@@ -6,7 +9,6 @@ import {
   createAbortError,
   decodeBase64Content,
   extractLabelNames,
-  formatErrorMessage,
   getHeaderValue,
   getNextLinkUrl,
   isAbortError,
@@ -18,9 +20,6 @@ import {
   parseRetryAfterMs,
   readBoundedBody,
   redactToken,
-  stripBranchRefPrefix,
-  stripTagPrefix,
-  trimTrailingSlashes,
   waitWithAbort,
 } from './index.ts'
 

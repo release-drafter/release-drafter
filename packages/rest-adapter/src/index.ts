@@ -2,12 +2,7 @@ import {
   type ChangeSet,
   type Commit,
   commitAuthorKey,
-  compareCommitsStably,
-  compareIssuesStably,
-  comparePullRequestsStably,
   type CreateReleaseRequest,
-  decodeBase64Content,
-  extractLabelNames,
   type FindChangesRequest,
   type ForgeAdapter,
   formatErrorMessage,
@@ -20,12 +15,20 @@ import {
   type PullRequestValidationData,
   type Release,
   type Repository,
+  type RepositoryConfigReader,
   type ResolveCommitishRequest,
   stripBranchRefPrefix,
   stripTagRefPrefix,
   type UpdateReleaseRequest,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
+import {
+  compareCommitsStably,
+  compareIssuesStably,
+  comparePullRequestsStably,
+  decodeBase64Content,
+  extractLabelNames,
+} from '@release-drafter/core/adapter'
 import { mapConcurrent, RestClient } from './client.ts'
 import {
   commitTimestamp,
@@ -52,13 +55,7 @@ export const REST_ADAPTER_PACKAGE_NAME =
   '@release-drafter/rest-adapter' as const
 
 export interface GitHubCompatibleRestAdapterRuntime
-  extends ForgeAdapter, PullRequestReader {
-  getDefaultBranch(repository: Repository): Promise<string>
-  getRepositoryConfig(options: {
-    repository: Repository
-    path: string
-    ref?: string
-  }): Promise<string>
+  extends ForgeAdapter, PullRequestReader, RepositoryConfigReader {
   uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void>
 }
 

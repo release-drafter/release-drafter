@@ -38,4 +38,7 @@ export {
 } from './load-config.ts'
 export * from './local-config-file.ts'
 export { mergeInputAndConfig } from './merge-input-and-config.ts'
-export { parseCategories } from './parse-categories.ts'
+export { mergeSingularAndPlural, parseCategories } from './parse-categories.ts'
+export { parseYamlDocument } from './parse-config-document.ts'
+export { plainObject } from './plain-object.ts'
+export { validateDrafterConfig } from './validate-config.ts'
