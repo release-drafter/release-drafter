@@ -43,21 +43,23 @@ export const changeConditionSchema = plainObject.and(
      */
     'conventional?': type('true').or(conventionalObjectSchema),
     /**
-     * Label predicate: matches a change that carries this label.
+     * Label predicate: matches a change that carries a label matching this entry.
+     * Supports exact names, `*` wildcards (e.g. `ui/*`), and `/pattern/flags` regular expression literals (e.g. `/^area\//i`).
      *
      * Shorthand for adding a single value to `labels`.
      * If `label` and `labels` are both specified, they are combined.
      *
-     * Use `labels-mode` to configure how this label is compared to change labels.
+     * Use `labels-mode` to configure how this label pattern is compared to change labels.
      */
     'label?': 'string > 0',
     /**
-     * Labels predicate: matches a change that carries these labels.
+     * Labels predicate: matches a change that carries labels matching these entries.
+     * Supports exact names, `*` wildcards (e.g. `ui/*`), and `/pattern/flags` regular expression literals (e.g. `/^area\//i`).
      *
-     * `labels-mode` defaults to `any`, so the condition matches when the change
-     * shares at least one configured label unless another mode is set.
+     * `labels-mode` defaults to `any`, so the condition matches when at least one
+     * change label matches a configured label pattern unless another mode is set.
      *
-     * Use `labels-mode` to configure how these labels are compared to change labels.
+     * Use `labels-mode` to configure how these label patterns are compared to change labels.
      */
     'labels?': '(string > 0)[]',
     /**
@@ -67,29 +69,34 @@ export const changeConditionSchema = plainObject.and(
      *
      * The comparison is set-based (label order is ignored).
      *
-     * - `any`: Change and configured labels overlap (current behavior).
-     * - `all`: Change contains every configured label. Change can have more labels.
-     * - `only`: Every change label is included in configured labels. Configured labels can specify more.
-     * - `exactly`: Change labels and configured labels are the same set.
+     * - `any`: At least one change label matched a configured label pattern.
+     * - `all`: Every configured label pattern matched at least one change label.
+     * - `only`: Every change label matched a configured label pattern.
+     * - `exactly`: Every change label matched a configured label pattern and every
+     *   configured label pattern matched at least one change label.
      */
     'labels-mode?': "'any' | 'all' | 'only' | 'exactly'",
     /**
-     * Excluded label predicate: excludes a change that carries this label from
-     * matching this condition.
+     * Excluded label predicate: excludes a change that carries a label matching
+     * this entry from matching this condition. Supports exact names, `*`
+     * wildcards (e.g. `deps/*`), and `/pattern/flags` regular expression
+     * literals (e.g. `/^bot\//i`).
      *
      * Shorthand for adding a single value to `exclude-labels`.
      * If `exclude-label` and `exclude-labels` are both specified, they are combined.
      *
-     * Use `exclude-labels-mode` to configure how this label is compared to change labels.
+     * Use `exclude-labels-mode` to configure how this label pattern is compared to change labels.
      */
     'exclude-label?': 'string > 0',
     /**
-     * Excluded labels predicate: excludes a change that carries these labels from
-     * matching this condition.
+     * Excluded labels predicate: excludes a change that carries labels matching
+     * these entries from matching this condition. Supports exact names, `*`
+     * wildcards (e.g. `deps/*`), and `/pattern/flags` regular expression
+     * literals (e.g. `/^bot\//i`).
      *
      * `exclude-labels-mode` defaults to `any`, so the condition does not match when
-     * the change carries at least one configured excluded label unless another mode
-     * is set.
+     * at least one change label matches a configured excluded label pattern unless
+     * another mode is set.
      *
      * If `exclude-label` and `exclude-labels` are both specified, they are combined
      * before `exclude-labels-mode` is applied.
@@ -103,8 +110,8 @@ export const changeConditionSchema = plainObject.and(
      *
      * The comparison is set-based (label order is ignored).
      *
-     * - `any`: Exclude the change if it carries at least one configured excluded label.
-     * - `all`: Exclude the change if it carries every configured excluded label.
+     * - `any`: Exclude the change if at least one change label matched a configured excluded label pattern.
+     * - `all`: Exclude the change if every configured excluded label pattern matched at least one change label.
      */
     'exclude-labels-mode?': "'any' | 'all'",
     /**

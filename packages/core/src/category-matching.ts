@@ -1,14 +1,13 @@
 import { CommitParser } from 'conventional-commits-parser'
 import type { IncrementType } from 'verkit'
 import { changeForCategory } from './change.ts'
+import { createLabelMatcher, type LabelMatcher } from './label-matcher.ts'
 import { createPathMatcher } from './path-matcher.ts'
 import type { Change, ParsedConfig, PullRequest } from './types.ts'
 
 type ReleaseType = Exclude<IncrementType, 'release'>
 type ParsedCategory = ParsedConfig['categories'][number]
 type ParsedCondition = ParsedCategory['when'][number]
-type LabelsMode = ParsedCondition['labels-mode']
-type ExcludeLabelsMode = ParsedCondition['exclude-labels-mode']
 
 export type PullRequestLike = Partial<
   Pick<PullRequest, 'title' | 'labels' | 'changedFiles'>
@@ -69,46 +68,88 @@ const getPathMatchers = (
   return matchers
 }
 
-const matchesValues = (
-  actualValues: string[],
-  expectedValues: string[],
-  mode: LabelsMode,
-) => {
-  const actual = unique(actualValues)
-  const expected = unique(expectedValues)
-  if (expected.length === 0) return true
+type CachedLabelMatchers = {
+  labels: readonly string[]
+  matchers: LabelMatcher[]
+}
 
-  switch (mode) {
+const labelMatcherCache = new WeakMap<ParsedCondition, CachedLabelMatchers>()
+const excludeLabelMatcherCache = new WeakMap<
+  ParsedCondition,
+  CachedLabelMatchers
+>()
+
+const getCachedLabelMatchers = (
+  cache: WeakMap<ParsedCondition, CachedLabelMatchers>,
+  condition: ParsedCondition,
+  patterns: readonly string[],
+): LabelMatcher[] => {
+  const cached = cache.get(condition)
+  if (
+    cached &&
+    cached.labels.length === patterns.length &&
+    cached.labels.every((label, index) => label === patterns[index])
+  ) {
+    return cached.matchers
+  }
+  const labels = [...patterns]
+  const matchers = unique(labels).map(createLabelMatcher)
+  cache.set(condition, { labels, matchers })
+  return matchers
+}
+
+const getLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
+  getCachedLabelMatchers(labelMatcherCache, condition, condition.labels)
+
+const getExcludeLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
+  getCachedLabelMatchers(
+    excludeLabelMatcherCache,
+    condition,
+    condition['exclude-labels'],
+  )
+
+const matchesPullRequestLabels = (
+  condition: ParsedCondition,
+  actualLabels: readonly string[],
+) => {
+  if (condition.labels.length === 0) return true
+  if (actualLabels.length === 0) return false
+  const matchers = getLabelMatchers(condition)
+
+  switch (condition['labels-mode']) {
     case 'all':
-      return expected.every((value) => actual.includes(value))
+      return matchers.every((matcher) => actualLabels.some(matcher))
     case 'only':
-      return (
-        actual.length > 0 && actual.every((value) => expected.includes(value))
+      return actualLabels.every((label) =>
+        matchers.some((matcher) => matcher(label)),
       )
     case 'exactly':
       return (
-        actual.length === expected.length &&
-        actual.every((value) => expected.includes(value))
+        matchers.every((matcher) => actualLabels.some(matcher)) &&
+        actualLabels.every((label) =>
+          matchers.some((matcher) => matcher(label)),
+        )
       )
     default:
-      return expected.some((value) => actual.includes(value))
+      return actualLabels.some((label) =>
+        matchers.some((matcher) => matcher(label)),
+      )
   }
 }
 
 const matchesExcludedLabels = (
-  actualValues: string[],
-  excludedValues: string[],
-  mode: ExcludeLabelsMode,
+  condition: ParsedCondition,
+  actualLabels: readonly string[],
 ) => {
-  const excluded = unique(excludedValues)
-  if (excluded.length === 0) return true
-  const actual = unique(actualValues)
+  if (condition['exclude-labels'].length === 0) return true
+  if (actualLabels.length === 0) return true
+  const matchers = getExcludeLabelMatchers(condition)
 
-  switch (mode) {
+  switch (condition['exclude-labels-mode']) {
     case 'all':
-      return !excluded.every((value) => actual.includes(value))
+      return !matchers.every((matcher) => actualLabels.some(matcher))
     default:
-      return !excluded.some((value) => actual.includes(value))
+      return !matchers.some((matcher) => actualLabels.some(matcher))
   }
 }
 
@@ -171,18 +212,10 @@ export const matchesCategoryCondition = (
   condition: ParsedCondition,
   pullRequest: PullRequestLike,
 ) => {
-  const pullRequestLabels = getPullRequestLabels(pullRequest)
+  const actualLabels = unique(getPullRequestLabels(pullRequest))
   return (
-    matchesValues(
-      pullRequestLabels,
-      condition.labels,
-      condition['labels-mode'],
-    ) &&
-    matchesExcludedLabels(
-      pullRequestLabels,
-      condition['exclude-labels'],
-      condition['exclude-labels-mode'],
-    ) &&
+    matchesPullRequestLabels(condition, actualLabels) &&
+    matchesExcludedLabels(condition, actualLabels) &&
     matchesPullRequestPaths(condition, pullRequest) &&
     matchesConventionalTitle(condition, pullRequest)
   )
@@ -303,11 +336,15 @@ export const evaluateCategories = (
     )
   const highest = highestSemverIncrement(increments)
 
-  const actualLabels = new Set(getPullRequestLabels(pullRequest))
+  const actualLabels = unique(getPullRequestLabels(pullRequest))
   const matchedLabels = unique(
-    matchedConditions.flatMap((condition) =>
-      condition.labels.filter((label) => actualLabels.has(label)),
-    ),
+    matchedConditions.flatMap((condition) => {
+      if (condition.labels.length === 0) return []
+      const matchers = getLabelMatchers(condition)
+      return actualLabels.filter((label) =>
+        matchers.some((matcher) => matcher(label)),
+      )
+    }),
   ).sort()
 
   return {

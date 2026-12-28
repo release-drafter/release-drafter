@@ -40,4 +40,24 @@ describe('composed config diagnostics', () => {
       (error as ConfigError).annotation(currentContext.repo, 'main').file,
     ).toBeUndefined()
   })
+
+  it('throws a ConfigError for invalid category label regular expressions', async () => {
+    vi.mocked(composeConfigGet).mockResolvedValue({
+      config: {
+        categories: [{ title: 'UI', when: { labels: ['/[unclosed/'] } }],
+      },
+      contexts: [contexts[0]],
+    })
+    const error = await getReleaseDrafterConfig(
+      'release-drafter.yml',
+      currentContext,
+    ).catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(ConfigError)
+    expect((error as ConfigError).message).toContain(
+      'categories[0].when.labels[0]: Invalid label regular expression "/[unclosed/"',
+    )
+    expect(
+      (error as ConfigError).annotation(currentContext.repo, 'main').file,
+    ).toBe('.github/release-drafter.yml')
+  })
 })

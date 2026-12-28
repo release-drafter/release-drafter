@@ -240,6 +240,34 @@ describe('parsed configuration validation', () => {
       config: { commitish: 'main', 'filter-by-range': 'not a range' },
       error: 'valid semver range',
     },
+    {
+      config: {
+        commitish: 'main',
+        categories: [{ title: 'UI', when: { label: '/[unclosed/' } }],
+      },
+      error: 'Invalid label regular expression "/[unclosed/"',
+    },
+    {
+      config: {
+        commitish: 'main',
+        categories: [{ title: 'UI', when: { 'exclude-label': '/[unclosed/' } }],
+      },
+      error: 'Invalid label regular expression "/[unclosed/"',
+    },
+    {
+      config: {
+        commitish: 'main',
+        'exclude-labels': ['/[unclosed/'],
+      },
+      error: 'Invalid label regular expression "/[unclosed/"',
+    },
+    {
+      config: {
+        commitish: 'main',
+        'version-resolver': { major: { labels: ['/[unclosed/'] } },
+      },
+      error: 'Invalid label regular expression "/[unclosed/"',
+    },
   ])('rejects invalid parsed configuration: $error', ({ config, error }) => {
     expect(() =>
       mergeInputAndConfig({

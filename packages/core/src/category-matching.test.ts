@@ -356,3 +356,216 @@ describe('excluded labels in category conditions', () => {
     expect(breakingNonExperimental.matchedLabels).toEqual(['breaking'])
   })
 })
+
+describe('pattern-based label categories', () => {
+  it.each<{
+    name: string
+    labels: string[] | undefined
+    matched: readonly (typeof modes)[number][]
+    expectedMatchedLabels: Partial<Record<(typeof modes)[number], string[]>>
+  }>([
+    {
+      name: 'one matching wildcard pattern',
+      labels: ['ui/button'],
+      matched: ['any', 'only'],
+      expectedMatchedLabels: { any: ['ui/button'], only: ['ui/button'] },
+    },
+    {
+      name: 'multiple labels matching one pattern plus the second pattern',
+      labels: ['ui/button', 'ui/modal', 'Area/Core'],
+      matched: [...modes],
+      expectedMatchedLabels: {
+        any: ['Area/Core', 'ui/button', 'ui/modal'],
+        all: ['Area/Core', 'ui/button', 'ui/modal'],
+        only: ['Area/Core', 'ui/button', 'ui/modal'],
+        exactly: ['Area/Core', 'ui/button', 'ui/modal'],
+      },
+    },
+    {
+      name: 'all patterns matched plus an unrelated label',
+      labels: ['ui/button', 'area/docs', 'unrelated'],
+      matched: ['any', 'all'],
+      expectedMatchedLabels: {
+        any: ['area/docs', 'ui/button'],
+        all: ['area/docs', 'ui/button'],
+      },
+    },
+    {
+      name: 'only unrelated labels',
+      labels: ['unrelated'],
+      matched: [],
+      expectedMatchedLabels: {},
+    },
+    {
+      name: 'an empty label list',
+      labels: [],
+      matched: [],
+      expectedMatchedLabels: {},
+    },
+    {
+      name: 'an absent label list',
+      labels: undefined,
+      matched: [],
+      expectedMatchedLabels: {},
+    },
+  ])(
+    'selects the correct modes and actual matchedLabels for $name',
+    ({ labels, matched, expectedMatchedLabels }) => {
+      for (const mode of modes) {
+        const category: ParsedCategory = {
+          type: 'changelog',
+          title: 'UI and Area',
+          exclusive: false,
+          'collapse-after': -1,
+          'semver-increment': 'minor',
+          when: [
+            {
+              labels: ['ui/*', '/^area\\//i'],
+              'labels-mode': mode,
+              'exclude-labels': [],
+              'exclude-labels-mode': 'any',
+              paths: [],
+              'paths-mode': 'any',
+            },
+          ],
+        }
+        const result = evaluateCategories({ labels }, [category])
+        const selected = matched.includes(mode)
+        expect(result.changelogCategories, mode).toEqual(
+          selected ? [category] : [],
+        )
+        expect(result.versionIncrement, mode).toBe(
+          selected ? 'minor' : undefined,
+        )
+        expect(result.matchedLabels, mode).toEqual(
+          expectedMatchedLabels[mode] ?? [],
+        )
+      }
+    },
+  )
+
+  it('matches literal labels with regex/glob metacharacters without unintended pattern expansion', () => {
+    const category: ParsedCategory = {
+      type: 'changelog',
+      title: 'Literal labels',
+      exclusive: false,
+      'collapse-after': -1,
+      'semver-increment': 'patch',
+      when: [
+        {
+          labels: ['[bug]', 'feat(ui)', 'needs?'],
+          'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
+          paths: [],
+          'paths-mode': 'any',
+        },
+      ],
+    }
+
+    expect(
+      evaluateCategories({ labels: ['[bug]', 'other'] }, [category])
+        .matchedLabels,
+    ).toEqual(['[bug]'])
+    expect(
+      evaluateCategories({ labels: ['b', 'featui', 'need'] }, [category])
+        .changelogCategories,
+    ).toEqual([])
+  })
+
+  it('evaluates stateful regex flags deterministically across multiple changes', () => {
+    const category: ParsedCategory = {
+      type: 'changelog',
+      title: 'UI',
+      exclusive: false,
+      'collapse-after': -1,
+      'semver-increment': 'patch',
+      when: [
+        {
+          labels: ['/^ui\\//gy'],
+          'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
+          paths: [],
+          'paths-mode': 'any',
+        },
+      ],
+    }
+
+    for (const label of ['ui/a', 'ui/a', 'ui/b', 'ui/a']) {
+      const result = evaluateCategories({ labels: [label] }, [category])
+      expect(result.changelogCategories).toEqual([category])
+      expect(result.matchedLabels).toEqual([label])
+    }
+  })
+
+  it('never returns raw pattern strings in matchedLabels', () => {
+    const category: ParsedCategory = {
+      type: 'changelog',
+      title: 'UI',
+      exclusive: false,
+      'collapse-after': -1,
+      'semver-increment': 'patch',
+      when: [
+        {
+          labels: ['ui/*', '/^pkg\\//'],
+          'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
+          paths: [],
+          'paths-mode': 'any',
+        },
+      ],
+    }
+
+    const result = evaluateCategories(
+      { labels: ['ui/button', 'pkg/core', 'chore'] },
+      [category],
+    )
+    expect(result.matchedLabels).toEqual(['pkg/core', 'ui/button'])
+    expect(result.matchedLabels).not.toContain('ui/*')
+    expect(result.matchedLabels).not.toContain('/^pkg\\//')
+  })
+
+  it.each<{
+    mode: 'any' | 'all'
+    labels: string[]
+    matched: boolean
+  }>([
+    { mode: 'any', labels: ['ui/button'], matched: true },
+    { mode: 'any', labels: ['ui/button', 'deps/npm'], matched: false },
+    { mode: 'any', labels: ['ui/button', 'Bot/Renovate'], matched: false },
+    { mode: 'all', labels: ['ui/button', 'deps/npm'], matched: true },
+    { mode: 'all', labels: ['ui/button', 'Bot/Renovate'], matched: true },
+    {
+      mode: 'all',
+      labels: ['ui/button', 'deps/npm', 'Bot/Renovate'],
+      matched: false,
+    },
+  ])(
+    'supports wildcard and regex patterns in exclude-labels ($mode) for $labels',
+    ({ mode, labels, matched }) => {
+      const category: ParsedCategory = {
+        type: 'changelog',
+        title: 'UI',
+        exclusive: false,
+        'collapse-after': -1,
+        'semver-increment': 'minor',
+        when: [
+          {
+            labels: ['ui/*'],
+            'labels-mode': 'any',
+            'exclude-labels': ['deps/*', '/^bot\\//i'],
+            'exclude-labels-mode': mode,
+            paths: [],
+            'paths-mode': 'any',
+          },
+        ],
+      }
+
+      const result = evaluateCategories({ labels }, [category])
+      expect(result.changelogCategories).toEqual(matched ? [category] : [])
+      expect(result.matchedLabels).toEqual(matched ? ['ui/button'] : [])
+    },
+  )
+})

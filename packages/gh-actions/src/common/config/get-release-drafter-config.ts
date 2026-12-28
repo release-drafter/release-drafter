@@ -3,6 +3,7 @@ import {
   applyConfigDefaults,
   type Config,
   configSchema,
+  validateConfigLabelPatterns,
 } from '@release-drafter/core'
 import { TraversalError, type } from 'arktype'
 import { ConfigError, describeConfigTarget } from './config-error.ts'
@@ -37,6 +38,13 @@ export const getReleaseDrafterConfig = async (
       contexts,
       undefined,
       { cause: new TraversalError(result) },
+    )
+  }
+  const labelPatternErrors = validateConfigLabelPatterns(result)
+  if (labelPatternErrors.length > 0) {
+    throw new ConfigError(
+      `Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(', ')}:\n${labelPatternErrors.join('\n')}`,
+      contexts,
     )
   }
   return applyConfigDefaults(result)

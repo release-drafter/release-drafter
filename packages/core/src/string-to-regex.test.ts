@@ -17,6 +17,7 @@ describe('stringToRegex', () => {
 
   it('deduplicates supported flags and discards legacy flags', () => {
     expect(stringToRegex('/feature/ggiAJUX')).toEqual(/feature/gi)
+    expect(stringToRegex('/feature/yyi')).toEqual(/feature/iy)
   })
 
   it('rejects invalid regex sources', () => {
