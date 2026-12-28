@@ -12,6 +12,7 @@ import type { GitHubOctokit } from '@release-drafter/github-adapter'
 
 export type IfNoFilesFound = 'warn' | 'error' | 'ignore'
 
+const DEFAULT_UPLOAD_CONCURRENCY = 5
 const DEFAULT_UPLOAD_RETRIES = 3
 const DEFAULT_UPLOAD_RETRY_BASE_MS = 1_000
 const DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 60_000
@@ -33,15 +34,25 @@ const getErrorStatus = (error: unknown): number | undefined => {
     : undefined
 }
 
-const getRetryAfterHeader = (error: unknown): string | undefined => {
+const getErrorHeaders = (
+  error: unknown,
+): Record<string, unknown> | undefined => {
   const response = (error as { response?: unknown } | null)?.response
   const headers = (response as { headers?: unknown } | null)?.headers
-  if (typeof headers !== 'object' || headers === null) return undefined
-  for (const [key, value] of Object.entries(
-    headers as Record<string, unknown>,
-  )) {
+  return typeof headers === 'object' && headers !== null
+    ? (headers as Record<string, unknown>)
+    : undefined
+}
+
+const getHeaderValue = (
+  headers: Record<string, unknown> | undefined,
+  headerName: string,
+): string | undefined => {
+  if (!headers) return undefined
+  const lower = headerName.toLowerCase()
+  for (const [key, value] of Object.entries(headers)) {
     if (
-      key.toLowerCase() === 'retry-after' &&
+      key.toLowerCase() === lower &&
       (typeof value === 'string' || typeof value === 'number')
     ) {
       return String(value)
@@ -50,20 +61,49 @@ const getRetryAfterHeader = (error: unknown): string | undefined => {
   return undefined
 }
 
+const getRateLimitDelayMs = (error: unknown): number | undefined => {
+  const headers = getErrorHeaders(error)
+  const retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, 'retry-after'))
+  if (retryAfterMs !== undefined) return retryAfterMs
+  const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
+  const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
+  if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
+    const resetSeconds = Number(reset)
+    if (Number.isFinite(resetSeconds)) {
+      return Math.max(0, resetSeconds * 1_000 - Date.now())
+    }
+  }
+  return undefined
+}
+
 const isRetryableUploadError = (error: unknown): boolean => {
   if (error instanceof Error && error.name === 'AbortError') return false
   const status = getErrorStatus(error)
-  return (
-    status !== undefined &&
-    status >= 400 &&
-    !NON_RETRYABLE_UPLOAD_STATUSES.has(status)
-  )
+  if (status === undefined || status < 400) return false
+  if (status === 403) {
+    return getRateLimitDelayMs(error) !== undefined
+  }
+  return !NON_RETRYABLE_UPLOAD_STATUSES.has(status)
 }
 
-const waitMs = (delayMs: number): Promise<void> =>
-  delayMs <= 0
-    ? Promise.resolve()
-    : new Promise((resolve) => setTimeout(resolve, delayMs))
+const waitForRetry = (
+  delayMs: number,
+  signal: AbortSignal,
+): Promise<boolean> => {
+  if (signal.aborted) return Promise.resolve(false)
+  if (delayMs <= 0) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(true)
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 const getReadableFileSize = async (file: string): Promise<number> => {
   const handle = await open(file, 'r')
@@ -73,6 +113,23 @@ const getReadableFileSize = async (file: string): Promise<number> => {
   } finally {
     await handle.close()
   }
+}
+
+/**
+ * Mimic GitHub's server-side release asset filename sanitization (matching
+ * `gh release upload --clobber`) so pre-write collision detection and existing
+ * asset replacement work for files with spaces, diacritics, or special chars.
+ */
+export const sanitizeReleaseAssetName = (name: string): string => {
+  const normalized = name.normalize('NFD').replace(/\p{Mn}/gu, '')
+  const firstDot = normalized.indexOf('.')
+  const needsDefaultPrefix =
+    firstDot !== -1 && !/[a-zA-Z0-9\-_+@]/.test(normalized.slice(0, firstDot))
+  let value = normalized.replace(/[^a-zA-Z0-9\-_+@]+/g, '.')
+  value = value.replace(/\.{2,}/g, '.')
+  value = value.replace(/^\.+|\.+$/g, '')
+  if (!value) return 'default'
+  return needsDefaultPrefix ? `default.${value}` : value
 }
 
 /** Build the concrete GitHub release asset upload URL for an asset name. */
@@ -93,20 +150,46 @@ export const parseFilePatterns = (files?: string): string[] =>
     .map((pattern) => pattern.trim())
     .filter(Boolean)
 
+const formatAssetCollisionError = (params: {
+  existingFile: string
+  existingName: string
+  existingSanitizedName: string
+  file: string
+  name: string
+  sanitizedName: string
+  normalizedKey: string
+}): string => {
+  const {
+    existingFile,
+    existingName,
+    existingSanitizedName,
+    file,
+    name,
+    sanitizedName,
+    normalizedKey,
+  } = params
+  if (existingName === name) {
+    return `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".`
+  }
+  if (existingSanitizedName === sanitizedName) {
+    return `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".`
+  }
+  return `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`
+}
+
 /**
  * Resolve glob patterns to files, keyed by the asset name they upload as.
- * Directories and broken symlinks are skipped. Two different files with the
- * same base name fail, because a release cannot hold two assets with the same
- * name.
+ * Directories and broken symlinks are skipped. Two different files that map to
+ * the same GitHub release asset name fail before any release write.
  */
 export const resolveReleaseAssets = async (
   patterns: string[],
   ifNoFilesFound: IfNoFilesFound = 'warn',
 ): Promise<Map<string, string>> => {
   const assets = new Map<string, string>()
-  const seenByLowerName = new Map<
+  const seenByNormalizedName = new Map<
     string,
-    { name: string; file: string; canonical: string }
+    { name: string; sanitizedName: string; file: string; canonical: string }
   >()
   for (const pattern of patterns) {
     const matches: string[] = []
@@ -142,27 +225,39 @@ export const resolveReleaseAssets = async (
     }
     for (const file of matches.sort()) {
       const name = path.basename(file)
-      const lowerName = name.toLowerCase()
+      const sanitizedName = sanitizeReleaseAssetName(name)
+      const normalizedKey = sanitizedName.toLowerCase()
       const canonical = await realpath(file)
-      const existing = seenByLowerName.get(lowerName)
+      const existing = seenByNormalizedName.get(normalizedKey)
       if (existing && existing.canonical !== canonical) {
-        if (existing.name === name) {
-          throw new Error(
-            `Release assets must have unique names: "${existing.file}" and "${file}" both upload as "${name}".`,
-          )
-        }
         throw new Error(
-          `Release assets must have unique names (case-insensitive): "${existing.file}" ("${existing.name}") and "${file}" ("${name}") collide.`,
+          formatAssetCollisionError({
+            existingFile: existing.file,
+            existingName: existing.name,
+            existingSanitizedName: existing.sanitizedName,
+            file,
+            name,
+            sanitizedName,
+            normalizedKey,
+          }),
         )
       }
       if (!existing) {
         assets.set(name, file)
-        seenByLowerName.set(lowerName, { name, file, canonical })
+        seenByNormalizedName.set(normalizedKey, {
+          name,
+          sanitizedName,
+          file,
+          canonical,
+        })
       }
     }
   }
   return assets
 }
+
+const getMatchingAssetKeys = (name: string): Set<string> =>
+  new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()])
 
 const listReleaseAssets = (params: {
   octokit: GitHubOctokit
@@ -203,10 +298,10 @@ const deleteAssetsByName = async (params: {
   releaseId: number
   name: string
 }): Promise<void> => {
-  const targetName = params.name.toLowerCase()
+  const targetNames = getMatchingAssetKeys(params.name)
   const assets = await listReleaseAssets(params)
   for (const asset of assets) {
-    if (asset.name.toLowerCase() === targetName) {
+    if (targetNames.has(asset.name.toLowerCase())) {
       await deleteAssetIgnoring404({
         octokit: params.octokit,
         owner: params.owner,
@@ -228,6 +323,7 @@ const uploadAssetWithRetries = async (params: {
   releaseId: number
   maxRetries: number
   retryBaseDelayMs: number
+  retrySignal: AbortSignal
 }): Promise<void> => {
   const {
     file,
@@ -239,6 +335,7 @@ const uploadAssetWithRetries = async (params: {
     releaseId,
     maxRetries,
     retryBaseDelayMs,
+    retrySignal,
   } = params
   let size = params.initialSize
 
@@ -260,28 +357,74 @@ const uploadAssetWithRetries = async (params: {
       if (!isRetryableUploadError(error) || attempt >= maxRetries) {
         throw error
       }
-      const retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(error))
+      if (retrySignal.aborted) return
+      const rateLimitDelayMs = getRateLimitDelayMs(error)
       const delayMs = Math.min(
-        Math.max(0, retryAfterMs ?? (attempt + 1) ** 2 * retryBaseDelayMs),
+        Math.max(0, rateLimitDelayMs ?? (attempt + 1) ** 2 * retryBaseDelayMs),
         DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
       )
       core.warning(
         `Uploading release asset ${name} failed (status ${getErrorStatus(error)}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
       )
-      await waitMs(delayMs)
+      const shouldContinue = await waitForRetry(delayMs, retrySignal)
+      if (!shouldContinue) return
       // Verify the local file is still readable before deleting any server-side
       // asset left behind (incomplete `'starter'` or finalized `'uploaded'`).
       size = await getReadableFileSize(file)
+      if (retrySignal.aborted) return
       await deleteAssetsByName({ octokit, owner, repo, releaseId, name })
+      if (retrySignal.aborted) return
     } finally {
       if (!fileStream.destroyed) fileStream.destroy()
     }
   }
 }
 
+const collectExistingAssetIds = (
+  existingAssetIds: Map<string, number[]>,
+  name: string,
+): number[] => {
+  const matched = new Set<number>()
+  for (const key of getMatchingAssetKeys(name)) {
+    const ids = existingAssetIds.get(key)
+    if (!ids) continue
+    for (const id of ids) matched.add(id)
+  }
+  return [...matched]
+}
+
+const assertUniqueUploadAssetNames = (
+  entries: readonly (readonly [string, string])[],
+): void => {
+  const seen = new Map<
+    string,
+    { name: string; sanitizedName: string; file: string }
+  >()
+  for (const [name, file] of entries) {
+    const sanitizedName = sanitizeReleaseAssetName(name)
+    const normalizedKey = sanitizedName.toLowerCase()
+    const existing = seen.get(normalizedKey)
+    if (existing) {
+      throw new Error(
+        formatAssetCollisionError({
+          existingFile: existing.file,
+          existingName: existing.name,
+          existingSanitizedName: existing.sanitizedName,
+          file,
+          name,
+          sanitizedName,
+          normalizedKey,
+        }),
+      )
+    }
+    seen.set(normalizedKey, { name, sanitizedName, file })
+  }
+}
+
 /**
- * Upload files to a release. An existing asset with the same name is replaced,
- * so later runs can refresh the assets of the same draft release.
+ * Upload files to a release with bounded concurrency. An existing asset with
+ * the same (or GitHub-sanitized) name is replaced, so later runs can refresh
+ * the assets of the same draft release.
  */
 export const uploadReleaseAssets = async (params: {
   assets: Map<string, string>
@@ -289,6 +432,7 @@ export const uploadReleaseAssets = async (params: {
   release: Release
   repository: Repository
   isNewRelease?: boolean
+  concurrency?: number
   maxRetries?: number
   retryBaseDelayMs?: number
 }): Promise<void> => {
@@ -298,12 +442,17 @@ export const uploadReleaseAssets = async (params: {
     release,
     repository,
     isNewRelease = false,
+    concurrency = DEFAULT_UPLOAD_CONCURRENCY,
     maxRetries = DEFAULT_UPLOAD_RETRIES,
     retryBaseDelayMs = DEFAULT_UPLOAD_RETRY_BASE_MS,
   } = params
   if (!release.uploadUrl) {
     throw new Error(`Release ${release.id} has no upload URL.`)
   }
+  const entries = [...assets]
+  if (entries.length === 0) return
+  assertUniqueUploadAssetNames(entries)
+
   const owner = repository.owner
   const repo = repository.name
   const releaseId = Number(release.id)
@@ -325,29 +474,66 @@ export const uploadReleaseAssets = async (params: {
       }
     }
   }
-  for (const [name, file] of assets) {
-    // Verify readability and size first, so an unreadable file never removes
-    // the asset it replaces.
-    const size = await getReadableFileSize(file)
-    const matchingIds = existingAssetIds.get(name.toLowerCase())
-    if (matchingIds && matchingIds.length > 0) {
-      core.info(`Replacing release asset ${name}...`)
-      for (const assetId of matchingIds) {
-        await deleteAssetIgnoring404({ octokit, owner, repo, assetId })
+
+  const normalizedConcurrency =
+    Number.isFinite(concurrency) && concurrency >= 1
+      ? Math.floor(concurrency)
+      : 1
+  const workerCount = Math.min(normalizedConcurrency, entries.length)
+  const uploadUrlTemplate = release.uploadUrl
+
+  let nextIndex = 0
+  let failed = false
+  const retryController = new AbortController()
+  const errors = Array.from<unknown>({ length: entries.length })
+  const hasError = Array.from({ length: entries.length }, () => false)
+
+  const runWorker = async (): Promise<void> => {
+    while (!failed) {
+      const index = nextIndex
+      if (index >= entries.length) return
+      nextIndex += 1
+      const [name, file] = entries[index]!
+      try {
+        // Verify readability and size first, so an unreadable file never
+        // removes the asset it replaces.
+        const size = await getReadableFileSize(file)
+        if (failed) return
+        const matchingIds = collectExistingAssetIds(existingAssetIds, name)
+        if (matchingIds.length > 0) {
+          core.info(`Replacing release asset ${name}...`)
+          for (const assetId of matchingIds) {
+            if (failed) return
+            await deleteAssetIgnoring404({ octokit, owner, repo, assetId })
+          }
+        }
+        if (failed) return
+        core.info(`Uploading ${file} as release asset ${name}...`)
+        await uploadAssetWithRetries({
+          file,
+          name,
+          initialSize: size,
+          uploadUrl: buildAssetUploadUrl(uploadUrlTemplate, name),
+          octokit,
+          owner,
+          repo,
+          releaseId,
+          maxRetries,
+          retryBaseDelayMs,
+          retrySignal: retryController.signal,
+        })
+      } catch (error) {
+        failed = true
+        retryController.abort()
+        errors[index] = error
+        hasError[index] = true
       }
     }
-    core.info(`Uploading ${file} as release asset ${name}...`)
-    await uploadAssetWithRetries({
-      file,
-      name,
-      initialSize: size,
-      uploadUrl: buildAssetUploadUrl(release.uploadUrl, name),
-      octokit,
-      owner,
-      repo,
-      releaseId,
-      maxRetries,
-      retryBaseDelayMs,
-    })
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+  const firstErrorIndex = hasError.indexOf(true)
+  if (firstErrorIndex !== -1) {
+    throw errors[firstErrorIndex]
   }
 }

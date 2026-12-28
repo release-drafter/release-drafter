@@ -983,18 +983,18 @@ corresponding values in `release-drafter.yml`.
 Set `files` to upload build outputs to the drafted release. Each line is a glob
 pattern relative to the working directory (using Node's built-in `fs/promises`
 `glob`, which does not support `!` negation patterns). Each matched file uploads
-under its base name, and an existing asset with the same name is replaced, so
-every run refreshes the assets of the same draft. GitHub can rename an uploaded
-file whose name contains unsupported characters, such as spaces. Such an asset
-is not matched for replacement, and a later upload of the same file fails, so
-use asset-safe file names. Directories and broken symlinks are skipped, a
-pattern that matches no file follows `if-no-files-found` (`warn` by default,
-`error` to fail before writing or publishing the release, or `ignore`), and two
-matched files with the same base name fail the step before the release is
-written. With `publish: true`, the action uploads the assets to the draft and
-then publishes it; set `if-no-files-found: error` if you want to prevent
-publishing an asset-less release when immutable releases are enabled. With
-`dry-run: true`, it only logs the files.
+under its base name, and an existing asset with the same (or common
+GitHub-sanitized) name is replaced, so every run refreshes the assets of the
+same draft. ASCII asset-safe file names are still recommended if you want to
+avoid GitHub's server-side renaming (for example, transliteration of characters
+like `ß` or `æ`). Directories and broken symlinks are skipped, a pattern that matches no file
+follows `if-no-files-found` (`warn` by default, `error` to fail before writing
+or publishing the release, or `ignore`), and two matched files that resolve to
+the same release asset name fail the step before the release is written. With
+`publish: true`, the action uploads the assets to the draft and then publishes
+it; set `if-no-files-found: error` if you want to prevent publishing an
+asset-less release when immutable releases are enabled. With `dry-run: true`, it
+only logs the files.
 
 ```yaml
 steps:

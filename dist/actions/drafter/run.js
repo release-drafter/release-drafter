@@ -1874,7 +1874,7 @@ ${renderTemplate({
 		key,
 		adapter: factory(options)
 	}), defaultAdapter.adapter;
-}, DEFAULT_UPLOAD_RETRIES = 3, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
+}, DEFAULT_UPLOAD_CONCURRENCY = 5, DEFAULT_UPLOAD_RETRIES = 3, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
 	400,
 	401,
 	403,
@@ -1890,27 +1890,50 @@ ${renderTemplate({
 	if (typeof error != "object" || !error) return;
 	let { status } = error;
 	return typeof status == "number" && Number.isFinite(status) ? status : void 0;
-}, getRetryAfterHeader = (error) => {
+}, getErrorHeaders = (error) => {
 	let headers = error?.response?.headers;
-	if (typeof headers == "object" && headers) {
-		for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === "retry-after" && (typeof value == "string" || typeof value == "number")) return String(value);
+	return typeof headers == "object" && headers ? headers : void 0;
+}, getHeaderValue = (headers, headerName) => {
+	if (!headers) return;
+	let lower = headerName.toLowerCase();
+	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
+}, getRateLimitDelayMs = (error) => {
+	let headers = getErrorHeaders(error), retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"));
+	if (retryAfterMs !== void 0) return retryAfterMs;
+	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
+	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
+		let resetSeconds = Number(reset);
+		if (Number.isFinite(resetSeconds)) return Math.max(0, resetSeconds * 1e3 - Date.now());
 	}
 }, isRetryableUploadError = (error) => {
 	if (error instanceof Error && error.name === "AbortError") return !1;
 	let status = getErrorStatus(error);
-	return status !== void 0 && status >= 400 && !NON_RETRYABLE_UPLOAD_STATUSES.has(status);
-}, waitMs = (delayMs) => delayMs <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, delayMs)), getReadableFileSize = async (file) => {
+	return status === void 0 || status < 400 ? !1 : status === 403 ? getRateLimitDelayMs(error) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status);
+}, waitForRetry = (delayMs, signal) => signal.aborted ? Promise.resolve(!1) : delayMs <= 0 ? Promise.resolve(!0) : new Promise((resolve) => {
+	let onAbort = () => {
+		clearTimeout(timer), resolve(!1);
+	}, timer = setTimeout(() => {
+		signal.removeEventListener("abort", onAbort), resolve(!0);
+	}, delayMs);
+	signal.addEventListener("abort", onAbort, { once: !0 });
+}), getReadableFileSize = async (file) => {
 	let handle = await open(file, "r");
 	try {
 		return (await handle.stat()).size;
 	} finally {
 		await handle.close();
 	}
+}, sanitizeReleaseAssetName = (name) => {
+	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !/[a-zA-Z0-9\-_+@]/.test(normalized.slice(0, firstDot)), value = normalized.replace(/[^a-zA-Z0-9\-_+@]+/g, ".");
+	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? needsDefaultPrefix ? `default.${value}` : value : "default";
 }, buildAssetUploadUrl = (uploadUrl, name) => {
 	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
 	return url.searchParams.set("name", name), url.toString();
-}, parseFilePatterns = (files) => (files ?? "").split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean), resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn") => {
-	let assets = new Map(), seenByLowerName = new Map();
+}, parseFilePatterns = (files) => (files ?? "").split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean), formatAssetCollisionError = (params) => {
+	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
+	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
+}, resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn") => {
+	let assets = new Map(), seenByNormalizedName = new Map();
 	for (let pattern of patterns) {
 		let matches = [], matchedDirectory = !1;
 		for await (let match of glob(pattern)) try {
@@ -1929,17 +1952,26 @@ ${renderTemplate({
 			if (ifNoFilesFound === "error") throw Error(message);
 			ifNoFilesFound === "warn" && warning(message);
 		} else for (let file of matches.sort()) {
-			let name = path.basename(file), lowerName = name.toLowerCase(), canonical = await realpath(file), existing = seenByLowerName.get(lowerName);
-			if (existing && existing.canonical !== canonical) throw existing.name === name ? Error(`Release assets must have unique names: "${existing.file}" and "${file}" both upload as "${name}".`) : Error(`Release assets must have unique names (case-insensitive): "${existing.file}" ("${existing.name}") and "${file}" ("${name}") collide.`);
-			existing || (assets.set(name, file), seenByLowerName.set(lowerName, {
+			let name = path.basename(file), sanitizedName = sanitizeReleaseAssetName(name), normalizedKey = sanitizedName.toLowerCase(), canonical = await realpath(file), existing = seenByNormalizedName.get(normalizedKey);
+			if (existing && existing.canonical !== canonical) throw Error(formatAssetCollisionError({
+				existingFile: existing.file,
+				existingName: existing.name,
+				existingSanitizedName: existing.sanitizedName,
+				file,
 				name,
+				sanitizedName,
+				normalizedKey
+			}));
+			existing || (assets.set(name, file), seenByNormalizedName.set(normalizedKey, {
+				name,
+				sanitizedName,
 				file,
 				canonical
 			}));
 		}
 	}
 	return assets;
-}, listReleaseAssets = (params) => params.octokit.paginate("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
+}, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), listReleaseAssets = (params) => params.octokit.paginate("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
 	owner: params.owner,
 	repo: params.repo,
 	release_id: params.releaseId,
@@ -1955,15 +1987,15 @@ ${renderTemplate({
 		if (getErrorStatus(error) !== 404) throw error;
 	}
 }, deleteAssetsByName = async (params) => {
-	let targetName = params.name.toLowerCase(), assets = await listReleaseAssets(params);
-	for (let asset of assets) asset.name.toLowerCase() === targetName && await deleteAssetIgnoring404({
+	let targetNames = getMatchingAssetKeys(params.name), assets = await listReleaseAssets(params);
+	for (let asset of assets) targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404({
 		octokit: params.octokit,
 		owner: params.owner,
 		repo: params.repo,
 		assetId: asset.id
 	});
 }, uploadAssetWithRetries = async (params) => {
-	let { file, name, uploadUrl, octokit, owner, repo, releaseId, maxRetries, retryBaseDelayMs } = params, size = params.initialSize;
+	let { file, name, uploadUrl, octokit, owner, repo, releaseId, maxRetries, retryBaseDelayMs, retrySignal } = params, size = params.initialSize;
 	for (let attempt = 0;; attempt += 1) {
 		let fileStream = createReadStream(file);
 		try {
@@ -1980,21 +2012,51 @@ ${renderTemplate({
 			return;
 		} catch (error) {
 			if (!isRetryableUploadError(error) || attempt >= maxRetries) throw error;
-			let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(error)), delayMs = Math.min(Math.max(0, retryAfterMs ?? (attempt + 1) ** 2 * retryBaseDelayMs), DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS);
-			warning(`Uploading release asset ${name} failed (status ${getErrorStatus(error)}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), await waitMs(delayMs), size = await getReadableFileSize(file), await deleteAssetsByName({
+			if (retrySignal.aborted) return;
+			let rateLimitDelayMs = getRateLimitDelayMs(error), delayMs = Math.min(Math.max(0, rateLimitDelayMs ?? (attempt + 1) ** 2 * retryBaseDelayMs), DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS);
+			if (warning(`Uploading release asset ${name} failed (status ${getErrorStatus(error)}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, retrySignal) || (size = await getReadableFileSize(file), retrySignal.aborted) || (await deleteAssetsByName({
 				octokit,
 				owner,
 				repo,
 				releaseId,
 				name
-			});
+			}), retrySignal.aborted)) return;
 		} finally {
 			fileStream.destroyed || fileStream.destroy();
 		}
 	}
+}, collectExistingAssetIds = (existingAssetIds, name) => {
+	let matched = new Set();
+	for (let key of getMatchingAssetKeys(name)) {
+		let ids = existingAssetIds.get(key);
+		if (ids) for (let id of ids) matched.add(id);
+	}
+	return [...matched];
+}, assertUniqueUploadAssetNames = (entries) => {
+	let seen = new Map();
+	for (let [name, file] of entries) {
+		let sanitizedName = sanitizeReleaseAssetName(name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
+		if (existing) throw Error(formatAssetCollisionError({
+			existingFile: existing.file,
+			existingName: existing.name,
+			existingSanitizedName: existing.sanitizedName,
+			file,
+			name,
+			sanitizedName,
+			normalizedKey
+		}));
+		seen.set(normalizedKey, {
+			name,
+			sanitizedName,
+			file
+		});
+	}
 }, uploadReleaseAssets = async (params) => {
-	let { assets, octokit, release, repository, isNewRelease = !1, maxRetries = DEFAULT_UPLOAD_RETRIES, retryBaseDelayMs = DEFAULT_UPLOAD_RETRY_BASE_MS } = params;
+	let { assets, octokit, release, repository, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, maxRetries = DEFAULT_UPLOAD_RETRIES, retryBaseDelayMs = DEFAULT_UPLOAD_RETRY_BASE_MS } = params;
 	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
+	let entries = [...assets];
+	if (entries.length === 0) return;
+	assertUniqueUploadAssetNames(entries);
 	let owner = repository.owner, repo = repository.name, releaseId = Number(release.id), existingAssetIds = new Map();
 	if (!isNewRelease) {
 		let existingAssets = await listReleaseAssets({
@@ -2008,30 +2070,50 @@ ${renderTemplate({
 			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
 		}
 	}
-	for (let [name, file] of assets) {
-		let size = await getReadableFileSize(file), matchingIds = existingAssetIds.get(name.toLowerCase());
-		if (matchingIds && matchingIds.length > 0) {
-			info(`Replacing release asset ${name}...`);
-			for (let assetId of matchingIds) await deleteAssetIgnoring404({
-				octokit,
-				owner,
-				repo,
-				assetId
-			});
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, entries.length), uploadUrlTemplate = release.uploadUrl, nextIndex = 0, failed = !1, retryController = new AbortController(), errors = Array.from({ length: entries.length }), hasError = Array.from({ length: entries.length }, () => !1), runWorker = async () => {
+		for (; !failed;) {
+			let index = nextIndex;
+			if (index >= entries.length) return;
+			nextIndex += 1;
+			let [name, file] = entries[index];
+			try {
+				let size = await getReadableFileSize(file);
+				if (failed) return;
+				let matchingIds = collectExistingAssetIds(existingAssetIds, name);
+				if (matchingIds.length > 0) {
+					info(`Replacing release asset ${name}...`);
+					for (let assetId of matchingIds) {
+						if (failed) return;
+						await deleteAssetIgnoring404({
+							octokit,
+							owner,
+							repo,
+							assetId
+						});
+					}
+				}
+				if (failed) return;
+				info(`Uploading ${file} as release asset ${name}...`), await uploadAssetWithRetries({
+					file,
+					name,
+					initialSize: size,
+					uploadUrl: buildAssetUploadUrl(uploadUrlTemplate, name),
+					octokit,
+					owner,
+					repo,
+					releaseId,
+					maxRetries,
+					retryBaseDelayMs,
+					retrySignal: retryController.signal
+				});
+			} catch (error) {
+				failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
+			}
 		}
-		info(`Uploading ${file} as release asset ${name}...`), await uploadAssetWithRetries({
-			file,
-			name,
-			initialSize: size,
-			uploadUrl: buildAssetUploadUrl(release.uploadUrl, name),
-			octokit,
-			owner,
-			repo,
-			releaseId,
-			maxRetries,
-			retryBaseDelayMs
-		});
-	}
+	};
+	await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+	let firstErrorIndex = hasError.indexOf(!0);
+	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
 }, setActionOutput = ({ release, releasePayload, labels }) => {
 	info("Set action outputs...");
 	let outputName = release?.name ?? releasePayload.name, outputTagName = release?.tagName ?? releasePayload.tag;

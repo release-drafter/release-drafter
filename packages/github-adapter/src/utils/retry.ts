@@ -28,16 +28,38 @@ const normalizeDelayMs = (value: unknown, fallback: number): number => {
   return value
 }
 
-const getRetryAfterHeader = (
+const getHeaderValue = (
   headers: Record<string, unknown> | undefined,
+  headerName: string,
 ): string | undefined => {
   if (!headers) return undefined
+  const lower = headerName.toLowerCase()
   for (const [key, value] of Object.entries(headers)) {
     if (
-      key.toLowerCase() === 'retry-after' &&
+      key.toLowerCase() === lower &&
       (typeof value === 'string' || typeof value === 'number')
     ) {
       return String(value)
+    }
+  }
+  return undefined
+}
+
+const getRetryAfterHeader = (
+  headers: Record<string, unknown> | undefined,
+): string | undefined => getHeaderValue(headers, 'retry-after')
+
+const getRateLimitDelayMs = (
+  headers: Record<string, unknown> | undefined,
+): number | undefined => {
+  const retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(headers))
+  if (retryAfterMs !== undefined) return retryAfterMs
+  const remaining = getHeaderValue(headers, 'x-ratelimit-remaining')?.trim()
+  const reset = getHeaderValue(headers, 'x-ratelimit-reset')?.trim()
+  if (remaining === '0' && reset !== undefined && /^\d+$/.test(reset)) {
+    const resetSeconds = Number(reset)
+    if (Number.isFinite(resetSeconds)) {
+      return Math.max(0, resetSeconds * 1_000 - Date.now())
     }
   }
   return undefined
@@ -172,17 +194,22 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
           throw error
         }
         const status = getErrorStatus(error)
+        const errorHeaders = getErrorHeaders(error)
+        const rateLimitDelayMs =
+          status === 403 ? getRateLimitDelayMs(errorHeaders) : undefined
+        const isRetryable403RateLimit =
+          status === 403 && rateLimitDelayMs !== undefined
         if (
           status === undefined ||
           status < 400 ||
-          doNotRetry.has(status) ||
+          (doNotRetry.has(status) && !isRetryable403RateLimit) ||
           attempt >= retries
         ) {
           throw error
         }
-        const retryAfterMs = parseRetryAfterMs(
-          getRetryAfterHeader(getErrorHeaders(error)),
-        )
+        const retryAfterMs =
+          rateLimitDelayMs ??
+          parseRetryAfterMs(getRetryAfterHeader(errorHeaders))
         const delayMs = computeRetryDelayMs({
           attempt,
           retryAfterMs,

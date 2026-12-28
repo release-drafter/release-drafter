@@ -5226,9 +5226,17 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 	410,
 	422,
 	451
-], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, getRetryAfterHeader = (headers) => {
-	if (headers) {
-		for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === "retry-after" && (typeof value == "string" || typeof value == "number")) return String(value);
+], DEFAULT_RETRY_AFTER_BASE_MS = 1e3, DEFAULT_MAX_RETRY_DELAY_MS = 6e4, TRANSIENT_GRAPHQL_ERROR_PATTERN = /Something went wrong while executing your query/, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, getHeaderValue = (headers, headerName) => {
+	if (!headers) return;
+	let lower = headerName.toLowerCase();
+	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
+}, getRetryAfterHeader = (headers) => getHeaderValue(headers, "retry-after"), getRateLimitDelayMs = (headers) => {
+	let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(headers));
+	if (retryAfterMs !== void 0) return retryAfterMs;
+	let remaining = getHeaderValue(headers, "x-ratelimit-remaining")?.trim(), reset = getHeaderValue(headers, "x-ratelimit-reset")?.trim();
+	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
+		let resetSeconds = Number(reset);
+		if (Number.isFinite(resetSeconds)) return Math.max(0, resetSeconds * 1e3 - Date.now());
 	}
 }, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
@@ -5274,9 +5282,9 @@ var DEFAULT_REQUEST_RETRIES = 3, DEFAULT_DO_NOT_RETRY = [
 			return response;
 		} catch (error) {
 			if (signal?.aborted || isAbortError(error)) throw error;
-			let status = getErrorStatus(error);
-			if (status === void 0 || status < 400 || doNotRetry.has(status) || attempt >= retries) throw error;
-			let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(getErrorHeaders(error))), delayMs = computeRetryDelayMs({
+			let status = getErrorStatus(error), errorHeaders = getErrorHeaders(error), rateLimitDelayMs = status === 403 ? getRateLimitDelayMs(errorHeaders) : void 0, isRetryable403RateLimit = status === 403 && rateLimitDelayMs !== void 0;
+			if (status === void 0 || status < 400 || doNotRetry.has(status) && !isRetryable403RateLimit || attempt >= retries) throw error;
+			let retryAfterMs = rateLimitDelayMs ?? parseRetryAfterMs(getRetryAfterHeader(errorHeaders)), delayMs = computeRetryDelayMs({
 				attempt,
 				retryAfterMs,
 				baseDelayMs,

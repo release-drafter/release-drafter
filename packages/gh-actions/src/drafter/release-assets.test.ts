@@ -10,6 +10,7 @@ import {
   buildAssetUploadUrl,
   parseFilePatterns,
   resolveReleaseAssets,
+  sanitizeReleaseAssetName,
   uploadReleaseAssets,
 } from './release-assets.ts'
 
@@ -56,6 +57,33 @@ describe('release-assets', () => {
         parseFilePatterns('  dist/*.zip  \r\n\n  checksums.txt \r\n   '),
       ).toEqual(['dist/*.zip', 'checksums.txt'])
       expect(parseFilePatterns(undefined)).toEqual([])
+    })
+  })
+
+  describe('sanitizeReleaseAssetName', () => {
+    it('mirrors GitHub release asset filename sanitization', () => {
+      expect(sanitizeReleaseAssetName('app.zip')).toBe('app.zip')
+      expect(sanitizeReleaseAssetName('app+linux_x64@2.zip')).toBe(
+        'app+linux_x64@2.zip',
+      )
+      expect(sanitizeReleaseAssetName('README')).toBe('README')
+      expect(sanitizeReleaseAssetName('My App (1).dmg')).toBe('My.App.1.dmg')
+      expect(sanitizeReleaseAssetName('café.tar.gz')).toBe('cafe.tar.gz')
+      expect(sanitizeReleaseAssetName('.env')).toBe('default.env')
+      expect(sanitizeReleaseAssetName(' .env')).toBe('default.env')
+      expect(sanitizeReleaseAssetName('..foo')).toBe('default.foo')
+      expect(sanitizeReleaseAssetName('.tar.gz')).toBe('default.tar.gz')
+      expect(sanitizeReleaseAssetName('日本語.zip')).toBe('default.zip')
+      expect(sanitizeReleaseAssetName('日本語.tar.gz')).toBe('default.tar.gz')
+      expect(sanitizeReleaseAssetName('!#.tar.gz')).toBe('default.tar.gz')
+      expect(sanitizeReleaseAssetName(' foo.zip')).toBe('foo.zip')
+      expect(sanitizeReleaseAssetName('foo.')).toBe('foo')
+      expect(sanitizeReleaseAssetName('foo..')).toBe('foo')
+      expect(sanitizeReleaseAssetName('foo.日本語')).toBe('foo')
+      expect(sanitizeReleaseAssetName('default.')).toBe('default')
+      expect(sanitizeReleaseAssetName('日本語')).toBe('default')
+      expect(sanitizeReleaseAssetName('....')).toBe('default')
+      expect(sanitizeReleaseAssetName('foo!')).toBe('foo')
     })
   })
 
@@ -158,14 +186,23 @@ describe('release-assets', () => {
       )
     })
 
-    it('rejects distinct files whose names collide case-insensitively', async () => {
+    it('rejects distinct files whose names collide case-insensitively or after GitHub sanitization', async () => {
       const upperApp = path.join(dir, 'dist', 'nested', 'App.zip')
       await writeFile(upperApp, 'upper content')
 
       await expect(
         resolveReleaseAssets([path.join(dir, 'dist', 'app.zip'), upperApp]),
       ).rejects.toThrow(
-        `Release assets must have unique names (case-insensitive): "${path.join(dir, 'dist', 'app.zip')}" ("app.zip") and "${upperApp}" ("App.zip") collide.`,
+        `Release assets must have unique names: "${path.join(dir, 'dist', 'app.zip')}" ("app.zip") and "${upperApp}" ("App.zip") collide case-insensitively as "app.zip".`,
+      )
+
+      const spaced = path.join(dir, 'dist', 'My App.zip')
+      const dotted = path.join(dir, 'dist', 'nested', 'My.App.zip')
+      await writeFile(spaced, 'spaced')
+      await writeFile(dotted, 'dotted')
+
+      await expect(resolveReleaseAssets([spaced, dotted])).rejects.toThrow(
+        `Release assets must have unique names: "${spaced}" ("My App.zip") and "${dotted}" ("My.App.zip") both normalize to "My.App.zip".`,
       )
     })
   })
@@ -475,6 +512,339 @@ describe('release-assets', () => {
 
       expect(listScope.isDone()).toBe(true)
       expect(deleteScope.isDone()).toBe(false)
+    })
+
+    it('replaces an existing GitHub-sanitized asset and cleans up sanitized starter assets on retry', async () => {
+      const spacedFile = path.join(dir, 'dist', 'My App 1.0.dmg')
+      await writeFile(spacedFile, 'dmg content')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const listExistingScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [{ id: 50, name: 'My.App.1.0.dmg', state: 'uploaded' }])
+      const deleteExistingScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/50`)
+        .reply(204)
+      const firstUploadFail = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'My App 1.0.dmg' })
+        .reply(502, { message: 'Bad Gateway' })
+      const listStarterScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [{ id: 51, name: 'My.App.1.0.dmg', state: 'starter' }])
+      const deleteStarterScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/51`)
+        .reply(204)
+      const retryUploadScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'My App 1.0.dmg' })
+        .reply(201, { id: 52, name: 'My.App.1.0.dmg' })
+
+      await uploadReleaseAssets({
+        assets: new Map([['My App 1.0.dmg', spacedFile]]),
+        octokit,
+        release: makeRelease(),
+        repository,
+        isNewRelease: false,
+        retryBaseDelayMs: 0,
+      })
+
+      expect(listExistingScope.isDone()).toBe(true)
+      expect(deleteExistingScope.isDone()).toBe(true)
+      expect(firstUploadFail.isDone()).toBe(true)
+      expect(listStarterScope.isDone()).toBe(true)
+      expect(deleteStarterScope.isDone()).toBe(true)
+      expect(retryUploadScope.isDone()).toBe(true)
+    })
+
+    it('retries 403 rate-limited uploads (Retry-After and x-ratelimit-reset) but not plain 403 errors', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const secondaryLimitScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(
+          403,
+          { message: 'You have exceeded a secondary rate limit' },
+          { 'retry-after': '0' },
+        )
+      const list1 = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [])
+      const primaryLimitScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(
+          403,
+          { message: 'API rate limit exceeded' },
+          {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': String(Math.floor(Date.now() / 1_000) - 1),
+          },
+        )
+      const list2 = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [])
+      const successScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(201, { id: 1, name: 'app.zip' })
+
+      await uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        octokit,
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+        retryBaseDelayMs: 0,
+      })
+
+      expect(secondaryLimitScope.isDone()).toBe(true)
+      expect(list1.isDone()).toBe(true)
+      expect(primaryLimitScope.isDone()).toBe(true)
+      expect(list2.isDone()).toBe(true)
+      expect(successScope.isDone()).toBe(true)
+
+      warnSpy.mockClear()
+      const forbiddenScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(403, { message: 'Resource not accessible by integration' })
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Resource not accessible by integration')
+
+      expect(forbiddenScope.isDone()).toBe(true)
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // 403 with empty or invalid x-ratelimit-reset is not retried
+      const malformedResetScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(
+          403,
+          { message: 'Forbidden' },
+          { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '   ' },
+        )
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Forbidden')
+
+      expect(malformedResetScope.isDone()).toBe(true)
+      expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    it('rejects colliding asset names passed directly to uploadReleaseAssets before any network call', async () => {
+      const fileA = path.join(dir, 'dist', 'app.zip')
+      const fileB = path.join(dir, 'dist', 'nested', 'other.zip')
+      await writeFile(fileB, 'other')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const requestSpy = vi.spyOn(octokit, 'request')
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([
+            ['My App.zip', fileA],
+            ['My.App.zip', fileB],
+          ]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+        }),
+      ).rejects.toThrow(
+        `Release assets must have unique names: "${fileA}" ("My App.zip") and "${fileB}" ("My.App.zip") both normalize to "My.App.zip".`,
+      )
+      expect(requestSpy).not.toHaveBeenCalled()
+      requestSpy.mockRestore()
+    })
+
+    it('uploads assets concurrently up to the concurrency bound and stops queued uploads after a failure', async () => {
+      const files = await Promise.all(
+        ['a.zip', 'b.zip', 'c.zip'].map(async (name) => {
+          const file = path.join(dir, 'dist', name)
+          await writeFile(file, `content-${name}`)
+          return [name, file] as const
+        }),
+      )
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+
+      let active = 0
+      let maxActive = 0
+      let releaseFirstPair!: () => void
+      const firstPairBarrier = new Promise<void>((resolve) => {
+        releaseFirstPair = resolve
+      })
+      const started: string[] = []
+
+      const requestSpy = vi
+        .spyOn(octokit, 'request')
+        .mockImplementation((async (options: { url?: string }) => {
+          const name = new URL(options.url ?? '').searchParams.get('name') ?? ''
+          started.push(name)
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          if (started.length === 2) releaseFirstPair()
+          await firstPairBarrier
+          active -= 1
+          return { status: 201, data: { id: 1, name } }
+        }) as unknown as typeof octokit.request)
+
+      await uploadReleaseAssets({
+        assets: new Map(files),
+        octokit,
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+        concurrency: 2,
+      })
+
+      expect(maxActive).toBe(2)
+      expect(started.slice(0, 2).sort()).toEqual(['a.zip', 'b.zip'])
+      expect(started[2]).toBe('c.zip')
+      requestSpy.mockRestore()
+
+      // On failure, in-flight uploads drain cleanly while queued items are never started.
+      let releaseBStarted!: () => void
+      const bStarted = new Promise<void>((resolve) => {
+        releaseBStarted = resolve
+      })
+      let releaseInFlight!: () => void
+      const inFlightGate = new Promise<void>((resolve) => {
+        releaseInFlight = resolve
+      })
+      let settledB = false
+      const startedOnFail: string[] = []
+      const failSpy = vi
+        .spyOn(octokit, 'request')
+        .mockImplementation((async (options: { url?: string }) => {
+          const name = new URL(options.url ?? '').searchParams.get('name') ?? ''
+          startedOnFail.push(name)
+          if (name === 'a.zip') {
+            await bStarted
+            setImmediate(releaseInFlight)
+            throw Object.assign(new Error('Upload rejected'), { status: 422 })
+          }
+          releaseBStarted()
+          await inFlightGate
+          settledB = true
+          return { status: 201, data: { id: 2, name } }
+        }) as unknown as typeof octokit.request)
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map(files),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          concurrency: 2,
+        }),
+      ).rejects.toThrow('Upload rejected')
+
+      expect(settledB).toBe(true)
+      expect([...startedOnFail].sort()).toEqual(['a.zip', 'b.zip'])
+      failSpy.mockRestore()
+    })
+
+    it('cancels sibling retry backoffs immediately and rethrows the first error in asset order', async () => {
+      const files = await Promise.all(
+        ['a.zip', 'b.zip'].map(async (name) => {
+          const file = path.join(dir, 'dist', name)
+          await writeFile(file, `content-${name}`)
+          return [name, file] as const
+        }),
+      )
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+
+      let releaseBRetry!: () => void
+      const bEnteredRetry = new Promise<void>((resolve) => {
+        releaseBRetry = resolve
+      })
+      const requestSpy = vi
+        .spyOn(octokit, 'request')
+        .mockImplementation((async (options: { url?: string }) => {
+          const name = new URL(options.url ?? '').searchParams.get('name') ?? ''
+          if (name === 'b.zip') {
+            releaseBRetry()
+            throw Object.assign(new Error('Transient 502'), {
+              status: 502,
+              response: { headers: { 'retry-after': '60' } },
+            })
+          }
+          await bEnteredRetry
+          throw Object.assign(new Error('Permanent a.zip failure'), {
+            status: 422,
+          })
+        }) as unknown as typeof octokit.request)
+
+      const start = Date.now()
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map(files),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          concurrency: 2,
+          retryBaseDelayMs: 60_000,
+        }),
+      ).rejects.toThrow('Permanent a.zip failure')
+      expect(Date.now() - start).toBeLessThan(5_000)
+      expect(requestSpy).toHaveBeenCalledTimes(2)
+      requestSpy.mockRestore()
+
+      // When b.zip fails before a.zip, the error for a.zip (earlier index) wins deterministically.
+      let releaseBFail!: () => void
+      const bFailed = new Promise<void>((resolve) => {
+        releaseBFail = resolve
+      })
+      const orderSpy = vi
+        .spyOn(octokit, 'request')
+        .mockImplementation((async (options: { url?: string }) => {
+          const name = new URL(options.url ?? '').searchParams.get('name') ?? ''
+          if (name === 'b.zip') {
+            releaseBFail()
+            throw Object.assign(new Error('Failure B'), { status: 422 })
+          }
+          await bFailed
+          throw Object.assign(new Error('Failure A'), { status: 422 })
+        }) as unknown as typeof octokit.request)
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map(files),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          concurrency: 2,
+        }),
+      ).rejects.toThrow('Failure A')
+      orderSpy.mockRestore()
     })
   })
 })

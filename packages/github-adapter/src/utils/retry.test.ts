@@ -548,4 +548,78 @@ describe('retryPlugin', () => {
     ).resolves.toMatchObject({ status: 200 })
     expect(restErrorsFetch).toHaveBeenCalledTimes(1)
   })
+
+  it('retries 403 rate-limited responses with Retry-After or x-ratelimit-reset but not plain 403s', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'))
+
+    // Secondary rate limit: 403 with Retry-After
+    const secondaryFetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response('secondary rate limit', {
+          status: 403,
+          headers: { 'retry-after': '2' },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: 'secondary' }))
+    const secondaryOctokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch: secondaryFetch },
+    })
+    const secondaryPromise = secondaryOctokit.request('GET /user')
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(secondaryFetch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(secondaryPromise).resolves.toMatchObject({
+      data: { ok: 'secondary' },
+    })
+
+    // Primary rate limit: 403 with x-ratelimit-remaining: 0 and x-ratelimit-reset
+    const resetSeconds = Math.floor(Date.now() / 1_000) + 4
+    const primaryFetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response('rate limit exceeded', {
+          status: 403,
+          headers: {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': String(resetSeconds),
+          },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: 'primary' }))
+    const primaryOctokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch: primaryFetch },
+    })
+    const primaryPromise = primaryOctokit.request('GET /user')
+    await vi.advanceTimersByTimeAsync(3_999)
+    expect(primaryFetch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(primaryPromise).resolves.toMatchObject({
+      data: { ok: 'primary' },
+    })
+
+    // 403 with empty or invalid x-ratelimit-reset is not treated as rate-limited
+    const malformedResetFetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        new Response('forbidden', {
+          status: 403,
+          headers: {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': '   ',
+          },
+        }),
+      )
+    const malformedResetOctokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch: malformedResetFetch },
+    })
+    await expect(malformedResetOctokit.request('GET /user')).rejects.toThrow(
+      'forbidden',
+    )
+    expect(malformedResetFetch).toHaveBeenCalledTimes(1)
+  })
 })

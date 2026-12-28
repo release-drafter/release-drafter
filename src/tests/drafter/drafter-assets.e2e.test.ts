@@ -376,7 +376,7 @@ describe('drafter e2e', () => {
       expect(mocks.core.warning).toHaveBeenCalledWith(
         `No files matched "${missingPattern}".`,
       )
-      expect(Object.keys(uploads)).toEqual(['app.tar.gz', 'app.zip'])
+      expect(Object.keys(uploads).sort()).toEqual(['app.tar.gz', 'app.zip'])
       expect(scope.isDone()).toBe(true)
       for (const uploadScope of uploadScopes)
         expect(uploadScope.isDone()).toBe(true)
