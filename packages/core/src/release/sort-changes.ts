@@ -1,6 +1,7 @@
 import { changeDate, changeTitle } from '../change.ts'
 import type { Config } from '../config/config.schema.ts'
 import type { Logger } from '../ports.ts'
+import { parseTimestampMs } from '../timestamps.ts'
 import type { Change } from '../types.ts'
 
 export const sortChanges = (params: {
@@ -34,8 +35,8 @@ const parseDate = (
   logger: Logger,
 ): number | null | undefined => {
   if (value == null) return value
-  const timestamp = Date.parse(value)
-  if (Number.isNaN(timestamp)) {
+  const timestamp = parseTimestampMs(value)
+  if (timestamp === undefined) {
     logger.warning(`Failed to parse change date "${value}". Sorting it last.`)
     return undefined
   }

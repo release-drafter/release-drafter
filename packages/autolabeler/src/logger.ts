@@ -1,7 +1,8 @@
-import { noopLogger as coreNoopLogger } from '@release-drafter/core'
+import {
+  type Logger as CoreLogger,
+  noopLogger as coreNoopLogger,
+} from '@release-drafter/core'
 
-export type Logger = {
-  warning(message: string): void
-}
+export type Logger = Pick<CoreLogger, 'warning'>
 
 export const noopLogger: Logger = coreNoopLogger

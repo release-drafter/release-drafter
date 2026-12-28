@@ -10,11 +10,15 @@ import {
   type SemVer,
   tryParse,
 } from 'verkit'
-import { stripTagPrefix } from '../adapter/refs.ts'
 import type { Config } from '../config/config.schema.ts'
 import type { Logger } from '../ports.ts'
 import type { Release } from '../types.ts'
 import { renderTemplate } from './render-template/index.ts'
+
+export const stripTagPrefix = (value: string, tagPrefix?: string): string =>
+  tagPrefix && value.startsWith(tagPrefix)
+    ? value.slice(tagPrefix.length)
+    : value
 
 type ReleaseType = Exclude<IncrementType, 'release'>
 

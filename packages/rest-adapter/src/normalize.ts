@@ -1,12 +1,12 @@
-import {
-  type Commit,
-  extractLabelNames,
-  type FindChangesRequest,
-  type Issue,
-  type PullRequest,
-  type Release,
-  type Repository,
+import type {
+  Commit,
+  FindChangesRequest,
+  Issue,
+  PullRequest,
+  Release,
+  Repository,
 } from '@release-drafter/core'
+import { extractLabelNames } from '@release-drafter/core/adapter'
 import type {
   PullRequestEntry,
   RestCommit,

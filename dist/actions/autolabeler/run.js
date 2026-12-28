@@ -1,6 +1,5 @@
-import { A as union70lvwf156dqqyApply, C as union1m1vc7z0yvd7npAllows, Ct as setOwnValue, Dt as transformedInApply, G as applyNodeErrors, H as unionmzsp1a11bklzeAllows, Kt as info, L as intersectionovbqhc0t5nbksAllows, M as union70lvwf156dqqyTransform, Ot as transformsValid, P as create1qlp00v14uo0jp, R as intersection5et56k08qt8isAllows, S as intersectionva77sf1b4nkweAllows, St as runtimeConfig, T as union1m1vc7z0yvd7npTransform, Y as checkInput, Z as describeShape, _ as writeActionOutputs, _t as failsVal, at as siteOf, b as actionPositiveIntegerSchema, bt as missingTextOf, c as getGitHubOctokit, dt as Traversal, et as failsIn, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, it as freeze, jt as stringToRegex, k as union70lvwf156dqqyAllows, kt as createPathMatcher, l as getRepository, m as context, q as checkFacts, qt as setFailed, rt as failsWith, s as getGitHubGraphql, t as composeConfigGet, v as actionBooleanSchema, vt as keepOwn, w as union1m1vc7z0yvd7npApply, x as sharedActionInputDefinition, zt as formatErrorMessage } from "../../chunks/config.js";
+import { $ as intersectionovbqhc0t5nbksAllows, $t as setFailed, A as union70lvwf156dqqyApply, C as union1m1vc7z0yvd7npAllows, Dt as Traversal, Gt as createPathMatcher, H as mergeSingularAndPlural, It as missingTextOf, Jt as stringToRegex, M as union70lvwf156dqqyTransform, Mt as describePredicate, Nt as failsVal, Pt as keepOwn, Qt as info, Rt as runtimeConfig, S as intersectionva77sf1b4nkweAllows, T as union1m1vc7z0yvd7npTransform, Ut as transformedInApply, Vt as silentCtx, Wt as transformsValid, Xt as formatErrorMessage, Y as create1qlp00v14uo0jp, _ as writeActionOutputs, at as hole1rmk9hu1qbyv9h, b as actionPositiveIntegerSchema, bt as freeze, c as getGitHubOctokit, dt as checkInput, et as intersection5et56k08qt8isAllows, g as parseActionInputs, gt as failsIn, h as defineActionInputNames, i as actionLogger, it as unionmzsp1a11bklzeAllows, jt as copyOf, k as union70lvwf156dqqyAllows, l as getRepository, lt as checkFacts, m as context, mt as failsAt, nt as held, pt as describeShape, rt as create1vh395w0jelxgl, s as getGitHubGraphql, st as applyNodeErrors, t as composeConfigGet, tt as plainObject, v as actionBooleanSchema, w as union1m1vc7z0yvd7npApply, x as sharedActionInputDefinition, xt as siteOf, yt as failsWith, zt as setOwnValue } from "../../chunks/config.js";
 import { t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
-import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py7g121k28i9p.js";
 // \0~arktype/intersectionqfrh040nqlhnm
 var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "a non-empty string") : !failsWith(ctx, data, "domain", "a non-empty string"), intersectionzelt4x1uc5mh0Allows = (data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "a non-empty array of non-empty strings");
@@ -13,11 +12,29 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		case !0: return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "a boolean");
-}, intersection10298ir0cxub8jAllows = (data, ctx) => data instanceof Object || Object(data) === data ? (!("fallback" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "fallback")) && (!("stop-on-match" in data) || !failsIn(ctx, unionmzsp1a11bklzeAllows, data, "stop-on-match")) && (!("files" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "files")) && (!("branch" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "branch")) && (!("title" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "title")) && (!("body" in data) || !failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "body")) && (!("labels" in data) || !failsIn(ctx, intersectionzelt4x1uc5mh0Allows, data, "labels")) && (!("label" in data) || !failsIn(ctx, intersectionqfrh040nqlhnmAllows, data, "label")) : !failsWith(ctx, data, "domain", "an object"), intersection1xter251ipxji9Allows = (data, ctx) => {
-	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
-	for (let i = 0; i < data.length; i++) if (failsIn(ctx, intersection10298ir0cxub8jAllows, data, i)) return !1;
+}, intersection1nnngdo0berae7Allows = (data) => !(!(data instanceof Object || Object(data) === data) || "fallback" in data && typeof data.fallback != "boolean" || "stop-on-match" in data && typeof data["stop-on-match"] != "boolean" || "label" in data && !intersectionqfrh040nqlhnmAllows(data.label) || "files" in data && !intersectionovbqhc0t5nbksAllows(data.files) || "branch" in data && !intersectionovbqhc0t5nbksAllows(data.branch) || "title" in data && !intersectionovbqhc0t5nbksAllows(data.title) || "body" in data && !intersectionovbqhc0t5nbksAllows(data.body) || "labels" in data && !intersectionzelt4x1uc5mh0Allows(data.labels) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection1nnngdo0berae7Apply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	let errN = ctx.errN;
+	return "fallback" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "fallback") || "stop-on-match" in data && failsIn(ctx, unionmzsp1a11bklzeAllows, data, "stop-on-match") || "files" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "files") || "branch" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "branch") || "title" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "title") || "body" in data && failsIn(ctx, intersectionovbqhc0t5nbksAllows, data, "body") || "labels" in data && failsIn(ctx, intersectionzelt4x1uc5mh0Allows, data, "labels") || "label" in data && failsIn(ctx, intersectionqfrh040nqlhnmAllows, data, "label") ? !1 : ctx.errN > errN || predicate1vhgqp21v2yfm0Apply$1(data, ctx);
+}, predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
+}, intersection1w3zr2f1js0u4sAllows = (data) => {
+	if (!Array.isArray(data)) return !1;
+	for (let i = 0; i < data.length; i++) if (!intersection1nnngdo0berae7Allows(data[i])) return !1;
 	return !0;
-}, configSchema = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? (!("sync-labels" in data) || !failsIn(ctx, union1nyvu7913oj9epAllows, data, "sync-labels")) && !failsIn(ctx, intersection1xter251ipxji9Allows, data, "autolabeler", "an array") : !failsWith(ctx, data, "domain", "an object")), autolabelerConfigDefaults = { "sync-labels": !1 }, autolabelerRuleDefaults = {
+}, intersection1w3zr2f1js0u4sApply = (data, ctx) => {
+	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
+	for (let i = 0; i < data.length; i++) if (ctx?._e ? ctx._k(intersection1nnngdo0berae7Apply, data, i) : !intersection1nnngdo0berae7Allows(data[i], ctx)) return !1;
+	return !0;
+}, intersection5ysyh0lg4u07Apply = (data, ctx) => {
+	if (!(data instanceof Object || Object(data) === data)) return !failsWith(ctx, data, "domain", "an object");
+	let errN = ctx.errN;
+	return (!("sync-labels" in data) || !failsIn(ctx, union1nyvu7913oj9epAllows, data, "sync-labels")) && (ctx?._e ? !ctx._k(intersection1w3zr2f1js0u4sApply, data, "autolabeler", "an array") : intersection1w3zr2f1js0u4sAllows(data.autolabeler, ctx)) ? ctx.errN > errN || predicate1vhgqp21v2yfm0Apply(data, ctx) : !1;
+}, predicate1vhgqp21v2yfm0Apply = (data, ctx) => {
+	let errN = ctx.errN;
+	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
+}, configSchema = held(create1vh395w0jelxgl((data) => !(!(data instanceof Object || Object(data) === data) || "sync-labels" in data && typeof data["sync-labels"] != "boolean" || !intersection1w3zr2f1js0u4sAllows(data.autolabeler) || !hole1rmk9hu1qbyv9h(data, silentCtx)), intersection5ysyh0lg4u07Apply), plainObject, held(create1vh395w0jelxgl(intersection1nnngdo0berae7Allows, intersection1nnngdo0berae7Apply), plainObject)), autolabelerConfigDefaults = { "sync-labels": !1 }, autolabelerRuleDefaults = {
 	fallback: !1,
 	"stop-on-match": !1,
 	files: [],
@@ -56,7 +73,7 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		try {
 			return {
 				...rule,
-				labels: [...rule.labels ?? [], ...rule.label === void 0 ? [] : [rule.label]],
+				labels: mergeSingularAndPlural(rule.labels, rule.label),
 				branch: rule.branch.map(stringToRegex),
 				title: rule.title.map(stringToRegex),
 				body: rule.body.map(stringToRegex)
@@ -69,7 +86,15 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		...config,
 		autolabeler
 	};
-}, test = (matcher, value) => (matcher.lastIndex = 0, matcher.test(value)), matchesFiles = (patterns, files) => patterns.length === 0 || files.length === 0 ? !1 : files.some(createPathMatcher(patterns)), matchLabels = (params) => {
+}, pathMatcherCache = new WeakMap(), getPathMatcher = (patterns) => {
+	let cached = pathMatcherCache.get(patterns);
+	if (cached && cached.snapshot.length === patterns.length && cached.snapshot.every((pattern, index) => pattern === patterns[index])) return cached.matcher;
+	let matcher = createPathMatcher(patterns);
+	return pathMatcherCache.set(patterns, {
+		snapshot: [...patterns],
+		matcher
+	}), matcher;
+}, test = (matcher, value) => ((matcher.global || matcher.sticky) && (matcher.lastIndex = 0), matcher.test(value)), matchesFiles = (patterns, files) => patterns.length === 0 || files.length === 0 ? !1 : files.some(getPathMatcher(patterns)), matchLabels = (params) => {
 	let { config, pullRequest } = params, labels = new Set(), matches = [];
 	for (let rule of config.autolabeler) {
 		if (rule.fallback) continue;

@@ -318,6 +318,72 @@ describe('matchLabels', () => {
     expect(matchLabels({ config, pullRequest }).labels).toEqual(['repeatable'])
   })
 
+  it('preserves sticky regex semantics across repeated evaluations', () => {
+    const { config } = compile([{ label: 'feature', title: ['/feat/y'] }])
+    const prefixPr = {
+      files: [],
+      branch: 'main',
+      title: 'feat: core',
+      body: null,
+    }
+    const substringPr = {
+      files: [],
+      branch: 'main',
+      title: 'docs: feat',
+      body: null,
+    }
+
+    expect(matchLabels({ config, pullRequest: prefixPr }).labels).toEqual([
+      'feature',
+    ])
+    expect(matchLabels({ config, pullRequest: prefixPr }).labels).toEqual([
+      'feature',
+    ])
+    expect(matchLabels({ config, pullRequest: substringPr }).labels).toEqual([])
+    expect(matchLabels({ config, pullRequest: substringPr }).labels).toEqual([])
+  })
+
+  it('invalidates cached path matchers when rule.files is mutated in place', () => {
+    const { config } = compile([{ label: 'area', files: ['src/**'] }])
+
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['src/index.ts'],
+          branch: 'main',
+          title: 'chore: update',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['area'])
+
+    config.autolabeler[0].files[0] = 'docs/**'
+
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['src/index.ts'],
+          branch: 'main',
+          title: 'chore: update',
+          body: null,
+        },
+      }).labels,
+    ).toEqual([])
+    expect(
+      matchLabels({
+        config,
+        pullRequest: {
+          files: ['docs/guide.md'],
+          branch: 'main',
+          title: 'chore: update',
+          body: null,
+        },
+      }).labels,
+    ).toEqual(['area'])
+  })
+
   it('short-circuits file matching without compiling path matchers when files or patterns are empty', () => {
     const { config } = compile([
       { label: 'docs', files: ['docs/**'] },

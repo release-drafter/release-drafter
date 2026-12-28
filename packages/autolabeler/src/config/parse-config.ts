@@ -1,4 +1,4 @@
-import { stringToRegex } from '@release-drafter/core'
+import { mergeSingularAndPlural, stringToRegex } from '@release-drafter/core'
 import type { Logger } from '../logger.ts'
 import { applyAutolabelerDefaults, type RawConfig } from './config.schema.ts'
 import { validateConfig } from './validate-config.ts'
@@ -12,10 +12,7 @@ export const parseConfig = (params: { config: RawConfig; logger: Logger }) => {
       try {
         return {
           ...rule,
-          labels: [
-            ...(rule.labels ?? []),
-            ...(rule.label !== undefined ? [rule.label] : []),
-          ],
+          labels: mergeSingularAndPlural(rule.labels, rule.label),
           branch: rule.branch.map(stringToRegex),
           title: rule.title.map(stringToRegex),
           body: rule.body.map(stringToRegex),

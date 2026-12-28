@@ -21,6 +21,14 @@
       },
       "release-drafter-source": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./adapter": {
+      "types": {
+        "release-drafter-source": "./src/adapter/index.ts",
+        "default": "./dist/adapter/index.d.ts"
+      },
+      "release-drafter-source": "./src/adapter/index.ts",
+      "import": "./dist/adapter/index.js"
     }
   },
   "scripts": {

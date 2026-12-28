@@ -89,41 +89,8 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-// packages/core/src/adapter/http.ts
-var getHeaderValue = (headers, headerName) => {
-	if (!headers) return;
-	let lower = headerName.toLowerCase();
-	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
-}, getNextLinkUrl = (linkHeader) => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1], trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, parseRetryAfterMs = (value, now = Date.now()) => {
-	let trimmed = value?.trim();
-	if (!trimmed) return;
-	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
-		let ms = Math.round(Number(trimmed) * 1e3);
-		return Number.isFinite(ms) && ms >= 0 ? ms : void 0;
-	}
-	if (!HTTP_DATE_PATTERN.test(trimmed)) return;
-	let timestamp = Date.parse(/GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`);
-	if (Number.isFinite(timestamp)) return Math.max(0, timestamp - now);
-}, parseRateLimitDelayMs = (headers, status, now = Date.now()) => {
-	let retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"), now);
-	if (retryAfterMs !== void 0) return retryAfterMs;
-	if (status !== 403 && status !== 429) return;
-	let remaining = (getHeaderValue(headers, "x-ratelimit-remaining") ?? getHeaderValue(headers, "ratelimit-remaining"))?.trim(), reset = (getHeaderValue(headers, "x-ratelimit-reset") ?? getHeaderValue(headers, "ratelimit-reset"))?.trim();
-	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
-		let resetMs = Number(reset) * 1e3;
-		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - now);
-	}
-}, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, computeRetryDelayMs = (params) => {
-	let rawDelay = params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs;
-	return Math.min(Math.max(0, rawDelay), params.maxDelayMs);
-}, isAbortError = (error) => error instanceof Error && error.name === "AbortError", createAbortError = (signal) => signal.reason ?? Object.assign(Error("Aborted"), { name: "AbortError" }), waitWithAbort = (delayMs, signal) => signal?.aborted ? Promise.reject(createAbortError(signal)) : delayMs <= 0 ? Promise.resolve() : new Promise((resolve, reject) => {
-	let onAbort = () => {
-		clearTimeout(timer), reject(signal ? createAbortError(signal) : Error("Aborted"));
-	}, timer = setTimeout(() => {
-		signal?.removeEventListener("abort", onAbort), resolve();
-	}, delayMs);
-	signal?.addEventListener("abort", onAbort, { once: !0 });
-}), regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/, supportedFlags = new Set("gimsuy"), parseRegexLiteral = (value) => {
+// packages/core/src/errors.ts
+var formatErrorMessage = (error) => error instanceof Error ? error.message : String(error), regexLiteral = /^\/.+\/[AJUXgimsuxy]*$/, supportedFlags = new Set("gimsuy"), parseRegexLiteral = (value) => {
 	if (!regexLiteral.test(value)) return;
 	let delimiter = value.lastIndexOf("/"), flags = [...new Set(value.slice(delimiter + 1))].filter((flag) => supportedFlags.has(flag)).join("");
 	return {
@@ -133,6 +100,57 @@ var getHeaderValue = (headers, headerName) => {
 }, stringToRegex = (search) => {
 	let literal = parseRegexLiteral(search);
 	return literal ? new RegExp(literal.source, literal.flags) : new RegExp(RegExp.escape(search), "g");
+}, stringToStatelessRegex = (search) => {
+	let literal = parseRegexLiteral(search);
+	return literal ? new RegExp(literal.source, literal.flags.replace(/[gy]/g, "")) : new RegExp(RegExp.escape(search));
+}, createLabelMatcher = (pattern) => {
+	let literal = parseRegexLiteral(pattern);
+	if (literal) {
+		let flags = literal.flags.replace(/[gy]/g, ""), regex;
+		try {
+			regex = new RegExp(literal.source, flags);
+		} catch (error) {
+			throw Error(`Invalid label regular expression "${pattern}": ${formatErrorMessage(error)}`, { cause: error });
+		}
+		return (label) => regex.test(label);
+	}
+	if (pattern.includes("*")) {
+		let source = pattern.replace(/\*+/g, "*").split("*").map((segment) => RegExp.escape(segment)).join(".*"), regex = RegExp(`^${source}$`, "s");
+		return (label) => regex.test(label);
+	}
+	return (label) => label === pattern;
+}, collectLabelPatternError = (errors, fieldPath, pattern) => {
+	try {
+		createLabelMatcher(pattern);
+	} catch (error) {
+		errors.push(`${fieldPath}: ${formatErrorMessage(error)}`);
+	}
+}, collectLabelPatternList = (errors, fieldPath, patterns) => {
+	patterns?.forEach((pattern, index) => {
+		collectLabelPatternError(errors, `${fieldPath}[${index}]`, pattern);
+	});
+}, validateConfigLabelPatterns = (config) => {
+	let errors = [];
+	config.categories?.forEach((category, categoryIndex) => {
+		let prefix = `categories[${categoryIndex}]`;
+		category.label !== void 0 && collectLabelPatternError(errors, `${prefix}.label`, category.label), collectLabelPatternList(errors, `${prefix}.labels`, category.labels);
+		let when = category.when;
+		if (!when) return;
+		let conditions = Array.isArray(when) ? when.map((condition, whenIndex) => ({
+			condition,
+			path: `${prefix}.when[${whenIndex}]`
+		})) : [{
+			condition: when,
+			path: `${prefix}.when`
+		}];
+		for (let { condition, path } of conditions) condition.label !== void 0 && collectLabelPatternError(errors, `${path}.label`, condition.label), collectLabelPatternList(errors, `${path}.labels`, condition.labels), condition["exclude-label"] !== void 0 && collectLabelPatternError(errors, `${path}.exclude-label`, condition["exclude-label"]), collectLabelPatternList(errors, `${path}.exclude-labels`, condition["exclude-labels"]);
+	}), collectLabelPatternList(errors, "exclude-labels", config["exclude-labels"]), collectLabelPatternList(errors, "include-labels", config["include-labels"]);
+	for (let increment of [
+		"major",
+		"minor",
+		"patch"
+	]) collectLabelPatternList(errors, `version-resolver.${increment}.labels`, config["version-resolver"]?.[increment]?.labels);
+	return errors;
 }, e = (e, r, i) => {
 	let a = e instanceof RegExp ? t(e, i) : e, o = r instanceof RegExp ? t(r, i) : r, s = a !== null && o != null && n(a, o, i);
 	return s && {
@@ -2202,7 +2220,127 @@ var inProgress = {
 }, intersectionjwoce80uu70f1Allows = (data, ctx) => Number.isFinite(data) ? !(data % 1 != 0 && failsWith(ctx, data, "divisor", "an integer") || !(data > 0) && failsWith(ctx, data, "min", "positive")) : !failsWith(ctx, data, "domain", "a number"), intersectionjwoce80uu70f1$1 = [intersectionjwoce80uu70f1Allows], intersectionjwoce80uu70f1Node = freeze({
 	tApply: intersectionjwoce80uu70f1$1[0],
 	allows: intersectionjwoce80uu70f1$1[0]
-}), union96hiyp16pyfspAllows = (data, ctx) => {
+}), conventionalObjectDefaults = {
+	types: [],
+	scopes: []
+}, changeConditionSchemaDefaults = {
+	labels: [],
+	"labels-mode": "any",
+	"exclude-labels": [],
+	"exclude-labels-mode": "any",
+	paths: [],
+	"paths-mode": "any"
+}, categorySchemaDefaults = {
+	type: "changelog",
+	exclusive: !1,
+	"collapse-after": -1,
+	"semver-increment": "patch",
+	labels: [],
+	when: []
+}, versionResolverDefaults = {
+	major: { labels: [] },
+	minor: { labels: [] },
+	patch: { labels: [] },
+	default: "patch"
+}, configSchemaDefaults = {
+	"include-commits": !1,
+	"use-linked-issues": !1,
+	"include-issues": !1,
+	"change-template": "* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS",
+	"change-author-template": "$AUTHOR_MENTION",
+	"change-authors-exclude-bots": !1,
+	"change-authors-exclude-merge-commits": !1,
+	"change-authors-separator": ", ",
+	"no-changes-template": "* No changes",
+	"version-template": "$MAJOR.$MINOR.$PATCH$PRERELEASE",
+	"exclude-labels": [],
+	"include-labels": [],
+	"include-paths": [],
+	"exclude-paths": [],
+	"exclude-contributors": [],
+	"new-contributor-template": "* $AUTHOR_MENTION made their first contribution in $CHANGE_REFERENCE",
+	"no-new-contributor-template": "* No new contributors",
+	"no-contributors-template": "No contributors",
+	"sort-by": "date",
+	"sort-direction": "descending",
+	"filter-by-commitish": !1,
+	"pull-request-limit": 5,
+	"history-limit": 15,
+	replacers: [],
+	"group-changes": [],
+	categories: [],
+	"version-resolver": versionResolverDefaults,
+	"category-template": "## $TITLE",
+	template: "",
+	"preserve-manual-content": !1
+}, applyConditionDefaults = (condition) => {
+	let { conventional, ...rest } = condition;
+	return {
+		...rest,
+		...conventional === void 0 ? {} : { conventional: conventional === !0 || {
+			...conventional,
+			types: [...conventional.types ?? conventionalObjectDefaults.types],
+			scopes: [...conventional.scopes ?? conventionalObjectDefaults.scopes]
+		} },
+		labels: [...condition.labels ?? changeConditionSchemaDefaults.labels],
+		"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
+		"exclude-labels": [...condition["exclude-labels"] ?? changeConditionSchemaDefaults["exclude-labels"]],
+		"exclude-labels-mode": condition["exclude-labels-mode"] ?? changeConditionSchemaDefaults["exclude-labels-mode"],
+		paths: [...condition.paths ?? changeConditionSchemaDefaults.paths],
+		"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"]
+	};
+}, applyCategoryDefaults = (category) => {
+	let rawWhen = category.when, when = rawWhen === void 0 ? [] : (Array.isArray(rawWhen) ? rawWhen : [rawWhen]).map(applyConditionDefaults);
+	return {
+		...category,
+		type: category.type ?? categorySchemaDefaults.type,
+		exclusive: category.exclusive ?? categorySchemaDefaults.exclusive,
+		"collapse-after": category["collapse-after"] ?? categorySchemaDefaults["collapse-after"],
+		"semver-increment": category["semver-increment"] ?? categorySchemaDefaults["semver-increment"],
+		labels: [...category.labels ?? categorySchemaDefaults.labels],
+		when
+	};
+}, applyConfigDefaults = (raw) => {
+	let versionResolver = raw["version-resolver"];
+	return {
+		...raw,
+		"include-commits": raw["include-commits"] ?? configSchemaDefaults["include-commits"],
+		"use-linked-issues": raw["use-linked-issues"] ?? configSchemaDefaults["use-linked-issues"],
+		"include-issues": raw["include-issues"] ?? configSchemaDefaults["include-issues"],
+		"change-template": raw["change-template"] ?? configSchemaDefaults["change-template"],
+		"change-author-template": raw["change-author-template"] ?? configSchemaDefaults["change-author-template"],
+		"change-authors-exclude-bots": raw["change-authors-exclude-bots"] ?? configSchemaDefaults["change-authors-exclude-bots"],
+		"change-authors-exclude-merge-commits": raw["change-authors-exclude-merge-commits"] ?? configSchemaDefaults["change-authors-exclude-merge-commits"],
+		"change-authors-separator": raw["change-authors-separator"] ?? configSchemaDefaults["change-authors-separator"],
+		"no-changes-template": raw["no-changes-template"] ?? configSchemaDefaults["no-changes-template"],
+		"version-template": raw["version-template"] ?? configSchemaDefaults["version-template"],
+		"exclude-labels": [...raw["exclude-labels"] ?? configSchemaDefaults["exclude-labels"]],
+		"include-labels": [...raw["include-labels"] ?? configSchemaDefaults["include-labels"]],
+		"include-paths": [...raw["include-paths"] ?? configSchemaDefaults["include-paths"]],
+		"exclude-paths": [...raw["exclude-paths"] ?? configSchemaDefaults["exclude-paths"]],
+		"exclude-contributors": [...raw["exclude-contributors"] ?? configSchemaDefaults["exclude-contributors"]],
+		"new-contributor-template": raw["new-contributor-template"] ?? configSchemaDefaults["new-contributor-template"],
+		"no-new-contributor-template": raw["no-new-contributor-template"] ?? configSchemaDefaults["no-new-contributor-template"],
+		"no-contributors-template": raw["no-contributors-template"] ?? configSchemaDefaults["no-contributors-template"],
+		"sort-by": raw["sort-by"] ?? configSchemaDefaults["sort-by"],
+		"sort-direction": raw["sort-direction"] ?? configSchemaDefaults["sort-direction"],
+		"filter-by-commitish": raw["filter-by-commitish"] ?? configSchemaDefaults["filter-by-commitish"],
+		"pull-request-limit": raw["pull-request-limit"] ?? configSchemaDefaults["pull-request-limit"],
+		"history-limit": raw["history-limit"] ?? configSchemaDefaults["history-limit"],
+		replacers: (raw.replacers ?? configSchemaDefaults.replacers).map((replacer) => ({ ...replacer })),
+		"group-changes": (raw["group-changes"] ?? configSchemaDefaults["group-changes"]).map((group) => ({ ...group })),
+		categories: (raw.categories ?? []).map(applyCategoryDefaults),
+		"version-resolver": {
+			major: { labels: [...versionResolver?.major?.labels ?? versionResolverDefaults.major.labels] },
+			minor: { labels: [...versionResolver?.minor?.labels ?? versionResolverDefaults.minor.labels] },
+			patch: { labels: [...versionResolver?.patch?.labels ?? versionResolverDefaults.patch.labels] },
+			default: versionResolver?.default ?? versionResolverDefaults.default
+		},
+		"category-template": raw["category-template"] ?? configSchemaDefaults["category-template"],
+		template: raw.template ?? configSchemaDefaults.template,
+		"preserve-manual-content": raw["preserve-manual-content"] ?? configSchemaDefaults["preserve-manual-content"]
+	};
+}, union96hiyp16pyfspAllows = (data, ctx) => {
 	switch (data) {
 		case "append":
 		case "override":
@@ -2338,7 +2476,167 @@ var inProgress = {
 	};
 }), plainObject, mergeStrategiesSchema, extendsObjectSchema), function() {
 	return hole7c4hlz094a3hv = arguments[0], !0;
-}((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), NOT_RESOLVED = Symbol("NOT_RESOLVED");
+}((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), LOCAL_CONFIG_CWD_FLAGS = constants.O_RDONLY | (typeof constants.O_DIRECTORY == "number" ? constants.O_DIRECTORY : 0), LocalConfigFileBoundaryError = class extends Error {
+	reason;
+	constructor(message, reason) {
+		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
+	}
+}, isPathWithinBase = (parent, candidate) => {
+	let relativePath = relative(parent, candidate);
+	return !(!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep$1}`) || isAbsolute(relativePath));
+}, sameFile = (opened, canonical) => opened.dev === canonical.dev && opened.ino === canonical.ino, assertSameFile = (opened, canonical) => {
+	if (!sameFile(opened, canonical)) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
+}, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
+	let cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS);
+	try {
+		let canonicalCwd = await fileSystem.realpath(cwd), cwdIdentity = await cwdHandle.stat();
+		assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
+		let handle = await fileSystem.open(path, LOCAL_CONFIG_OPEN_FLAGS);
+		try {
+			let canonicalPath = await fileSystem.realpath(path);
+			if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
+			let [openedIdentity, canonicalIdentity] = await Promise.all([handle.stat(), fileSystem.stat(canonicalPath)]);
+			assertSameFile(openedIdentity, canonicalIdentity), assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
+			let contents = await handle.readFile({ encoding: "utf8" });
+			return assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd)), {
+				contents,
+				canonicalCwd,
+				canonicalPath
+			};
+		} finally {
+			await handle.close();
+		}
+	} finally {
+		await cwdHandle.close();
+	}
+}, createNodeLocalConfigFileReader = () => createLocalConfigFileReader({
+	open,
+	realpath,
+	stat
+}), sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
+	let repository = `${target.repository.owner}/${target.repository.name}`, ref = target.ref ? `@${target.ref}` : "";
+	return `${target.scheme}:${repository}:${target.path}${ref}`;
+}, safeTargetText = (target) => target.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]+@/i, "$1"), targetError = (target, detail) => Error(`Invalid config target "${safeTargetText(target)}": ${detail} Expected [github:][[owner/]repo:]filepath[@ref], file:relative/path, or a matching repository blob URL.`), parseBlobUrl = (target, repository) => {
+	if (!/^https?:\/\//i.test(target)) return;
+	let targetUrl, serverUrl;
+	try {
+		targetUrl = new URL(target), serverUrl = new URL(repository.serverUrl);
+	} catch {
+		throw targetError(target, "The URL is malformed.");
+	}
+	if (targetUrl.origin !== serverUrl.origin) throw targetError(target, "The URL origin does not match the repository server.");
+	let serverPrefix = serverUrl.pathname.replace(/^\/+|\/+$/g, ""), targetParts = targetUrl.pathname.split("/").filter(Boolean), prefixParts = serverPrefix ? serverPrefix.split("/") : [];
+	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
+	let parts = targetParts.slice(prefixParts.length);
+	if (parts.length < 5 || parts[2] !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
+	let [owner, name, , ...refAndPathParts] = parts;
+	if (!owner || !name || refAndPathParts.length < 2) throw targetError(target, "The blob URL is missing a repository, ref, or path.");
+	let targetRepository = {
+		owner: decodeURIComponent(owner),
+		name: decodeURIComponent(name),
+		serverUrl: trimTrailingSlashes(repository.serverUrl)
+	}, decodedParts = refAndPathParts.map((part) => decodeURIComponent(part)), [primary, ...alternatives] = decodedParts.slice(0, -1).map((_, splitIndex) => ({
+		scheme: "github",
+		repository: targetRepository,
+		path: `/${decodedParts.slice(splitIndex + 1).join("/")}`,
+		ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join("/"))
+	}));
+	return {
+		...primary,
+		hasExplicitRepository: !0,
+		alternatives
+	};
+}, parseConfigTarget = (value, context) => {
+	let target = value.trim();
+	if (!target) throw targetError(value, "The target is blank.");
+	if (/\s/.test(target)) throw targetError(target, "Spaces are not allowed.");
+	let blobTarget = parseBlobUrl(target, context.repository);
+	if (blobTarget) return blobTarget;
+	let scheme = target.startsWith("file:") ? "file" : "github", body = target;
+	body.startsWith("file:") ? body = body.slice(5) : body.startsWith("github:") && (body = body.slice(7));
+	let inheritedRef = context.ref === void 0 ? void 0 : stripBranchRefPrefix(context.ref);
+	if (scheme === "file") {
+		if (!body) throw targetError(target, "The local path is missing.");
+		if (body.includes(":") || body.includes("@")) throw targetError(target, "Local targets cannot contain repository or ref specifiers.");
+		return {
+			scheme,
+			repository: context.repository,
+			path: body,
+			ref: inheritedRef,
+			hasExplicitRepository: !1
+		};
+	}
+	let colonIndex = body.indexOf(":");
+	if (colonIndex !== body.lastIndexOf(":")) throw targetError(target, "\":\" may be specified at most once.");
+	let repositorySpecifier, pathAndRef = body;
+	if (colonIndex >= 0) {
+		if (repositorySpecifier = body.slice(0, colonIndex), pathAndRef = body.slice(colonIndex + 1), !repositorySpecifier) throw targetError(target, "The repository specifier is missing.");
+	} else {
+		let atIndex = body.lastIndexOf("@"), withoutRef = atIndex >= 0 ? body.slice(0, atIndex) : body, basename = withoutRef.split("/").at(-1) ?? "";
+		basename !== ".github" && basename.includes(".") || (repositorySpecifier = withoutRef, pathAndRef = atIndex >= 0 ? body.slice(atIndex) : "");
+	}
+	let targetRepository = context.repository;
+	if (repositorySpecifier !== void 0) {
+		let repositoryParts = repositorySpecifier.split("/");
+		if (repositoryParts.length > 2 || repositoryParts.some((part) => part.length === 0)) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
+		targetRepository = {
+			owner: repositoryParts.length === 2 ? repositoryParts[0] : context.repository.owner,
+			name: repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
+			serverUrl: trimTrailingSlashes(context.repository.serverUrl)
+		};
+	}
+	let atIndex = pathAndRef.lastIndexOf("@");
+	if (atIndex !== pathAndRef.indexOf("@")) throw targetError(target, "\"@\" may be specified at most once.");
+	let path = atIndex >= 0 ? pathAndRef.slice(0, atIndex) : pathAndRef, explicitRef = atIndex >= 0 ? pathAndRef.slice(atIndex + 1) : void 0;
+	if (atIndex >= 0 && !explicitRef) throw targetError(target, "The ref specifier is empty.");
+	return {
+		scheme,
+		repository: targetRepository,
+		path,
+		ref: (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
+		hasExplicitRepository: repositorySpecifier !== void 0
+	};
+}, normalizeRepositoryPath = (target, parent) => {
+	let rawPath = target.path.replaceAll("\\", "/"), normalized;
+	if (rawPath.startsWith("/")) normalized = posix.normalize(rawPath).replace(/^\/+/, "");
+	else if (parent && sameRepository(target.repository, parent.repository) && target.ref === parent.ref) normalized = posix.normalize(posix.join(posix.dirname(parent.path.replaceAll("\\", "/")), rawPath));
+	else {
+		let trimmed = rawPath.replace(/^(?:\.\/)+/, "");
+		normalized = posix.normalize(trimmed.startsWith(".github/") ? trimmed : posix.join(".github", rawPath));
+	}
+	if (!normalized || normalized === ".." || normalized.startsWith("../")) throw Error(`Repository config path escapes the repository for ${describeTarget(target)}.`);
+	return normalized;
+}, toMergeableList = (value, strategy, key, description) => {
+	if (value == null) return [];
+	if (!Array.isArray(value)) throw Error(`Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`);
+	return value;
+}, mergeConfigChain = (files, logger) => {
+	let merged = {};
+	for (let { config, target } of [...files].reverse()) {
+		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
+		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
+		for (let [key, value] of Object.entries(ownConfig)) {
+			let strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
+			if (strategy === "override") {
+				Object.defineProperty(merged, key, {
+					value,
+					enumerable: !0,
+					writable: !0,
+					configurable: !0
+				});
+				continue;
+			}
+			let inherited = toMergeableList(Object.hasOwn(merged, key) ? merged[key] : void 0, strategy, key, `the value inherited by ${describeTarget(target)}`), own = toMergeableList(value, strategy, key, `the value in ${describeTarget(target)}`);
+			Object.defineProperty(merged, key, {
+				value: strategy === "append" ? [...inherited, ...own] : [...own, ...inherited],
+				enumerable: !0,
+				writable: !0,
+				configurable: !0
+			}), logger.info(`_extends strategy ${strategy} merged ${own.length} '${key}' item(s) in ${describeTarget(target)}.`);
+		}
+	}
+	return merged;
+}, NOT_RESOLVED = Symbol("NOT_RESOLVED");
 function defineScalarTag(tagName, options) {
 	return {
 		tagName,
@@ -4021,172 +4319,8 @@ function _preferredQuotedStyle(layout) {
 }
 var SRC_S_WHITE = "[ \\t]", SRC_NB_CHAR = "(?:(?!(?:[\\n\\r]|\\uFEFF))[\\x09\\x0A\\x0D\\x20-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFFFD\\u{10000}-\\u{10FFFF}])", SRC_NS_CHAR = `(?:(?!${SRC_S_WHITE})${SRC_NB_CHAR})`, SRC_NB_JSON = "[\\x09\\x20-\\uD7FF\\uE000-\\uFFFF\\u{10000}-\\u{10FFFF}]", SRC_C_INDICATOR = "[-?:,\\[\\]{}#&*!|>'\"%@`]", SRC_NS_PLAIN_SAFE_FLOW_OUT = SRC_NS_CHAR, SRC_NS_PLAIN_SAFE_FLOW_IN = `(?:(?![,\\[\\]{}])${SRC_NS_CHAR})`, SRC_NS_PLAIN_FIRST_FLOW_OUT = `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))`, SRC_NS_PLAIN_FIRST_FLOW_IN = `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))`, SRC_NS_PLAIN_CHAR_FLOW_OUT = `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_OUT})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))#*`, SRC_NS_PLAIN_CHAR_FLOW_IN = `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_IN})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))#*`, SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_OUT})*`, SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_IN})*`, SRC_NS_PLAIN_ONE_LINE_FLOW_OUT = `${SRC_NS_PLAIN_FIRST_FLOW_OUT}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`, SRC_NS_PLAIN_ONE_LINE_FLOW_IN = `${SRC_NS_PLAIN_FIRST_FLOW_IN}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`, SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_OUT, SRC_NS_PLAIN_ONE_LINE_FLOW_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_IN, SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT = `\\n+${SRC_NS_PLAIN_CHAR_FLOW_OUT}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`, SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN = `\\n+${SRC_NS_PLAIN_CHAR_FLOW_IN}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`, SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT = `${SRC_NS_PLAIN_ONE_LINE_FLOW_OUT}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT})*`, SRC_NS_PLAIN_MULTI_LINE_FLOW_IN = `${SRC_NS_PLAIN_ONE_LINE_FLOW_IN}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN})*`;
 RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_IN})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY})$`, "u"), RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_FLOW_KEY})$`, "u"), RegExp(`^(?:${SRC_NB_JSON})*$`, "u"), RegExp(`^(?:${SRC_NB_JSON}|\\n)*$`, "u"), RegExp(`^(?:${SRC_NB_CHAR}|\\n)*$`, "u"), Object.keys(DEFAULT_SCALAR_STYLE_RULES).map((name) => Reflect.get(DEFAULT_SCALAR_STYLE_RULES, name)), EVENT_ID.DOCUMENT, EVENT_ID.SEQUENCE, EVENT_ID.MAPPING, EVENT_ID.SCALAR, EVENT_ID.ALIAS, EVENT_ID.POP, SCALAR_STYLE.PLAIN, SCALAR_STYLE.SINGLE_QUOTED, SCALAR_STYLE.DOUBLE_QUOTED, SCALAR_STYLE.LITERAL_BLOCK, SCALAR_STYLE.FOLDED_BLOCK, COLLECTION_STYLE.BLOCK, COLLECTION_STYLE.FLOW, CHOMPING_MODE.CLIP, CHOMPING_MODE.STRIP, CHOMPING_MODE.KEEP;
-// packages/core/src/config/local-config-file.ts
-var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), LOCAL_CONFIG_CWD_FLAGS = constants.O_RDONLY | (typeof constants.O_DIRECTORY == "number" ? constants.O_DIRECTORY : 0), LocalConfigFileBoundaryError = class extends Error {
-	reason;
-	constructor(message, reason) {
-		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
-	}
-}, isWithin = (parent, candidate) => {
-	let relativePath = relative(parent, candidate);
-	return !(!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep$1}`) || isAbsolute(relativePath));
-}, sameFile = (opened, canonical) => opened.dev === canonical.dev && opened.ino === canonical.ino, assertSameFile = (opened, canonical) => {
-	if (!sameFile(opened, canonical)) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
-}, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
-	let cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS);
-	try {
-		let canonicalCwd = await fileSystem.realpath(cwd), cwdIdentity = await cwdHandle.stat();
-		assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
-		let handle = await fileSystem.open(path, LOCAL_CONFIG_OPEN_FLAGS);
-		try {
-			let canonicalPath = await fileSystem.realpath(path);
-			if (!isWithin(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
-			let [openedIdentity, canonicalIdentity] = await Promise.all([handle.stat(), fileSystem.stat(canonicalPath)]);
-			assertSameFile(openedIdentity, canonicalIdentity), assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
-			let contents = await handle.readFile({ encoding: "utf8" });
-			return assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd)), {
-				contents,
-				canonicalCwd,
-				canonicalPath
-			};
-		} finally {
-			await handle.close();
-		}
-	} finally {
-		await cwdHandle.close();
-	}
-}, createNodeLocalConfigFileReader = () => createLocalConfigFileReader({
-	open,
-	realpath,
-	stat
-}), sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
-	let repository = `${target.repository.owner}/${target.repository.name}`, ref = target.ref ? `@${target.ref}` : "";
-	return `${target.scheme}:${repository}:${target.path}${ref}`;
-}, safeTargetText = (target) => target.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]+@/i, "$1"), targetError = (target, detail) => Error(`Invalid config target "${safeTargetText(target)}": ${detail} Expected [github:][[owner/]repo:]filepath[@ref], file:relative/path, or a matching repository blob URL.`), parseBlobUrl = (target, repository) => {
-	if (!/^https?:\/\//i.test(target)) return;
-	let targetUrl, serverUrl;
-	try {
-		targetUrl = new URL(target), serverUrl = new URL(repository.serverUrl);
-	} catch {
-		throw targetError(target, "The URL is malformed.");
-	}
-	if (targetUrl.origin !== serverUrl.origin) throw targetError(target, "The URL origin does not match the repository server.");
-	let serverPrefix = serverUrl.pathname.replace(/^\/+|\/+$/g, ""), targetParts = targetUrl.pathname.split("/").filter(Boolean), prefixParts = serverPrefix ? serverPrefix.split("/") : [];
-	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
-	let parts = targetParts.slice(prefixParts.length);
-	if (parts.length < 5 || parts[2] !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
-	let [owner, name, , ...refAndPathParts] = parts;
-	if (!owner || !name || refAndPathParts.length < 2) throw targetError(target, "The blob URL is missing a repository, ref, or path.");
-	let targetRepository = {
-		owner: decodeURIComponent(owner),
-		name: decodeURIComponent(name),
-		serverUrl: trimTrailingSlashes(repository.serverUrl)
-	}, decodedParts = refAndPathParts.map((part) => decodeURIComponent(part)), [primary, ...alternatives] = decodedParts.slice(0, -1).map((_, splitIndex) => ({
-		scheme: "github",
-		repository: targetRepository,
-		path: `/${decodedParts.slice(splitIndex + 1).join("/")}`,
-		ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join("/"))
-	}));
-	return {
-		...primary,
-		hasExplicitRepository: !0,
-		alternatives
-	};
-}, parseConfigTarget = (value, context) => {
-	let target = value.trim();
-	if (!target) throw targetError(value, "The target is blank.");
-	if (/\s/.test(target)) throw targetError(target, "Spaces are not allowed.");
-	let blobTarget = parseBlobUrl(target, context.repository);
-	if (blobTarget) return blobTarget;
-	let scheme = target.startsWith("file:") ? "file" : "github", body = target;
-	body.startsWith("file:") ? body = body.slice(5) : body.startsWith("github:") && (body = body.slice(7));
-	let inheritedRef = context.ref === void 0 ? void 0 : stripBranchRefPrefix(context.ref);
-	if (scheme === "file") {
-		if (!body) throw targetError(target, "The local path is missing.");
-		if (body.includes(":") || body.includes("@")) throw targetError(target, "Local targets cannot contain repository or ref specifiers.");
-		return {
-			scheme,
-			repository: context.repository,
-			path: body,
-			ref: inheritedRef,
-			hasExplicitRepository: !1
-		};
-	}
-	let colonIndex = body.indexOf(":");
-	if (colonIndex !== body.lastIndexOf(":")) throw targetError(target, "\":\" may be specified at most once.");
-	let repositorySpecifier, pathAndRef = body;
-	if (colonIndex >= 0) {
-		if (repositorySpecifier = body.slice(0, colonIndex), pathAndRef = body.slice(colonIndex + 1), !repositorySpecifier) throw targetError(target, "The repository specifier is missing.");
-	} else {
-		let atIndex = body.lastIndexOf("@"), withoutRef = atIndex >= 0 ? body.slice(0, atIndex) : body, basename = withoutRef.split("/").at(-1) ?? "";
-		basename !== ".github" && basename.includes(".") || (repositorySpecifier = withoutRef, pathAndRef = atIndex >= 0 ? body.slice(atIndex) : "");
-	}
-	let targetRepository = context.repository;
-	if (repositorySpecifier !== void 0) {
-		let repositoryParts = repositorySpecifier.split("/");
-		if (repositoryParts.length > 2 || repositoryParts.some((part) => part.length === 0)) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
-		targetRepository = {
-			owner: repositoryParts.length === 2 ? repositoryParts[0] : context.repository.owner,
-			name: repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
-			serverUrl: trimTrailingSlashes(context.repository.serverUrl)
-		};
-	}
-	let atIndex = pathAndRef.lastIndexOf("@");
-	if (atIndex !== pathAndRef.indexOf("@")) throw targetError(target, "\"@\" may be specified at most once.");
-	let path = atIndex >= 0 ? pathAndRef.slice(0, atIndex) : pathAndRef, explicitRef = atIndex >= 0 ? pathAndRef.slice(atIndex + 1) : void 0;
-	if (atIndex >= 0 && !explicitRef) throw targetError(target, "The ref specifier is empty.");
-	return {
-		scheme,
-		repository: targetRepository,
-		path,
-		ref: (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
-		hasExplicitRepository: repositorySpecifier !== void 0
-	};
-}, normalizeRepositoryPath = (target, parent) => {
-	let rawPath = target.path.replaceAll("\\", "/"), normalized;
-	if (rawPath.startsWith("/")) normalized = posix.normalize(rawPath).replace(/^\/+/, "");
-	else if (parent && sameRepository(target.repository, parent.repository) && target.ref === parent.ref) normalized = posix.normalize(posix.join(posix.dirname(parent.path.replaceAll("\\", "/")), rawPath));
-	else {
-		let trimmed = rawPath.replace(/^(?:\.\/)+/, "");
-		normalized = posix.normalize(trimmed.startsWith(".github/") ? trimmed : posix.join(".github", rawPath));
-	}
-	if (!normalized || normalized === ".." || normalized.startsWith("../")) throw Error(`Repository config path escapes the repository for ${describeTarget(target)}.`);
-	return normalized;
-}, toMergeableList = (value, strategy, key, description) => {
-	if (value == null) return [];
-	if (!Array.isArray(value)) throw Error(`Cannot ${strategy} '${key}': ${description} is not a list (got ${typeof value}).`);
-	return value;
-}, mergeConfigChain = (files, logger) => {
-	let merged = {};
-	for (let { config, target } of [...files].reverse()) {
-		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
-		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
-		for (let [key, value] of Object.entries(ownConfig)) {
-			let strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
-			if (strategy === "override") {
-				Object.defineProperty(merged, key, {
-					value,
-					enumerable: !0,
-					writable: !0,
-					configurable: !0
-				});
-				continue;
-			}
-			let inherited = toMergeableList(Object.hasOwn(merged, key) ? merged[key] : void 0, strategy, key, `the value inherited by ${describeTarget(target)}`), own = toMergeableList(value, strategy, key, `the value in ${describeTarget(target)}`);
-			Object.defineProperty(merged, key, {
-				value: strategy === "append" ? [...inherited, ...own] : [...own, ...inherited],
-				enumerable: !0,
-				writable: !0,
-				configurable: !0
-			}), logger.info(`_extends strategy ${strategy} merged ${own.length} '${key}' item(s) in ${describeTarget(target)}.`);
-		}
-	}
-	return merged;
-}, SUPPORTED_EXTENSIONS = [
-	"json",
-	"yml",
-	"yaml"
-], MAX_EXTENDS_DEPTH = 33, ConfigLoadError = class extends Error {
+// packages/core/src/config/parse-config-document.ts
+var ConfigLoadError = class extends Error {
 	kind;
 	targets;
 	position;
@@ -4194,16 +4328,54 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 	constructor(message, kind, targets, position, detail, options) {
 		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError";
 	}
-}, ensureSupportedExtension = (target) => {
+}, getYamlErrorPosition = (error) => {
+	if (error instanceof YAMLException && error.mark) return {
+		line: error.mark.line + 1,
+		col: error.mark.column + 1
+	};
+}, DANGEROUS_CONFIG_KEYS = new Set([
+	"__proto__",
+	"constructor",
+	"prototype"
+]), rejectDangerousConfigKeys = (value, target, path = "$", visited = new WeakSet()) => {
+	if (typeof value == "object" && value && !visited.has(value)) {
+		visited.add(value);
+		for (let key of Object.keys(value)) {
+			let keyPath = `${path}.${key}`;
+			if (DANGEROUS_CONFIG_KEYS.has(key)) {
+				let detail = `Unsafe config key '${key}' at ${keyPath}.`;
+				throw target ? new ConfigLoadError(`Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`, "unsafe-key", [target], void 0, detail) : Error(detail);
+			}
+			rejectDangerousConfigKeys(value[key], target, keyPath, visited);
+		}
+	}
+}, parseYaml = (contents) => load(contents, { maxAliases: 25 }), parseConfigDocument = (contents, target) => {
+	let extension = target.path.split(".").pop()?.toLowerCase(), rawConfig;
+	try {
+		rawConfig = extension === "json" ? JSON.parse(contents) : parseYaml(contents);
+	} catch (error) {
+		let detail = formatErrorMessage(error);
+		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
+	}
+	rejectDangerousConfigKeys(rawConfig, target);
+	let parsed = configFileSchema(rawConfig);
+	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:
+${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
+	return parsed;
+}, SUPPORTED_EXTENSIONS = [
+	"json",
+	"yml",
+	"yaml"
+], MAX_EXTENDS_DEPTH = 33, ensureSupportedExtension = (target) => {
 	let extension = target.path.split(".").pop()?.toLowerCase();
 	if (!extension || !SUPPORTED_EXTENSIONS.includes(extension)) throw Error(`Unsupported config extension for ${describeTarget(target)}. Supported extensions are .json, .yml, and .yaml.`);
 }, normalizeLocalPathLexically = (target, parent, cwd) => {
 	if (isAbsolute(target.path)) throw Error(`Local config path must be relative for ${describeTarget(target)}.`);
-	let base = parent?.scheme === "file" ? dirname(parent.path) : "", candidate = resolve(cwd, base, target.path), relativePath = relative(resolve(cwd), candidate);
-	if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep$1}`) || isAbsolute(relativePath)) throw Error(`Local config path must remain within cwd for ${describeTarget(target)}.`);
+	let base = parent?.scheme === "file" ? dirname(parent.path) : "", resolvedCwd = resolve(cwd), candidate = resolve(cwd, base, target.path);
+	if (!isPathWithinBase(resolvedCwd, candidate)) throw Error(`Local config path must remain within cwd for ${describeTarget(target)}.`);
 	return {
 		absolutePath: candidate,
-		relativePath: relativePath.split(sep$1).join("/")
+		relativePath: relative(resolvedCwd, candidate).split(sep$1).join("/")
 	};
 }, isNotFoundError = (error) => {
 	if (!error || typeof error != "object") return !1;
@@ -4223,40 +4395,6 @@ var LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW 
 		return normalizeLocalPathLexically(target, parent, options.cwd);
 	}
 	return { relativePath: normalizeRepositoryPath(target, parent) };
-}, getYamlErrorPosition = (error) => {
-	if (error instanceof YAMLException && error.mark) return {
-		line: error.mark.line + 1,
-		col: error.mark.column + 1
-	};
-}, DANGEROUS_CONFIG_KEYS = new Set([
-	"__proto__",
-	"constructor",
-	"prototype"
-]), rejectDangerousConfigKeys = (value, target, path = "$", visited = new WeakSet()) => {
-	if (typeof value == "object" && value && !visited.has(value)) {
-		visited.add(value);
-		for (let key of Object.keys(value)) {
-			let keyPath = `${path}.${key}`;
-			if (DANGEROUS_CONFIG_KEYS.has(key)) {
-				let detail = `Unsafe config key '${key}' at ${keyPath}.`;
-				throw new ConfigLoadError(`Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`, "unsafe-key", [target], void 0, detail);
-			}
-			rejectDangerousConfigKeys(value[key], target, keyPath, visited);
-		}
-	}
-}, parseYaml = (contents) => load(contents, { maxAliases: 25 }), parseConfigFile = (contents, target) => {
-	let extension = target.path.split(".").pop()?.toLowerCase(), rawConfig;
-	try {
-		rawConfig = extension === "json" ? JSON.parse(contents) : parseYaml(contents);
-	} catch (error) {
-		let detail = formatErrorMessage(error);
-		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
-	}
-	rejectDangerousConfigKeys(rawConfig, target);
-	let parsed = configFileSchema(rawConfig);
-	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:
-${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
-	return parsed;
 }, loadSingleConfigFile = async (target, options, parent) => {
 	let normalizedPath = normalizeTargetPath(target, parent, options);
 	if (target.scheme === "file") {
@@ -4277,7 +4415,7 @@ ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new T
 			throw new ConfigLoadError(`Could not read local config ${describeTarget(fetchedTarget)}.`, "read-local", [fetchedTarget], void 0, detail, { cause: error });
 		}
 		return {
-			config: parseConfigFile(contents, fetchedTarget),
+			config: parseConfigDocument(contents, fetchedTarget),
 			target: fetchedTarget
 		};
 	}
@@ -4297,7 +4435,7 @@ ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new T
 		throw safeError.configNotFound = isNotFoundError(error), safeError;
 	}
 	return {
-		config: parseConfigFile(contents, fetchedTarget),
+		config: parseConfigDocument(contents, fetchedTarget),
 		target: fetchedTarget
 	};
 }, loadConfigFile = async (target, options, parent) => {
@@ -4364,13 +4502,165 @@ async function loadConfigChain(options) {
 		files
 	};
 }
+// packages/core/src/config/parse-categories.ts
+var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558", withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`, mergeSingularAndPlural = (plural, singular) => [...plural ?? [], ...singular === void 0 ? [] : [singular]], normalizeConventional = (conventional, logger) => {
+	if (!conventional) return;
+	if (conventional === !0) return {
+		types: [],
+		scopes: [],
+		breaking: void 0
+	};
+	let types = mergeSingularAndPlural(conventional.types, conventional.type), scopes = mergeSingularAndPlural(conventional.scopes, conventional.scope), breaking = conventional.breaking;
+	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
+		types,
+		scopes,
+		breaking
+	};
+};
+function parseCategories(categories, deprecatedConfig, logger) {
+	let parsedCategories = (categories.categories ?? []).map((cat) => {
+		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = mergeSingularAndPlural(labels, label);
+		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
+		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
+			let { path, label, "exclude-label": excludeLabel, conventional, "change-type": changeType, "change-types": rawChangeTypes, ..._cond } = condition, normalizedConventional = normalizeConventional(conventional, logger), changeTypes = [...new Set(mergeSingularAndPlural(rawChangeTypes, changeType))];
+			return {
+				..._cond,
+				"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
+				"exclude-labels-mode": condition["exclude-labels-mode"] ?? changeConditionSchemaDefaults["exclude-labels-mode"],
+				"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"],
+				paths: mergeSingularAndPlural(condition.paths, path),
+				labels: [...deprecatedLabels, ...mergeSingularAndPlural(condition.labels, label)],
+				"exclude-labels": mergeSingularAndPlural(condition["exclude-labels"], excludeLabel),
+				...changeTypes.length > 0 ? { "change-types": changeTypes } : {},
+				...normalizedConventional ? { conventional: normalizedConventional } : {}
+			};
+		}).filter((condition) => condition.paths.length > 0 || condition.labels.length > 0 || condition["exclude-labels"].length > 0 || !!condition.conventional || (condition["change-types"]?.length ?? 0) > 0), categoryType = _cat.type ?? categorySchemaDefaults.type;
+		switch (categoryType) {
+			case "changelog": return {
+				type: "changelog",
+				when: parsedWhenConditions,
+				"collapse-after": collapseAfter,
+				"semver-increment": semverIncrement,
+				exclusive,
+				title
+			};
+			case "version-resolver": return title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), {
+				type: "version-resolver",
+				when: parsedWhenConditions,
+				"semver-increment": semverIncrement,
+				exclusive
+			};
+			case "pre-exclude":
+			case "pre-include":
+				if (title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), exclusive) throw Error(`"exclusive" can only be set on categories of type "changelog" or "version-resolver"; it cannot be used on category of type "${categoryType}".`);
+				return semverIncrement !== "patch" && logger.warning(`"semver-increment" "${semverIncrement}" ignored for category of type "${categoryType}"`), {
+					type: categoryType,
+					when: parsedWhenConditions
+				};
+			default: throw Error(`Unsupported category type: ${String(categoryType)}`);
+		}
+	});
+	for (let { type, labelsKey, pathsKey } of [{
+		type: "pre-exclude",
+		labelsKey: "exclude-labels",
+		pathsKey: "exclude-paths"
+	}, {
+		type: "pre-include",
+		labelsKey: "include-labels",
+		pathsKey: "include-paths"
+	}]) {
+		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
+		if (labels.length !== 0 || paths.length !== 0) {
+			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
+			parsedCategories.push({
+				type,
+				when: [{
+					labels,
+					"labels-mode": "any",
+					"exclude-labels": [],
+					"exclude-labels-mode": "any",
+					paths,
+					"paths-mode": "any"
+				}]
+			});
+		}
+	}
+	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
+	if (versionResolverDefault !== versionResolverDefaults.default) {
+		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
+		parsedCategories.push({
+			type: "version-resolver",
+			"semver-increment": versionResolverDefault,
+			when: [],
+			exclusive: !1
+		});
+	}
+	for (let increment of [
+		"major",
+		"minor",
+		"patch"
+	]) {
+		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
+		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
+			type: "version-resolver",
+			"semver-increment": increment,
+			when: [{
+				labels,
+				"labels-mode": "any",
+				"exclude-labels": [],
+				"exclude-labels-mode": "any",
+				paths: [],
+				"paths-mode": "any"
+			}],
+			exclusive: !1
+		}));
+	}
+	for (let category of parsedCategories) for (let condition of category.when) {
+		for (let label of condition.labels) createLabelMatcher(label);
+		for (let label of condition["exclude-labels"]) createLabelMatcher(label);
+	}
+	return parsedCategories;
+}
 // packages/core/src/ports.ts
 var noopLogger = {
 	debug() {},
 	info() {},
 	warning() {},
 	error() {}
-}, union1qaerco1phixtqAllows = (data, ctx) => {
+}, getHeaderValue = (headers, headerName) => {
+	if (!headers) return;
+	let lower = headerName.toLowerCase();
+	for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === lower && (typeof value == "string" || typeof value == "number")) return String(value);
+}, getNextLinkUrl = (linkHeader) => linkHeader?.match(/<([^<>]+)>;\s*rel="next"/)?.[1], NUMERIC_RETRY_AFTER = /^-?\d+(?:\.\d+)?$/, HTTP_DATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+.+\d{2}:\d{2}:\d{2}\s+(?:GMT|\d{4})$/i, parseRetryAfterMs = (value, now = Date.now()) => {
+	let trimmed = value?.trim();
+	if (!trimmed) return;
+	if (NUMERIC_RETRY_AFTER.test(trimmed)) {
+		let ms = Math.round(Number(trimmed) * 1e3);
+		return Number.isFinite(ms) && ms >= 0 ? ms : void 0;
+	}
+	if (!HTTP_DATE_PATTERN.test(trimmed)) return;
+	let timestamp = Date.parse(/GMT$/i.test(trimmed) ? trimmed : `${trimmed} GMT`);
+	if (Number.isFinite(timestamp)) return Math.max(0, timestamp - now);
+}, parseRateLimitDelayMs = (headers, status, now = Date.now()) => {
+	let retryAfterMs = parseRetryAfterMs(getHeaderValue(headers, "retry-after"), now);
+	if (retryAfterMs !== void 0) return retryAfterMs;
+	if (status !== 403 && status !== 429) return;
+	let remaining = (getHeaderValue(headers, "x-ratelimit-remaining") ?? getHeaderValue(headers, "ratelimit-remaining"))?.trim(), reset = (getHeaderValue(headers, "x-ratelimit-reset") ?? getHeaderValue(headers, "ratelimit-reset"))?.trim();
+	if (remaining === "0" && reset !== void 0 && /^\d+$/.test(reset)) {
+		let resetMs = Number(reset) * 1e3;
+		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - now);
+	}
+}, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, computeRetryDelayMs = (params) => {
+	let rawDelay = params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs;
+	return Math.min(Math.max(0, rawDelay), params.maxDelayMs);
+}, isAbortError = (error) => error instanceof Error && error.name === "AbortError", createAbortError = (signal) => signal.reason ?? Object.assign(Error("Aborted"), { name: "AbortError" }), waitWithAbort = (delayMs, signal) => signal?.aborted ? Promise.reject(createAbortError(signal)) : delayMs <= 0 ? Promise.resolve() : new Promise((resolve, reject) => {
+	let onAbort = () => {
+		clearTimeout(timer), reject(signal ? createAbortError(signal) : Error("Aborted"));
+	}, timer = setTimeout(() => {
+		signal?.removeEventListener("abort", onAbort), resolve();
+	}, delayMs);
+	signal?.addEventListener("abort", onAbort, { once: !0 });
+}), union1qaerco1phixtqAllows = (data, ctx) => {
 	switch (data) {
 		case "false":
 		case "true": return !0;
@@ -4542,7 +4832,7 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 		};
 		throw Error("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'");
 	}
-}(), fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
+}(), decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
 	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref ? stripBranchRefPrefix(ref) : void 0, fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {
 		owner: repository.owner,
 		repo: repository.name,
@@ -5503,4 +5793,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { failsBranches as $, union70lvwf156dqqyApply as A, parseRegexLiteral as At, held as B, stripBranchRefPrefix as Bt, union1m1vc7z0yvd7npAllows as C, setOwnValue as Ct, union1k1fv9g0ordwelApply as D, transformedInApply as Dt, union1k1fv9g0ordwelAllows as E, throwOnDefault as Et, domainahiy0c0rn7cmrAllows as F, normalizeDelayMs as Ft, applyNodeErrors as G, error as Gt, unionmzsp1a11bklzeAllows as H, stripTagRefPrefix as Ht, intersectionjwoce80uu70f1Allows as I, normalizeRetries as It, checkHeld as J, checkDigest as K, info as Kt, intersectionovbqhc0t5nbksAllows as L, parseRateLimitDelayMs as Lt, union70lvwf156dqqyTransform as M, computeRetryDelayMs as Mt, noopLogger as N, createAbortError as Nt, union1k1fv9g0ordwelTransform as O, transformsValid as Ot, create1qlp00v14uo0jp as P, isAbortError as Pt, failsAt as Q, intersection5et56k08qt8isAllows as R, waitWithAbort as Rt, intersectionva77sf1b4nkweAllows as S, runtimeConfig as St, union1m1vc7z0yvd7npTransform as T, silentCtx as Tt, hole1rmk9hu1qbyv9h as U, trimTrailingSlashes as Ut, create1vh395w0jelxgl as V, stripTagPrefix as Vt, lowercaseString as W, getNextLinkUrl as Wt, contextualValidatorPrototype as X, checkInput as Y, describeShape as Z, writeActionOutputs as _, failsVal as _t, getGitHubAdapterOptions as a, siteOf as at, actionPositiveIntegerSchema as b, missingTextOf as bt, getGitHubOctokit as c, unreadErrors as ct, createGitHubOctokit as d, Traversal as dt, failsIn as et, deriveEndpoints as f, addErrors as ft, parseActionInputs as g, describePredicate as gt, defineActionInputNames as h, copyOf as ht, actionLogger as i, freeze as it, union70lvwf156dqqyNode as j, stringToRegex as jt, union70lvwf156dqqyAllows as k, createPathMatcher as kt, getRepository as l, Issues as lt, context as m, computeDefaultValueMorph as mt, ConfigError as n, failsListed as nt, getGitHubClientCacheKey as o, type as ot, fetchGitHubRepositoryConfig as p, addMorphErrs as pt, checkFacts as q, setFailed as qt, describeConfigTarget as r, failsWith as rt, getGitHubGraphql as s, unfrozenMeta as st, composeConfigGet as t, failsKeyWith as tt, createGitHubGraphql as u, ThrownIssues as ut, actionBooleanSchema as v, keepOwn as vt, union1m1vc7z0yvd7npApply as w, setPrototypeOf as wt, sharedActionInputDefinition as x, pipeApplied as xt, actionLatestSchema as y, listedIssue as yt, plainObject as z, formatErrorMessage as zt };
+export { intersectionovbqhc0t5nbksAllows as $, setFailed as $t, union70lvwf156dqqyApply as A, computeDefaultValueMorph as At, getNextLinkUrl as B, setPrototypeOf as Bt, union1m1vc7z0yvd7npAllows as C, unfrozenMeta as Ct, union1k1fv9g0ordwelApply as D, Traversal as Dt, union1k1fv9g0ordwelAllows as E, ThrownIssues as Et, isAbortError as F, listedIssue as Ft, describeTarget as G, createPathMatcher as Gt, mergeSingularAndPlural as H, throwOnDefault as Ht, normalizeDelayMs as I, missingTextOf as It, trimTrailingSlashes as J, stringToRegex as Jt, stripBranchRefPrefix as K, createLabelMatcher as Kt, normalizeRetries as L, pipeApplied as Lt, union70lvwf156dqqyTransform as M, describePredicate as Mt, computeRetryDelayMs as N, failsVal as Nt, union1k1fv9g0ordwelTransform as O, addErrors as Ot, createAbortError as P, keepOwn as Pt, intersectionjwoce80uu70f1Allows as Q, info as Qt, parseRateLimitDelayMs as R, runtimeConfig as Rt, intersectionva77sf1b4nkweAllows as S, type as St, union1m1vc7z0yvd7npTransform as T, Issues as Tt, parseCategories as U, transformedInApply as Ut, noopLogger as V, silentCtx as Vt, ConfigLoadError as W, transformsValid as Wt, domainahiy0c0rn7cmrAllows as X, formatErrorMessage as Xt, create1qlp00v14uo0jp as Y, stringToStatelessRegex as Yt, applyConfigDefaults as Z, error as Zt, writeActionOutputs as _, failsKeyWith as _t, getGitHubAdapterOptions as a, hole1rmk9hu1qbyv9h as at, actionPositiveIntegerSchema as b, freeze as bt, getGitHubOctokit as c, checkDigest as ct, createGitHubOctokit as d, checkInput as dt, intersection5et56k08qt8isAllows as et, deriveEndpoints as f, contextualValidatorPrototype as ft, parseActionInputs as g, failsIn as gt, defineActionInputNames as h, failsBranches as ht, actionLogger as i, unionmzsp1a11bklzeAllows as it, union70lvwf156dqqyNode as j, copyOf as jt, union70lvwf156dqqyAllows as k, addMorphErrs as kt, getRepository as l, checkFacts as lt, context as m, failsAt as mt, ConfigError as n, held as nt, getGitHubClientCacheKey as o, lowercaseString as ot, fetchGitHubRepositoryConfig as p, describeShape as pt, stripTagRefPrefix as q, validateConfigLabelPatterns as qt, describeConfigTarget as r, create1vh395w0jelxgl as rt, getGitHubGraphql as s, applyNodeErrors as st, composeConfigGet as t, plainObject as tt, createGitHubGraphql as u, checkHeld as ut, actionBooleanSchema as v, failsListed as vt, union1m1vc7z0yvd7npApply as w, unreadErrors as wt, sharedActionInputDefinition as x, siteOf as xt, actionLatestSchema as y, failsWith as yt, waitWithAbort as z, setOwnValue as zt };

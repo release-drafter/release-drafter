@@ -1,11 +1,9 @@
 import * as core from '@actions/core'
 import {
-  applyConfigDefaults,
   type Config,
-  configSchema,
-  validateConfigLabelPatterns,
+  ConfigLoadError,
+  validateDrafterConfig,
 } from '@release-drafter/core'
-import { TraversalError, type } from 'arktype'
 import { ConfigError, describeConfigTarget } from './config-error.ts'
 import { composeConfigGet } from './index.ts'
 
@@ -31,21 +29,17 @@ export const getReleaseDrafterConfig = async (
         : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
     core.info(`Config fetched ${location}.`)
   })
-  const result = configSchema(config)
-  if (result instanceof type.errors) {
-    throw new ConfigError(
-      `Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(', ')}:\n${result.summary}`,
-      contexts,
-      undefined,
-      { cause: new TraversalError(result) },
-    )
+  try {
+    return validateDrafterConfig(config)
+  } catch (error) {
+    if (error instanceof ConfigLoadError && error.kind === 'schema') {
+      throw new ConfigError(
+        `Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(', ')}:\n${error.detail ?? error.message}`,
+        contexts,
+        undefined,
+        error.cause !== undefined ? { cause: error.cause } : undefined,
+      )
+    }
+    throw error
   }
-  const labelPatternErrors = validateConfigLabelPatterns(result)
-  if (labelPatternErrors.length > 0) {
-    throw new ConfigError(
-      `Invalid Release Drafter config composed from ${contexts.map(describeConfigTarget).join(', ')}:\n${labelPatternErrors.join('\n')}`,
-      contexts,
-    )
-  }
-  return applyConfigDefaults(result)
 }

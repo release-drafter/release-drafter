@@ -1,5 +1,5 @@
-import { formatErrorMessage } from './adapter/refs.ts'
 import type { RawConfig } from './config/config.schema.ts'
+import { formatErrorMessage } from './errors.ts'
 import { parseRegexLiteral } from './string-to-regex.ts'
 
 export type LabelMatcher = (label: string) => boolean

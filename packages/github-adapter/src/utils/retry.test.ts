@@ -1,5 +1,5 @@
 import { Octokit as OctokitCore } from '@octokit/core'
-import { parseRetryAfterMs } from '@release-drafter/core'
+import { parseRetryAfterMs } from '@release-drafter/core/adapter'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { GitHubAdapter } from '../index.ts'
 import { DEFAULT_DO_NOT_RETRY, retryPlugin } from './retry.ts'

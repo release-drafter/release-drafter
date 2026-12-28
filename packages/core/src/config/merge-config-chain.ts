@@ -1,3 +1,4 @@
+import type { Logger } from '../ports.ts'
 import type { ConfigFile, MergeStrategy } from './extends.schema.ts'
 import { type ConfigTarget, describeTarget } from './parse-config-target.ts'
 
@@ -6,10 +7,7 @@ export type LoadedConfig = {
   target: ConfigTarget
 }
 
-type MergeLogger = {
-  info(message: string): void
-  warning(message: string): void
-}
+type MergeLogger = Pick<Logger, 'info' | 'warning'>
 
 const toMergeableList = (
   value: unknown,

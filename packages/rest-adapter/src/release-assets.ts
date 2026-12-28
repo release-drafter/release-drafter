@@ -4,13 +4,15 @@ import {
   DEFAULT_UPLOAD_RETRIES,
   DEFAULT_UPLOAD_RETRY_BASE_MS,
   getReadableFileSize,
-  normalizeDelayMs,
-  normalizeRetries,
   type Repository,
   retryAssetOperation,
   runConcurrentAssetUploads,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
+import {
+  normalizeDelayMs,
+  normalizeRetries,
+} from '@release-drafter/core/adapter'
 import { type RestClient, RestHttpError } from './client.ts'
 import type { RestForgeProfile, RestReleaseAsset } from './types.ts'
 

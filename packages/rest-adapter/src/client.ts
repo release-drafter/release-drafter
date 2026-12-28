@@ -1,16 +1,18 @@
 import {
-  type BoundedPageInfo,
-  createAbortError,
   formatErrorMessage,
   type Logger,
-  mapConcurrent,
   noopLogger,
-  paginateBounded,
-  readBoundedBody,
   type Repository,
-  redactToken,
   trimTrailingSlashes,
 } from '@release-drafter/core'
+import {
+  type BoundedPageInfo,
+  createAbortError,
+  mapConcurrent,
+  paginateBounded,
+  readBoundedBody,
+  redactToken,
+} from '@release-drafter/core/adapter'
 import type {
   Fetch,
   RestAdapterLimits,

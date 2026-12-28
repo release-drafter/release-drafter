@@ -41,18 +41,23 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
           index: resolve(workspaceRoot, 'src/index.ts'),
           cli: resolve(workspaceRoot, 'src/cli.ts'),
         }
-      : bundlesGitHubActions
+      : packageName === '@release-drafter/core'
         ? {
             index: resolve(workspaceRoot, 'src/index.ts'),
-            'drafter/index': resolve(workspaceRoot, 'src/drafter/index.ts'),
-            'autolabeler/index': resolve(
-              workspaceRoot,
-              'src/autolabeler/index.ts',
-            ),
-            'check-pr/index': resolve(workspaceRoot, 'src/check-pr/index.ts'),
-            config: resolve(workspaceRoot, 'src/config.ts'),
+            'adapter/index': resolve(workspaceRoot, 'src/adapter/index.ts'),
           }
-        : { index: resolve(workspaceRoot, 'src/index.ts') }
+        : bundlesGitHubActions
+          ? {
+              index: resolve(workspaceRoot, 'src/index.ts'),
+              'drafter/index': resolve(workspaceRoot, 'src/drafter/index.ts'),
+              'autolabeler/index': resolve(
+                workspaceRoot,
+                'src/autolabeler/index.ts',
+              ),
+              'check-pr/index': resolve(workspaceRoot, 'src/check-pr/index.ts'),
+              config: resolve(workspaceRoot, 'src/config.ts'),
+            }
+          : { index: resolve(workspaceRoot, 'src/index.ts') }
 
   return {
     root: workspaceRoot,

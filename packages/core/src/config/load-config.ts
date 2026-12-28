@@ -1,20 +1,19 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
-import { TraversalError, type } from 'arktype'
-import { load as loadYaml, YAMLException } from 'js-yaml'
-import { formatErrorMessage, trimTrailingSlashes } from '../adapter/refs.ts'
-import { validateConfigLabelPatterns } from '../label-matcher.ts'
+import { formatErrorMessage } from '../errors.ts'
+import type { Logger, RepositoryConfigFileReader } from '../ports.ts'
+import { trimTrailingSlashes } from '../refs.ts'
 import type { Repository } from '../types.ts'
+import type { Config } from './config.schema.ts'
 import {
-  applyConfigDefaults,
-  type Config,
-  configSchema,
-} from './config.schema.ts'
-import { type ConfigFile, configFileSchema } from './extends.schema.ts'
-import {
+  isPathWithinBase,
   LocalConfigFileBoundaryError,
   type LocalConfigFileReader,
 } from './local-config-file.ts'
 import { type LoadedConfig, mergeConfigChain } from './merge-config-chain.ts'
+import {
+  ConfigLoadError,
+  parseConfigDocument,
+} from './parse-config-document.ts'
 import {
   type ConfigTarget,
   describeTarget,
@@ -24,8 +23,10 @@ import {
   safeTargetText,
   sameRepository,
 } from './parse-config-target.ts'
+import { validateDrafterConfig } from './validate-config.ts'
 
 export { mergeConfigChain } from './merge-config-chain.ts'
+export { ConfigLoadError, parseYaml } from './parse-config-document.ts'
 export {
   type ConfigTarget,
   normalizeRepositoryPath,
@@ -35,49 +36,8 @@ export {
 const SUPPORTED_EXTENSIONS = ['json', 'yml', 'yaml'] as const
 const MAX_EXTENDS_DEPTH = 33
 
-/** Side-effect boundary for config-loader diagnostics. */
-export interface ConfigLogger {
-  debug(message: string): void
-  info(message: string): void
-  warning(message: string): void
-  error(message: string): void
-}
-
-/** Injected repository-content reader used instead of a global forge adapter. */
-export interface RepositoryConfigReader {
-  getRepositoryConfig(options: {
-    repository: Repository
-    path: string
-    ref?: string
-  }): Promise<string>
-}
-
-export type ConfigSourcePosition = {
-  line: number
-  col: number
-}
-
-export type ConfigLoadErrorKind =
-  | 'read-local'
-  | 'read-repo'
-  | 'syntax'
-  | 'unsafe-key'
-  | 'envelope'
-  | 'schema'
-
-export class ConfigLoadError extends Error {
-  constructor(
-    message: string,
-    readonly kind: ConfigLoadErrorKind,
-    readonly targets: ConfigTarget[],
-    readonly position?: ConfigSourcePosition,
-    readonly detail?: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options)
-    this.name = 'ConfigLoadError'
-  }
-}
+export type ConfigLogger = Logger
+export type RepositoryConfigReader = RepositoryConfigFileReader
 
 export interface LoadConfigChainOptions {
   /**
@@ -90,8 +50,8 @@ export interface LoadConfigChainOptions {
   repository: Repository
   ref?: string
   cwd: string
-  reader: RepositoryConfigReader
-  logger: ConfigLogger
+  reader: RepositoryConfigFileReader
+  logger: Logger
   readLocalFile?: LocalConfigFileReader
   /**
    * How `file:` targets resolve paths.
@@ -136,21 +96,16 @@ const normalizeLocalPathLexically = (
   }
 
   const base = parent?.scheme === 'file' ? dirname(parent.path) : ''
+  const resolvedCwd = resolve(cwd)
   const candidate = resolve(cwd, base, target.path)
-  const relativePath = relative(resolve(cwd), candidate)
-  if (
-    !relativePath ||
-    relativePath === '..' ||
-    relativePath.startsWith(`..${sep}`) ||
-    isAbsolute(relativePath)
-  ) {
+  if (!isPathWithinBase(resolvedCwd, candidate)) {
     throw new Error(
       `Local config path must remain within cwd for ${describeTarget(target)}.`,
     )
   }
   return {
     absolutePath: candidate,
-    relativePath: relativePath.split(sep).join('/'),
+    relativePath: relative(resolvedCwd, candidate).split(sep).join('/'),
   }
 }
 
@@ -210,86 +165,6 @@ const normalizeTargetPath = (
   return { relativePath: normalizeRepositoryPath(target, parent) }
 }
 
-const getYamlErrorPosition = (
-  error: unknown,
-): ConfigSourcePosition | undefined => {
-  if (!(error instanceof YAMLException) || !error.mark) return undefined
-  return { line: error.mark.line + 1, col: error.mark.column + 1 }
-}
-
-const DANGEROUS_CONFIG_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
-const rejectDangerousConfigKeys = (
-  value: unknown,
-  target: ConfigTarget,
-  path = '$',
-  visited = new WeakSet<object>(),
-): void => {
-  if (value === null || typeof value !== 'object' || visited.has(value)) return
-  visited.add(value)
-
-  for (const key of Object.keys(value)) {
-    const keyPath = `${path}.${key}`
-    if (DANGEROUS_CONFIG_KEYS.has(key)) {
-      const detail = `Unsafe config key '${key}' at ${keyPath}.`
-      throw new ConfigLoadError(
-        `Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`,
-        'unsafe-key',
-        [target],
-        undefined,
-        detail,
-      )
-    }
-    rejectDangerousConfigKeys(
-      (value as Record<string, unknown>)[key],
-      target,
-      keyPath,
-      visited,
-    )
-  }
-}
-
-/** Parses a YAML document with Release Drafter's alias expansion limit. */
-export const parseYaml = (contents: string): unknown =>
-  loadYaml(contents, { maxAliases: 25 })
-
-const parseConfigFile = (
-  contents: string,
-  target: ConfigTarget,
-): ConfigFile => {
-  const extension = target.path.split('.').pop()?.toLowerCase()
-  let rawConfig: unknown
-  try {
-    rawConfig =
-      extension === 'json' ? JSON.parse(contents) : parseYaml(contents)
-  } catch (error) {
-    const detail = formatErrorMessage(error)
-    throw new ConfigLoadError(
-      `Could not parse config syntax in ${describeTarget(target)}.`,
-      'syntax',
-      [target],
-      getYamlErrorPosition(error),
-      detail,
-      { cause: error },
-    )
-  }
-
-  rejectDangerousConfigKeys(rawConfig, target)
-
-  const parsed = configFileSchema(rawConfig)
-  if (parsed instanceof type.errors) {
-    throw new ConfigLoadError(
-      `Invalid config inheritance envelope in ${describeTarget(target)}:\n${parsed.summary}`,
-      'envelope',
-      [target],
-      undefined,
-      parsed.summary,
-      { cause: new TraversalError(parsed) },
-    )
-  }
-  return parsed
-}
-
 const loadSingleConfigFile = async (
   target: ConfigTarget,
   options: LoadConfigChainOptions,
@@ -338,7 +213,7 @@ const loadSingleConfigFile = async (
       )
     }
     return {
-      config: parseConfigFile(contents, fetchedTarget),
+      config: parseConfigDocument(contents, fetchedTarget),
       target: fetchedTarget,
     }
   }
@@ -369,7 +244,7 @@ const loadSingleConfigFile = async (
     throw safeError
   }
   return {
-    config: parseConfigFile(contents, fetchedTarget),
+    config: parseConfigDocument(contents, fetchedTarget),
     target: fetchedTarget,
   }
 }
@@ -538,27 +413,8 @@ export async function loadConfigChain(
  */
 export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
   const { config: merged, files } = await loadConfigChain(options)
-  const parsed = configSchema(merged)
-  if (parsed instanceof type.errors) {
-    throw new ConfigLoadError(
-      `Invalid merged config rooted at ${describeTarget(files[0].target)}:\n${parsed.summary}`,
-      'schema',
-      files.map((file) => file.target),
-      undefined,
-      parsed.summary,
-      { cause: new TraversalError(parsed) },
-    )
-  }
-  const labelPatternErrors = validateConfigLabelPatterns(parsed)
-  if (labelPatternErrors.length > 0) {
-    const summary = labelPatternErrors.join('\n')
-    throw new ConfigLoadError(
-      `Invalid merged config rooted at ${describeTarget(files[0].target)}:\n${summary}`,
-      'schema',
-      files.map((file) => file.target),
-      undefined,
-      summary,
-    )
-  }
-  return applyConfigDefaults(parsed)
+  return validateDrafterConfig(
+    merged,
+    files.map((file) => file.target),
+  )
 }

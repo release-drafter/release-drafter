@@ -20,3 +20,14 @@ export const stringToRegex = (search: string) => {
   if (!literal) return new RegExp(RegExp.escape(search), 'g')
   return new RegExp(literal.source, literal.flags)
 }
+
+/**
+ * Converts a regex literal or plain text matcher into a stateless regular
+ * expression (`g` and `y` flags stripped so repeated `.test()`/`.exec()` calls
+ * never depend on `lastIndex`).
+ */
+export const stringToStatelessRegex = (search: string) => {
+  const literal = parseRegexLiteral(search)
+  if (!literal) return new RegExp(RegExp.escape(search))
+  return new RegExp(literal.source, literal.flags.replace(/[gy]/g, ''))
+}

@@ -8,7 +8,7 @@ import {
   parseRateLimitDelayMs,
   parseRetryAfterMs,
   waitWithAbort,
-} from '@release-drafter/core'
+} from '@release-drafter/core/adapter'
 
 type RetryPluginOptions = {
   enabled?: boolean

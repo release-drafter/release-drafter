@@ -1,11 +1,6 @@
 import {
   type ChangeSet,
-  compareCommitsStably,
-  compareIssuesStably,
-  comparePullRequestsStably,
   type CreateReleaseRequest,
-  decodeBase64Content,
-  extractLabelNames,
   type FindChangesRequest,
   type ForgeAdapter,
   formatErrorMessage,
@@ -14,7 +9,6 @@ import {
   isEmptyTimestampWindow,
   isTimestampInWindow,
   type ListReleasesRequest,
-  mapConcurrent,
   type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
@@ -25,6 +19,14 @@ import {
   type UpdateReleaseRequest,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
+import {
+  compareCommitsStably,
+  compareIssuesStably,
+  comparePullRequestsStably,
+  decodeBase64Content,
+  extractLabelNames,
+  mapConcurrent,
+} from '@release-drafter/core/adapter'
 import {
   GitLabClient,
   type GitLabProjectDetailsCache,

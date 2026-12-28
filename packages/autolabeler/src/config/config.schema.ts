@@ -1,3 +1,4 @@
+import { plainObject } from '@release-drafter/core'
 import { type } from 'arktype'
 
 const labelSchema = type('string > 0').configure({
@@ -16,18 +17,20 @@ const syncLabelsSchema = type('boolean').configure({
   expected: 'a boolean',
 })
 
-const autolabelerRuleSchema = type({
-  /** Add these labels only when no ordinary rule matches. */
-  'fallback?': 'boolean',
-  /** Stop evaluating later rules after this rule matches and adds its labels. */
-  'stop-on-match?': 'boolean',
-  'files?': '(string > 0)[]',
-  'branch?': '(string > 0)[]',
-  'title?': '(string > 0)[]',
-  'body?': '(string > 0)[]',
-  'labels?': labelsSchema,
-  'label?': labelSchema,
-})
+const autolabelerRuleSchema = plainObject.and(
+  type({
+    /** Add these labels only when no ordinary rule matches. */
+    'fallback?': 'boolean',
+    /** Stop evaluating later rules after this rule matches and adds its labels. */
+    'stop-on-match?': 'boolean',
+    'files?': '(string > 0)[]',
+    'branch?': '(string > 0)[]',
+    'title?': '(string > 0)[]',
+    'body?': '(string > 0)[]',
+    'labels?': labelsSchema,
+    'label?': labelSchema,
+  }),
+)
 
 type RawAutolabelerRule = typeof autolabelerRuleSchema.infer
 
@@ -37,15 +40,17 @@ type RawAutolabelerRule = typeof autolabelerRuleSchema.infer
  * `parseConfigFile`) to populate defaults and enforce semantic invariants such
  * as requiring `labels` or `label` on every rule.
  */
-export const configSchema = type({
-  'sync-labels?': syncLabelsSchema,
-  /**
-   * Defines pull request label rules.
-   * `files` uses glob patterns. `branch`, `title`, and `body` use regular expressions.
-   * A rule matches when at least one configured matcher succeeds.
-   */
-  autolabeler: autolabelerRuleSchema.array(),
-})
+export const configSchema = plainObject.and(
+  type({
+    'sync-labels?': syncLabelsSchema,
+    /**
+     * Defines pull request label rules.
+     * `files` uses glob patterns. `branch`, `title`, and `body` use regular expressions.
+     * A rule matches when at least one configured matcher succeeds.
+     */
+    autolabeler: autolabelerRuleSchema.array(),
+  }),
+)
 
 /** Validated raw autolabeler config before default values are applied. */
 export type RawConfig = typeof configSchema.infer

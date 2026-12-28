@@ -8,12 +8,13 @@ import type {
   ListReleasesRequest,
   PullRequestValidationData,
   Release,
+  Repository,
   ResolveCommitishRequest,
   UpdateReleaseRequest,
   UploadReleaseAssetsRequest,
 } from './types.ts'
 
-export type { Repository } from './types.ts'
+export type { Repository }
 
 export interface Logger {
   debug(message: string): void
@@ -38,6 +39,18 @@ export interface ForgeAdapter {
   createRelease(params: CreateReleaseRequest): Promise<Release>
   updateRelease(params: UpdateReleaseRequest): Promise<Release>
   uploadReleaseAssets?(params: UploadReleaseAssetsRequest): Promise<void>
+}
+
+export interface RepositoryConfigFileReader {
+  getRepositoryConfig(options: {
+    repository: Repository
+    path: string
+    ref?: string
+  }): Promise<string>
+}
+
+export interface RepositoryConfigReader extends RepositoryConfigFileReader {
+  getDefaultBranch(repository: Repository): Promise<string>
 }
 
 export interface PullRequestReader {

@@ -2,21 +2,23 @@ import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import {
   assertUniqueUploadAssetNames,
-  createAbortError,
   DEFAULT_UPLOAD_CONCURRENCY,
   DEFAULT_UPLOAD_RETRIES,
   DEFAULT_UPLOAD_RETRY_BASE_MS,
-  getNextLinkUrl,
   getReadableFileSize,
   type Logger,
   noopLogger,
-  normalizeDelayMs,
-  normalizeRetries,
   retryAssetOperation,
   runConcurrentAssetUploads,
   sanitizeReleaseAssetName,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
+import {
+  createAbortError,
+  getNextLinkUrl,
+  normalizeDelayMs,
+  normalizeRetries,
+} from '@release-drafter/core/adapter'
 import type { GitHubOctokit } from './utils/octokit.ts'
 
 const getErrorStatus = (error: unknown): number | undefined => {

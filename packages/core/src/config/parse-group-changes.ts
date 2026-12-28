@@ -1,5 +1,5 @@
 import type { Logger } from '../ports.ts'
-import { stringToRegex } from '../string-to-regex.ts'
+import { stringToStatelessRegex } from '../string-to-regex.ts'
 import type { ParsedGroupChange } from '../types.ts'
 import type { Config } from './config.schema.ts'
 
@@ -25,13 +25,9 @@ export const parseGroupChanges = (params: {
   return groupChanges.flatMap((groupChange) => {
     let pattern: RegExp
     try {
-      const converted = stringToRegex(groupChange.pattern)
       // `exec` keeps state in `lastIndex` with the `g`/`y` flags, which would
       // make every other title fail to match.
-      pattern = new RegExp(
-        converted.source,
-        converted.flags.replace(/[gy]/g, ''),
-      )
+      pattern = stringToStatelessRegex(groupChange.pattern)
     } catch {
       logger.warning(`Bad group-changes pattern: '${groupChange.pattern}'`)
       return []

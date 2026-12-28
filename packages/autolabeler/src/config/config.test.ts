@@ -304,4 +304,22 @@ autolabeler:
       "Bad autolabeler regex: '/[/', 'feat' or 'body'",
     )
   })
+
+  it('rejects prototype-polluting keys and array-backed config objects', async () => {
+    await expect(
+      parseConfigFile('autolabeler: []\nconstructor:\n  polluted: true\n'),
+    ).rejects.toThrow(/Unsafe config key 'constructor'/)
+    await expect(
+      parseConfigFile(
+        'autolabeler:\n  - label: docs\n    prototype:\n      polluted: true\n',
+      ),
+    ).rejects.toThrow(/Unsafe config key 'prototype'/)
+
+    const arrayConfig = Object.assign([], { autolabeler: [] })
+    expect(() => configSchema.assert(arrayConfig)).toThrow(TraversalError)
+    const arrayRule = Object.assign([], { label: 'docs' })
+    expect(() => configSchema.assert({ autolabeler: [arrayRule] })).toThrow(
+      TraversalError,
+    )
+  })
 })

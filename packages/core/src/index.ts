@@ -1,7 +1,7 @@
-export * from './adapter/index.ts'
 export * from './category-matching.ts'
 export * from './change.ts'
 export * from './config/index.ts'
+export { formatErrorMessage } from './errors.ts'
 export {
   createLabelMatcher,
   validateConfigLabelPatterns,
@@ -9,7 +9,11 @@ export {
 export { createPathMatcher } from './path-matcher.ts'
 export * from './ports.ts'
 export * from './pull-request-validation.ts'
-export { stringToRegex } from './string-to-regex.ts'
+export {
+  stripBranchRefPrefix,
+  stripTagRefPrefix,
+  trimTrailingSlashes,
+} from './refs.ts'
 export { buildReleasePayload } from './release/build-release-payload.ts'
 export { categorizeChanges } from './release/categorize-changes.ts'
 export { changeToString } from './release/change-to-string.ts'
@@ -34,7 +38,12 @@ export {
 } from './release/render-template/index.ts'
 export { resolveVersionKeyIncrement } from './release/resolve-version-increment.ts'
 export { sortChanges } from './release/sort-changes.ts'
-export { VersionDescriptor } from './release/version-descriptor.ts'
+export {
+  stripTagPrefix,
+  VersionDescriptor,
+} from './release/version-descriptor.ts'
 export * from './release-assets.ts'
 export * from './release-orchestration.ts'
+export { stringToRegex, stringToStatelessRegex } from './string-to-regex.ts'
+export { isEmptyTimestampWindow, isTimestampInWindow } from './timestamps.ts'
 export * from './types.ts'
