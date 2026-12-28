@@ -1,6 +1,10 @@
 import { compareVersions } from 'compare-versions'
 import { coerce, normalizeRange, satisfies } from 'verkit'
-import { stripBranchRefPrefix, stripTagPrefix } from './adapter-utils.ts'
+import {
+  stripBranchRefPrefix,
+  stripTagPrefix,
+  stripTagRefPrefix,
+} from './adapter-utils.ts'
 import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import { buildReleasePayloadWithMetadata } from './release/build-release-payload.ts'
@@ -222,8 +226,6 @@ export const buildReleasePlan = (params: {
 
 const RELEASE_LIST_LOOKUP_THRESHOLD = 1000
 
-const normalizeTagRef = (ref: string) => ref.replace(/^refs\/tags\//, '')
-
 const isNonTagRef = (ref: string) =>
   ref.startsWith('refs/heads/') || ref.startsWith('refs/pull/')
 
@@ -231,7 +233,7 @@ const findPublishedReleaseByRef = (
   releases: readonly Release[],
   ref: string,
 ): Release | undefined => {
-  const normalizedTag = normalizeTagRef(ref)
+  const normalizedTag = stripTagRefPrefix(ref)
   return releases.find(
     (release) => !release.draft && release.tagName === normalizedTag,
   )
@@ -255,7 +257,7 @@ const resolvePublishedReleaseTimestamp = async (params: {
   ) {
     return undefined
   }
-  const tag = normalizeTagRef(params.ref)
+  const tag = stripTagRefPrefix(params.ref)
   if (!tag) return undefined
   const fetched = await params.adapter.getReleaseByTag({
     repository: params.repository,
@@ -409,44 +411,17 @@ export const draftRelease = async (params: {
   let changeSet: Awaited<ReturnType<ForgeAdapter['findChanges']>>
   let targetCommitish: string | undefined
 
-  if (input.from) {
-    if (includeIssues) {
-      releases = await adapter.listReleases({ repository })
-      ;({ draftRelease, lastRelease } = selectPreviousReleases({
-        config,
-        logger,
-        releases,
-      }))
-      const [since, until] = await Promise.all([
-        resolvePublishedReleaseTimestamp({
-          adapter,
-          repository,
-          releases,
-          ref: input.from,
-        }),
-        resolvePublishedReleaseTimestamp({
-          adapter,
-          repository,
-          releases,
-          ref: config.commitish,
-        }),
-      ])
-      ;[changeSet, targetCommitish] = await Promise.all([
-        findChangesForBase(input.from, { since, until }),
-        adapter.resolveCommitish({ repository, commitish: config.commitish }),
-      ])
-    } else {
-      ;[releases, changeSet, targetCommitish] = await Promise.all([
-        adapter.listReleases({ repository }),
-        findChangesForBase(input.from),
-        adapter.resolveCommitish({ repository, commitish: config.commitish }),
-      ])
-      ;({ draftRelease, lastRelease } = selectPreviousReleases({
-        config,
-        logger,
-        releases,
-      }))
-    }
+  if (input.from && !includeIssues) {
+    ;[releases, changeSet, targetCommitish] = await Promise.all([
+      adapter.listReleases({ repository }),
+      findChangesForBase(input.from),
+      adapter.resolveCommitish({ repository, commitish: config.commitish }),
+    ])
+    ;({ draftRelease, lastRelease } = selectPreviousReleases({
+      config,
+      logger,
+      releases,
+    }))
   } else {
     releases = await adapter.listReleases({ repository })
     ;({ draftRelease, lastRelease } = selectPreviousReleases({
@@ -454,20 +429,27 @@ export const draftRelease = async (params: {
       logger,
       releases,
     }))
-    const comparisonBase = lastRelease
-      ? `refs/tags/${lastRelease.tagName}`
-      : undefined
+    const comparisonBase =
+      input.from ||
+      (lastRelease ? `refs/tags/${lastRelease.tagName}` : undefined)
     if (comparisonBase) {
+      const resolveTimestamp = (ref: string) =>
+        resolvePublishedReleaseTimestamp({
+          adapter,
+          repository,
+          releases,
+          ref,
+        })
       const window = includeIssues
-        ? {
-            since: releaseTimestamp(lastRelease),
-            until: await resolvePublishedReleaseTimestamp({
-              adapter,
-              repository,
-              releases,
-              ref: config.commitish,
-            }),
-          }
+        ? await (async () => {
+            const [since, until] = await Promise.all([
+              input.from
+                ? resolveTimestamp(input.from)
+                : Promise.resolve(releaseTimestamp(lastRelease)),
+              resolveTimestamp(config.commitish),
+            ])
+            return { since, until }
+          })()
         : undefined
       ;[changeSet, targetCommitish] = await Promise.all([
         findChangesForBase(comparisonBase, window),

@@ -14,6 +14,7 @@ import {
   commitAuthors,
   compareOptionalTimestamps,
   pullRequestKey,
+  pullRequestsForChange,
 } from '../change.ts'
 import type {
   Change,
@@ -22,6 +23,7 @@ import type {
   Issue,
   ParsedConfig,
   PullRequest,
+  ReleaseAuthor,
 } from '../types.ts'
 import { renderTemplate } from './render-template/index.ts'
 
@@ -76,14 +78,9 @@ export const generateContributorsSentence = (params: {
   const includedPullRequests = [
     ...new Map(
       includedChanges.flatMap((change) =>
-        change.type === 'pull-request'
-          ? [[pullRequestKey(change.pullRequest), change.pullRequest] as const]
-          : change.type === 'issue'
-            ? change.pullRequests.map(
-                (pullRequest) =>
-                  [pullRequestKey(pullRequest), pullRequest] as const,
-              )
-            : [],
+        pullRequestsForChange(change).map(
+          (pullRequest) => [pullRequestKey(pullRequest), pullRequest] as const,
+        ),
       ),
     ).values(),
   ]
@@ -183,31 +180,27 @@ export const generateAuthorsSentence = (params: {
     }
   }
 
-  // Add from pull requests
-  for (const pullRequest of pullRequests) {
-    if (pullRequest.author) {
-      const isBot = pullRequest.author.type === 'Bot'
-      const login = normalizeLogin(pullRequest.author.login, isBot)
-      pullRequestAuthorLogins.add(login)
-      contributors.set(`login:${login}`, {
-        login,
-        url: pullRequest.author.url,
-        isBot,
-      })
-    }
+  const addReleaseAuthor = (
+    author: ReleaseAuthor | null | undefined,
+    isPullRequestAuthor: boolean,
+  ) => {
+    if (!author) return
+    const isBot = author.type === 'Bot'
+    const login = normalizeLogin(author.login, isBot)
+    if (isPullRequestAuthor) pullRequestAuthorLogins.add(login)
+    contributors.set(`login:${login}`, {
+      login,
+      url: author.url,
+      isBot,
+    })
   }
 
-  // Add from issues
+  for (const pullRequest of pullRequests) {
+    addReleaseAuthor(pullRequest.author, true)
+  }
+
   for (const issue of issues) {
-    if (issue.author) {
-      const isBot = issue.author.type === 'Bot'
-      const login = normalizeLogin(issue.author.login, isBot)
-      contributors.set(`login:${login}`, {
-        login,
-        url: issue.author.url,
-        isBot,
-      })
-    }
+    addReleaseAuthor(issue.author, false)
   }
 
   const sortedContributors = [...contributors.values()]

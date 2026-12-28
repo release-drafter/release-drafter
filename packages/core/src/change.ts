@@ -49,6 +49,13 @@ export const comparePullRequestsByMergeOrder = (
 ): number =>
   compareOptionalTimestamps(a.mergedAt, b.mergedAt) || a.number - b.number
 
+export const pullRequestsForChange = (change: Change): readonly PullRequest[] =>
+  change.type === 'pull-request'
+    ? [change.pullRequest]
+    : change.type === 'issue'
+      ? change.pullRequests
+      : []
+
 export const latestPullRequestMergedAt = (
   pullRequests: readonly PullRequest[],
 ): string | null | undefined => {

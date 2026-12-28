@@ -1,4 +1,5 @@
 import { evaluateChanges } from '../category-matching.ts'
+import { pullRequestsForChange } from '../change.ts'
 import type { ForgeAdapter, Logger, Repository } from '../ports.ts'
 import type {
   Commit,
@@ -235,28 +236,21 @@ export const buildReleasePayloadWithMetadata = async (
     `  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`,
   )
 
-  const labels = [
-    ...new Set(
-      changes.flatMap((change) => {
-        if (change.type === 'commit') return []
-        const evaluation = evaluations.get(change)
-        return evaluation?.included ? evaluation.matchedLabels : []
-      }),
-    ),
-  ].sort()
-
-  const includedPullRequests = [
-    ...new Set(
-      changes.flatMap((change) => {
-        if (change.type === 'commit') return []
-        const evaluation = evaluations.get(change)
-        if (!evaluation?.included) return []
-        return change.type === 'pull-request'
-          ? [change.pullRequest.number]
-          : change.pullRequests.map((pullRequest) => pullRequest.number)
-      }),
-    ),
-  ].sort((first, second) => first - second)
+  const matchedLabels = new Set<string>()
+  const includedPullRequestNumbers = new Set<number>()
+  for (const change of changes) {
+    if (change.type === 'commit') continue
+    const evaluation = evaluations.get(change)
+    if (!evaluation?.included) continue
+    for (const label of evaluation.matchedLabels) matchedLabels.add(label)
+    for (const pullRequest of pullRequestsForChange(change)) {
+      includedPullRequestNumbers.add(pullRequest.number)
+    }
+  }
+  const labels = [...matchedLabels].sort()
+  const includedPullRequests = [...includedPullRequestNumbers].sort(
+    (first, second) => first - second,
+  )
 
   return { releasePayload, labels, pullRequests: includedPullRequests }
 }

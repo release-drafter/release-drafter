@@ -1,6 +1,7 @@
 import type { Issue, Logger, Repository } from '@release-drafter/core'
 import { FindPullRequestLinkedIssuesDocument } from './types/github.graphql.generated.ts'
 import type { GraphLinkedIssue } from './types/github.ts'
+import { recoverPartialGraphqlData } from './utils/graphql.ts'
 import { normalizeIssue } from './utils/normalize.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
 
@@ -12,30 +13,68 @@ export type PullRequestLinkedIssuesConnection = {
   nodes?: Array<GraphLinkedIssue | null> | null
 }
 
+const isSkippedLinkedIssueNodeError = (
+  repository:
+    | Record<
+        string,
+        {
+          closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
+        } | null
+      >
+    | null
+    | undefined,
+  path: readonly unknown[],
+  matchesPullRequestSegment: (segment: string) => boolean,
+): boolean => {
+  if (
+    path[0] !== 'repository' ||
+    typeof path[1] !== 'string' ||
+    !matchesPullRequestSegment(path[1]) ||
+    path[2] !== 'closingIssuesReferences' ||
+    path[3] !== 'nodes' ||
+    typeof path[4] !== 'number' ||
+    !Number.isInteger(path[4]) ||
+    path[4] < 0
+  ) {
+    return false
+  }
+  const nodes = repository?.[path[1]]?.closingIssuesReferences?.nodes
+  return (
+    Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null
+  )
+}
+
 /**
  * Recovers partial GraphQL responses when every reported error is a
  * `FORBIDDEN` or `NOT_FOUND` on an individual linked issue node (for example,
  * a cross-repository issue in a private repository the token cannot read).
  */
-export const recoverPartialLinkedIssuesData = <T>(
+export const recoverPartialLinkedIssuesData = <
+  T extends {
+    repository?: Record<
+      string,
+      {
+        closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
+      } | null
+    > | null
+  },
+>(
   error: unknown,
-  isSkippedNodeError: (data: T, path: readonly unknown[]) => boolean,
+  matchesPullRequestSegment: (segment: string) => boolean,
 ): T | undefined => {
-  if (typeof error !== 'object' || error === null || !('errors' in error))
-    return undefined
-  const { errors, data } = error as { errors?: unknown; data?: T | null }
-  if (!Array.isArray(errors) || errors.length === 0 || !data) return undefined
-  const onlyInaccessibleIssues = errors.every((entry) => {
-    if (typeof entry !== 'object' || entry === null) return false
-    const { type, path } = entry as { type?: unknown; path?: unknown }
-    return (
+  const recovered = recoverPartialGraphqlData<T>(
+    error,
+    ({ type, path }, data) =>
+      Boolean(data) &&
       (type === 'FORBIDDEN' || type === 'NOT_FOUND') &&
       Array.isArray(path) &&
-      isSkippedNodeError(data, path)
-    )
-  })
-  if (!onlyInaccessibleIssues) return undefined
-  return data
+      isSkippedLinkedIssueNodeError(
+        data?.repository,
+        path,
+        matchesPullRequestSegment,
+      ),
+  )
+  return recovered?.data ?? undefined
 }
 
 export const extractNormalizedIssues = (
@@ -64,27 +103,6 @@ type PaginatedLinkedIssuesData = {
       closingIssuesReferences?: PullRequestLinkedIssuesConnection | null
     } | null
   } | null
-}
-
-const isPaginatedSkippedNodeError = (
-  data: PaginatedLinkedIssuesData,
-  path: readonly unknown[],
-) => {
-  if (
-    path[0] !== 'repository' ||
-    path[1] !== 'pullRequest' ||
-    path[2] !== 'closingIssuesReferences' ||
-    path[3] !== 'nodes' ||
-    typeof path[4] !== 'number' ||
-    !Number.isInteger(path[4]) ||
-    path[4] < 0
-  ) {
-    return false
-  }
-  const nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes
-  return (
-    Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null
-  )
 }
 
 /** Lists closing linked issues for a pull request using paginated GraphQL. */
@@ -116,7 +134,7 @@ export const findGitHubPullRequestLinkedIssues = async (
       const recovered =
         recoverPartialLinkedIssuesData<PaginatedLinkedIssuesData>(
           error,
-          isPaginatedSkippedNodeError,
+          (segment) => segment === 'pullRequest',
         )
       if (!recovered) throw error
       data = recovered

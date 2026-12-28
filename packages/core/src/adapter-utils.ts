@@ -10,6 +10,9 @@ export const trimTrailingSlashes = (value: string): string =>
 export const stripBranchRefPrefix = (ref: string): string =>
   ref.replace(/^refs\/heads\//, '')
 
+export const stripTagRefPrefix = (ref: string): string =>
+  ref.replace(/^refs\/tags\//, '')
+
 export const stripTagPrefix = (value: string, tagPrefix?: string): string =>
   tagPrefix && value.startsWith(tagPrefix)
     ? value.slice(tagPrefix.length)
