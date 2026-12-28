@@ -2790,4 +2790,264 @@ describe('GitHub adapter response boundaries', () => {
       adapter(octokitForbidden).findChanges(findChangesRequest()),
     ).rejects.toBe(forbiddenError)
   })
+
+  it('paginates linked issues across multiple pages, recovers partial FORBIDDEN nodes, and rejects missing endCursor', async () => {
+    const warnings: string[] = []
+    const page2Cursors: unknown[] = []
+    const warnLogger: Logger = {
+      debug() {},
+      info() {},
+      warning(message) {
+        warnings.push(String(message))
+      },
+      error() {},
+    }
+
+    const octokit = mockOctokit()
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'sha-1', node_id: 'C_1' }] } }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql).mockImplementation((async (
+      query: string,
+      variables?: Record<string, unknown>,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        return {
+          nodes: [
+            {
+              __typename: 'Commit',
+              id: 'C_1',
+              oid: 'sha-1',
+              associatedPullRequests: {
+                totalCount: 1,
+                nodes: [pullRequest(10, 'sha-1')],
+              },
+            },
+          ],
+        }
+      }
+      if (query.includes('probePullRequestStacks')) {
+        return { repository: { pr0: { stack: null } } }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      if (query.includes('findPullRequestsLinkedIssues')) {
+        throw Object.assign(new Error('Resource not accessible'), {
+          errors: [
+            {
+              type: 'FORBIDDEN',
+              path: [
+                'repository',
+                'pr0',
+                'closingIssuesReferences',
+                'nodes',
+                1,
+              ],
+              message: 'Forbidden',
+            },
+          ],
+          data: {
+            repository: {
+              pr0: {
+                closingIssuesReferences: {
+                  pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+                  nodes: [
+                    {
+                      number: 101,
+                      title: 'Page 1 issue',
+                      url: 'https://github.com/release-drafter/release-drafter/issues/101',
+                      repository: {
+                        nameWithOwner: 'release-drafter/release-drafter',
+                      },
+                      labels: { nodes: [] },
+                    },
+                    null,
+                  ],
+                },
+              },
+            },
+          },
+        })
+      }
+      if (query.includes('findPullRequestLinkedIssues')) {
+        page2Cursors.push(variables?.cursor)
+        throw Object.assign(new Error('Not found'), {
+          errors: [
+            {
+              type: 'NOT_FOUND',
+              path: [
+                'repository',
+                'pullRequest',
+                'closingIssuesReferences',
+                'nodes',
+                0,
+              ],
+              message: 'Not found',
+            },
+          ],
+          data: {
+            repository: {
+              pullRequest: {
+                closingIssuesReferences: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    null,
+                    {
+                      number: 102,
+                      title: 'Page 2 issue',
+                      url: 'https://github.com/release-drafter/release-drafter/issues/102',
+                      repository: {
+                        nameWithOwner: 'release-drafter/release-drafter',
+                      },
+                      labels: { nodes: [] },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        })
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const result = await new GitHubAdapter({
+      token: 'token',
+      octokit,
+      logger: warnLogger,
+    }).findChanges(
+      findChangesRequest({
+        includeLinkedIssues: true,
+        issueFields: { body: false, url: true },
+      }),
+    )
+
+    expect(page2Cursors).toEqual(['cursor-1'])
+    expect(
+      result.pullRequests[0].linkedIssues?.map((issue) => issue.number),
+    ).toEqual([101, 102])
+    expect(warnings).toHaveLength(2)
+    expect(warnings[0]).toContain(
+      'Skipped 1 inaccessible or incomplete linked issue',
+    )
+
+    const octokitBadCursor = mockOctokit()
+    vi.mocked(octokitBadCursor.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'sha-1', node_id: 'C_1' }] } }
+      })() as never,
+    )
+    vi.mocked(octokitBadCursor.graphql).mockImplementation((async (
+      query: string,
+    ) => {
+      if (query.includes('hydrateComparisonCommitsByIds')) {
+        return {
+          nodes: [
+            {
+              __typename: 'Commit',
+              id: 'C_1',
+              oid: 'sha-1',
+              associatedPullRequests: {
+                totalCount: 1,
+                nodes: [pullRequest(10, 'sha-1')],
+              },
+            },
+          ],
+        }
+      }
+      if (query.includes('probePullRequestStacks')) {
+        return { repository: { pr0: { stack: null } } }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return { repository: { pullRequests: { nodes: [] } } }
+      }
+      if (query.includes('findPullRequestsLinkedIssues')) {
+        return {
+          repository: {
+            pr0: {
+              closingIssuesReferences: {
+                pageInfo: { hasNextPage: true, endCursor: null },
+                nodes: [],
+              },
+            },
+          },
+        }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    await expect(
+      adapter(octokitBadCursor).findChanges(
+        findChangesRequest({ includeLinkedIssues: true }),
+      ),
+    ).rejects.toThrow('Failed to list linked issues for pull request #10.')
+  })
+
+  it('omits unresolved commits with a warning when association polling lacks node IDs', async () => {
+    const warnings: string[] = []
+    const warnLogger: Logger = {
+      debug() {},
+      info() {},
+      warning(message) {
+        warnings.push(String(message))
+      },
+      error() {},
+    }
+    const octokit = mockOctokit()
+    vi.mocked(octokit.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'merge-sha' }] } }
+      })() as never,
+    )
+    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+      if (query.includes('hydrateComparisonCommits(')) {
+        return {
+          repository: {
+            object: {
+              __typename: 'Commit',
+              history: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  {
+                    oid: 'merge-sha',
+                    associatedPullRequests: { totalCount: 0, nodes: [] },
+                  },
+                ],
+              },
+            },
+          },
+        }
+      }
+      if (query.includes('findRecentMergedPullRequests')) {
+        return {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [pullRequest(77, 'merge-sha')],
+            },
+          },
+        }
+      }
+      if (query.includes('probePullRequestStacks')) {
+        return { repository: { pr0: { stack: null } } }
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`)
+    }) as never)
+
+    const result = await new GitHubAdapter({
+      token: 'token',
+      octokit,
+      logger: warnLogger,
+    }).findChanges(findChangesRequest({ includeCommits: true }))
+
+    expect(result.pullRequests.map((pr) => pr.number)).toEqual([77])
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        'GitHub omitted node IDs for 1 unresolved comparison commit',
+      ),
+    ])
+  })
 })

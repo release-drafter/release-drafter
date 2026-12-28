@@ -456,9 +456,6 @@ describe('forge conformance router', () => {
       expect(
         routeForgeConformance(baseEnvironment, gitRunner(0, 0, 2)),
       ).toMatchObject({ shouldRun: true, warning: expect.any(String) })
-      expect(
-        routeForgeConformance(baseEnvironment, gitRunner(0, 0, 2)),
-      ).toMatchObject({ shouldRun: true, warning: expect.any(String) })
     })
   })
 
@@ -555,45 +552,68 @@ describe('forge conformance router', () => {
       execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim()
     const runGit: GitRunner = (executable, args) =>
       spawnSync(executable, args, { cwd: directory, encoding: 'utf8' })
+    const cases = [
+      ['packages/gh-actions/package.json', false],
+      ['packages/gh-actions/tsconfig.json', false],
+      ['packages/gh-actions/src/autolabeler/runner.ts', false],
+      ['packages/core/package.json', true],
+      ['packages/core/src/ports.ts', true],
+      ['packages/core/src/new-helper.ts', true],
+      ['packages/gitlab-adapter/src/new-helper.ts', true],
+      ['packages/core/src/release/generate-changelog.ts', true],
+      ['packages/core/src/category-matching.ts', true],
+      ['packages/release-drafter/src/cli.ts', false],
+      ['packages/rest-adapter/src/index.test.ts', false],
+      ['packages/github-adapter/src/index.ts', true],
+      ['src/tests/integration/forge-conformance/github.test.ts', false],
+      ['src/tests/integration/forge-conformance/contract.ts', true],
+      ['vite.config.ts', false],
+      ['vite.workspace.config.ts', true],
+      ['vitest.gitlab.config.ts', true],
+      ['.github/workflows/ci.yml', true],
+      ['packages/gitlab-adapter/tsconfig.json', true],
+      ['packages/rest-adapter/src/index.ts', true],
+    ] as const
     try {
       git('init', '--quiet')
-      git('config', 'user.name', 'Router Test')
-      git('config', 'user.email', 'router@example.invalid')
-      writeFileSync(join(directory, 'baseline'), 'baseline')
-      git('add', '.')
-      git('commit', '--quiet', '-m', 'baseline')
-      const base = git('rev-parse', 'HEAD')
-      for (const [file, shouldRun] of [
-        ['packages/gh-actions/package.json', false],
-        ['packages/gh-actions/tsconfig.json', false],
-        ['packages/gh-actions/src/autolabeler/runner.ts', false],
-        ['packages/core/package.json', true],
-        ['packages/core/src/ports.ts', true],
-        ['packages/core/src/new-helper.ts', true],
-        ['packages/gitlab-adapter/src/new-helper.ts', true],
-        ['packages/core/src/release/generate-changelog.ts', true],
-        ['packages/core/src/category-matching.ts', true],
-        ['packages/release-drafter/src/cli.ts', false],
-        ['packages/rest-adapter/src/index.test.ts', false],
-        ['packages/github-adapter/src/index.ts', true],
-        ['src/tests/integration/forge-conformance/github.test.ts', false],
-        ['src/tests/integration/forge-conformance/contract.ts', true],
-        ['vite.config.ts', false],
-        ['vite.workspace.config.ts', true],
-        ['vitest.gitlab.config.ts', true],
-        ['.github/workflows/ci.yml', true],
-        ['packages/gitlab-adapter/tsconfig.json', true],
-        ['packages/rest-adapter/src/index.ts', true],
-      ] as const) {
-        git('read-tree', '--empty')
-        // Store a blob and index entry directly so the fixture needs no directory tree.
-        const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
-          cwd: directory,
-          input: '{}',
-          encoding: 'utf8',
-        }).trim()
-        git('update-index', '--add', '--cacheinfo', `100644,${blob},${file}`)
-        git('commit', '--quiet', '-m', file)
+      // Build the baseline and all single-file test commits in one fast-import
+      // invocation so every path is still exercised against real git pathspecs.
+      const stream = [
+        'blob',
+        'mark :1',
+        'data 8',
+        'baseline',
+        'blob',
+        'mark :2',
+        'data 2',
+        '{}',
+        'commit refs/heads/base',
+        'mark :3',
+        'committer Router Test <router@example.invalid> 1700000000 +0000',
+        'data 8',
+        'baseline',
+        'M 100644 :1 baseline',
+        ...cases.flatMap(([file], index) => [
+          `commit refs/heads/case-${index}`,
+          'committer Router Test <router@example.invalid> 1700000001 +0000',
+          `data ${Buffer.byteLength(file)}`,
+          file,
+          'from :3',
+          'deleteall',
+          `M 100644 :2 ${file}`,
+        ]),
+        'done',
+        '',
+      ].join('\n')
+      execFileSync('git', ['fast-import', '--quiet'], {
+        cwd: directory,
+        input: stream,
+        encoding: 'utf8',
+      })
+      const base = git('rev-parse', 'refs/heads/base')
+      const headPath = join(directory, '.git', 'HEAD')
+      for (const [index, [file, shouldRun]] of cases.entries()) {
+        writeFileSync(headPath, `ref: refs/heads/case-${index}\n`)
         expect(
           routeForgeConformance(
             { ...baseEnvironment, PR_BASE_SHA: base },

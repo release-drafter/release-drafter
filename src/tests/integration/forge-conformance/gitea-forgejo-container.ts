@@ -228,6 +228,24 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
         message: 'add groundwork',
       }),
     ])
+    const preBaselineIssue = await api<{ number: number }>(
+      `${repoPath}/issues`,
+      {
+        title: 'Pre-baseline closed issue',
+        body: 'Closed before baseline release',
+      },
+    )
+    const closedPreBaselineIssue = await api<{
+      number: number
+      closed_at?: string
+    }>(
+      `${repoPath}/issues/${preBaselineIssue.number}`,
+      { state: 'closed' },
+      'PATCH',
+    )
+    const preBaselineClosedAt =
+      closedPreBaselineIssue.closed_at ?? new Date().toISOString()
+
     const groundwork = await api<{ number: number }>(`${repoPath}/pulls`, {
       base: 'main',
       head: 'groundwork',
@@ -290,6 +308,32 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
         html_url: string
       }>(`${repoPath}/pulls/${openedPull.number}`),
     ])
+
+    const remainingWaitMs = Date.parse(preBaselineClosedAt) + 1_100 - Date.now()
+    if (remainingWaitMs > 0) await sleep(remainingWaitMs)
+
+    const [createdInWindowIssue] = await Promise.all([
+      newcomerApi<{ number: number; html_url: string }>(`${repoPath}/issues`, {
+        title: 'Fix conformance issue',
+        body: 'Conformance closed issue body',
+        labels: [label.id],
+      }),
+      api(`${repoPath}/issues`, {
+        title: 'Open conformance issue',
+        body: 'Still open and must be excluded',
+      }),
+    ])
+    const closedInWindowIssue = await api<{
+      number: number
+      html_url: string
+      closed_at?: string
+    }>(
+      `${repoPath}/issues/${createdInWindowIssue.number}`,
+      { state: 'closed' },
+      'PATCH',
+    )
+    const closedInWindowAt =
+      closedInWindowIssue.closed_at ?? new Date().toISOString()
 
     const fixture: RestForgeFixture = {
       flavor,
@@ -359,6 +403,34 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
           },
         ],
         expectedNewContributorLogins: [NEWCOMER],
+      },
+      findClosedIssues: {
+        comparison: { baseRef: 'v1.0.0', headRef: 'main' },
+        pullRequestFields: {
+          body: false,
+          url: false,
+          baseRefName: false,
+          headRefName: false,
+        },
+        pullRequestLimit: 20,
+        historyLimit: 20,
+        includeChangedFiles: false,
+        includeNewContributors: false,
+        includeIssues: true,
+        issueFields: { body: true, url: true },
+        since: preBaselineClosedAt,
+        until: closedInWindowAt,
+        expectedIssues: [
+          {
+            number: closedInWindowIssue.number,
+            title: 'Fix conformance issue',
+            body: 'Conformance closed issue body',
+            url: closedInWindowIssue.html_url,
+            author: { login: NEWCOMER },
+            labels: ['feature'],
+            repository: `${OWNER}/${REPOSITORY}`,
+          },
+        ],
       },
       createPayload: {
         name: 'Conformance draft',

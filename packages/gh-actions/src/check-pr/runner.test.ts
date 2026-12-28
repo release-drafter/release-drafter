@@ -586,4 +586,42 @@ describe('check PR runner', () => {
       'Condition 1: change-type matches pull requests.',
     )
   })
+
+  it('logs diagnostic details for fallback, path-only, path-gated exclude, and matching change-type conditions', async () => {
+    const value = dependencies(
+      'chore: docs',
+      [
+        { title: 'Fallback', when: [] },
+        { title: 'Docs', when: { paths: ['docs/**'] } },
+        {
+          title: 'Path Gated',
+          when: { paths: ['src/**'], 'exclude-label': 'skip' },
+        },
+        {
+          title: 'PR Features',
+          when: { 'change-type': 'pull-request', label: 'feature' },
+        },
+        {
+          type: 'pre-include',
+          when: { 'change-type': 'pull-request' },
+        },
+      ],
+      { payload: payload('chore: docs', []) },
+    )
+
+    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
+
+    const infos = vi.mocked(core.info).mock.calls.map(([message]) => message)
+    expect(infos).toContain(
+      'Fallback category: cannot satisfy Check PR on its own.',
+    )
+    expect(infos).toContain('Condition 1: ignored (path-only).')
+    expect(infos).toContain(
+      'Condition 1: ignored (path-gated without positive title or label predicates).',
+    )
+    expect(infos).toContain(
+      'Condition 1: change-type matches, title matches, labels do not match. Path predicates are ignored.',
+    )
+    expect(infos).toContain('Condition 1: change-type matches pull requests.')
+  })
 })
