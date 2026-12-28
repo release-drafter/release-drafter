@@ -397,6 +397,10 @@ export const configSchema = plainObject.and(
      */
     'include-commits?': 'boolean',
     /**
+     * List issues closed by merged pull requests instead of the pull requests themselves when supported by the forge (GitHub only). Pull requests with no linked closing issues fall back to listing the pull request.
+     */
+    'use-linked-issues?': 'boolean',
+    /**
      * The generic fallback template for every change.
      */
     'change-template?': 'string',
@@ -408,6 +412,10 @@ export const configSchema = plainObject.and(
      * An optional commit-specific template. Falls back to change-template.
      */
     'commit-template?': 'string',
+    /**
+     * An optional issue-specific template used when `use-linked-issues` is enabled. Falls back to change-template.
+     */
+    'issue-template?': 'string',
     /**
      * The template to use for each author in `$CHANGE_AUTHORS`.
      */
@@ -555,6 +563,7 @@ export type RawConfig = typeof configSchema.infer
 
 export const configSchemaDefaults = {
   'include-commits': false,
+  'use-linked-issues': false,
   'change-template': '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
   'change-author-template': '$AUTHOR_MENTION',
   'change-authors-exclude-bots': false,
@@ -653,6 +662,8 @@ export const applyConfigDefaults = (raw: RawConfig) => {
     ...raw,
     'include-commits':
       raw['include-commits'] ?? configSchemaDefaults['include-commits'],
+    'use-linked-issues':
+      raw['use-linked-issues'] ?? configSchemaDefaults['use-linked-issues'],
     'change-template':
       raw['change-template'] ?? configSchemaDefaults['change-template'],
     'change-author-template':

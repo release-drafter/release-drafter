@@ -1,4 +1,5 @@
 import {
+  changeDate,
   changeReference,
   pullRequestKey,
   splitCommitMessage,
@@ -9,6 +10,7 @@ import type {
   CommitAuthor,
   ParsedConfig,
   PullRequest,
+  ReleaseAuthor,
 } from '../types.ts'
 import { generateAuthorsSentence } from './generate-contributors-sentence.ts'
 import type { ChangeGroup } from './group-changes.ts'
@@ -19,6 +21,7 @@ type ChangeConfig = Pick<
   | 'change-template'
   | 'pr-template'
   | 'commit-template'
+  | 'issue-template'
   | 'change-title-escapes'
   | 'change-body-escapes'
   | 'replacers'
@@ -61,6 +64,13 @@ const escapeChangeText = (params: {
 }
 
 export type ChangelogChange = Change & { group?: ChangeGroup }
+
+const formatReleaseAuthor = (author: ReleaseAuthor | null | undefined) =>
+  author
+    ? author.type === 'Bot'
+      ? `[${author.login}[bot]](${author.url})`
+      : author.login
+    : 'ghost'
 
 const commitAuthorName = (author: CommitAuthor | null | undefined) => {
   if (!author) return 'ghost'
@@ -118,11 +128,13 @@ export const changeToString = (params: {
   const { config } = params
   const prTemplate = config['pr-template'] ?? config['change-template']
   const commitTemplate = config['commit-template'] ?? config['change-template']
+  const issueTemplate = config['issue-template'] ?? config['change-template']
   const prNeedsAuthors = prTemplate.includes('$CHANGE_AUTHORS')
   const commitNeedsAuthors = commitTemplate.includes('$CHANGE_AUTHORS')
+  const issueNeedsAuthors = issueTemplate.includes('$CHANGE_AUTHORS')
   const authorTemplate = config['change-author-template']
   const noAuthorsTemplate =
-    prNeedsAuthors || commitNeedsAuthors
+    prNeedsAuthors || commitNeedsAuthors || issueNeedsAuthors
       ? renderTemplate({
           template: authorTemplate,
           object: {
@@ -140,7 +152,7 @@ export const changeToString = (params: {
     (rule) => rule.target === 'change-body' && rule.section !== undefined,
   )
   const getPullRequestCommits =
-    prNeedsAuthors && params.commits.length > 0
+    (prNeedsAuthors || issueNeedsAuthors) && params.commits.length > 0
       ? indexCommitsForPullRequests(params.commits)
       : undefined
 
@@ -172,11 +184,7 @@ export const changeToString = (params: {
               authorsFinalSeparator: config['change-authors-final-separator'],
             })
           : ''
-        const author = pullRequest.author
-          ? pullRequest.author.type === 'Bot'
-            ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})`
-            : pullRequest.author.login
-          : 'ghost'
+        const author = formatReleaseAuthor(pullRequest.author)
         const authorUrl = pullRequest.author?.url ?? ''
         const title = renderText(
           change.group?.title ?? pullRequest.title,
@@ -211,6 +219,63 @@ export const changeToString = (params: {
             $PR_BASE_REF_NAME: pullRequest.baseRefName ?? '',
             $PR_HEAD_REF_NAME: pullRequest.headRefName ?? '',
             $PR_MERGED_DATE: pullRequest.mergedAt ?? '',
+          },
+        })
+      }
+
+      if (change.type === 'issue') {
+        const { issue, pullRequests } = change
+        const primaryPullRequest = pullRequests.at(-1)
+        const authors = issueNeedsAuthors
+          ? generateAuthorsSentence({
+              commits: getPullRequestCommits?.(pullRequests) ?? [],
+              pullRequests,
+              serverUrl: params.serverUrl,
+              excludeBots: config['change-authors-exclude-bots'],
+              excludeMergeCommits:
+                config['change-authors-exclude-merge-commits'],
+              noAuthorsTemplate,
+              authorTemplate,
+              authorsSeparator: config['change-authors-separator'],
+              authorsFinalSeparator: config['change-authors-final-separator'],
+            })
+          : ''
+        const changeAuthor = formatReleaseAuthor(primaryPullRequest?.author)
+        const changeAuthorUrl = primaryPullRequest?.author?.url ?? ''
+        const issueAuthor = formatReleaseAuthor(issue.author)
+        const issueAuthorUrl = issue.author?.url ?? ''
+        const title = renderText(issue.title, 'change-title')
+        const body =
+          issue.body == null && !hasSectionRule
+            ? ''
+            : renderText(issue.body ?? '', 'change-body')
+        const reference = changeReference(change)
+        const date = changeDate(change) ?? ''
+        return renderTemplate({
+          template: issueTemplate,
+          object: {
+            $CHANGE_TYPE: 'issue',
+            $CHANGE_CATEGORY: params.categoryTitle ?? '',
+            $CHANGE_TITLE: title,
+            $CHANGE_BODY: body,
+            $CHANGE_URL: issue.url ?? '',
+            $CHANGE_REFERENCE: reference,
+            $CHANGE_AUTHOR: changeAuthor,
+            $CHANGE_AUTHOR_URL: changeAuthorUrl,
+            $CHANGE_AUTHORS: authors,
+            $CHANGE_DATE: date,
+            $ISSUE_NUMBER: issue.number,
+            $ISSUE_TITLE: title,
+            $ISSUE_BODY: body,
+            $ISSUE_URL: issue.url ?? '',
+            $ISSUE_REPOSITORY: issue.repository ?? '',
+            $ISSUE_AUTHOR: issueAuthor,
+            $ISSUE_AUTHOR_URL: issueAuthorUrl,
+            $ISSUE_CREATED_DATE: issue.createdAt ?? '',
+            $ISSUE_CLOSED_DATE: issue.closedAt ?? '',
+            $PR_NUMBERS: pullRequests
+              .map(({ number }) => `#${number}`)
+              .join(', '),
           },
         })
       }

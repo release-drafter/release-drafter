@@ -164,9 +164,7 @@ describe('individual commit changes', () => {
         changes,
         config: config(),
         logger: { ...noopLogger, warning },
-      }).map((change) =>
-        change.type === 'pull-request' ? 'pr' : change.commit.oid,
-      ),
+      }).map((change) => (change.type === 'commit' ? change.commit.oid : 'pr')),
     ).toEqual(['pr', '1234567890abcdef', 'bad'])
     expect(warning).toHaveBeenCalledWith(
       'Failed to parse change date "bad". Sorting it last.',

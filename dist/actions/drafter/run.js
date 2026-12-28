@@ -1,8 +1,8 @@
 import { A as union70lvwf156dqqyApply, Bt as normalizeRetries, Ct as setOwnValue, D as union1k1fv9g0ordwelApply, Dt as transformedInApply, E as union1k1fv9g0ordwelAllows, Et as throwOnDefault, F as domainahiy0c0rn7cmrAllows, Ft as formatErrorMessage, G as applyNodeErrors, Gt as waitWithAbort, Ht as stripBranchRefPrefix, It as getNextLinkUrl, Jt as setFailed, K as checkDigest, Lt as isAbortError, M as union70lvwf156dqqyTransform, Mt as computeRetryDelayMs, N as noopLogger, Nt as createAbortError, O as union1k1fv9g0ordwelTransform, Ot as transformsValid, P as create1qlp00v14uo0jp, Pt as extractLabelNames, Rt as mapConcurrent, S as intersectionva77sf1b4nkweAllows, St as runtimeConfig, Ut as stripTagPrefix, Vt as parseRateLimitDelayMs, W as lowercaseString, Wt as trimTrailingSlashes, X as contextualValidatorPrototype, Y as checkInput, Z as describeShape, _ as writeActionOutputs, _t as failsVal, a as getGitHubAdapterOptions, at as siteOf, bt as missingTextOf, c as getGitHubOctokit, d as createGitHubOctokit, dt as Traversal, et as failsIn, f as deriveEndpoints, ft as addErrors, g as parseActionInputs, h as defineActionInputNames, ht as copyOf, i as actionLogger, it as freeze, j as union70lvwf156dqqyNode, k as union70lvwf156dqqyAllows, l as getRepository, m as context, mt as computeDefaultValueMorph, o as getGitHubClientCacheKey, ot as type, p as fetchGitHubRepositoryConfig, pt as addMorphErrs, q as checkFacts, qt as info, rt as failsWith, st as unfrozenMeta, u as createGitHubGraphql, v as actionBooleanSchema, vt as keepOwn, wt as setPrototypeOf, x as sharedActionInputDefinition, xt as pipeApplied, y as actionLatestSchema, zt as normalizeDelayMs } from "../../chunks/config.js";
-import { A as commitAuthorKey, D as changeForCategory, E as changeDate, M as pullRequestKey$1, N as splitCommitMessage, O as changeReference, S as isIncludedByPreCategories, T as semverIncrementPriority, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthors, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
+import { A as commitAuthorKey, D as changeForCategory, E as changeDate, M as issueKey, N as pullRequestKey$1, O as changeReference, P as splitCommitMessage, S as isIncludedByPreCategories, T as semverIncrementPriority, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthors, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { a as PollCommitAssociationsDocument, i as HydrateComparisonCommitsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolveCommitishDocument, r as HydrateComparisonCommitsByIdsDocument, s as ResolvePullRequestCommitishDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
+import { a as HydrateComparisonCommitsDocument, c as ResolvePullRequestCommitishDocument, i as HydrateComparisonCommitsByIdsDocument, n as FindPullRequestLinkedIssuesDocument, o as PollCommitAssociationsDocument, r as FindRecentMergedPullRequestsDocument, s as ResolveCommitishDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
@@ -374,7 +374,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	let { commits, changes, config, evaluations, serverUrl } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations);
 	return generateAuthorsSentence({
 		commits,
-		pullRequests: includedChanges.flatMap((change) => change.type === "pull-request" ? [change.pullRequest] : []),
+		pullRequests: [...new Map(includedChanges.flatMap((change) => change.type === "pull-request" ? [[pullRequestKey$1(change.pullRequest), change.pullRequest]] : change.type === "issue" ? change.pullRequests.map((pullRequest) => [pullRequestKey$1(pullRequest), pullRequest]) : [])).values()],
 		directCommits: includedChanges.flatMap((change) => change.type === "commit" ? [change.commit] : []),
 		serverUrl,
 		excludeContributors: config["exclude-contributors"],
@@ -435,16 +435,19 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	let { changes, evaluations, newContributorLogins, newCommitContributors = [], config } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations), firstChangeByContributor = new Map(), newCommitContributorKeys = new Set(newCommitContributors.flatMap((author) => {
 		let key = commitAuthorKey(author);
 		return key ? [key] : [];
-	}));
-	for (let change of includedChanges) {
+	})), attributedChanges = includedChanges.flatMap((change) => change.type === "issue" ? change.pullRequests.map((pullRequest) => ({
+		type: "pull-request",
+		pullRequest
+	})) : [change]);
+	for (let change of attributedChanges) {
 		let author = change.type === "pull-request" ? change.pullRequest.author : change.commit.author;
 		if (!author) continue;
 		let key = commitAuthorKey(author);
 		if (!key || !(change.type === "pull-request" ? author.login && newContributorLogins.has(author.login) : newCommitContributorKeys.has(key))) continue;
 		let identity = author.login ?? ("name" in author ? author.name : void 0);
 		if (identity && config["exclude-contributors"].includes(identity)) continue;
-		let previous = firstChangeByContributor.get(key);
-		(!previous || (changeDate(change) ?? "") < (changeDate(previous.change) ?? "")) && firstChangeByContributor.set(key, {
+		let previous = firstChangeByContributor.get(key), candidateDate = changeDate(change) ?? "", previousDate = previous ? changeDate(previous.change) ?? "" : "";
+		(!previous || candidateDate < previousDate || candidateDate === previousDate && change.type === "pull-request" && previous.change.type === "pull-request" && change.pullRequest.number < previous.change.pullRequest.number) && firstChangeByContributor.set(key, {
 			change,
 			author
 		});
@@ -475,7 +478,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		if ((offset - start) % 2 == 1) return match;
 	}
 	return `\\${match}`;
-}), commitAuthorName = (author) => author ? author.login ?? author.name ?? "ghost" : "ghost", indexCommitsForPullRequests = (commits) => {
+}), formatReleaseAuthor = (author) => author ? author.type === "Bot" ? `[${author.login}[bot]](${author.url})` : author.login : "ghost", commitAuthorName = (author) => author ? author.login ?? author.name ?? "ghost" : "ghost", indexCommitsForPullRequests = (commits) => {
 	let byOid = new Map(), byPullRequest = new Map();
 	for (let [index, commit] of commits.entries()) {
 		let existingByOid = byOid.get(commit.oid);
@@ -499,14 +502,14 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		return [...matchedIndices].sort((a, b) => a - b).map((index) => commits[index]);
 	};
 }, changeToString = (params) => {
-	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors ? renderTemplate({
+	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), issueNeedsAuthors = issueTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors || issueNeedsAuthors ? renderTemplate({
 		template: authorTemplate,
 		object: {
 			$AUTHOR: "ghost",
 			$AUTHOR_MENTION: "@ghost",
 			$AUTHOR_URL: ""
 		}
-	}) : "", titleEscapes = config["change-title-escapes"], bodyEscapes = config["change-body-escapes"], titleEscapePattern = createEscapeRegex(titleEscapes, !1), bodyEscapePattern = createEscapeRegex(bodyEscapes, !0), hasSectionRule = config.replacers.some((rule) => rule.target === "change-body" && rule.section !== void 0), getPullRequestCommits = prNeedsAuthors && params.commits.length > 0 ? indexCommitsForPullRequests(params.commits) : void 0, renderText = (text, target) => escapeChangeText({
+	}) : "", titleEscapes = config["change-title-escapes"], bodyEscapes = config["change-body-escapes"], titleEscapePattern = createEscapeRegex(titleEscapes, !1), bodyEscapePattern = createEscapeRegex(bodyEscapes, !0), hasSectionRule = config.replacers.some((rule) => rule.target === "change-body" && rule.section !== void 0), getPullRequestCommits = (prNeedsAuthors || issueNeedsAuthors) && params.commits.length > 0 ? indexCommitsForPullRequests(params.commits) : void 0, renderText = (text, target) => escapeChangeText({
 		text: applyReplacers(text, config.replacers, target),
 		escapes: target === "change-title" ? titleEscapes : bodyEscapes,
 		pattern: target === "change-title" ? titleEscapePattern : bodyEscapePattern,
@@ -524,7 +527,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 				authorTemplate,
 				authorsSeparator: config["change-authors-separator"],
 				authorsFinalSeparator: config["change-authors-final-separator"]
-			}) : "", author = pullRequest.author ? pullRequest.author.type === "Bot" ? `[${pullRequest.author.login}[bot]](${pullRequest.author.url})` : pullRequest.author.login : "ghost", authorUrl = pullRequest.author?.url ?? "", title = renderText(change.group?.title ?? pullRequest.title, "change-title"), body = pullRequest.body == null && !hasSectionRule ? "" : renderText(pullRequest.body ?? "", "change-body");
+			}) : "", author = formatReleaseAuthor(pullRequest.author), authorUrl = pullRequest.author?.url ?? "", title = renderText(change.group?.title ?? pullRequest.title, "change-title"), body = pullRequest.body == null && !hasSectionRule ? "" : renderText(pullRequest.body ?? "", "change-body");
 			return renderTemplate({
 				template: prTemplate,
 				object: {
@@ -548,6 +551,44 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 					$PR_BASE_REF_NAME: pullRequest.baseRefName ?? "",
 					$PR_HEAD_REF_NAME: pullRequest.headRefName ?? "",
 					$PR_MERGED_DATE: pullRequest.mergedAt ?? ""
+				}
+			});
+		}
+		if (change.type === "issue") {
+			let { issue, pullRequests } = change, primaryPullRequest = pullRequests.at(-1), authors = issueNeedsAuthors ? generateAuthorsSentence({
+				commits: getPullRequestCommits?.(pullRequests) ?? [],
+				pullRequests,
+				serverUrl: params.serverUrl,
+				excludeBots: config["change-authors-exclude-bots"],
+				excludeMergeCommits: config["change-authors-exclude-merge-commits"],
+				noAuthorsTemplate,
+				authorTemplate,
+				authorsSeparator: config["change-authors-separator"],
+				authorsFinalSeparator: config["change-authors-final-separator"]
+			}) : "", changeAuthor = formatReleaseAuthor(primaryPullRequest?.author), changeAuthorUrl = primaryPullRequest?.author?.url ?? "", issueAuthor = formatReleaseAuthor(issue.author), issueAuthorUrl = issue.author?.url ?? "", title = renderText(issue.title, "change-title"), body = issue.body == null && !hasSectionRule ? "" : renderText(issue.body ?? "", "change-body"), reference = changeReference(change), date = changeDate(change) ?? "";
+			return renderTemplate({
+				template: issueTemplate,
+				object: {
+					$CHANGE_TYPE: "issue",
+					$CHANGE_CATEGORY: params.categoryTitle ?? "",
+					$CHANGE_TITLE: title,
+					$CHANGE_BODY: body,
+					$CHANGE_URL: issue.url ?? "",
+					$CHANGE_REFERENCE: reference,
+					$CHANGE_AUTHOR: changeAuthor,
+					$CHANGE_AUTHOR_URL: changeAuthorUrl,
+					$CHANGE_AUTHORS: authors,
+					$CHANGE_DATE: date,
+					$ISSUE_NUMBER: issue.number,
+					$ISSUE_TITLE: title,
+					$ISSUE_BODY: body,
+					$ISSUE_URL: issue.url ?? "",
+					$ISSUE_REPOSITORY: issue.repository ?? "",
+					$ISSUE_AUTHOR: issueAuthor,
+					$ISSUE_AUTHOR_URL: issueAuthorUrl,
+					$ISSUE_CREATED_DATE: issue.createdAt ?? "",
+					$ISSUE_CLOSED_DATE: issue.closedAt ?? "",
+					$PR_NUMBERS: pullRequests.map(({ number }) => `#${number}`).join(", ")
 				}
 			});
 		}
@@ -614,7 +655,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	}
 	let positions = new Map(pullRequests.map((pullRequest, index) => [pullRequest, index]));
 	return keys.map((key) => {
-		let grouped = [...members.get(key) ?? []].sort((a, b) => byMergeOrder(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
+		let grouped = [...members.get(key) ?? []].sort((a, b) => byMergeOrder$1(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
 		return {
 			pullRequests: groupedPullRequests,
 			representative,
@@ -639,7 +680,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			rule
 		};
 	}
-}, byMergeOrder = (a, b) => a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt ? a.mergedAt < b.mergedAt ? -1 : 1 : a.number - b.number, groupTitle = (params) => {
+}, byMergeOrder$1 = (a, b) => a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt ? a.mergedAt < b.mergedAt ? -1 : 1 : a.number - b.number, groupTitle = (params) => {
 	let { pullRequests, oldestGroups, newestGroups, rule, logger } = params, object = {};
 	for (let name of rule.groupNames) object[`$${name.toUpperCase()}`] = newestGroups[name] ?? "";
 	for (let name of rule.captureNames) object[`$FIRST_${name.toUpperCase()}`] = oldestGroups[name] ?? "", object[`$LAST_${name.toUpperCase()}`] = newestGroups[name] ?? "";
@@ -662,7 +703,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			logger
 		}), byRepresentative = new Map(groups.map((group) => [group.representative, group]));
 		return changes.flatMap((change) => {
-			if (change.type === "commit") return [change];
+			if (change.type !== "pull-request") return [change];
 			let group = byRepresentative.get(change.pullRequest);
 			return group ? [{
 				...change,
@@ -875,6 +916,12 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	logger.debug(`versionKey: ${resolved}`);
 	let versionKeyIncrement = resolved;
 	return config.prerelease && config["prerelease-identifier"] && (versionKeyIncrement = `pre${versionKeyIncrement}`), logger.info(`Resolved version increment: ${versionKeyIncrement}`), versionKeyIncrement;
+}, byMergeOrder = (a, b) => {
+	if (a.mergedAt && b.mergedAt && a.mergedAt !== b.mergedAt) {
+		let aTime = Date.parse(a.mergedAt), bTime = Date.parse(b.mergedAt);
+		return Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime ? aTime - bTime : a.mergedAt < b.mergedAt ? -1 : 1;
+	}
+	return a.number - b.number;
 }, hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), hasExplicitForgePrAssociation = (commit) => commit.associationStatus === "associated", hasUnresolvedForgePrAssociation = (commit) => commit.associationStatus === "unresolved", associationRank = {
 	unresolved: 0,
 	unassociated: 1,
@@ -885,10 +932,37 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 		let key = pullRequestKey$1(pullRequest);
 		pullRequests.has(key) || pullRequests.set(key, pullRequest);
 	}
-	let changes = [...pullRequests.values()].map((pullRequest) => ({
+	let changes = [];
+	if (params.config["use-linked-issues"]) {
+		let issueChanges = new Map();
+		for (let pullRequest of pullRequests.values()) {
+			let linkedIssues = pullRequest.linkedIssues ?? [];
+			if (linkedIssues.length === 0) {
+				changes.push({
+					type: "pull-request",
+					pullRequest
+				});
+				continue;
+			}
+			let prKey = pullRequestKey$1(pullRequest);
+			for (let issue of linkedIssues) {
+				let key = issueKey(issue, pullRequest.baseRepository), existing = issueChanges.get(key);
+				if (existing) {
+					existing.pullRequests.some((existingPr) => pullRequestKey$1(existingPr) === prKey) || (existing.pullRequests.push(pullRequest), existing.pullRequests.sort(byMergeOrder));
+					continue;
+				}
+				let change = {
+					type: "issue",
+					issue,
+					pullRequests: [pullRequest]
+				};
+				issueChanges.set(key, change), changes.push(change);
+			}
+		}
+	} else for (let pullRequest of pullRequests.values()) changes.push({
 		type: "pull-request",
 		pullRequest
-	}));
+	});
 	if (!params.config["include-commits"]) return changes;
 	let mergeCommitOids = new Set([...pullRequests.values()].flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), commits = new Map();
 	for (let commit of params.commits) {
@@ -1032,11 +1106,11 @@ ${renderTemplate({
 	return logger.info("Release payload built successfully"), logger.info(`  name:                        ${releasePayload.name}`), logger.info(`  tag:                         ${releasePayload.tag}`), logger.info(`  body:                        ${releasePayload.body.length} characters long`), logger.info(`  targetCommitish:             ${releasePayload.targetCommitish}`), logger.info(`  prerelease:                  ${releasePayload.prerelease}`), logger.info(`  make_latest:                 ${releasePayload.makeLatest}`), releasePayload.discussionCategoryName && logger.info(`  discussion_category_name:    ${releasePayload.discussionCategoryName}`), logger.info(`  draft:                       ${releasePayload.draft}${releasePayload.draft ? "" : " (will be published !)"}`), logger.info(`  RESOLVED_VERSION:            ${releasePayload.resolvedVersion}`), logger.info(`  RESOLVED_VERSION_MAJOR:      ${releasePayload.majorVersion}`), logger.info(`  RESOLVED_VERSION_MINOR:      ${releasePayload.minorVersion}`), logger.info(`  RESOLVED_VERSION_PATCH:      ${releasePayload.patchVersion}`), logger.info(`  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`), {
 		releasePayload,
 		labels: [...new Set(changes.flatMap((change) => {
-			if (change.type !== "pull-request") return [];
+			if (change.type === "commit") return [];
 			let evaluation = evaluations.get(change);
 			return evaluation?.included ? evaluation.matchedLabels : [];
 		}))].sort(),
-		pullRequests: [...new Set(changes.flatMap((change) => change.type === "pull-request" && evaluations.get(change)?.included ? [change.pullRequest.number] : []))].sort((first, second) => first - second)
+		pullRequests: [...new Set(changes.flatMap((change) => change.type === "commit" || !evaluations.get(change)?.included ? [] : change.type === "pull-request" ? [change.pullRequest.number] : change.pullRequests.map((pullRequest) => pullRequest.number)))].sort((first, second) => first - second)
 	};
 }, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
 	400,
@@ -1300,30 +1374,37 @@ ${renderTemplate({
 	}), hasAssets && !input.dryRun && (adapter.capabilities.releaseAssets === !1 || !adapter.uploadReleaseAssets)) throw Error("This forge adapter does not support uploading release assets.");
 	let publishAfterUpload = hasAssets && adapter.capabilities.draftReleases && input.publish && !input.dryRun;
 	publishAfterUpload && logger.info("Drafting release before uploading assets and publishing...");
-	let draftInput = publishAfterUpload ? {
+	let useLinkedIssues = !!(config["use-linked-issues"] && adapter.capabilities.linkedIssues);
+	config["use-linked-issues"] && !adapter.capabilities.linkedIssues && logger.warning("This forge adapter does not support linked issues. Falling back to listing pull requests instead.");
+	let effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] ? config : {
+		...config,
+		"use-linked-issues": !1
+	}, draftInput = publishAfterUpload ? {
 		...input,
 		publish: !1
-	} : input, pullRequestTemplate = config["pr-template"] ?? config["change-template"], findChangesForBase = (baseRef) => adapter.findChanges({
+	} : input, pullRequestTemplate = effectiveConfig["pr-template"] ?? effectiveConfig["change-template"], issueTemplate = effectiveConfig["issue-template"] ?? effectiveConfig["change-template"], findChangesForBase = (baseRef) => adapter.findChanges({
 		repository,
 		comparison: {
 			baseRef,
-			headRef: config.commitish
+			headRef: effectiveConfig.commitish
 		},
 		pullRequestFields: {
 			body: pullRequestTemplate.includes("$CHANGE_BODY") || pullRequestTemplate.includes("$PR_BODY"),
-			url: pullRequestTemplate.includes("$CHANGE_URL") || pullRequestTemplate.includes("$PR_URL") || config["new-contributor-template"].includes("$CHANGE_URL"),
+			url: pullRequestTemplate.includes("$CHANGE_URL") || pullRequestTemplate.includes("$PR_URL") || effectiveConfig["new-contributor-template"].includes("$CHANGE_URL"),
 			baseRefName: pullRequestTemplate.includes("$PR_BASE_REF_NAME"),
 			headRefName: pullRequestTemplate.includes("$PR_HEAD_REF_NAME")
 		},
-		pullRequestLimit: config["pull-request-limit"],
-		historyLimit: config["history-limit"],
-		includeChangedFiles: needsPullRequestChangedFiles(config.categories),
+		pullRequestLimit: effectiveConfig["pull-request-limit"],
+		historyLimit: effectiveConfig["history-limit"],
+		includeChangedFiles: needsPullRequestChangedFiles(effectiveConfig.categories),
 		includeNewContributors: [
-			config.header,
-			config.template,
-			config.footer
+			effectiveConfig.header,
+			effectiveConfig.template,
+			effectiveConfig.footer
 		].some((template) => template?.includes("$NEW_CONTRIBUTORS")),
-		includeCommits: config["include-commits"]
+		includeCommits: effectiveConfig["include-commits"],
+		includeLinkedIssues: useLinkedIssues,
+		...useLinkedIssues ? { issueFields: { body: issueTemplate.includes("$CHANGE_BODY") || issueTemplate.includes("$ISSUE_BODY") } } : {}
 	}), releases, draftRelease, lastRelease, changeSet, targetCommitish;
 	if (input.from) [releases, changeSet, targetCommitish] = await Promise.all([
 		adapter.listReleases({ repository }),
@@ -1362,7 +1443,7 @@ ${renderTemplate({
 	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { releasePayload, labels, pullRequests: includedPullRequests } = await buildReleasePayloadWithMetadata({
 		adapter,
 		commits,
-		config,
+		config: effectiveConfig,
 		input: draftInput,
 		lastRelease,
 		logger,
@@ -1411,6 +1492,129 @@ ${renderTemplate({
 		labels,
 		pullRequests: includedPullRequests
 	};
+}, normalizeRelease = (release) => ({
+	id: release.id,
+	tagName: release.tag_name,
+	name: release.name,
+	...release.body === void 0 ? {} : { body: release.body },
+	targetCommitish: release.target_commitish,
+	createdAt: release.created_at,
+	draft: release.draft,
+	prerelease: release.prerelease,
+	url: release.html_url,
+	uploadUrl: release.upload_url
+}), normalizeIssue = (issue) => {
+	if (!(typeof issue.number != "number" || !Number.isSafeInteger(issue.number) || issue.number <= 0 || !issue.title)) return {
+		number: issue.number,
+		title: issue.title,
+		...issue.body === void 0 ? {} : { body: issue.body },
+		...issue.url ? { url: issue.url } : {},
+		...issue.createdAt === void 0 ? {} : { createdAt: issue.createdAt },
+		...issue.closedAt === void 0 ? {} : { closedAt: issue.closedAt },
+		repository: issue.repository?.nameWithOwner ?? null,
+		author: issue.author ? {
+			login: issue.author.login,
+			url: issue.author.url,
+			type: issue.author.__typename
+		} : issue.author,
+		labels: (issue.labels?.nodes ?? []).flatMap((label) => label?.name ? [label.name] : [])
+	};
+}, normalizePullRequest = (pullRequest) => ({
+	number: pullRequest.number,
+	title: pullRequest.title,
+	body: pullRequest.body,
+	url: pullRequest.url,
+	mergedAt: pullRequest.mergedAt,
+	baseRefName: pullRequest.baseRefName,
+	headRefName: pullRequest.headRefName,
+	baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null,
+	isCrossRepository: pullRequest.isCrossRepository,
+	author: pullRequest.author ? {
+		login: pullRequest.author.login,
+		url: pullRequest.author.url,
+		type: pullRequest.author.__typename
+	} : pullRequest.author,
+	labels: (pullRequest.labels?.nodes ?? []).flatMap((label) => label?.name ? [label.name] : []),
+	mergeCommitOid: pullRequest.mergeCommit?.oid
+}), normalizeCommit = (commit) => ({
+	id: commit.id,
+	oid: commit.oid,
+	url: commit.url,
+	authoredAt: commit.authoredDate,
+	committedAt: commit.committedDate,
+	message: commit.message,
+	...typeof commit.parents?.totalCount == "number" ? { parentCount: commit.parents.totalCount } : {},
+	author: commit.author ? {
+		name: commit.author.name,
+		login: commit.author.user?.login,
+		email: commit.author.email,
+		avatarUrl: commit.author.avatarUrl,
+		url: commit.author.user?.url,
+		type: commit.author.user?.__typename
+	} : commit.author,
+	authors: commit.authors ? (commit.authors.nodes ?? []).map((author) => author && {
+		name: author.name,
+		login: author.user?.login,
+		email: author.email,
+		avatarUrl: author.avatarUrl,
+		url: author.user?.url,
+		type: author.user?.__typename
+	}) : commit.authors,
+	associationStatus: (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0 ? "associated" : "unresolved",
+	associatedPullRequests: commit.associatedPullRequests ? (commit.associatedPullRequests.nodes ?? []).map((pullRequest) => pullRequest && {
+		number: pullRequest.number,
+		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
+	}) : commit.associatedPullRequests
+}), recoverPartialLinkedIssuesData = (error, isSkippedNodeError) => {
+	if (typeof error != "object" || !error || !("errors" in error)) return;
+	let { errors, data } = error;
+	if (Array.isArray(errors) && errors.length !== 0 && data && errors.every((entry) => {
+		if (typeof entry != "object" || !entry) return !1;
+		let { type, path } = entry;
+		return (type === "FORBIDDEN" || type === "NOT_FOUND") && Array.isArray(path) && isSkippedNodeError(data, path);
+	})) return data;
+}, extractNormalizedIssues = (nodes) => {
+	let issues = [], skippedCount = 0;
+	for (let node of nodes ?? []) {
+		if (!node) {
+			skippedCount += 1;
+			continue;
+		}
+		let normalized = normalizeIssue(node);
+		normalized ? issues.push(normalized) : skippedCount += 1;
+	}
+	return {
+		issues,
+		skippedCount
+	};
+}, isPaginatedSkippedNodeError = (data, path) => {
+	if (path[0] !== "repository" || path[1] !== "pullRequest" || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
+	let nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes;
+	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
+}, findGitHubPullRequestLinkedIssues = async (graphql, params) => {
+	let issues = [], cursor = params.initialCursor ?? null, shouldContinue = !0, totalSkipped = 0;
+	for (; shouldContinue;) {
+		let data;
+		try {
+			data = await graphql(FindPullRequestLinkedIssuesDocument.toString(), {
+				name: params.repository.name,
+				owner: params.repository.owner,
+				number: params.number,
+				cursor,
+				withIssueBody: params.withIssueBody
+			});
+		} catch (error) {
+			let recovered = recoverPartialLinkedIssuesData(error, isPaginatedSkippedNodeError);
+			if (!recovered) throw error;
+			data = recovered;
+		}
+		let closingIssues = data.repository?.pullRequest?.closingIssuesReferences;
+		if (!closingIssues) throw Error("Query returned no pull request closing issues connection");
+		let extracted = extractNormalizedIssues(closingIssues.nodes);
+		if (issues.push(...extracted.issues), totalSkipped += extracted.skippedCount, closingIssues.pageInfo.hasNextPage && !closingIssues.pageInfo.endCursor) throw Error("Query returned no end cursor for the next pull request closing issues page");
+		cursor = closingIssues.pageInfo.endCursor ?? null, shouldContinue = closingIssues.pageInfo.hasNextPage && !!cursor;
+	}
+	return totalSkipped > 0 && params.logger?.warning(`Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? "" : "s"} for pull request #${params.number}.`), issues;
 }, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
 	let { status } = error;
@@ -1573,64 +1777,7 @@ ${renderTemplate({
 			}));
 		}
 	});
-}, normalizeRelease = (release) => ({
-	id: release.id,
-	tagName: release.tag_name,
-	name: release.name,
-	...release.body === void 0 ? {} : { body: release.body },
-	targetCommitish: release.target_commitish,
-	createdAt: release.created_at,
-	draft: release.draft,
-	prerelease: release.prerelease,
-	url: release.html_url,
-	uploadUrl: release.upload_url
-}), normalizePullRequest = (pullRequest) => ({
-	number: pullRequest.number,
-	title: pullRequest.title,
-	body: pullRequest.body,
-	url: pullRequest.url,
-	mergedAt: pullRequest.mergedAt,
-	baseRefName: pullRequest.baseRefName,
-	headRefName: pullRequest.headRefName,
-	baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null,
-	isCrossRepository: pullRequest.isCrossRepository,
-	author: pullRequest.author ? {
-		login: pullRequest.author.login,
-		url: pullRequest.author.url,
-		type: pullRequest.author.__typename
-	} : pullRequest.author,
-	labels: (pullRequest.labels?.nodes ?? []).flatMap((label) => label?.name ? [label.name] : []),
-	mergeCommitOid: pullRequest.mergeCommit?.oid
-}), normalizeCommit = (commit) => ({
-	id: commit.id,
-	oid: commit.oid,
-	url: commit.url,
-	authoredAt: commit.authoredDate,
-	committedAt: commit.committedDate,
-	message: commit.message,
-	...typeof commit.parents?.totalCount == "number" ? { parentCount: commit.parents.totalCount } : {},
-	author: commit.author ? {
-		name: commit.author.name,
-		login: commit.author.user?.login,
-		email: commit.author.email,
-		avatarUrl: commit.author.avatarUrl,
-		url: commit.author.user?.url,
-		type: commit.author.user?.__typename
-	} : commit.author,
-	authors: commit.authors ? (commit.authors.nodes ?? []).map((author) => author && {
-		name: author.name,
-		login: author.user?.login,
-		email: author.email,
-		avatarUrl: author.avatarUrl,
-		url: author.user?.url,
-		type: author.user?.__typename
-	}) : commit.authors,
-	associationStatus: (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0 ? "associated" : "unresolved",
-	associatedPullRequests: commit.associatedPullRequests ? (commit.associatedPullRequests.nodes ?? []).map((pullRequest) => pullRequest && {
-		number: pullRequest.number,
-		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
-	}) : commit.associatedPullRequests
-}), sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
+}, sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
 	let errors = typeof error == "object" && error && "errors" in error ? error.errors : void 0;
 	if (!Array.isArray(errors)) return [];
 	let failed = new Set();
@@ -1649,10 +1796,15 @@ ${renderTemplate({
 		let { type, path } = entry;
 		return type === "NOT_FOUND" && Array.isArray(path) && path[0] === "nodes";
 	})) return data?.nodes ?? [];
-}, wrapChangedFilesError = (numbers, cause) => Error(numbers.length === 1 ? `Failed to list changed files for pull request #${numbers[0]}.` : `Failed to list changed files for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKey }) => pullRequestKeysForCommit(commit).has(expectedPullRequestKey), GitHubAdapter = class {
+}, wrapChangedFilesError = (numbers, cause) => Error(numbers.length === 1 ? `Failed to list changed files for pull request #${numbers[0]}.` : `Failed to list changed files for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), isBatchedSkippedNodeError = (data, path) => {
+	if (path[0] !== "repository" || typeof path[1] != "string" || !/^pr\d+$/.test(path[1]) || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
+	let nodes = data.repository?.[path[1]]?.closingIssuesReferences?.nodes;
+	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
+}, wrapLinkedIssuesError = (numbers, cause) => Error(numbers.length === 1 ? `Failed to list linked issues for pull request #${numbers[0]}.` : `Failed to list linked issues for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKey }) => pullRequestKeysForCommit(commit).has(expectedPullRequestKey), GitHubAdapter = class {
 	capabilities = {
 		draftReleases: !0,
-		releaseAssets: !0
+		releaseAssets: !0,
+		linkedIssues: !0
 	};
 	serverUrl;
 	apiUrl;
@@ -1746,15 +1898,20 @@ ${renderTemplate({
 			for (let commit of commits) commit.associationStatus === "unresolved" && (commit.associationStatus = "unassociated", directCommitCount += 1);
 			this.logger.debug(`Classified ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} with empty pull request associations as unassociated.`);
 		}
-		let [changedFiles, { newContributorLogins, newCommitContributors }] = await Promise.all([params.includeChangedFiles ? this.loadChangedFiles(repository, graphPullRequests) : Promise.resolve(new Map()), params.includeNewContributors ? this.findNewContributors(params, graphPullRequests, commits) : Promise.resolve({
-			newContributorLogins: new Set(),
-			newCommitContributors: []
-		})]);
+		let [changedFiles, linkedIssues, { newContributorLogins, newCommitContributors }] = await Promise.all([
+			params.includeChangedFiles ? this.loadChangedFiles(repository, graphPullRequests) : Promise.resolve(new Map()),
+			params.includeLinkedIssues ? this.loadLinkedIssues(repository, graphPullRequests, params.issueFields?.body ?? !1) : Promise.resolve(new Map()),
+			params.includeNewContributors ? this.findNewContributors(params, graphPullRequests, commits) : Promise.resolve({
+				newContributorLogins: new Set(),
+				newCommitContributors: []
+			})
+		]);
 		return {
 			commits,
 			pullRequests: graphPullRequests.map((pullRequest) => ({
 				...normalizePullRequest(pullRequest),
-				...params.includeChangedFiles ? { changedFiles: changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [] } : {}
+				...params.includeChangedFiles ? { changedFiles: changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [] } : {},
+				...params.includeLinkedIssues ? { linkedIssues: linkedIssues.get(`${repositoryName}#${pullRequest.number}`) ?? [] } : {}
 			})),
 			newContributorLogins,
 			newCommitContributors
@@ -1992,6 +2149,72 @@ ${renderTemplate({
 			for (let [key, paths] of remaining) changedFiles.set(key, paths);
 		}
 		return changedFiles;
+	}
+	async fetchLinkedIssuesBatch(repository, numbers, withIssueBody) {
+		let variables = {
+			owner: repository.owner,
+			name: repository.name,
+			withIssueBody,
+			...Object.fromEntries(numbers.map((number, index) => [`number${index}`, number]))
+		}, data;
+		try {
+			data = await this.graphql(`query findPullRequestsLinkedIssues($owner: String!, $name: String!, $withIssueBody: Boolean!, ${numbers.map((_, index) => `$number${index}: Int!`).join(", ")}) {
+        repository(owner: $owner, name: $name) {
+          ${numbers.map((_, index) => `pr${index}: pullRequest(number: $number${index}) { closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } } }`).join("\n")}
+        }
+      }`, variables);
+		} catch (error) {
+			let recovered = recoverPartialLinkedIssuesData(error, isBatchedSkippedNodeError);
+			if (recovered) data = recovered;
+			else {
+				let failedNumbers = findErroredPullRequestNumbers(error, numbers);
+				throw wrapLinkedIssuesError(failedNumbers.length > 0 ? failedNumbers : numbers, error);
+			}
+		}
+		return numbers.map((number, index) => {
+			let closingIssues = data?.repository?.[`pr${index}`]?.closingIssuesReferences;
+			if (!closingIssues) throw wrapLinkedIssuesError([number], Error("Query returned no pull request closing issues connection"));
+			let { issues, skippedCount } = extractNormalizedIssues(closingIssues.nodes);
+			if (skippedCount > 0 && this.logger.warning(`Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? "" : "s"} for pull request #${number}.`), closingIssues.pageInfo.hasNextPage) {
+				if (!closingIssues.pageInfo.endCursor) throw wrapLinkedIssuesError([number], Error("Query returned no end cursor for the next pull request closing issues page"));
+				return {
+					number,
+					issues,
+					nextCursor: closingIssues.pageInfo.endCursor
+				};
+			}
+			return {
+				number,
+				issues
+			};
+		});
+	}
+	async loadLinkedIssues(repository, pullRequests, withIssueBody) {
+		if (pullRequests.length === 0) return new Map();
+		let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, chunks = Array.from({ length: Math.ceil(pullRequests.length / LINKED_ISSUES_BATCH_SIZE) }, (_, index) => pullRequests.slice(index * LINKED_ISSUES_BATCH_SIZE, index * LINKED_ISSUES_BATCH_SIZE + LINKED_ISSUES_BATCH_SIZE).map((pullRequest) => pullRequest.number)), firstPages = (await mapConcurrent(chunks, DEFAULT_CONCURRENCY, (chunk) => this.fetchLinkedIssuesBatch(repository, chunk, withIssueBody))).flat(), linkedIssues = new Map(), paginated = [];
+		for (let page of firstPages) page.nextCursor ? paginated.push({
+			number: page.number,
+			issues: page.issues,
+			nextCursor: page.nextCursor
+		}) : linkedIssues.set(keyFor(page.number), page.issues);
+		if (paginated.length > 0) {
+			let remaining = await mapConcurrent(paginated, DEFAULT_CONCURRENCY, async ({ number, issues, nextCursor }) => {
+				try {
+					let moreIssues = await findGitHubPullRequestLinkedIssues(this.graphql, {
+						repository,
+						number,
+						withIssueBody,
+						initialCursor: nextCursor,
+						logger: this.logger
+					});
+					return [keyFor(number), [...issues, ...moreIssues]];
+				} catch (error) {
+					throw wrapLinkedIssuesError([number], error);
+				}
+			});
+			for (let [key, issues] of remaining) linkedIssues.set(key, issues);
+		}
+		return linkedIssues;
 	}
 	async findPullRequestChangedFiles(params) {
 		return findGitHubPullRequestChangedFiles(this.graphql, params);

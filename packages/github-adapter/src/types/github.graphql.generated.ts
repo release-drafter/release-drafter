@@ -9242,6 +9242,23 @@ export type FindPullRequestChangedFilesQueryVariables = Exact<{
 
 export type FindPullRequestChangedFilesQuery = { repository: { pullRequest: { files: { pageInfo: { hasNextPage: boolean, endCursor: string | null }, nodes: Array<{ path: string } | null> | null } | null } | null } | null };
 
+export type FindPullRequestLinkedIssuesQueryVariables = Exact<{
+  name: string;
+  owner: string;
+  number: number;
+  cursor?: string | null | undefined;
+  withIssueBody: boolean;
+}>;
+
+
+export type FindPullRequestLinkedIssuesQuery = { repository: { pullRequest: { closingIssuesReferences: { pageInfo: { hasNextPage: boolean, endCursor: string | null }, nodes: Array<{ number: number, title: string, url: string, body?: string, createdAt: string, closedAt: string | null, repository: { nameWithOwner: string }, author:
+            | { __typename: 'Bot', login: string, url: string }
+            | { __typename: 'EnterpriseUserAccount', login: string, url: string }
+            | { __typename: 'Mannequin', login: string, url: string }
+            | { __typename: 'Organization', login: string, url: string }
+            | { __typename: 'User', login: string, url: string }
+           | null, labels: { nodes: Array<{ name: string } | null> | null } | null } | null> | null } | null } | null } | null };
+
 export type FindRecentMergedPullRequestsQueryVariables = Exact<{
   name: string;
   owner: string;
@@ -9777,6 +9794,41 @@ export const FindPullRequestChangedFilesDocument = /*#__PURE__*/ new TypedDocume
   }
 }
     `) as unknown as TypedDocumentString<FindPullRequestChangedFilesQuery, FindPullRequestChangedFilesQueryVariables>;
+export const FindPullRequestLinkedIssuesDocument = /*#__PURE__*/ new TypedDocumentString(`
+    query findPullRequestLinkedIssues($name: String!, $owner: String!, $number: Int!, $cursor: String, $withIssueBody: Boolean!) {
+  repository(name: $name, owner: $owner) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          number
+          title
+          url
+          body @include(if: $withIssueBody)
+          createdAt
+          closedAt
+          repository {
+            nameWithOwner
+          }
+          author {
+            __typename
+            login
+            url
+          }
+          labels(first: 100) {
+            nodes {
+              name
+            }
+          }
+        }
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<FindPullRequestLinkedIssuesQuery, FindPullRequestLinkedIssuesQueryVariables>;
 export const FindRecentMergedPullRequestsDocument = /*#__PURE__*/ new TypedDocumentString(`
     query findRecentMergedPullRequests($name: String!, $owner: String!, $baseRefName: String, $limit: Int!, $withPullRequestBody: Boolean!, $withPullRequestURL: Boolean!, $withBaseRefName: Boolean!, $withHeadRefName: Boolean!) {
   repository(name: $name, owner: $owner) {

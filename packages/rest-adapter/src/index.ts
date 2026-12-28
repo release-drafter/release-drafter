@@ -961,7 +961,11 @@ export const createGiteaCompatibleRestProfile = (
   qualifiedRefMode: RestForgeProfile['qualifiedRefMode'],
 ) =>
   ({
-    capabilities: { draftReleases: true, releaseAssets: true },
+    capabilities: {
+      draftReleases: true,
+      releaseAssets: true,
+      linkedIssues: false,
+    },
     qualifiedRefMode,
     apiPath: '/api/v1',
     authHeader: (token: string) => `token ${token}`,

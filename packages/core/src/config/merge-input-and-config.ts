@@ -216,6 +216,7 @@ const validateParsedConfig = (parsedConfig: {
   'change-template': string
   'pr-template'?: string
   'commit-template'?: string
+  'issue-template'?: string
   'new-contributor-template': string
 }) => {
   if (!parsedConfig.commitish) {
@@ -253,6 +254,7 @@ const validateParsedConfig = (parsedConfig: {
     'change-template',
     'pr-template',
     'commit-template',
+    'issue-template',
   ] as const) {
     const template = parsedConfig[key]
     if (!template) continue
@@ -263,7 +265,7 @@ const validateParsedConfig = (parsedConfig: {
     ].map(([variable]) => variable)
     if (legacyVariables.length > 0) {
       throw new Error(
-        `'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(', ')}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template' or $COMMIT_* in 'commit-template'.`,
+        `'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(', ')}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`,
       )
     }
   }

@@ -74,6 +74,7 @@ permissions based on the action and features you use:
 | Pull requests | Read   | Read pull requests associated with commits (`associatedPullRequests`), recent merged pull requests, pull request refs, changed files (when path rules are configured), and prior merged pull requests for `$NEW_CONTRIBUTORS`. |
 | Pull requests | Write  | Add or remove pull request labels in the Autolabeler action (also covers reading changed files for `files` rules and existing labels for `sync-labels: true`).                                                                 |
 | Discussions   | Write  | Create and link a GitHub Discussion when publishing a release with `discussion-category-name` and `publish: true`.                                                                                                             |
+| Issues        | Read   | Read closing linked issues (`closingIssuesReferences`) when `use-linked-issues: true` is enabled (including on target repositories for cross-repository linked issues).                                                        |
 
 By action:
 
@@ -81,7 +82,8 @@ By action:
   Read-only** with `dry-run: true`) and **Pull requests: Read-only** — even on
   `push` events, because commit hydration queries `associatedPullRequests`.
   Also add **Discussions: Read and write** (`discussions: write`) when using
-  `discussion-category-name` with `publish: true`.
+  `discussion-category-name` with `publish: true`, and **Issues: Read-only**
+  (`issues: read`) when `use-linked-issues: true` is enabled.
 - **Autolabeler**: needs **Contents: Read-only** (unless loading configuration
   with `file:`) and **Pull requests: Read and write** (in `dry-run: true` mode,
   **Pull requests: Read-only** suffices if rules use `files` or
@@ -96,8 +98,9 @@ By action:
 
 The GitHub GraphQL API uses the same underlying repository permissions as the
 corresponding REST resources; there is no separate "GraphQL" permission to
-select. No separate **Issues** permission is required: Autolabeler's label
-endpoints (`/issues/{issue_number}/labels`) and `$NEW_CONTRIBUTORS`'s GraphQL
+select. Unless `use-linked-issues: true` is enabled, no separate **Issues**
+permission is required: Autolabeler's label endpoints
+(`/issues/{issue_number}/labels`) and `$NEW_CONTRIBUTORS`'s GraphQL
 `search(type: ISSUE)` query (`is:pr is:merged`) operate only on pull requests,
 so **Pull requests** permission covers both.
 
@@ -213,15 +216,17 @@ The `.github/release-drafter.yml` file supports these keys:
 | `tag-prefix`                           | Optional | A prefix for release tag filtering. Release Drafter removes the prefix before it parses a matching version. Default: `""`.                                                                                                                                                                                                                                           |
 | `version-template`                     | Optional | The template for the next version number. Use it for projects that do not use Semantic Versioning. Default: `"$MAJOR.$MINOR.$PATCH$PRERELEASE"`.                                                                                                                                                                                                                     |
 | `include-commits`                      | Optional | Includes commits that are not associated with any pull request. Default: `false`. See [Include individual commits](#include-individual-commits).                                                                                                                                                                                                                     |
-| `change-template`                      | Optional | The generic fallback template for pull requests and commits. Use [change template variables](#change-template-variables). Default: `"* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"`.                                                                                                                                                                          |
+| `use-linked-issues`                    | Optional | Lists issues closed by merged pull requests instead of the pull requests themselves (GitHub only). Pull requests without linked closing issues fall back to listing the pull request. Default: `false`. See [Use linked issues](#use-linked-issues).                                                                                                                 |
+| `change-template`                      | Optional | The generic fallback template for pull requests, commits, and linked issues. Use [change template variables](#change-template-variables). Default: `"* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"`.                                                                                                                                                          |
 | `pr-template`                          | Optional | Overrides `change-template` for pull requests. Supports generic `$CHANGE_*` and pull-request-specific `$PR_*` variables.                                                                                                                                                                                                                                             |
 | `commit-template`                      | Optional | Overrides `change-template` for commits. Supports generic `$CHANGE_*` and commit-specific `$COMMIT_*` variables.                                                                                                                                                                                                                                                     |
+| `issue-template`                       | Optional | Overrides `change-template` for linked issues when `use-linked-issues` is enabled. Supports generic `$CHANGE_*`, issue-specific `$ISSUE_*`, and `$PR_NUMBERS` variables.                                                                                                                                                                                             |
 | `change-author-template`               | Optional | The template to use for each author in `$CHANGE_AUTHORS`. Supports `$AUTHOR`, `$AUTHOR_MENTION`, and `$AUTHOR_URL`. Default: `"$AUTHOR_MENTION"`.                                                                                                                                                                                                                    |
 | `change-authors-separator`             | Optional | The separator between authors in `$CHANGE_AUTHORS`. Default: `", "`. Use `"\n"` with a list-style `change-author-template` for multiline output.                                                                                                                                                                                                                     |
 | `change-authors-final-separator`       | Optional | The separator before the final author in `$CHANGE_AUTHORS`. For example, `" and "` produces `@octocat, @cchanche and @jetersen`. Default: the value of `change-authors-separator`.                                                                                                                                                                                   |
-| `change-title-escapes`                 | Optional | Characters to escape in `$CHANGE_TITLE`, `$PR_TITLE`, and `$COMMIT_TITLE` so that they are not interpreted as Markdown formatting. Default: `""`.                                                                                                                                                                                                                    |
+| `change-title-escapes`                 | Optional | Characters to escape in `$CHANGE_TITLE`, `$PR_TITLE`, `$COMMIT_TITLE`, and `$ISSUE_TITLE` so that they are not interpreted as Markdown formatting. Default: `""`.                                                                                                                                                                                                    |
 | `change-authors-exclude-bots`          | Optional | Exclude bot co-authors from `$CHANGE_AUTHORS`. Pull request authors are always retained. Default: `false`.                                                                                                                                                                                                                                                           |
-| `change-authors-exclude-merge-commits` | Optional | Exclude merge commit authors from `$CHANGE_AUTHORS` on pull requests. Pull request authors are always retained. Default: `false`.                                                                                                                                                                                                                                    |
+| `change-authors-exclude-merge-commits` | Optional | Exclude merge commit authors from `$CHANGE_AUTHORS` on pull requests and linked issues. Pull request authors are always retained. Default: `false`.                                                                                                                                                                                                                  |
 | `change-body-escapes`                  | Optional | Characters to escape in `$CHANGE_BODY` when inserting into `change-template`. Uses title escaping rules with multiline backtick matches. See [Body escaping](#body-escaping). Default: `""`.                                                                                                                                                                         |
 | `no-changes-template`                  | Optional | The template to use when there are no changes. Default: `"* No changes"`.                                                                                                                                                                                                                                                                                            |
 | `categories`                           | Optional | Defines how Release Drafter filters and groups changes and selects version increments. Categories support `type`, `when`, `exclusive`, `collapse-after`, and `semver-increment`. See [Categorize changes](#categorize-changes).                                                                                                                                      |
@@ -231,7 +236,7 @@ The `.github/release-drafter.yml` file supports these keys:
 | `no-contributors-template`             | Optional | The template to use when `$CONTRIBUTORS` has no entries. Default: `"No contributors"`.                                                                                                                                                                                                                                                                               |
 | `group-changes`                        | Optional | Groups pull requests whose titles share the same `group` into a single changelog entry. See [Group changes](#group-changes).                                                                                                                                                                                                                                         |
 | `replacers`                            | Optional | Searches and replaces content in the generated release body or individual change titles and bodies. See [Replacers](#replacers).                                                                                                                                                                                                                                     |
-| `sort-by`                              | Optional | Sorts changes by `date` or `title`. `date` uses the pull request merge date or commit committed date. Default: `date`.                                                                                                                                                                                                                                               |
+| `sort-by`                              | Optional | Sorts changes by `date` or `title`. `date` uses the pull request merge date, commit committed date, or linked issue close date (falling back to the latest closing PR merge date). Default: `date`.                                                                                                                                                                  |
 | `sort-direction`                       | Optional | Sorts the changelog in `ascending` or `descending` order. Default: `descending`.                                                                                                                                                                                                                                                                                     |
 | `prerelease`                           | Optional | Creates a prerelease and includes changes since the previous prerelease when one exists. Default: `false`.                                                                                                                                                                                                                                                           |
 | `prerelease-identifier`                | Optional | The prerelease identifier, such as `alpha`, `beta`, or `rc`. This option increments the prerelease version. A configuration-file identifier enables `prerelease` unless the workflow has a `prerelease: false` action input. Default: `''`.                                                                                                                          |
@@ -250,7 +255,7 @@ Use these variables in `template`, `header`, and `footer`:
 
 | Variable            | Description                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `$CHANGES`          | The Markdown list of included pull requests and individual commits.                                              |
+| `$CHANGES`          | The Markdown list of included pull requests, linked issues, and individual commits.                              |
 | `$CONTRIBUTORS`     | A comma-separated list of included pull request authors and commit authors/coauthors.                            |
 | `$NEW_CONTRIBUTORS` | A Markdown list of primary authors making their first pull request or direct-commit contribution to the project. |
 | `$PREVIOUS_TAG`     | The previous release tag.                                                                                        |
@@ -404,21 +409,21 @@ to the contributor's first included pull request or direct commit:
 
 ## Change template variables
 
-Use generic `$CHANGE_*` variables in `change-template`, `pr-template`, and
-`commit-template`:
+Use generic `$CHANGE_*` variables in `change-template`, `pr-template`,
+`commit-template`, and `issue-template`:
 
-| Variable             | Description                                                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| `$CHANGE_TYPE`       | `pull-request` or `commit`.                                                                         |
-| `$CHANGE_CATEGORY`   | The matched category title, or an empty string for uncategorized changes.                           |
-| `$CHANGE_TITLE`      | The pull request title or commit headline.                                                          |
-| `$CHANGE_BODY`       | The pull request body or commit message body.                                                       |
-| `$CHANGE_URL`        | The pull request or commit URL.                                                                     |
-| `$CHANGE_REFERENCE`  | `#42` for a pull request or a linked short commit SHA.                                              |
-| `$CHANGE_AUTHOR`     | The primary author's username or Git author name.                                                   |
-| `$CHANGE_AUTHOR_URL` | The primary author's profile URL when the forge supplies one.                                       |
-| `$CHANGE_AUTHORS`    | All change authors, rendered with `change-author-template` and joined by the configured separators. |
-| `$CHANGE_DATE`       | The pull request merge date or commit committed date.                                               |
+| Variable             | Description                                                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `$CHANGE_TYPE`       | `pull-request`, `commit`, or `issue`.                                                                                   |
+| `$CHANGE_CATEGORY`   | The matched category title, or an empty string for uncategorized changes.                                               |
+| `$CHANGE_TITLE`      | The pull request title, commit headline, or linked issue title.                                                         |
+| `$CHANGE_BODY`       | The pull request body, commit message body, or linked issue body.                                                       |
+| `$CHANGE_URL`        | The pull request, commit, or linked issue URL.                                                                          |
+| `$CHANGE_REFERENCE`  | `#42` for a pull request or same-repo issue, `owner/repo#42` for a cross-repo issue, or a linked short commit SHA.      |
+| `$CHANGE_AUTHOR`     | The primary code author's username or Git author name (for linked issues, the newest closing pull request's author).    |
+| `$CHANGE_AUTHOR_URL` | The primary code author's profile URL when the forge supplies one.                                                      |
+| `$CHANGE_AUTHORS`    | All code authors (for linked issues, across all closing PRs and their commits), rendered with `change-author-template`. |
+| `$CHANGE_DATE`       | The pull request merge date, commit committed date, or linked issue close date (falling back to closing PR merge date). |
 
 `pr-template` also supports `$PR_NUMBER`, `$PR_NUMBERS`, `$PR_TITLE`, `$PR_BODY`, `$PR_URL`,
 `$PR_AUTHOR`, `$PR_AUTHOR_URL`, `$PR_BASE_REF_NAME`, `$PR_HEAD_REF_NAME`, and
@@ -430,6 +435,15 @@ newest member; `$CHANGE_AUTHORS` includes authors of every member.
 `$COMMIT_TITLE`, `$COMMIT_BODY`, `$COMMIT_MESSAGE`, `$COMMIT_URL`,
 `$COMMIT_AUTHOR`, `$COMMIT_AUTHOR_URL`, `$COMMIT_AUTHORED_DATE`, and
 `$COMMIT_COMMITTED_DATE`.
+
+`issue-template` also supports `$ISSUE_NUMBER`, `$ISSUE_TITLE`, `$ISSUE_BODY`,
+`$ISSUE_URL`, `$ISSUE_REPOSITORY`, `$ISSUE_AUTHOR`, `$ISSUE_AUTHOR_URL`,
+`$ISSUE_CREATED_DATE`, `$ISSUE_CLOSED_DATE`, and `$PR_NUMBERS`.
+`$ISSUE_AUTHOR` and `$ISSUE_AUTHOR_URL` represent the user who opened the
+issue, whereas `$CHANGE_AUTHOR`, `$CHANGE_AUTHOR_URL`, and `$CHANGE_AUTHORS`
+credit the code authors from the closing pull request(s) and their commits.
+`$PR_NUMBERS` lists every closing pull request for that issue, prefixed with
+`#` and separated by `, `, oldest first.
 
 Version 8 removes the old unprefixed change variables, including `$TITLE`,
 `$NUMBER`, `$NUMBERS`, `$BODY`, `$URL`, and `$AUTHORS`. These names remain valid in their
@@ -463,6 +477,46 @@ GitHub mentions. Release Drafter renders GitHub App bots as linked
 mentions, for example `[@dependabot[bot]](https://github.com/apps/dependabot)`.
 `$CHANGE_CATEGORY` preserves `categories[].title`; configure the title with the
 casing required by the output.
+
+## Use linked issues
+
+Set `use-linked-issues: true` to list the GitHub issues closed by each merged
+pull request (`closingIssuesReferences`) instead of listing the pull request
+itself:
+
+```yaml
+use-linked-issues: true
+issue-template: '* $ISSUE_TITLE ($CHANGE_REFERENCE, closed by $PR_NUMBERS) $CHANGE_AUTHORS'
+```
+
+- **GitHub only:** Linked issues are supported on GitHub only. When enabled on
+  Gitea, Forgejo, or GitLab, Release Drafter logs a warning and falls back to
+  listing pull requests.
+- **Permissions:** The token needs `issues: read` permission in addition to
+  `contents: read` and `pull-requests: read` (the default `GITHUB_TOKEN` has
+  read access to issues in the current repository unless restricted). Reading
+  cross-repository linked issues requires read access to the target repository.
+- **Fallback for unlinked pull requests:** Any merged pull request with zero
+  accessible closing issues falls back to listing the pull request itself so
+  unlinked changes are not silently dropped.
+- **Multiple issues and deduplication:** A pull request that closes multiple
+  issues expands into one entry per issue. If multiple merged pull requests
+  close the same issue, Release Drafter lists the issue once and aggregates the
+  closing pull requests in `$PR_NUMBERS`, `$CHANGE_AUTHORS`, and path matching.
+- **Cross-repository and inaccessible issues:** Same-repository issues render
+  `$CHANGE_REFERENCE` as `#123`; cross-repository issues render as
+  `owner/repo#123`. If a pull request references an issue in a repository the
+  token cannot access, Release Drafter logs a warning and skips that issue
+  without failing the run.
+- **Categories and version resolution:** `when.labels` matches the linked
+  issue's labels, `when.conventional` matches the linked issue's title, and
+  `when.paths` inherits the changed files from the issue's closing pull
+  request(s).
+- **Contributor attribution:** `$CONTRIBUTORS`, `$NEW_CONTRIBUTORS`,
+  `$CHANGE_AUTHOR`, and `$CHANGE_AUTHORS` continue to credit the code authors
+  from the closing pull request(s) and their commits rather than the issue
+  reporter. Use `$ISSUE_AUTHOR` and `$ISSUE_AUTHOR_URL` in `issue-template` if
+  you also want to credit the issue reporter.
 
 ## Include individual commits
 
@@ -522,7 +576,7 @@ setting escapes characters without parsing Markdown.
 This setting makes HTML comments visible; it does not remove their contents or
 filter instructions in pull request text. Use [replacers](#replacers) with
 `target: change-body` to remove unwanted sections before escaping. Escaping
-applies to `$CHANGE_BODY`, `$PR_BODY`, and `$COMMIT_BODY` before template insertion. Global
+applies to `$CHANGE_BODY`, `$PR_BODY`, `$COMMIT_BODY`, and `$ISSUE_BODY` before template insertion. Global
 replacers run on the generated release body afterward.
 
 ## Categorize changes
@@ -857,7 +911,7 @@ Use `replacers` to search and replace content. Each replacer accepts a `target`:
 
 - `global` (default): the assembled release body, including templates and
   inserted change content. Existing replacers without a target keep this behavior.
-- `change-body`: each pull request or commit's `$CHANGE_BODY`, before `change-body-escapes` and
+- `change-body`: each pull request, linked issue, or commit's `$CHANGE_BODY`, before `change-body-escapes` and
   insertion into `change-template`. Titles and release-template content are
   unaffected. For grouped entries, this uses the newest pull request's body.
 - `change-title`: the `$CHANGE_TITLE` inserted into `change-template`, before

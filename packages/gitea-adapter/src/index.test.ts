@@ -24,6 +24,7 @@ describe('Gitea profile', () => {
     expect(adapter.capabilities).toEqual({
       draftReleases: true,
       releaseAssets: true,
+      linkedIssues: false,
     })
     expect(giteaProfile.qualifiedRefMode).toBe('normalize')
     expect(giteaProfile.response.pullRequestList.authorParameter).toBe('poster')

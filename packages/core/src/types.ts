@@ -10,6 +10,18 @@ export type ReleaseAuthor = {
   type?: string
 }
 
+export type Issue = {
+  number: number
+  title: string
+  body?: string | null
+  url?: string
+  createdAt?: string | null
+  closedAt?: string | null
+  repository?: string | null
+  author?: ReleaseAuthor | null
+  labels?: string[]
+}
+
 export type PullRequest = {
   number: number
   title: string
@@ -23,6 +35,7 @@ export type PullRequest = {
   author?: ReleaseAuthor | null
   labels?: string[]
   changedFiles?: string[]
+  linkedIssues?: Issue[]
   mergeCommitOid?: string | null
 }
 
@@ -59,6 +72,7 @@ export type Commit = {
 export type Change =
   | { type: 'pull-request'; pullRequest: PullRequest }
   | { type: 'commit'; commit: Commit }
+  | { type: 'issue'; issue: Issue; pullRequests: PullRequest[] }
 
 export type Release = {
   id: string | number
@@ -104,6 +118,7 @@ export type Repository = {
 export type ForgeCapabilities = {
   draftReleases: boolean
   releaseAssets?: boolean
+  linkedIssues?: boolean
 }
 
 export type RefComparison = {
@@ -118,6 +133,10 @@ export type PullRequestFieldSelection = {
   headRefName: boolean
 }
 
+export type IssueFieldSelection = {
+  body: boolean
+}
+
 export type FindChangesRequest = {
   repository: Repository
   comparison: RefComparison
@@ -127,6 +146,8 @@ export type FindChangesRequest = {
   includeChangedFiles: boolean
   includeNewContributors: boolean
   includeCommits?: boolean
+  includeLinkedIssues?: boolean
+  issueFields?: IssueFieldSelection
 }
 
 export type GetPullRequestRequest = {
@@ -251,6 +272,7 @@ export type ParsedConfig = Omit<
   | 'change-authors-exclude-bots'
   | 'change-authors-exclude-merge-commits'
   | 'preserve-manual-content'
+  | 'use-linked-issues'
 > & {
   commitish: string
   latest: LatestReleaseSetting
@@ -261,6 +283,7 @@ export type ParsedConfig = Omit<
   'change-authors-exclude-bots'?: boolean
   'change-authors-exclude-merge-commits'?: boolean
   'preserve-manual-content'?: boolean
+  'use-linked-issues'?: boolean
 }
 
 export type ReleaseInput = {
@@ -310,7 +333,7 @@ export type DraftReleaseResult = {
   plan: ReleasePlan
   release?: Release
   releasePayload: ReleasePayload
-  /** Unique, sorted labels matched by configuration conditions on included pull requests. */
+  /** Unique, sorted labels matched by configuration conditions on included pull requests and linked issues. */
   labels: string[]
   /** Unique, sorted numbers of included merged pull requests. */
   pullRequests: number[]

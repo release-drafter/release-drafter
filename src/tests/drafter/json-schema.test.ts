@@ -43,6 +43,12 @@ describe('JSON schema', () => {
       type: 'boolean',
       default: false,
     })
+    expect(drafterSchema.properties?.['use-linked-issues']).toMatchObject({
+      type: 'boolean',
+    })
+    expect(drafterSchema.properties?.['issue-template']).toMatchObject({
+      type: 'string',
+    })
   })
 
   it('should not emit a non-standard id keyword on the autolabeler schema', () => {

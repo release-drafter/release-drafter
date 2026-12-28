@@ -24,6 +24,7 @@ describe('Forgejo profile', () => {
     expect(adapter.capabilities).toEqual({
       draftReleases: true,
       releaseAssets: true,
+      linkedIssues: false,
     })
     expect(forgejoProfile.qualifiedRefMode).toBe('preserve')
     expect(forgejoProfile.response.pullRequestList.authorParameter).toBe(

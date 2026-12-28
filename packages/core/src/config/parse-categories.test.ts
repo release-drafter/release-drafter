@@ -891,12 +891,14 @@ describe('parseCategories', () => {
 
     expect(config).toMatchObject({
       'include-commits': false,
+      'use-linked-issues': false,
       'change-template': '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
       'sort-by': 'date',
       'sort-direction': 'descending',
     })
     expect(config['pr-template']).toBeUndefined()
     expect(config['commit-template']).toBeUndefined()
+    expect(config['issue-template']).toBeUndefined()
   })
 
   it.each([
@@ -904,6 +906,7 @@ describe('parseCategories', () => {
     ['pr-template', '* #$NUMBER'],
     ['pr-template', '* $NUMBERS'],
     ['commit-template', '* $AUTHOR'],
+    ['issue-template', '* $TITLE'],
   ] as const)('rejects legacy variables in %s', (key, template) => {
     const config = configSchema.assert({
       commitish: 'main',
