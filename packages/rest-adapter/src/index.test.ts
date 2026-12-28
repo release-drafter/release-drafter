@@ -1674,6 +1674,146 @@ describe('GitHub-compatible REST mechanics', () => {
       ),
     ).rejects.toThrow('Closed issue #4 did not contain a title')
   })
+
+  it('verifies direct-commit and multi-PR new contributors with bounded history and error fallbacks', async () => {
+    const warnings: string[] = []
+    const warnLogger: Logger = {
+      debug() {},
+      info() {},
+      warning(message) {
+        warnings.push(String(message))
+      },
+      error() {},
+    }
+    const fetchDirect = routeFetch((url) => {
+      const path = url.pathname
+      if (path.includes('/compare/')) {
+        return json({
+          commits: [
+            commit('c-new-login', '2026-01-05T00:00:00Z', 'alice'),
+            commit('c-prior-commit', '2026-01-05T01:00:00Z', 'bob'),
+            commit('c-prior-pr', '2026-01-05T02:00:00Z', 'carol'),
+            commit('c-email-only', '2026-01-05T03:00:00Z'),
+            commit('c-pr-later', '2026-01-06T00:00:00Z', 'dana'),
+            commit('c-pr-earlier', '2026-01-04T00:00:00Z', 'dana'),
+          ],
+          total_commits: 6,
+        })
+      }
+      if (path.endsWith('/commits/c-pr-later/pull')) {
+        return json(
+          pull(20, {
+            merged_at: '2026-01-06T00:00:00Z',
+            merge_commit_sha: 'c-pr-later',
+            user: { login: 'dana', html_url: 'https://forge.example/dana' },
+          }),
+        )
+      }
+      if (path.endsWith('/commits/c-pr-earlier/pull')) {
+        return json(
+          pull(19, {
+            merged_at: '2026-01-04T00:00:00Z',
+            merge_commit_sha: 'c-pr-earlier',
+            user: { login: 'dana', html_url: 'https://forge.example/dana' },
+          }),
+        )
+      }
+      if (path.endsWith('/pull')) {
+        return json({ message: 'not found' }, { status: 404 })
+      }
+      if (path.endsWith('/commits')) {
+        return json(
+          [
+            { sha: '', commit: {} }, // malformed historical commit is ignored
+            commit('c-base', '2025-12-01T00:00:00Z', 'bob'),
+          ],
+          {},
+          { 'x-total-count': '2' },
+        )
+      }
+      if (path.endsWith('/pulls')) {
+        const poster = url.searchParams.get('poster')
+        if (poster === 'carol') {
+          return json(
+            [
+              pull(3, {
+                merged_at: '2025-11-01T00:00:00Z',
+                user: { login: 'carol' },
+              }),
+            ],
+            {},
+            { 'x-total-count': '1' },
+          )
+        }
+        if (poster === 'dana') {
+          return json({ message: 'upstream error' }, { status: 403 })
+        }
+        return json([], {}, { 'x-total-count': '0' })
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const changes = await createGitHubCompatibleRestAdapter(profile, {
+      token: 'secret',
+      serverUrl: repository.serverUrl,
+      fetch: fetchDirect,
+      logger: warnLogger,
+    }).findChanges(
+      request({
+        includeNewContributors: true,
+        includeCommits: true,
+      }),
+    )
+
+    expect(
+      (changes.newCommitContributors ?? []).map(
+        (author) => author.login ?? author.email,
+      ),
+    ).toEqual(['alice', 'c-email-only@example.com'])
+    expect([...changes.newContributorLogins]).toEqual([])
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        'Could not prove whether dana is a new contributor',
+      ),
+    ])
+
+    warnings.length = 0
+    const fetchHistoryError = routeFetch((url) => {
+      const path = url.pathname
+      if (path.includes('/compare/')) {
+        return json({
+          commits: [commit('c-only', '2026-01-05T00:00:00Z', 'alice')],
+          total_commits: 1,
+        })
+      }
+      if (path.endsWith('/pull')) {
+        return json({ message: 'not found' }, { status: 404 })
+      }
+      if (path.endsWith('/commits')) {
+        return json({ message: 'history unavailable' }, { status: 403 })
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const fallbackChanges = await createGitHubCompatibleRestAdapter(profile, {
+      token: 'secret',
+      serverUrl: repository.serverUrl,
+      fetch: fetchHistoryError,
+      logger: warnLogger,
+    }).findChanges(
+      request({
+        includeNewContributors: true,
+        includeCommits: true,
+      }),
+    )
+
+    expect(fallbackChanges.newCommitContributors).toEqual([])
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        'Could not prove whether direct commit authors are new contributors',
+      ),
+    ])
+  })
 })
 
 describe('bounded request helpers', () => {

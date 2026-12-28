@@ -272,4 +272,42 @@ describe('groupChanges', () => {
       },
     ])
   })
+
+  it('ignores whitespace-only group captures, preserves single-member titles, and logs grouped titles', () => {
+    const debugMessages: string[] = []
+    const whitespaceRule = rule({
+      pattern: /^Bump (?<group>.*?) from (?<from>\S+) to (?<to>\S+)$/,
+    })
+    const result = groupChanges({
+      pullRequests: [
+        pullRequest(1, 'Bump    from 1 to 2'),
+        pullRequest(2, 'Bump    from 2 to 3'),
+        pullRequest(3, 'Bump solo from 1 to 2'),
+        pullRequest(4, 'Bump duo from 1 to 2'),
+        pullRequest(5, 'Bump duo from 2 to 3'),
+      ],
+      rules: [whitespaceRule],
+      logger: {
+        debug: (message) => debugMessages.push(message),
+        info() {},
+        warning() {},
+        error() {},
+      },
+    })
+
+    expect(
+      result.map((entry) => ({
+        title: entry.title,
+        numbers: entry.pullRequests.map(({ number }) => number),
+      })),
+    ).toEqual([
+      { title: 'Bump    from 1 to 2', numbers: [1] },
+      { title: 'Bump    from 2 to 3', numbers: [2] },
+      { title: 'Bump solo from 1 to 2', numbers: [3] },
+      { title: 'Bump duo from 1 to 3', numbers: [4, 5] },
+    ])
+    expect(debugMessages).toEqual([
+      "Grouped #4, #5 into 'Bump duo from 1 to 3'",
+    ])
+  })
 })

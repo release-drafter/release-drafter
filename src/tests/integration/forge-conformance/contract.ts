@@ -4,6 +4,7 @@ import path from 'node:path'
 import type {
   FindChangesRequest,
   ForgeAdapter,
+  Issue,
   PullRequest,
   Release,
   ReleasePayload,
@@ -20,6 +21,9 @@ export type ForgeConformanceFixture = {
     expectedCommitParentCounts?: Readonly<Record<string, number>>
     expectedPullRequests: ReadonlyArray<Partial<PullRequest>>
     expectedNewContributorLogins: ReadonlyArray<string>
+  }
+  findClosedIssues?: Omit<FindChangesRequest, 'repository'> & {
+    expectedIssues: ReadonlyArray<Partial<Issue>>
   }
   createPayload: ReleasePayload
   expectedCreatedRelease: Partial<Release>
@@ -124,6 +128,30 @@ export const defineForgeAdapterConformance = ({
         ).toBe(true)
       }
     })
+
+    // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
+    if (fixture.findClosedIssues) {
+      it('finds normalized closed issues within the requested window', async () => {
+        const { expectedIssues, ...request } = fixture.findClosedIssues!
+        const changes = await adapter.findChanges({ repository, ...request })
+        const issues = changes.issues ?? []
+
+        expect(issues).toHaveLength(expectedIssues.length)
+        for (const issue of expectedIssues) {
+          const expectedAuthor = expect.objectContaining(issue.author ?? {})
+          const expected = {
+            ...issue,
+            ...(issue.author ? { author: expectedAuthor } : {}),
+          }
+          expect(issues).toEqual(
+            expect.arrayContaining([expect.objectContaining(expected)]),
+          )
+        }
+        for (const issue of issues) {
+          expect(issue.closedAt).toBeTruthy()
+        }
+      })
+    }
 
     it('creates and updates a normalized release', async () => {
       let created: Release | undefined

@@ -1194,4 +1194,123 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
       }),
     ).rejects.toBe(abortReason)
   })
+
+  it('tolerates 403/404 package file listing and 403 deletion while formatting 403/404 upload errors', async () => {
+    const appFile = path.join(dir, 'dist', 'app.zip')
+    const warnings: string[] = []
+    const warnLogger = {
+      ...logger,
+      warning: (message: string) => warnings.push(message),
+    }
+
+    const fallbackAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger: warnLogger,
+      limits: { retries: 0 },
+      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const url = new URL(requestUrl(input))
+        const method = init?.method ?? 'GET'
+        if (
+          method === 'GET' &&
+          url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+        ) {
+          return json({ id: 42 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/packages')) {
+          return json([
+            { id: 101, name: 'release-assets', version: 'v1.0.0' },
+            { id: 102, name: 'release-assets', version: 'v1.0.0' },
+            { id: 103, name: 'release-assets', version: 'v1.0.0' },
+          ])
+        }
+        if (
+          method === 'GET' &&
+          url.pathname.endsWith('/packages/101/package_files')
+        ) {
+          return json({ message: 'Not Found' }, { status: 404 })
+        }
+        if (
+          method === 'GET' &&
+          url.pathname.endsWith('/packages/102/package_files')
+        ) {
+          return json({ message: 'Forbidden' }, { status: 403 })
+        }
+        if (
+          method === 'GET' &&
+          url.pathname.endsWith('/packages/103/package_files')
+        ) {
+          return json([
+            { id: 501, file_name: 'app.zip' },
+            { id: 502, file_name: 'APP.ZIP' },
+          ])
+        }
+        if (method === 'DELETE' && url.pathname.includes('/package_files/')) {
+          return json({ message: 'Forbidden' }, { status: 403 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
+          return json([])
+        }
+        if (method === 'PUT') {
+          return json({ message: '201 Created' }, { status: 201 })
+        }
+        if (method === 'POST') {
+          return json({ id: 90 }, { status: 201 })
+        }
+        throw new Error(`Unexpected ${method} ${url.href}`)
+      }),
+    })
+
+    await fallbackAdapter.uploadReleaseAssets({
+      assets: new Map([['app.zip', appFile]]),
+      release: makeRelease({ tagName: 'v1.0.0' }),
+      repository,
+      isNewRelease: false,
+    })
+
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        'Could not list files for GitLab Generic Package 102 before upload (status 403)',
+      ),
+      expect.stringContaining(
+        'Could not delete existing GitLab Generic Package file for app.zip (status 403)',
+      ),
+    ])
+
+    for (const [status, expectedSnippet] of [
+      [403, 'write_package_registry'],
+      [404, 'Package Registry is enabled'],
+    ] as const) {
+      const uploadFailAdapter = new GitLabAdapter({
+        token: 'gitlab-token',
+        logger,
+        limits: { retries: 0 },
+        fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+          const url = new URL(requestUrl(input))
+          const method = init?.method ?? 'GET'
+          if (
+            method === 'GET' &&
+            url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+          ) {
+            return json({ id: 42 })
+          }
+          if (method === 'GET' && url.pathname.endsWith('/packages')) {
+            return json([])
+          }
+          if (method === 'PUT') {
+            return json({ message: 'Package error' }, { status })
+          }
+          throw new Error(`Unexpected ${method} ${url.href}`)
+        }),
+      })
+
+      await expect(
+        uploadFailAdapter.uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+        }),
+      ).rejects.toThrow(expectedSnippet)
+    }
+  })
 })

@@ -123,6 +123,74 @@ export const startGitLabFixture = async (): Promise<GitLabFixture> => {
       name: 'forge-conformance',
       serverUrl,
     }
+    const encodedProject = encodeURIComponent(
+      `${repository.owner}/${repository.name}`,
+    )
+    const gitlabIssueApi = async <T>(
+      path: string,
+      method: 'POST' | 'PUT',
+      body: Record<string, unknown>,
+    ): Promise<T> => {
+      const response = await fetch(
+        `${serverUrl}/api/v4/projects/${encodedProject}/${path}`,
+        {
+          method,
+          signal: AbortSignal.timeout(30_000),
+          headers: {
+            'Private-Token': GITLAB_TOKEN,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+      )
+      const text = await response.text()
+      if (!response.ok) {
+        throw new Error(
+          `GitLab issue seeding ${method} ${path} failed (${response.status}): ${text}`,
+        )
+      }
+      return JSON.parse(text) as T
+    }
+
+    const [preIssue] = await Promise.all([
+      gitlabIssueApi<{ iid: number }>('issues', 'POST', {
+        title: 'Pre-baseline closed issue',
+        description: 'Closed before release window',
+      }),
+      gitlabIssueApi<{ iid: number }>('issues', 'POST', {
+        title: 'Open conformance issue',
+        description: 'Still open and must be excluded',
+      }),
+    ])
+    const closedPreIssue = await gitlabIssueApi<{
+      iid: number
+      closed_at?: string
+    }>(`issues/${preIssue.iid}`, 'PUT', { state_event: 'close' })
+    const preBaselineClosedAt =
+      closedPreIssue.closed_at ?? new Date().toISOString()
+    const remainingWaitMs = Date.parse(preBaselineClosedAt) + 1_100 - Date.now()
+    if (remainingWaitMs > 0) {
+      await new Promise((resolveDelay) =>
+        setTimeout(resolveDelay, remainingWaitMs),
+      )
+    }
+    const inWindowIssue = await gitlabIssueApi<{ iid: number }>(
+      'issues',
+      'POST',
+      {
+        title: 'Fix conformance issue',
+        description: 'Conformance closed issue body',
+        labels: 'feature',
+      },
+    )
+    const closedInWindowIssue = await gitlabIssueApi<{
+      iid: number
+      web_url: string
+      closed_at?: string
+    }>(`issues/${inWindowIssue.iid}`, 'PUT', { state_event: 'close' })
+    const closedInWindowAt =
+      closedInWindowIssue.closed_at ?? new Date().toISOString()
 
     writeFileSync(
       join(artifactsDirectory, 'metadata.json'),
@@ -200,6 +268,34 @@ export const startGitLabFixture = async (): Promise<GitLabFixture> => {
             },
           ],
           expectedNewContributorLogins: ['root'],
+        },
+        findClosedIssues: {
+          comparison: { baseRef: 'v1.0.0', headRef: 'main' },
+          pullRequestFields: {
+            body: false,
+            url: false,
+            baseRefName: false,
+            headRefName: false,
+          },
+          pullRequestLimit: 20,
+          historyLimit: 20,
+          includeChangedFiles: false,
+          includeNewContributors: false,
+          includeIssues: true,
+          issueFields: { body: true, url: true },
+          since: preBaselineClosedAt,
+          until: closedInWindowAt,
+          expectedIssues: [
+            {
+              number: closedInWindowIssue.iid,
+              title: 'Fix conformance issue',
+              body: 'Conformance closed issue body',
+              url: closedInWindowIssue.web_url,
+              author: { login: 'root' },
+              labels: ['feature'],
+              repository: `${repository.owner}/${repository.name}`,
+            },
+          ],
         },
         createPayload: {
           name: 'Conformance release',
