@@ -9259,6 +9259,26 @@ export type FindPullRequestLinkedIssuesQuery = { repository: { pullRequest: { cl
             | { __typename: 'User', login: string, url: string }
            | null, labels: { nodes: Array<{ name: string } | null> | null } | null } | null> | null } | null } | null } | null };
 
+export type FindPullRequestStackQueryVariables = Exact<{
+  owner: string;
+  name: string;
+  number: number;
+  cursor?: string | null | undefined;
+  withPullRequestBody: boolean;
+  withPullRequestURL: boolean;
+  withBaseRefName: boolean;
+  withHeadRefName: boolean;
+}>;
+
+
+export type FindPullRequestStackQuery = { repository: { pullRequest: { stack: { id: string, entries: { pageInfo: { hasNextPage: boolean, endCursor: string | null }, nodes: Array<{ position: number, pullRequest: { title: string, number: number, url?: string, body?: string, isCrossRepository: boolean, mergedAt: string | null, merged: boolean, baseRefName?: string, headRefName?: string, mergeCommit: { oid: string } | null, author:
+                | { __typename: 'Bot', login: string, url: string }
+                | { __typename: 'EnterpriseUserAccount', login: string, url: string }
+                | { __typename: 'Mannequin', login: string, url: string }
+                | { __typename: 'Organization', login: string, url: string }
+                | { __typename: 'User', login: string, url: string }
+               | null, baseRepository: { nameWithOwner: string } | null, labels: { nodes: Array<{ name: string } | null> | null } | null } | null } | null> | null } } | null } | null } | null };
+
 export type FindRecentMergedPullRequestsQueryVariables = Exact<{
   name: string;
   owner: string;
@@ -9829,6 +9849,55 @@ export const FindPullRequestLinkedIssuesDocument = /*#__PURE__*/ new TypedDocume
   }
 }
     `) as unknown as TypedDocumentString<FindPullRequestLinkedIssuesQuery, FindPullRequestLinkedIssuesQueryVariables>;
+export const FindPullRequestStackDocument = /*#__PURE__*/ new TypedDocumentString(`
+    query findPullRequestStack($owner: String!, $name: String!, $number: Int!, $cursor: String, $withPullRequestBody: Boolean!, $withPullRequestURL: Boolean!, $withBaseRefName: Boolean!, $withHeadRefName: Boolean!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      stack {
+        id
+        entries(first: 100, after: $cursor) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            position
+            pullRequest {
+              ...AdapterPullRequestFields
+              mergeCommit {
+                oid
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+    fragment AdapterPullRequestFields on PullRequest {
+  title
+  number
+  url @include(if: $withPullRequestURL)
+  body @include(if: $withPullRequestBody)
+  author {
+    __typename
+    login
+    url
+  }
+  baseRepository {
+    nameWithOwner
+  }
+  isCrossRepository
+  mergedAt
+  labels(first: 100) {
+    nodes {
+      name
+    }
+  }
+  merged
+  baseRefName @include(if: $withBaseRefName)
+  headRefName @include(if: $withHeadRefName)
+}`) as unknown as TypedDocumentString<FindPullRequestStackQuery, FindPullRequestStackQueryVariables>;
 export const FindRecentMergedPullRequestsDocument = /*#__PURE__*/ new TypedDocumentString(`
     query findRecentMergedPullRequests($name: String!, $owner: String!, $baseRefName: String, $limit: Int!, $withPullRequestBody: Boolean!, $withPullRequestURL: Boolean!, $withBaseRefName: Boolean!, $withHeadRefName: Boolean!) {
   repository(name: $name, owner: $owner) {

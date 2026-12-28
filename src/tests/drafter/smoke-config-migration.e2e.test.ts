@@ -61,6 +61,14 @@ const runSmokeConfigDryRun = async (params: {
         },
       },
     })
+    .post('/graphql', (body) =>
+      body?.query?.includes('query probePullRequestStacks'),
+    )
+    .reply(200, {
+      data: {
+        repository: {},
+      },
+    })
   const releaseScope = nockGetReleases({
     releaseFiles: params.releaseFiles,
   })

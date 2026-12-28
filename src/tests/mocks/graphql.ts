@@ -72,6 +72,8 @@ export const mockGraphqlQuery = (
   const hasRecentPullRequestFixture = paramsList.some(
     (param) => param.query === 'query findRecentMergedPullRequests',
   )
+  const discoveredMergedPrNumbers = new Set<number>()
+  let hasCommitsInComparison = false
 
   for (const param of paramsList) {
     const payloads = Array.isArray(param.payload)
@@ -99,9 +101,17 @@ export const mockGraphqlQuery = (
         })
 
       if (commits.length === 0) continue
+      hasCommitsInComparison = true
 
       for (const payload of comparisonPayloads) {
         const history = payload.data.repository.ref.compare.commits
+        for (const commit of history.nodes.filter(Boolean)) {
+          for (const pr of commit.associatedPullRequests?.nodes ?? []) {
+            if (pr?.merged && typeof pr.number === 'number') {
+              discoveredMergedPrNumbers.add(pr.number)
+            }
+          }
+        }
         scope = scope
           .post(
             '/graphql',
@@ -177,6 +187,11 @@ export const mockGraphqlQuery = (
           hasNextPage: false,
           endCursor: null,
         }
+        for (const pr of response.data.repository.pullRequests.nodes ?? []) {
+          if (pr?.merged && typeof pr.number === 'number') {
+            discoveredMergedPrNumbers.add(pr.number)
+          }
+        }
       }
       scope = scope
         .post('/graphql', (body) =>
@@ -184,6 +199,20 @@ export const mockGraphqlQuery = (
         )
         .reply(200, response)
     }
+  }
+
+  if (hasCommitsInComparison && discoveredMergedPrNumbers.size > 0) {
+    const stackProbeBatches = Math.ceil(discoveredMergedPrNumbers.size / 100)
+    scope = scope
+      .post('/graphql', (body) =>
+        body?.query?.includes('query probePullRequestStacks'),
+      )
+      .times(stackProbeBatches)
+      .reply(200, {
+        data: {
+          repository: {},
+        },
+      })
   }
 
   return scope

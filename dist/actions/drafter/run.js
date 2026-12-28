@@ -2,7 +2,7 @@ import { A as union70lvwf156dqqyApply, Bt as normalizeRetries, Ct as setOwnValue
 import { A as commitAuthorKey, D as changeForCategory, E as changeDate, M as issueKey, N as pullRequestKey$1, O as changeReference, P as splitCommitMessage, S as isIncludedByPreCategories, T as semverIncrementPriority, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthors, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { a as HydrateComparisonCommitsDocument, c as ResolvePullRequestCommitishDocument, i as HydrateComparisonCommitsByIdsDocument, n as FindPullRequestLinkedIssuesDocument, o as PollCommitAssociationsDocument, r as FindRecentMergedPullRequestsDocument, s as ResolveCommitishDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
+import { a as HydrateComparisonCommitsByIdsDocument, c as ResolveCommitishDocument, i as FindRecentMergedPullRequestsDocument, l as ResolvePullRequestCommitishDocument, n as FindPullRequestLinkedIssuesDocument, o as HydrateComparisonCommitsDocument, r as FindPullRequestStackDocument, s as PollCommitAssociationsDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
@@ -1615,6 +1615,174 @@ ${renderTemplate({
 		cursor = closingIssues.pageInfo.endCursor ?? null, shouldContinue = closingIssues.pageInfo.hasNextPage && !!cursor;
 	}
 	return totalSkipped > 0 && params.logger?.warning(`Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? "" : "s"} for pull request #${params.number}.`), issues;
+}, STACK_PROBE_BATCH_SIZE = 100, UNSUPPORTED_STACK_FIELD_PATTERN = /(?:Field ['"]?(?:stack|entries|position)['"]? doesn't exist on type ['"]?(?:PullRequest|PullRequestStack|PullRequestStackEntry)['"]?|Cannot query field ['"]?(?:stack|entries|position)['"]? on type ['"]?(?:PullRequest|PullRequestStack|PullRequestStackEntry)['"]?)/i, SECONDARY_VALIDATION_CASCADE_PATTERN = /(?:Variable \$?\w+ is declared by \w+ but not used|Variable "\$?\w+" is never used|Fragment \w+ was defined, but not used|Fragment "\w+" is never used)/i, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, isUnsupportedStackGraphqlErrorEntry = (entry) => {
+	if (typeof entry != "object" || !entry) return !1;
+	let { type, message, extensions } = entry;
+	return !!(typeof message == "string" && UNSUPPORTED_STACK_FIELD_PATTERN.test(message) || (type === "FIELD_NOT_FOUND" || type === "UNDEFINED_FIELD") && typeof message == "string" && /\b(?:stack|PullRequestStack(?:Entry)?)\b/i.test(message) || extensions && (extensions.code === "undefinedField" || extensions.code === "FIELD_NOT_FOUND") && (extensions.typeName === "PullRequest" && extensions.fieldName === "stack" || extensions.typeName === "PullRequestStack" || extensions.typeName === "PullRequestStackEntry" || !extensions.typeName && (extensions.fieldName === "stack" || extensions.fieldName === "entries" || extensions.fieldName === "position")));
+}, isSecondaryValidationCascadeErrorEntry = (entry) => {
+	if (typeof entry != "object" || !entry) return !1;
+	let { type, message, extensions } = entry;
+	return extensions && (extensions.code === "variableNotUsed" || extensions.code === "useAndDefineFragment") || type === "VARIABLE_NOT_USED" || type === "FRAGMENT_NOT_USED" ? !0 : typeof message == "string" && SECONDARY_VALIDATION_CASCADE_PATTERN.test(message);
+}, isUnsupportedStackSchemaError = (error) => {
+	if (typeof error != "object" || !error) return !1;
+	let { errors, message } = error;
+	if (Array.isArray(errors) && errors.length > 0) {
+		let hasUnsupportedStackError = !1;
+		for (let entry of errors) if (isUnsupportedStackGraphqlErrorEntry(entry)) hasUnsupportedStackError = !0;
+		else if (!isSecondaryValidationCascadeErrorEntry(entry)) return !1;
+		return hasUnsupportedStackError;
+	}
+	return typeof message == "string" && UNSUPPORTED_STACK_FIELD_PATTERN.test(message);
+}, recoverPartialStackProbeRepository = (error) => {
+	if (typeof error != "object" || !error || !("errors" in error)) return;
+	let { errors, data } = error;
+	if (Array.isArray(errors) && errors.length !== 0 && errors.every((entry) => {
+		if (typeof entry != "object" || !entry) return !1;
+		let { type, path } = entry;
+		return type === "NOT_FOUND" && Array.isArray(path) && path[0] === "repository" && typeof path[1] == "string" && /^pr\d+$/.test(path[1]);
+	})) return data?.repository ?? void 0;
+}, probePullRequestStacksBatch = async (graphql, request, numbers) => {
+	let variables = {
+		owner: request.repository.owner,
+		name: request.repository.name,
+		...Object.fromEntries(numbers.map((number, index) => [`number${index}`, number]))
+	}, query = `query probePullRequestStacks(
+  $owner: String!
+  $name: String!
+  ${numbers.map((_, index) => `$number${index}: Int!`).join("\n  ")}
+) {
+  repository(owner: $owner, name: $name) {
+    ${numbers.map((_, index) => `pr${index}: pullRequest(number: $number${index}) { stack { id } }`).join("\n    ")}
+  }
+}`, repositoryData;
+	try {
+		repositoryData = (await graphql(query, variables))?.repository;
+	} catch (error) {
+		let partialRepository = recoverPartialStackProbeRepository(error);
+		if (partialRepository !== void 0) repositoryData = partialRepository;
+		else throw error;
+	}
+	return numbers.map((number, index) => ({
+		number,
+		stack: repositoryData?.[`pr${index}`]?.stack ?? null
+	}));
+}, fetchPullRequestStackEntries = async (graphql, request, number) => {
+	let entries = [], stackId = null, cursor = null, shouldContinue = !0;
+	for (; shouldContinue;) {
+		let stack = (await graphql(FindPullRequestStackDocument.toString(), {
+			owner: request.repository.owner,
+			name: request.repository.name,
+			number,
+			cursor,
+			withPullRequestBody: request.pullRequestFields.body,
+			withPullRequestURL: request.pullRequestFields.url,
+			withBaseRefName: request.pullRequestFields.baseRefName,
+			withHeadRefName: request.pullRequestFields.headRefName
+		}))?.repository?.pullRequest?.stack;
+		stack?.id && !stackId && (stackId = stack.id);
+		let connection = stack?.entries;
+		if (!connection) break;
+		for (let node of connection.nodes ?? []) node && entries.push(node);
+		connection.pageInfo?.hasNextPage && (cursor = connection.pageInfo.endCursor ?? null) || (shouldContinue = !1);
+	}
+	return {
+		stackId,
+		entries
+	};
+}, discoverGitHubPullRequestStacks = async ({ graphql, logger, request, repositoryName, comparisonOidSet, pullRequests, checkedNumbers, concurrency, stackQuerySupported }) => {
+	if (stackQuerySupported === !1) return {
+		pullRequests: [],
+		stackEquivalenceByCommitAndPr: new Map(),
+		stackQuerySupported: !1
+	};
+	let candidateNumbers = [], seenCandidates = new Set();
+	for (let pullRequest of pullRequests) pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged && (checkedNumbers.has(pullRequest.number) || seenCandidates.has(pullRequest.number) || (seenCandidates.add(pullRequest.number), candidateNumbers.push(pullRequest.number)));
+	if (candidateNumbers.length === 0) return {
+		pullRequests: [],
+		stackEquivalenceByCommitAndPr: new Map(),
+		stackQuerySupported
+	};
+	let chunks = Array.from({ length: Math.ceil(candidateNumbers.length / STACK_PROBE_BATCH_SIZE) }, (_, index) => candidateNumbers.slice(index * STACK_PROBE_BATCH_SIZE, index * STACK_PROBE_BATCH_SIZE + STACK_PROBE_BATCH_SIZE)), nextStackQuerySupported = stackQuerySupported, markUnsupported = () => {
+		nextStackQuerySupported !== !1 && (nextStackQuerySupported = !1, logger.debug("GitHub GraphQL schema does not support PullRequest.stack; skipping stacked pull request discovery."));
+	}, probeResults = [], runProbeChunk = async (chunk) => {
+		try {
+			return await probePullRequestStacksBatch(graphql, request, chunk);
+		} catch (error) {
+			if (isUnsupportedStackSchemaError(error)) {
+				markUnsupported();
+				return;
+			}
+			throw error;
+		}
+	};
+	if (nextStackQuerySupported === void 0) {
+		let firstBatch = await runProbeChunk(chunks[0]);
+		if (!firstBatch) return {
+			pullRequests: [],
+			stackEquivalenceByCommitAndPr: new Map(),
+			stackQuerySupported: !1
+		};
+		if (nextStackQuerySupported = !0, probeResults.push(...firstBatch), chunks.length > 1) {
+			let remainingBatches = await mapConcurrent(chunks.slice(1), concurrency, runProbeChunk);
+			for (let batch of remainingBatches) batch && probeResults.push(...batch);
+		}
+	} else {
+		let batches = await mapConcurrent(chunks, concurrency, runProbeChunk);
+		for (let batch of batches) batch && probeResults.push(...batch);
+	}
+	let representativeByStackId = new Map(), unidentifiedRepresentatives = [];
+	for (let { number, stack } of probeResults) checkedNumbers.add(number), stack && (stack.id ? representativeByStackId.has(stack.id) || representativeByStackId.set(stack.id, number) : unidentifiedRepresentatives.push(number));
+	let representativeNumbers = [...representativeByStackId.values(), ...unidentifiedRepresentatives];
+	if (representativeNumbers.length === 0) return {
+		pullRequests: [],
+		stackEquivalenceByCommitAndPr: new Map(),
+		stackQuerySupported: nextStackQuerySupported
+	};
+	let hydratedStacks = await mapConcurrent(representativeNumbers, concurrency, async (number) => {
+		try {
+			return await fetchPullRequestStackEntries(graphql, request, number);
+		} catch (error) {
+			if (isUnsupportedStackSchemaError(error)) {
+				markUnsupported();
+				return;
+			}
+			throw error;
+		}
+	}), discoveredByKey = new Map(), stackEquivalenceByCommitAndPr = new Map(), seenHydratedStackIds = new Set();
+	for (let hydrated of hydratedStacks) {
+		if (!hydrated) continue;
+		if (hydrated.stackId) {
+			if (seenHydratedStackIds.has(hydrated.stackId)) continue;
+			seenHydratedStackIds.add(hydrated.stackId);
+		}
+		let sortedEntries = [...hydrated.entries].sort((left, right) => (typeof left.position == "number" ? left.position : 2 ** 53 - 1) - (typeof right.position == "number" ? right.position : 2 ** 53 - 1)), validEntries = [];
+		for (let entry of sortedEntries) {
+			let entryPr = entry.pullRequest;
+			if (!entryPr) continue;
+			entryPr.baseRepository?.nameWithOwner === repositoryName && entryPr.merged && checkedNumbers.add(entryPr.number);
+			let mergeCommitOid = entryPr.mergeCommit?.oid;
+			if (!entryPr.merged || entryPr.baseRepository?.nameWithOwner !== repositoryName || !mergeCommitOid || !comparisonOidSet.has(mergeCommitOid)) continue;
+			validEntries.push(entryPr);
+			let key = pullRequestKey(entryPr);
+			discoveredByKey.has(key) || discoveredByKey.set(key, entryPr);
+		}
+		let entriesByMergeOid = new Map();
+		for (let entryPr of validEntries) {
+			let mergeCommitOid = entryPr.mergeCommit?.oid;
+			if (!mergeCommitOid) continue;
+			let keys = entriesByMergeOid.get(mergeCommitOid) ?? new Set();
+			keys.add(pullRequestKey(entryPr)), entriesByMergeOid.set(mergeCommitOid, keys);
+		}
+		for (let [mergeCommitOid, keys] of entriesByMergeOid) if (!(keys.size <= 1)) for (let key of keys) {
+			let mapKey = `${mergeCommitOid} ${key}`, existing = stackEquivalenceByCommitAndPr.get(mapKey);
+			stackEquivalenceByCommitAndPr.set(mapKey, existing ? new Set([...existing, ...keys]) : keys);
+		}
+	}
+	return {
+		pullRequests: [...discoveredByKey.values()],
+		stackEquivalenceByCommitAndPr,
+		stackQuerySupported: nextStackQuerySupported
+	};
 }, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
 	let { status } = error;
@@ -1777,7 +1945,7 @@ ${renderTemplate({
 			}));
 		}
 	});
-}, sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
+}, sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
 	let errors = typeof error == "object" && error && "errors" in error ? error.errors : void 0;
 	if (!Array.isArray(errors)) return [];
 	let failed = new Set();
@@ -1800,7 +1968,11 @@ ${renderTemplate({
 	if (path[0] !== "repository" || typeof path[1] != "string" || !/^pr\d+$/.test(path[1]) || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
 	let nodes = data.repository?.[path[1]]?.closingIssuesReferences?.nodes;
 	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
-}, wrapLinkedIssuesError = (numbers, cause) => Error(numbers.length === 1 ? `Failed to list linked issues for pull request #${numbers[0]}.` : `Failed to list linked issues for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKey }) => pullRequestKeysForCommit(commit).has(expectedPullRequestKey), GitHubAdapter = class {
+}, wrapLinkedIssuesError = (numbers, cause) => Error(numbers.length === 1 ? `Failed to list linked issues for pull request #${numbers[0]}.` : `Failed to list linked issues for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKeys }) => {
+	let associatedKeys = pullRequestKeysForCommit(commit);
+	for (let key of expectedPullRequestKeys) if (associatedKeys.has(key)) return !0;
+	return !1;
+}, GitHubAdapter = class {
 	capabilities = {
 		draftReleases: !0,
 		releaseAssets: !0,
@@ -1814,6 +1986,7 @@ ${renderTemplate({
 	logger;
 	changedFilesConcurrency;
 	contributorConcurrency;
+	stackQuerySupported = void 0;
 	constructor(options) {
 		if (!options.token?.trim()) throw Error("GitHub authentication token is required");
 		let endpoints = deriveEndpoints(options);
@@ -1864,15 +2037,32 @@ ${renderTemplate({
 		};
 		let comparisonOids = comparisonCommits.map((commit) => commit.sha), graphCommits = await this.hydrateComparisonCommits(params, comparisonCommits), commitsByOid = new Map(graphCommits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
 		if (missingOids.length > 0) throw Error(`GitHub GraphQL did not return data for ${missingOids.length} comparison commits: ${missingOids.join(", ")}`);
-		let orderedGraphCommits = comparisonOids.map((oid) => commitsByOid.get(oid)), repositoryName = `${repository.owner}/${repository.name}`, isBranchRef = comparison.headRef.startsWith("refs/heads/"), isPullRequestRef = comparison.headRef.startsWith("refs/pull/"), emptyAssociationsCanBeClassifiedAsUnassociated = !1, matchingRecentPullRequests = [];
-		if (isPullRequestRef) this.logger.debug(`Skipping recent pull request recovery for ephemeral ref ${comparison.headRef}.`);
-		else {
+		let orderedGraphCommits = comparisonOids.map((oid) => commitsByOid.get(oid)), comparisonOidSet = new Set(comparisonOids), repositoryName = `${repository.owner}/${repository.name}`, isBranchRef = comparison.headRef.startsWith("refs/heads/"), isPullRequestRef = comparison.headRef.startsWith("refs/pull/"), emptyAssociationsCanBeClassifiedAsUnassociated = !1, matchingRecentPullRequests = [], stackPullRequests = [], checkedStackPullRequestNumbers = new Set();
+		if (isPullRequestRef) {
+			this.logger.debug(`Skipping recent pull request recovery for ephemeral ref ${comparison.headRef}.`);
+			let initialStackDiscovery = await this.discoverStackPullRequests({
+				params,
+				repositoryName,
+				comparisonOidSet,
+				pullRequests: this.collectRepositoryMergedPullRequests(orderedGraphCommits, repositoryName),
+				checkedNumbers: checkedStackPullRequestNumbers
+			});
+			stackPullRequests.push(...initialStackDiscovery.pullRequests);
+		} else {
 			let baseRefName = isBranchRef ? stripBranchRefPrefix(comparison.headRef) : null;
-			this.logger.debug(`Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ""} for delayed commit associations.`);
-			let recentCheck = await this.checkRecentPullRequestAssociations(params, new Set(comparisonOids), commitsByOid, baseRefName);
-			matchingRecentPullRequests = recentCheck.matchingPullRequests, this.logger.debug(`Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? "" : "s"} in the comparison and found ${recentCheck.contradictoryAssociations.length} contradictory merge commit association${recentCheck.contradictoryAssociations.length === 1 ? "" : "s"}.`);
+			this.logger.debug(`Checking the ${RECENT_PULL_REQUEST_LOOKBACK} most recently updated merged pull requests${baseRefName ? ` targeting ${baseRefName}` : ""} for delayed commit associations.`), matchingRecentPullRequests = await this.findMatchingRecentMergedPullRequests(params, comparisonOidSet, baseRefName);
+			let initialStackDiscovery = await this.discoverStackPullRequests({
+				params,
+				repositoryName,
+				comparisonOidSet,
+				pullRequests: [...this.collectRepositoryMergedPullRequests(orderedGraphCommits, repositoryName), ...matchingRecentPullRequests],
+				checkedNumbers: checkedStackPullRequestNumbers
+			});
+			stackPullRequests.push(...initialStackDiscovery.pullRequests);
+			let contradictoryAssociations = this.findContradictoryCommitAssociations(matchingRecentPullRequests, commitsByOid, initialStackDiscovery.stackEquivalenceByCommitAndPr);
+			this.logger.debug(`Recent pull request check matched ${matchingRecentPullRequests.length} pull request${matchingRecentPullRequests.length === 1 ? "" : "s"} in the comparison and found ${contradictoryAssociations.length} contradictory merge commit association${contradictoryAssociations.length === 1 ? "" : "s"}.`);
 			let commitsWithEmptyAssociations = orderedGraphCommits.filter((commit) => !hasPullRequestAssociation(commit));
-			if (recentCheck.contradictoryAssociations.length === 0) {
+			if (contradictoryAssociations.length === 0) {
 				if (params.includeCommits && matchingRecentPullRequests.length > 0 && commitsWithEmptyAssociations.length > 0) {
 					let commitsById = new Map(orderedGraphCommits.flatMap((commit) => commit.id ? [[commit.id, commit]] : []));
 					emptyAssociationsCanBeClassifiedAsUnassociated = await this.performFinalAssociationRefresh({
@@ -1885,13 +2075,33 @@ ${renderTemplate({
 			} else params.includeCommits ? emptyAssociationsCanBeClassifiedAsUnassociated = await this.waitForCommitAssociations({
 				params,
 				commits: orderedGraphCommits,
-				contradictoryAssociations: recentCheck.contradictoryAssociations
+				contradictoryAssociations
 			}) : this.logger.debug("Skipping commit association polling because individual commits are disabled.");
-			this.backfillRecentPullRequestAssociations(commitsByOid, matchingRecentPullRequests);
+			let postRefreshStackDiscovery = await this.discoverStackPullRequests({
+				params,
+				repositoryName,
+				comparisonOidSet,
+				pullRequests: this.collectRepositoryMergedPullRequests(orderedGraphCommits, repositoryName),
+				checkedNumbers: checkedStackPullRequestNumbers
+			});
+			stackPullRequests.push(...postRefreshStackDiscovery.pullRequests);
 		}
-		let pullRequestsByKey = new Map();
-		for (let commit of orderedGraphCommits) for (let pullRequest of commit.associatedPullRequests?.nodes ?? []) pullRequest && pullRequestsByKey.set(pullRequestKey(pullRequest), pullRequest);
-		for (let pullRequest of matchingRecentPullRequests) pullRequestsByKey.set(pullRequestKey(pullRequest), pullRequest);
+		let initiallyEmptyCommitOids = new Set(orderedGraphCommits.filter((commit) => !hasPullRequestAssociation(commit)).map((commit) => commit.oid));
+		this.mergeStackPullRequestAssociations(commitsByOid, stackPullRequests), isPullRequestRef || this.backfillRecentPullRequestAssociations(commitsByOid, matchingRecentPullRequests, initiallyEmptyCommitOids);
+		let pullRequestsByKey = new Map(), mergePullRequest = (pullRequest, { preferIncoming = !1 } = {}) => {
+			let key = pullRequestKey(pullRequest), existing = pullRequestsByKey.get(key);
+			existing ? (!existing.merged || pullRequest.merged) && (!existing.merged && pullRequest.merged || preferIncoming && pullRequest.merged ? pullRequestsByKey.set(key, {
+				...existing,
+				...pullRequest,
+				mergeCommit: pullRequest.mergeCommit?.oid ? pullRequest.mergeCommit : existing.mergeCommit
+			}) : !existing.mergeCommit?.oid && pullRequest.mergeCommit?.oid && pullRequestsByKey.set(key, {
+				...existing,
+				mergeCommit: pullRequest.mergeCommit
+			})) : pullRequestsByKey.set(key, pullRequest);
+		};
+		for (let commit of orderedGraphCommits) for (let pullRequest of commit.associatedPullRequests?.nodes ?? []) pullRequest && mergePullRequest(pullRequest);
+		for (let pullRequest of stackPullRequests) mergePullRequest(pullRequest, { preferIncoming: !0 });
+		for (let pullRequest of matchingRecentPullRequests) mergePullRequest(pullRequest, { preferIncoming: !0 });
 		let graphPullRequests = [...pullRequestsByKey.values()].filter((pullRequest) => pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged), commits = orderedGraphCommits.map(normalizeCommit);
 		if (emptyAssociationsCanBeClassifiedAsUnassociated) {
 			let directCommitCount = 0;
@@ -1969,7 +2179,26 @@ ${renderTemplate({
 		}
 		return [...found.values()];
 	}
-	async checkRecentPullRequestAssociations(params, comparisonOids, commitsByOid, baseRefName) {
+	collectRepositoryMergedPullRequests(commits, repositoryName) {
+		let pullRequests = [];
+		for (let commit of commits) for (let pullRequest of commit.associatedPullRequests?.nodes ?? []) pullRequest && pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged && pullRequests.push(pullRequest);
+		return pullRequests;
+	}
+	async discoverStackPullRequests(params) {
+		let result = await discoverGitHubPullRequestStacks({
+			graphql: this.graphql,
+			logger: this.logger,
+			request: params.params,
+			repositoryName: params.repositoryName,
+			comparisonOidSet: params.comparisonOidSet,
+			pullRequests: params.pullRequests,
+			checkedNumbers: params.checkedNumbers,
+			concurrency: DEFAULT_CONCURRENCY,
+			stackQuerySupported: this.stackQuerySupported
+		});
+		return result.stackQuerySupported === !1 ? this.stackQuerySupported = !1 : this.stackQuerySupported === void 0 && result.stackQuerySupported === !0 && (this.stackQuerySupported = !0), result;
+	}
+	async findMatchingRecentMergedPullRequests(params, comparisonOids, baseRefName) {
 		let pullRequestConnection = (await this.graphql(FindRecentMergedPullRequestsDocument.toString(), {
 			name: params.repository.name,
 			owner: params.repository.owner,
@@ -1981,22 +2210,25 @@ ${renderTemplate({
 			withHeadRefName: params.pullRequestFields.headRefName
 		})).repository?.pullRequests;
 		if (!pullRequestConnection) throw Error("Query returned no recent pull request connection");
-		let matchingPullRequests = (pullRequestConnection.nodes ?? []).flatMap((pullRequest) => {
+		return (pullRequestConnection.nodes ?? []).flatMap((pullRequest) => {
 			let mergeCommitOid = pullRequest?.mergeCommit?.oid;
 			return pullRequest && mergeCommitOid && comparisonOids.has(mergeCommitOid) ? [pullRequest] : [];
 		});
-		return {
-			matchingPullRequests,
-			contradictoryAssociations: matchingPullRequests.flatMap((pullRequest) => {
-				let mergeCommitOid = pullRequest.mergeCommit?.oid, mergeCommit = mergeCommitOid ? commitsByOid.get(mergeCommitOid) : void 0;
-				if (!mergeCommit) return [];
-				let contradiction = {
-					commit: mergeCommit,
-					expectedPullRequestKey: pullRequestKey(pullRequest)
-				};
-				return hasExpectedPullRequestAssociation(contradiction) ? [] : [contradiction];
-			})
-		};
+	}
+	findContradictoryCommitAssociations(matchingPullRequests, commitsByOid, stackEquivalenceByCommitAndPr) {
+		let seenContradictions = new Set(), contradictoryAssociations = [];
+		for (let pullRequest of matchingPullRequests) {
+			let mergeCommitOid = pullRequest.mergeCommit?.oid, mergeCommit = mergeCommitOid ? commitsByOid.get(mergeCommitOid) : void 0;
+			if (!mergeCommit) continue;
+			let key = pullRequestKey(pullRequest), expectedPullRequestKeys = stackEquivalenceByCommitAndPr.get(`${mergeCommitOid} ${key}`) ?? new Set([key]), contradiction = {
+				commit: mergeCommit,
+				expectedPullRequestKeys
+			};
+			if (hasExpectedPullRequestAssociation(contradiction)) continue;
+			let dedupeKey = `${mergeCommitOid} ${[...expectedPullRequestKeys].sort().join(",")}`;
+			seenContradictions.has(dedupeKey) || (seenContradictions.add(dedupeKey), contradictoryAssociations.push(contradiction));
+		}
+		return contradictoryAssociations;
 	}
 	async performFinalAssociationRefresh(params) {
 		let { params: request, commits, commitsById, reason } = params, commitsWithNodeIds = commits.filter((commit) => commit.id).length;
@@ -2075,7 +2307,7 @@ ${renderTemplate({
 			missingNodeIds: nodeIds.filter((nodeId) => !returnedNodeIds.has(nodeId))
 		};
 	}
-	backfillRecentPullRequestAssociations(commitsByOid, pullRequests) {
+	backfillRecentPullRequestAssociations(commitsByOid, pullRequests, initiallyEmptyCommitOids) {
 		let pullRequestsByMergeOid = new Map();
 		for (let pullRequest of pullRequests) {
 			let mergeCommitOid = pullRequest.mergeCommit?.oid;
@@ -2085,10 +2317,53 @@ ${renderTemplate({
 		}
 		for (let [mergeCommitOid, matchingPullRequests] of pullRequestsByMergeOid) {
 			let commit = commitsByOid.get(mergeCommitOid);
-			commit && !hasPullRequestAssociation(commit) && (commit.associatedPullRequests = {
-				totalCount: matchingPullRequests.length,
-				nodes: matchingPullRequests
-			});
+			if (!commit || hasPullRequestAssociation(commit) && !initiallyEmptyCommitOids.has(mergeCommitOid)) continue;
+			let existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter((node) => !!node), seenKeys = new Set(existingNodes.map(pullRequestKey)), added = [];
+			for (let pullRequest of matchingPullRequests) {
+				let key = pullRequestKey(pullRequest);
+				seenKeys.has(key) || (seenKeys.add(key), added.push(pullRequest));
+			}
+			if (added.length === 0) continue;
+			let mergedNodes = [...existingNodes, ...added];
+			commit.associatedPullRequests = {
+				totalCount: Math.max((commit.associatedPullRequests?.totalCount ?? existingNodes.length) + added.length, mergedNodes.length),
+				nodes: mergedNodes
+			};
+		}
+	}
+	mergeStackPullRequestAssociations(commitsByOid, pullRequests) {
+		if (pullRequests.length === 0) return;
+		let pullRequestsByMergeOid = new Map();
+		for (let pullRequest of pullRequests) {
+			let mergeCommitOid = pullRequest.mergeCommit?.oid;
+			if (!mergeCommitOid) continue;
+			let existing = pullRequestsByMergeOid.get(mergeCommitOid) ?? [];
+			existing.push(pullRequest), pullRequestsByMergeOid.set(mergeCommitOid, existing);
+		}
+		for (let [mergeCommitOid, stackPullRequests] of pullRequestsByMergeOid) {
+			let commit = commitsByOid.get(mergeCommitOid);
+			if (!commit) continue;
+			let existingNodes = (commit.associatedPullRequests?.nodes ?? []).filter((node) => !!node), existingByKey = new Map(existingNodes.map((node) => [pullRequestKey(node), node])), stackByKey = new Map();
+			for (let pullRequest of stackPullRequests) {
+				let key = pullRequestKey(pullRequest);
+				stackByKey.has(key) || stackByKey.set(key, pullRequest);
+			}
+			let orderedStackNodes = [...stackByKey.entries()].map(([key, stackPr]) => {
+				let existing = existingByKey.get(key);
+				return existing ? existing.merged && !stackPr.merged ? existing : {
+					...existing,
+					...stackPr,
+					mergeCommit: stackPr.mergeCommit?.oid ? stackPr.mergeCommit : existing.mergeCommit
+				} : stackPr;
+			}), addedCount = [...stackByKey.keys()].filter((key) => !existingByKey.has(key)).length, firstStackIndex = existingNodes.findIndex((node) => stackByKey.has(pullRequestKey(node))), unrelatedNodes = existingNodes.filter((node) => !stackByKey.has(pullRequestKey(node))), insertAt = firstStackIndex === -1 ? unrelatedNodes.length : existingNodes.slice(0, firstStackIndex).filter((node) => !stackByKey.has(pullRequestKey(node))).length, mergedNodes = [
+				...unrelatedNodes.slice(0, insertAt),
+				...orderedStackNodes,
+				...unrelatedNodes.slice(insertAt)
+			];
+			commit.associatedPullRequests = {
+				totalCount: Math.max((commit.associatedPullRequests?.totalCount ?? existingNodes.length) + addedCount, mergedNodes.length),
+				nodes: mergedNodes
+			};
 		}
 	}
 	async fetchChangedFilesBatch(repository, numbers) {

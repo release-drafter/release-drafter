@@ -82,6 +82,9 @@ const setupComparison = (
         pullRequests: { nodes: [], pageInfo: { hasNextPage: false } },
       },
     })
+    .mockResolvedValueOnce({
+      repository: {},
+    })
 }
 
 describe('GitHubAdapter linked issues', () => {
@@ -94,7 +97,7 @@ describe('GitHubAdapter linked issues', () => {
       octokit,
     }).findChanges(findChangesRequest({ includeLinkedIssues: false }))
 
-    expect(octokit.graphql).toHaveBeenCalledTimes(2)
+    expect(octokit.graphql).toHaveBeenCalledTimes(3)
     for (const [query] of vi.mocked(octokit.graphql).mock.calls) {
       expect(String(query)).not.toContain('closingIssuesReferences')
     }
@@ -181,10 +184,10 @@ describe('GitHubAdapter linked issues', () => {
       }),
     )
 
-    // 2 calls for comparison + recent PRs, plus 2 batched linked-issues calls (20 + 1)
-    expect(octokit.graphql).toHaveBeenCalledTimes(4)
+    // 3 calls for comparison + recent PRs + stack probe, plus 2 batched linked-issues calls (20 + 1)
+    expect(octokit.graphql).toHaveBeenCalledTimes(5)
     const [firstBatchQuery, firstBatchVars] = vi.mocked(octokit.graphql).mock
-      .calls[2]
+      .calls[3]
     expect(String(firstBatchQuery)).toContain('findPullRequestsLinkedIssues')
     expect(firstBatchVars).toMatchObject({
       owner: repository.owner,
@@ -193,7 +196,7 @@ describe('GitHubAdapter linked issues', () => {
       number0: 1,
       number19: 20,
     })
-    const [, secondBatchVars] = vi.mocked(octokit.graphql).mock.calls[3]
+    const [, secondBatchVars] = vi.mocked(octokit.graphql).mock.calls[4]
     expect(secondBatchVars).toMatchObject({ number0: 21, withIssueBody: true })
 
     expect(result.pullRequests[0].linkedIssues).toEqual([
@@ -276,8 +279,8 @@ describe('GitHubAdapter linked issues', () => {
       }),
     )
 
-    expect(octokit.graphql).toHaveBeenCalledTimes(4)
-    expect(vi.mocked(octokit.graphql).mock.calls[3]?.[1]).toEqual({
+    expect(octokit.graphql).toHaveBeenCalledTimes(5)
+    expect(vi.mocked(octokit.graphql).mock.calls[4]?.[1]).toEqual({
       owner: repository.owner,
       name: repository.name,
       number: 7,
