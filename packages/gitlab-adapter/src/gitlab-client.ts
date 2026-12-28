@@ -53,6 +53,7 @@ export type GitLabCommit = {
   committed_date?: string
   created_at?: string
   web_url?: string
+  parent_ids?: string[] | null
 }
 export type GitLabMergeRequest = {
   iid?: number

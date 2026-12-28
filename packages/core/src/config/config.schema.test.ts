@@ -103,6 +103,23 @@ describe('core config schemas', () => {
     first['exclude-labels'].push('mutated')
     expect(second['exclude-labels']).toEqual([])
     expect(configSchemaDefaults['exclude-labels']).toEqual([])
+    expect(second['change-authors-exclude-merge-commits']).toBe(false)
+  })
+
+  it('validates change-authors-exclude-merge-commits as a boolean', () => {
+    expect(
+      configSchema.assert({ 'change-authors-exclude-merge-commits': true })[
+        'change-authors-exclude-merge-commits'
+      ],
+    ).toBe(true)
+    expect(
+      configSchema.assert({ 'change-authors-exclude-merge-commits': false })[
+        'change-authors-exclude-merge-commits'
+      ],
+    ).toBe(false)
+    expect(
+      configSchema({ 'change-authors-exclude-merge-commits': 'true' }),
+    ).toBeInstanceOf(type.errors)
   })
 
   it('validates exclude-label, exclude-labels, and exclude-labels-mode in when conditions', () => {

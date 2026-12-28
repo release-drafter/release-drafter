@@ -5,6 +5,9 @@ fragment AdapterCommitFields on Commit {
   authoredDate
   committedDate
   message
+  parents {
+    totalCount
+  }
   author {
     name
     email

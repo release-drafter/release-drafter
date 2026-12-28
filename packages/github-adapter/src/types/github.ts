@@ -46,6 +46,9 @@ export type GraphCommit = {
   authoredDate?: string
   committedDate?: string
   message?: string
+  parents?: {
+    totalCount?: number | null
+  } | null
   author?: {
     name?: string | null
     email?: string | null

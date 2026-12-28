@@ -240,6 +240,248 @@ describe('changeToString', () => {
     ).toBe('ghost: @ghost')
   })
 
+  it.each([undefined, false, true])(
+    'filters merge commit authors on pull requests only when enabled: %j',
+    (excludeMergeCommits) => {
+      const pr = pullRequest(1, {
+        baseRepository: 'acme/widgets',
+        author: { login: 'alice' },
+        mergeCommitOid: 'merge',
+      })
+      const output = changeToString({
+        changes: [{ type: 'pull-request', pullRequest: pr }],
+        commits: [
+          {
+            oid: 'feature',
+            parentCount: 1,
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            authors: [{ login: 'bob' }],
+          },
+          {
+            oid: 'branch-sync',
+            parentCount: 2,
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            authors: [{ login: 'syncer' }],
+          },
+          {
+            oid: 'octopus',
+            parentCount: 3,
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            authors: [{ login: 'octopus-merger' }],
+          },
+          {
+            oid: 'merge',
+            parentCount: 2,
+            associationStatus: 'associated',
+            authors: [{ login: 'maintainer' }],
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({
+          'change-template': '$CHANGE_AUTHORS',
+          'change-authors-exclude-merge-commits': excludeMergeCommits,
+        }),
+      })
+      expect(output).toBe(
+        excludeMergeCommits
+          ? '@alice, @bob'
+          : '@alice, @bob, @maintainer, @octopus-merger, @syncer',
+      )
+    },
+  )
+
+  it('retains the PR author when all associated commits are merge commits and falls back to ghost if PR author is null', () => {
+    expect(
+      changeToString({
+        changes: [
+          {
+            type: 'pull-request',
+            pullRequest: pullRequest(1, {
+              author: { login: 'alice' },
+              mergeCommitOid: 'merge',
+            }),
+          },
+        ],
+        commits: [
+          {
+            oid: 'merge',
+            parentCount: 2,
+            associationStatus: 'associated',
+            author: { login: 'maintainer' },
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({
+          'change-template': '$CHANGE_AUTHORS',
+          'change-authors-exclude-merge-commits': true,
+        }),
+      }),
+    ).toBe('@alice')
+
+    expect(
+      changeToString({
+        changes: [
+          {
+            type: 'pull-request',
+            pullRequest: pullRequest(2, {
+              author: null,
+              mergeCommitOid: 'merge-2',
+            }),
+          },
+        ],
+        commits: [
+          {
+            oid: 'merge-2',
+            parentCount: 2,
+            associationStatus: 'associated',
+            author: { login: 'maintainer' },
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({
+          'change-template': '$CHANGE_AUTHORS',
+          'change-authors-exclude-merge-commits': true,
+        }),
+      }),
+    ).toBe('@ghost')
+  })
+
+  it('retains a maintainer who also authored a non-merge commit and keeps commits with 0, 1, or unknown parent counts', () => {
+    const pr = pullRequest(1, {
+      baseRepository: 'acme/widgets',
+      author: { login: 'alice' },
+      mergeCommitOid: 'merge',
+    })
+    expect(
+      changeToString({
+        changes: [{ type: 'pull-request', pullRequest: pr }],
+        commits: [
+          {
+            oid: 'root',
+            parentCount: 0,
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            author: { login: 'root-author' },
+          },
+          {
+            oid: 'suggestion',
+            parentCount: 1,
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            author: { login: 'maintainer' },
+          },
+          {
+            oid: 'unknown-parents',
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            author: { login: 'unknown-parent-author' },
+          },
+          {
+            oid: 'merge',
+            parentCount: 2,
+            associationStatus: 'associated',
+            authors: [{ login: 'maintainer' }, { login: 'merger-only' }],
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({
+          'change-template': '$CHANGE_AUTHORS',
+          'change-authors-exclude-merge-commits': true,
+        }),
+      }),
+    ).toBe('@alice, @maintainer, @root-author, @unknown-parent-author')
+  })
+
+  it('combines change-authors-exclude-merge-commits with change-authors-exclude-bots on grouped PRs', () => {
+    const grouped = change([
+      pullRequest(1, {
+        baseRepository: 'acme/widgets',
+        author: { login: 'alice' },
+        mergeCommitOid: 'merge-1',
+      }),
+      pullRequest(2, {
+        baseRepository: 'acme/widgets',
+        author: { login: 'robot', type: 'Bot' },
+        mergeCommitOid: 'merge-2',
+      }),
+    ])
+    expect(
+      changeToString({
+        changes: [grouped],
+        commits: [
+          {
+            oid: 'c1',
+            parentCount: 1,
+            associationStatus: 'associated',
+            associatedPullRequests: [
+              { number: 1, baseRepository: 'acme/widgets' },
+            ],
+            authors: [{ login: 'bob' }, { login: 'helper[bot]' }],
+          },
+          {
+            oid: 'merge-1',
+            parentCount: 2,
+            associationStatus: 'associated',
+            author: { login: 'maintainer' },
+          },
+          {
+            oid: 'merge-2',
+            parentCount: 2,
+            associationStatus: 'associated',
+            author: { login: 'maintainer' },
+          },
+        ],
+        serverUrl: 'https://github.com',
+        config: config({
+          'change-template': '$CHANGE_AUTHORS',
+          'change-authors-exclude-bots': true,
+          'change-authors-exclude-merge-commits': true,
+        }),
+      }),
+    ).toBe('@alice, [@robot[bot]](https://github.com/apps/robot), @bob')
+  })
+
+  it('retains direct merge commit authors when include-commits renders standalone commits', () => {
+    expect(
+      changeToString({
+        changes: [
+          {
+            type: 'commit',
+            commit: {
+              oid: 'direct-merge',
+              parentCount: 2,
+              associationStatus: 'unassociated',
+              author: { login: 'maintainer' },
+              message: 'Merge branch release',
+            },
+          },
+        ],
+        commits: [],
+        serverUrl: 'https://github.com',
+        config: config({
+          'include-commits': true,
+          'commit-template': '$CHANGE_AUTHORS',
+          'change-authors-exclude-merge-commits': true,
+        }),
+      }),
+    ).toBe('@maintainer')
+  })
+
   it('escapes the merged title', () => {
     const merged = change([pullRequest(1), pullRequest(2)], 'Bump _lib_ to 2.0')
 

@@ -72,6 +72,9 @@ const normalizeCommit = (commit: RestCommit): Commit => {
       : {}),
     ...(committedAt ? { committedAt } : {}),
     ...(commit.commit?.message ? { message: commit.commit.message } : {}),
+    ...(Array.isArray(commit.parents)
+      ? { parentCount: commit.parents.length }
+      : {}),
     ...(login || name || email
       ? {
           author: {

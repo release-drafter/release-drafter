@@ -17,6 +17,7 @@ export type ForgeConformanceFixture = {
   commitishCases: ReadonlyArray<{ commitish: string; expected: string }>
   findChanges: Omit<FindChangesRequest, 'repository'> & {
     expectedCommitOids: ReadonlyArray<string>
+    expectedCommitParentCounts?: Readonly<Record<string, number>>
     expectedPullRequests: ReadonlyArray<Partial<PullRequest>>
     expectedNewContributorLogins: ReadonlyArray<string>
   }
@@ -79,6 +80,7 @@ export const defineForgeAdapterConformance = ({
     it('finds complete normalized changes', async () => {
       const {
         expectedCommitOids,
+        expectedCommitParentCounts,
         expectedPullRequests,
         expectedNewContributorLogins,
         ...request
@@ -89,6 +91,13 @@ export const defineForgeAdapterConformance = ({
         expect.arrayContaining([...expectedCommitOids]),
       )
       expect(changes.commits).toHaveLength(expectedCommitOids.length)
+      for (const [oid, parentCount] of Object.entries(
+        expectedCommitParentCounts ?? {},
+      )) {
+        expect(changes.commits.find((commit) => commit.oid === oid)).toEqual(
+          expect.objectContaining({ oid, parentCount }),
+        )
+      }
       for (const pullRequest of expectedPullRequests) {
         const expectedAuthor = expect.objectContaining(pullRequest.author ?? {})
         const expected = {

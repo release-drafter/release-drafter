@@ -1514,6 +1514,51 @@ describe('GitHub-compatible REST mechanics', () => {
         .map((url) => url.searchParams.get('poster')),
     ).toEqual(['new-user'])
   })
+
+  it('populates parentCount from commit parents when present', async () => {
+    const fetch = routeFetch((url) => {
+      if (url.pathname.includes('/compare/')) {
+        return json({
+          total_commits: 4,
+          commits: [
+            { ...commit('root', '2026-01-01T00:00:00Z', 'alice'), parents: [] },
+            {
+              ...commit('single', '2026-01-02T00:00:00Z', 'alice'),
+              parents: [{ sha: 'root' }],
+            },
+            {
+              ...commit('merge', '2026-01-03T00:00:00Z', 'maintainer'),
+              parents: [{ sha: 'single' }, { sha: 'branch' }],
+            },
+            {
+              ...commit('unknown', '2026-01-04T00:00:00Z', 'bob'),
+              parents: null,
+            },
+          ],
+        })
+      }
+      if (
+        url.pathname.includes('/commits/') &&
+        url.pathname.endsWith('/pull')
+      ) {
+        return json({ message: 'not found' }, { status: 404 })
+      }
+      throw new Error(`Unexpected ${url.href}`)
+    })
+
+    const result = await createAdapter(fetch).findChanges(request())
+    const byOid = new Map(
+      result.commits.map((entry) => [entry.oid, entry.parentCount]),
+    )
+    expect(byOid.get('root')).toBe(0)
+    expect(byOid.get('single')).toBe(1)
+    expect(byOid.get('merge')).toBe(2)
+    expect(byOid.get('unknown')).toBeUndefined()
+    expect(
+      'parentCount' in
+        (result.commits.find((entry) => entry.oid === 'unknown') ?? {}),
+    ).toBe(false)
+  })
 })
 
 describe('bounded request helpers', () => {

@@ -96,6 +96,9 @@ const normalizeCommit = (
       ? { message: commit.message ?? commit.title }
       : {}),
     ...(committedAt ? { committedAt } : {}),
+    ...(Array.isArray(commit.parent_ids)
+      ? { parentCount: commit.parent_ids.length }
+      : {}),
     ...(commit.author_name || commit.author_email
       ? {
           author: {
