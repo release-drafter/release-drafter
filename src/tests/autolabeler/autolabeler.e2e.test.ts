@@ -1,5 +1,5 @@
 import nock from 'nock'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { context } from '#gh-actions/common/context.ts'
 import { runAutolabeler } from '#tests/helpers/index.ts'
 import {
@@ -541,5 +541,179 @@ describe('autolabeler e2e', async () => {
     expect(mocks.config).not.toHaveBeenCalled()
     expect(mocks.postPrLabelsBody).not.toHaveBeenCalled()
     expect(mocks.core.setOutput).not.toHaveBeenCalled()
+  })
+
+  describe('pr-number', () => {
+    const nockGetPullRequest = (
+      number: number,
+      pullRequest: {
+        head: { ref: string }
+        title: string
+        body: string | null
+      },
+    ) =>
+      nock('https://api.github.com')
+        .get(`/repos/release-drafter/release-drafter/pulls/${number}`)
+        .reply(200, { number, ...pullRequest })
+
+    const setEventContext = (eventName: string, ref = 'refs/heads/main') => {
+      vi.stubEnv('GITHUB_EVENT_NAME', eventName)
+      vi.stubEnv('GITHUB_REPOSITORY', 'release-drafter/release-drafter')
+      vi.stubEnv('GITHUB_REF', ref)
+      vi.stubEnv('GITHUB_EVENT_PATH', '')
+      context.hydrate(process.env)
+    }
+
+    it('labels a pull request on workflow_run using fetched metadata, files, and label sync', async () => {
+      setEventContext('workflow_run')
+      await mockInput('pr-number', '42')
+      mocks.config.mockReturnValue('config-autolabeler-sync-files')
+
+      const prScope = nockGetPullRequest(42, {
+        head: { ref: 'feature/docs' },
+        title: 'docs: add workflow_run example',
+        body: 'Updates README',
+      })
+      const filesScope = nockGetPrFiles({
+        pr: { owner: 'release-drafter', repo: 'release-drafter', number: 42 },
+        filenames: ['README.md'],
+      })
+      const labelsScope = nock('https://api.github.com')
+        .get('/repos/release-drafter/release-drafter/issues/42/labels')
+        .query({ per_page: 100 })
+        .reply(200, [{ name: 'patch' }, { name: 'external' }])
+      const postScope = nockPostPrLabels({
+        pr: { owner: 'release-drafter', repo: 'release-drafter', number: 42 },
+      })
+      const removeScope = nock('https://api.github.com')
+        .delete('/repos/release-drafter/release-drafter/issues/42/labels/patch')
+        .reply(200, [])
+
+      await runAutolabeler()
+
+      expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      expect(mocks.postPrLabelsBody).toHaveBeenCalledExactlyOnceWith({
+        labels: ['documentation'],
+      })
+      expect(mocks.core.setOutput).toHaveBeenCalledWith('number', '42')
+      expect(mocks.core.setOutput).toHaveBeenCalledWith(
+        'labels',
+        'documentation',
+      )
+      expect(
+        [prScope, filesScope, labelsScope, postScope, removeScope].every(
+          (scope) => scope.isDone(),
+        ),
+      ).toBe(true)
+    })
+
+    it('labels a pull request on workflow_dispatch matching branch, title, and null body', async () => {
+      setEventContext('workflow_dispatch', 'refs/heads/release')
+      await mockInput('pr-number', '99')
+      mocks.config.mockReturnValue('config-autolabeler')
+
+      const prScope = nockGetPullRequest(99, {
+        head: { ref: 'fix/null-body' },
+        title: 'Handle null body',
+        body: null,
+      })
+      const filesScope = nockGetPrFiles({
+        pr: { owner: 'release-drafter', repo: 'release-drafter', number: 99 },
+        filenames: ['src/index.ts'],
+      })
+      const postScope = nockPostPrLabels({
+        pr: { owner: 'release-drafter', repo: 'release-drafter', number: 99 },
+      })
+
+      await runAutolabeler()
+
+      expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      expect(mocks.postPrLabelsBody).toHaveBeenCalledExactlyOnceWith({
+        labels: ['bug'],
+      })
+      expect(mocks.core.setOutput).toHaveBeenCalledWith('number', '99')
+      expect(mocks.core.setOutput).toHaveBeenCalledWith('labels', 'bug')
+      expect(
+        [prScope, filesScope, postScope].every((scope) => scope.isDone()),
+      ).toBe(true)
+    })
+
+    it('takes precedence over the event payload on pull_request events', async () => {
+      await mockContext('pull_request-synchronize')
+      await mockInput('pr-number', '2000')
+      mocks.config.mockReturnValue('config-autolabeler')
+
+      const prScope = nockGetPullRequest(2000, {
+        head: { ref: 'feature/explicit-pr' },
+        title: 'Add explicit PR support',
+        body: 'Tracks JIRA-1234',
+      })
+      const filesScope = nockGetPrFiles({
+        pr: { owner: 'release-drafter', repo: 'release-drafter', number: 2000 },
+        filenames: ['src/index.ts'],
+      })
+      const postScope = nockPostPrLabels({
+        pr: { owner: 'release-drafter', repo: 'release-drafter', number: 2000 },
+      })
+
+      await runAutolabeler()
+
+      expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      expect(mocks.postPrLabelsBody).toHaveBeenCalledExactlyOnceWith({
+        labels: ['enhancement'],
+      })
+      expect(mocks.core.setOutput).toHaveBeenCalledWith('number', '2000')
+      expect(mocks.core.setOutput).toHaveBeenCalledWith('labels', 'enhancement')
+      expect(
+        [prScope, filesScope, postScope].every((scope) => scope.isDone()),
+      ).toBe(true)
+    })
+
+    it.each(['0', '-5', '1.5', 'abc', '01', '+42'])(
+      'fails cleanly for invalid pr-number input %j without loading config',
+      async (invalidPrNumber) => {
+        setEventContext('workflow_run')
+        await mockInput('pr-number', invalidPrNumber)
+        mocks.config.mockReturnValue('config-autolabeler')
+
+        await runAutolabeler()
+
+        expect(mocks.core.setFailed).toHaveBeenCalledOnce()
+        expect(mocks.config).not.toHaveBeenCalled()
+        expect(mocks.postPrLabelsBody).not.toHaveBeenCalled()
+        expect(mocks.core.setOutput).not.toHaveBeenCalled()
+      },
+    )
+
+    it('fails cleanly when the specified pull request is not found (404)', async () => {
+      setEventContext('workflow_run')
+      await mockInput('pr-number', '99999')
+      mocks.config.mockReturnValue('config-autolabeler')
+
+      const prScope = nock('https://api.github.com')
+        .get('/repos/release-drafter/release-drafter/pulls/99999')
+        .reply(404, { message: 'Not Found' })
+
+      await runAutolabeler()
+
+      expect(mocks.core.setFailed).toHaveBeenCalledWith('Not Found')
+      expect(mocks.postPrLabelsBody).not.toHaveBeenCalled()
+      expect(mocks.core.setOutput).not.toHaveBeenCalled()
+      expect(prScope.isDone()).toBe(true)
+    })
+
+    it('treats empty pr-number as omitted and rejects unsupported events', async () => {
+      setEventContext('workflow_run')
+      vi.stubEnv('INPUT_PR-NUMBER', '   ')
+      mocks.config.mockReturnValue('config-autolabeler')
+
+      await runAutolabeler()
+
+      expect(mocks.core.setFailed).toHaveBeenCalledWith(
+        "Event type is wrong. Expected 'pull_request' or 'pull_request_target', received 'workflow_run'",
+      )
+      expect(mocks.config).not.toHaveBeenCalled()
+      expect(mocks.core.setOutput).not.toHaveBeenCalled()
+    })
   })
 })

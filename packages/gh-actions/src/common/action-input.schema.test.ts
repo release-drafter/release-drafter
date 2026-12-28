@@ -87,6 +87,61 @@ describe('action input schemas', () => {
     ).toThrow(TraversalError)
   })
 
+  it('parses valid positive integer pr-number inputs and rejects invalid values', () => {
+    expect(
+      autolabelerActionInputSchema.assert({ token: 'ghs_test' })['pr-number'],
+    ).toBeUndefined()
+
+    for (const [input, expected] of [
+      ['1', 1],
+      ['42', 42],
+      ['1475', 1475],
+      [String(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER],
+      [1, 1],
+      [42, 42],
+      [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+    ] as const) {
+      expect(
+        autolabelerActionInputSchema.assert({
+          token: 'ghs_test',
+          'pr-number': input,
+        })['pr-number'],
+      ).toBe(expected)
+    }
+
+    for (const invalid of [
+      '',
+      ' ',
+      '0',
+      '-1',
+      '-0',
+      '01',
+      '+1',
+      '1.0',
+      '1.5',
+      '1e2',
+      '42abc',
+      'abc',
+      ' 42 ',
+      String(Number.MAX_SAFE_INTEGER + 1),
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+      true,
+      null,
+    ]) {
+      expect(() =>
+        autolabelerActionInputSchema.assert({
+          token: 'ghs_test',
+          'pr-number': invalid,
+        }),
+      ).toThrow(TraversalError)
+    }
+  })
+
   it('throws TraversalError with guidance when token is empty', () => {
     for (const schema of [
       drafterActionInputSchema,

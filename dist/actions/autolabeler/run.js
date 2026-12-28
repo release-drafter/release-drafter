@@ -1,4 +1,4 @@
-import { $ as failsWith, A as stringToRegex, Ct as transformedInApply, E as union70lvwf156dqqyApply, G as checkInput, Ht as setFailed, N as intersectionovbqhc0t5nbksAllows, O as union70lvwf156dqqyTransform, P as intersection5et56k08qt8isAllows, R as unionmzsp1a11bklzeAllows, T as union70lvwf156dqqyAllows, Tt as createPathMatcher, U as checkFacts, V as applyNodeErrors, Vt as info, X as failsIn, _ as writeActionOutputs, b as sharedActionInputDefinition, c as getGitHubOctokit, dt as copyOf, et as freeze, g as parseActionInputs, gt as missingTextOf, h as defineActionInputNames, i as actionLogger, j as create1qlp00v14uo0jp, kt as formatErrorMessage, l as getRepository, m as context, mt as keepOwn, pt as failsVal, q as describeShape, s as getGitHubGraphql, st as Traversal, t as composeConfigGet, tt as siteOf, v as actionBooleanSchema, vt as runtimeConfig, wt as transformsValid, x as intersectionva77sf1b4nkweAllows, yt as setOwnValue } from "../../chunks/config.js";
+import { A as union70lvwf156dqqyApply, At as createPathMatcher, C as union1m1vc7z0yvd7npAllows, Ct as runtimeConfig, F as create1qlp00v14uo0jp, J as checkFacts, K as applyNodeErrors, Kt as info, M as union70lvwf156dqqyTransform, Ot as transformedInApply, P as stringToRegex, Pt as formatErrorMessage, Q as describeShape, R as intersectionovbqhc0t5nbksAllows, S as intersectionva77sf1b4nkweAllows, T as union1m1vc7z0yvd7npTransform, U as unionmzsp1a11bklzeAllows, X as checkInput, _ as writeActionOutputs, at as freeze, b as actionPositiveIntegerSchema, c as getGitHubOctokit, ft as Traversal, g as parseActionInputs, gt as copyOf, h as defineActionInputNames, i as actionLogger, it as failsWith, k as union70lvwf156dqqyAllows, kt as transformsValid, l as getRepository, m as context, ot as siteOf, qt as setFailed, s as getGitHubGraphql, t as composeConfigGet, tt as failsIn, v as actionBooleanSchema, vt as failsVal, w as union1m1vc7z0yvd7npApply, wt as setOwnValue, x as sharedActionInputDefinition, xt as missingTextOf, yt as keepOwn, z as intersection5et56k08qt8isAllows } from "../../chunks/config.js";
 import { t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
 import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py7g121k28i9p.js";
 // \0~arktype/intersectionqfrh040nqlhnm
@@ -91,35 +91,48 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		labels: [...labels],
 		matches
 	};
-}, intersection14wtwqx0u9zzlqR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersection14wtwqx0u9zzlqApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection14wtwqx0u9zzlqR2.m)) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optional1fwzlle1rytr73Apply = (data, ctx) => {
+}, intersectionzpibuv1el65r9R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersectionzpibuv1el65r9Apply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersectionzpibuv1el65r9R2.m)) && optional1fwzlle1rytr73Apply(data, ctx) && optional17ol5850yqvplvApply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optional1fwzlle1rytr73Apply = (data, ctx) => {
 	if ("dry-run" in data) {
 		if (ctx.path.push("dry-run"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
 		else if (!union70lvwf156dqqyApply(data["dry-run"], ctx)) return ctx.path.pop(), !1;
 		ctx.path.pop();
 	}
 	return !0;
-}, intersection14wtwqx0u9zzlq = [
-	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"])),
-	intersection14wtwqx0u9zzlqApply,
+}, optional17ol5850yqvplvApply = (data, ctx) => {
+	if ("pr-number" in data) {
+		if (ctx.path.push("pr-number"), transformsValid(ctx) && union1m1vc7z0yvd7npAllows(data["pr-number"], ctx)) transformedInApply(ctx, union1m1vc7z0yvd7npTransform(data["pr-number"], ctx));
+		else if (!union1m1vc7z0yvd7npApply(data["pr-number"], ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
+}, intersectionzpibuv1el65r9 = [
+	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"]) || "pr-number" in data && !union1m1vc7z0yvd7npAllows(data["pr-number"])),
+	intersectionzpibuv1el65r9Apply,
 	(data, ctx) => {
 		let errN = ctx.errN, out = data, value0 = data["dry-run"], transformed0 = value0;
-		return "dry-run" in data && (ctx.path.push("dry-run"), transformed0 = union70lvwf156dqqyTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = copyOf(data), setOwnValue(out, "dry-run", transformed0)), ctx.errN > errN || ("config-name" in data || (out === data && (out = copyOf(data)), out["config-name"] = "release-drafter.yml"), ctx.errN > errN) ? data : (out !== data && keepOwn(out, data, "config-name", "token", "dry-run"), out);
+		"dry-run" in data && (ctx.path.push("dry-run"), transformed0 = union70lvwf156dqqyTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = copyOf(data), setOwnValue(out, "dry-run", transformed0));
+		let value1 = data["pr-number"], transformed1 = value1;
+		return "pr-number" in data && (ctx.path.push("pr-number"), transformed1 = union1m1vc7z0yvd7npTransform(value1, ctx), ctx.path.pop()), Object.is(transformed1, value1) || (out === data && (out = copyOf(data)), setOwnValue(out, "pr-number", transformed1)), ctx.errN > errN || ("config-name" in data || (out === data && (out = copyOf(data)), out["config-name"] = "release-drafter.yml"), ctx.errN > errN) ? data : (out !== data && keepOwn(out, data, "config-name", "token", "dry-run", "pr-number"), out);
 	}
-], intersection14wtwqx0u9zzlqNode = freeze({
+], intersectionzpibuv1el65r9Node = freeze({
 	tfs: !0,
-	tApply: intersection14wtwqx0u9zzlq[1],
-	tTransform: intersection14wtwqx0u9zzlq[2],
-	allows: intersection14wtwqx0u9zzlq[0]
+	tApply: intersectionzpibuv1el65r9[1],
+	tTransform: intersectionzpibuv1el65r9[2],
+	allows: intersectionzpibuv1el65r9[0]
 }), created0 = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersection14wtwqx0u9zzlqNode), actionInputSchema = ((p0, p1) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition, actionBooleanSchema), actionInputNames = defineActionInputNames()([
+}, intersectionzpibuv1el65r9Node), actionInputSchema = ((p0, p1, p2) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition, actionBooleanSchema, actionPositiveIntegerSchema), actionInputNames = defineActionInputNames()([
 	"token",
 	"config-name",
-	"dry-run"
-]), actionOutputNames = ["number", "labels"], getConfig = async (configName, token) => {
-	let { config, contexts } = await composeConfigGet(configName, context, token);
+	"dry-run",
+	"pr-number"
+]), actionOutputNames = ["number", "labels"], getConfig = async (configName, token, options) => {
+	let currentContext = options && "ref" in options ? {
+		repo: context.repo,
+		ref: options.ref
+	} : context, { config, contexts } = await composeConfigGet(configName, currentContext, token);
 	if (contexts.length > 1) info(`Config was fetched from ${contexts.length} different contexts.`);
 	else if (contexts.length === 1) {
 		let source = contexts[0];
@@ -129,18 +142,40 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		config: configSchema.assert(config),
 		logger: actionLogger
 	});
+}, resolvePullRequest = async (octokit, explicitPrNumber) => {
+	if (explicitPrNumber !== void 0) {
+		let { data: pullRequest } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+			...context.repo,
+			pull_number: explicitPrNumber
+		});
+		return {
+			number: explicitPrNumber,
+			branch: pullRequest.head.ref,
+			title: pullRequest.title,
+			body: pullRequest.body ?? null
+		};
+	}
+	let payload = context.payload;
+	return {
+		number: payload.number,
+		branch: payload.pull_request.head.ref,
+		title: payload.pull_request.title,
+		body: payload.pull_request.body
+	};
 };
 // packages/gh-actions/src/autolabeler/run.ts
 await async function() {
 	try {
 		let input = parseActionInputs(actionInputNames, actionInputSchema);
-		if (info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`), context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
-		let config = await getConfig(input["config-name"], input.token), octokit = getGitHubOctokit(input.token), payload = context.payload, needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+		info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`);
+		let explicitPrNumber = input["pr-number"];
+		if (explicitPrNumber === void 0 && context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
+		let configOptions = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? { ref: void 0 } : void 0, config = await getConfig(input["config-name"], input.token, configOptions), octokit = getGitHubOctokit(input.token), pullRequest = await resolvePullRequest(octokit, explicitPrNumber), needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
 			repository: getRepository(),
-			number: payload.number
+			number: pullRequest.number
 		}) : Promise.resolve([]), config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 			...context.repo,
-			issue_number: payload.number,
+			issue_number: pullRequest.number,
 			per_page: 100
 		}) : Promise.resolve([])]);
 		if (filesResult.status === "rejected") throw filesResult.reason;
@@ -149,9 +184,9 @@ await async function() {
 			config,
 			pullRequest: {
 				files,
-				branch: payload.pull_request.head.ref,
-				title: payload.pull_request.title,
-				body: payload.pull_request.body
+				branch: pullRequest.branch,
+				title: pullRequest.title,
+				body: pullRequest.body
 			}
 		});
 		for (let match of result.matches) info(`Found label for ${match.matcher}: '${match.label}'`);
@@ -160,18 +195,18 @@ await async function() {
 			let managedLabels = new Set(config.autolabeler.flatMap((rule) => rule.labels.map((label) => label.toLowerCase()))), selectedLabels = new Set(result.labels.map((label) => label.toLowerCase()));
 			for (let { name } of currentLabels) managedLabels.has(name.toLowerCase()) && !selectedLabels.has(name.toLowerCase()) && labelsToRemove.push(name);
 		}
-		result.labels.length > 0 && (input["dry-run"] ? info(`[dry-run] Would add labels [${result.labels.join(", ")}] to PR #${payload.number}`) : await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
+		result.labels.length > 0 && (input["dry-run"] ? info(`[dry-run] Would add labels [${result.labels.join(", ")}] to PR #${pullRequest.number}`) : await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
 			...context.repo,
-			issue_number: payload.number,
+			issue_number: pullRequest.number,
 			labels: result.labels
 		}));
-		for (let name of labelsToRemove) input["dry-run"] ? info(`[dry-run] Would remove label '${name}' from PR #${payload.number}`) : (await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
+		for (let name of labelsToRemove) input["dry-run"] ? info(`[dry-run] Would remove label '${name}' from PR #${pullRequest.number}`) : (await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}", {
 			...context.repo,
-			issue_number: payload.number,
+			issue_number: pullRequest.number,
 			name
-		}), info(`Removed label '${name}' from PR #${payload.number}`));
+		}), info(`Removed label '${name}' from PR #${pullRequest.number}`));
 		writeActionOutputs(actionOutputNames, {
-			number: payload.number.toString(),
+			number: pullRequest.number.toString(),
 			labels: result.labels.length > 0 ? result.labels.join(",") : void 0
 		});
 	} catch (error) {

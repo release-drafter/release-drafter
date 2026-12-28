@@ -183,6 +183,12 @@ const autolabelerInputs = defineActionInputs<AutolabelerActionInput>()({
     required: false,
     default: '',
   },
+  'pr-number': {
+    description:
+      'Pull request number to label. Fetches the pull request from GitHub instead of reading the event payload, allowing use on events such as `workflow_run` and `workflow_dispatch`.\n',
+    required: false,
+    default: '',
+  },
 })
 
 const autolabelerOutputs = {

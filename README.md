@@ -995,6 +995,97 @@ In this example, a matching documentation rule adds both `chore` and
 while keeping any documentation labels already selected. A pull request that
 matches none of the ordinary rules receives `needs-triage` and `uncategorized`.
 
+### Autolabeler inputs
+
+| Input         | Description                                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`       | Access token for GitHub API requests. Default: `${{ github.token }}`.                                                                                                           |
+| `config-name` | Autolabeler configuration target. A relative path starts in the repository's `.github` directory. Default: `release-drafter.yml`.                                               |
+| `dry-run`     | Prevents label updates. The action logs the labels that it would add or remove. Default: `false`.                                                                               |
+| `pr-number`   | Pull request number to label. Fetches the pull request from GitHub instead of reading the event payload, allowing use on events such as `workflow_run` and `workflow_dispatch`. |
+
+When `pr-number` is provided, it must be a positive integer. Autolabeler fetches
+the pull request from GitHub and uses that pull request even if the workflow
+also has a `pull_request` event payload. Configuration is loaded from the
+trusted workflow ref (or the repository's default branch when the workflow ref
+is a pull request ref), never from an untrusted pull request head.
+
+### Labeling fork pull requests with `workflow_run`
+
+To label pull requests from forks without using `pull_request_target`, split
+labeling into two workflows: an unprivileged `pull_request` workflow that
+uploads the pull request number as an artifact, and a `workflow_run` workflow on
+the default branch that validates the artifact and passes `pr-number` to
+Autolabeler.
+
+```yaml
+# .github/workflows/autolabeler-pr-number.yml
+name: Save PR Number
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  save_pr_number:
+    runs-on: ubuntu-slim
+    steps:
+      - name: Write PR number
+        run: printf '%s\n' '${{ github.event.pull_request.number }}' > pr_number.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pr-number
+          path: pr_number.txt
+          retention-days: 1
+```
+
+```yaml
+# .github/workflows/autolabeler-apply.yml
+name: Apply PR Labels
+
+on:
+  workflow_run:
+    workflows: ['Save PR Number']
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  auto_label:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pr-number
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Read PR number
+        id: pr-number
+        run: |
+          pr_number="$(tr -d '[:space:]' < pr_number.txt)"
+          if [[ ! "$pr_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid PR number" >&2
+            exit 1
+          fi
+          printf 'pr_number=%s\n' "$pr_number" >> "$GITHUB_OUTPUT"
+      - uses: release-drafter/release-drafter/autolabeler@v8
+        with:
+          pr-number: ${{ steps.pr-number.outputs.pr_number }}
+```
+
+You can also pass `pr-number` in a `workflow_dispatch` workflow to label a pull
+request manually.
+
 ## Prerelease workflow
 
 Release Drafter supports prerelease workflows. A typical sequence is:
