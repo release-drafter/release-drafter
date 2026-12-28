@@ -414,6 +414,8 @@ export interface DraftReleaseResult {
   releasePayload: ReleasePayload
   /** Unique, sorted labels matched by configuration conditions on included pull requests. */
   labels: string[]
+  /** Unique, sorted numbers of included merged pull requests. */
+  pullRequests: number[]
 }
 
 export interface DraftReleaseOptions {

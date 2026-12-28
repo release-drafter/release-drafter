@@ -34,4 +34,5 @@ export const actionOutputNames = [
   'patch_version',
   'body',
   'labels',
+  'pull_requests',
 ] as const

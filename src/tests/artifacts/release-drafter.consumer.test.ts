@@ -269,6 +269,9 @@ describe(
       const invoke: (
         options: DraftReleaseOptions,
       ) => Promise<DraftReleaseResult> = draftRelease
+      const assertPullRequests = (result: DraftReleaseResult): number[] =>
+        result.pullRequests
+      void assertPullRequests
       declare const adapter: ForgeAdapter
       declare const logger: Logger
       const injectable = { adapter, logger } satisfies Partial<DraftReleaseOptions>
@@ -495,7 +498,8 @@ describe(
       if (
         result.plan.action !== 'dry-run' ||
         result.releasePayload.tag !== 'v1.0.1' ||
-        result.releasePayload.body !== ${JSON.stringify('\\<!-- hidden -->\n\n```md\n<!-- example -->\n```')}
+        result.releasePayload.body !== ${JSON.stringify('\\<!-- hidden -->\n\n```md\n<!-- example -->\n```')} ||
+        JSON.stringify(result.pullRequests) !== '[42]'
       ) {
         throw new Error(JSON.stringify(result))
       }

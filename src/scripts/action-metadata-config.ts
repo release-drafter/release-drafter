@@ -135,6 +135,10 @@ const drafterOutputs = {
     description:
       'A JSON array of unique, sorted labels matched by configuration conditions on included merged pull requests. Empty results are [].',
   },
+  pull_requests: {
+    description:
+      'A JSON array of unique, sorted numbers of included merged pull requests. Empty results are [].',
+  },
   html_url: {
     description: 'The URL for viewing the release.',
   },

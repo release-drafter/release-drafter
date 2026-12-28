@@ -36,9 +36,13 @@ export type BuildReleasePayloadParams = {
   repository: Repository
 }
 
-export const buildReleasePayloadWithLabels = async (
+export const buildReleasePayloadWithMetadata = async (
   params: BuildReleasePayloadParams & { targetCommitish?: string },
-): Promise<{ releasePayload: ReleasePayload; labels: string[] }> => {
+): Promise<{
+  releasePayload: ReleasePayload
+  labels: string[]
+  pullRequests: number[]
+}> => {
   const {
     adapter,
     commits,
@@ -192,10 +196,20 @@ export const buildReleasePayloadWithLabels = async (
     ),
   ].sort()
 
-  return { releasePayload, labels }
+  const includedPullRequests = [
+    ...new Set(
+      changes.flatMap((change) => {
+        if (change.type !== 'pull-request') return []
+        const evaluation = evaluations.get(change)
+        return evaluation?.included ? [change.pullRequest.number] : []
+      }),
+    ),
+  ].sort((first, second) => first - second)
+
+  return { releasePayload, labels, pullRequests: includedPullRequests }
 }
 
 export const buildReleasePayload = async (
   params: BuildReleasePayloadParams,
 ): Promise<ReleasePayload> =>
-  (await buildReleasePayloadWithLabels(params)).releasePayload
+  (await buildReleasePayloadWithMetadata(params)).releasePayload

@@ -8,6 +8,7 @@ export const setActionOutput = ({
   release,
   releasePayload,
   labels,
+  pullRequests,
 }: DraftReleaseResult): void => {
   core.info('Set action outputs...')
   const outputName = release?.name ?? releasePayload.name
@@ -28,6 +29,7 @@ export const setActionOutput = ({
     patch_version: releasePayload.patchVersion || undefined,
     body: releasePayload.body,
     labels: JSON.stringify(labels),
+    pull_requests: JSON.stringify(pullRequests),
   })
   core.info('Outputs set!')
 }

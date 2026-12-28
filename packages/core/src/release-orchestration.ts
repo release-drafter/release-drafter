@@ -3,7 +3,7 @@ import { coerce, normalizeRange, satisfies } from 'verkit'
 import { stripBranchRefPrefix, stripTagPrefix } from './adapter-utils.ts'
 import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
-import { buildReleasePayloadWithLabels } from './release/build-release-payload.ts'
+import { buildReleasePayloadWithMetadata } from './release/build-release-payload.ts'
 import type {
   DraftReleaseResult,
   ParsedConfig,
@@ -358,7 +358,11 @@ export const draftRelease = async (params: {
       )
     }
   }
-  const { releasePayload, labels } = await buildReleasePayloadWithLabels({
+  const {
+    releasePayload,
+    labels,
+    pullRequests: includedPullRequests,
+  } = await buildReleasePayloadWithMetadata({
     adapter,
     commits,
     config,
@@ -410,5 +414,11 @@ export const draftRelease = async (params: {
       }
     }
   }
-  return { plan, release, releasePayload: finalReleasePayload, labels }
+  return {
+    plan,
+    release,
+    releasePayload: finalReleasePayload,
+    labels,
+    pullRequests: includedPullRequests,
+  }
 }

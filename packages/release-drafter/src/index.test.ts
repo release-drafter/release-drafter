@@ -114,6 +114,7 @@ const options: DraftReleaseOptions = {
 
 const result: DraftReleaseResult = {
   labels: ['api/user'],
+  pullRequests: [2, 10],
   plan: { action: 'dry-run', releasePayload: payload },
   releasePayload: payload,
 }
@@ -177,6 +178,7 @@ describe('draftRelease', () => {
     >()
     expectTypeOf(options.adapter).toEqualTypeOf<ForgeAdapter>()
     expectTypeOf(result.releasePayload).toEqualTypeOf<ReleasePayload>()
+    expectTypeOf(result.pullRequests).toEqualTypeOf<number[]>()
   })
 })
 

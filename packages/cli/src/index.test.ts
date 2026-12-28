@@ -51,6 +51,7 @@ const createResult = (): DraftReleaseResult => ({
   },
   releasePayload: payload,
   labels: [],
+  pullRequests: [],
 })
 
 const capture = () => {
@@ -1031,14 +1032,19 @@ describe('output and release result mapping', () => {
   })
 
   it.each([
-    { action: 'create' as const, labels: [] },
-    { action: 'update' as const, labels: ['api/user', 'comma,quote"'] },
-    { action: 'dry-run' as const, labels: ['api/user'] },
+    { action: 'create' as const, labels: [], pullRequests: [] },
+    {
+      action: 'update' as const,
+      labels: ['api/user', 'comma,quote"'],
+      pullRequests: [2, 10],
+    },
+    { action: 'dry-run' as const, labels: ['api/user'], pullRequests: [42] },
   ])(
-    'includes labels as an array in $action JSON output',
-    async ({ action, labels }) => {
+    'includes labels and pull_requests arrays in $action JSON output',
+    async ({ action, labels, pullRequests }) => {
       const draftResult = createResult()
       draftResult.labels = labels
+      draftResult.pullRequests = pullRequests
       draftResult.plan =
         action === 'update'
           ? {
@@ -1049,7 +1055,11 @@ describe('output and release result mapping', () => {
           : { action, releasePayload: payload }
       const result = await invoke(['acme/widgets', '--json'], { draftResult })
       expect(result.code).toBe(0)
-      expect(JSON.parse(result.stdout.text())).toMatchObject({ action, labels })
+      expect(JSON.parse(result.stdout.text())).toMatchObject({
+        action,
+        labels,
+        pull_requests: pullRequests,
+      })
     },
   )
 
@@ -1094,6 +1104,7 @@ describe('output and release result mapping', () => {
         },
         releasePayload: payload,
         labels: [],
+        pullRequests: [],
       },
     })
 
@@ -1134,6 +1145,7 @@ describe('output and release result mapping', () => {
           release: actualRelease,
           releasePayload: payload,
           labels: [],
+          pullRequests: [],
         },
       })
 
@@ -1192,6 +1204,7 @@ describe('output and release result mapping', () => {
         plan: { action: 'dry-run' as const, releasePayload: payload },
         releasePayload: payload,
         labels: [],
+        pullRequests: [],
       },
       expected: undefined,
     },
