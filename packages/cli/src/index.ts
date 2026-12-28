@@ -559,6 +559,7 @@ const resultDocument = (result: DraftReleaseResult) => {
     dry_run: dryRun,
     body: payload.body,
     labels: result.labels,
+    pull_requests: result.pullRequests,
   }
 }
 

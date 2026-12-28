@@ -749,7 +749,7 @@ describe('draftRelease', () => {
         newContributorLogins: new Set<string>(),
         pullRequests: [
           {
-            number: 1,
+            number: 10,
             title: 'feat: user',
             labels: ['included', 'api/user', 'shared', ''],
             changedFiles: ['src/user.ts'],
@@ -787,16 +787,100 @@ describe('draftRelease', () => {
       })
       expect(result.plan.action).toBe(action)
       expect(result.labels).toEqual(['included', 'ready'])
+      expect(result.pullRequests).toEqual([2, 10])
       expect(result.releasePayload).not.toHaveProperty('labels')
+      expect(result.releasePayload).not.toHaveProperty('pullRequests')
     },
   )
 
+  it('returns unique, numerically sorted included pull request numbers across uncategorized and grouped PRs while omitting excluded PRs and direct commits', async () => {
+    const forge = adapter({
+      draftReleases: true,
+      releases: [release({ tagName: 'v1.0.0' })],
+    })
+    vi.mocked(forge.findChanges).mockResolvedValue({
+      commits: [
+        {
+          oid: 'deadbeef1234567',
+          message: 'chore: direct commit',
+          associationStatus: 'unassociated',
+        },
+      ],
+      newContributorLogins: new Set<string>(),
+      pullRequests: [
+        {
+          number: 20,
+          title: 'chore(deps): bump foo from 1.0.0 to 1.1.0',
+          baseRepository: 'release-drafter/release-drafter',
+        },
+        {
+          number: 12,
+          title: 'chore(deps): bump foo from 1.1.0 to 1.2.0',
+          baseRepository: 'release-drafter/release-drafter',
+        },
+        {
+          number: 2,
+          title: 'uncategorized change',
+          baseRepository: 'release-drafter/release-drafter',
+        },
+        {
+          number: 2,
+          title: 'duplicate PR number from synthetic adapter entry',
+          baseRepository: 'other/repo',
+        },
+        {
+          number: 99,
+          title: 'excluded change',
+          labels: ['skip-changelog'],
+          baseRepository: 'release-drafter/release-drafter',
+        },
+      ],
+    })
+    const config = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        template: 'Release $RESOLVED_VERSION',
+        'include-commits': true,
+        'group-changes': [
+          {
+            pattern:
+              '/^chore\\(deps\\): bump (?<group>\\S+) from (?<from>\\S+) to (?<to>\\S+)$/',
+            'title-template':
+              'chore(deps): bump $GROUP from $FIRST_FROM to $LAST_TO',
+          },
+        ],
+        categories: [
+          {
+            type: 'pre-exclude',
+            when: { label: 'skip-changelog' },
+          },
+        ],
+      }),
+      input: {},
+      logger,
+    })
+
+    const result = await draftRelease({
+      adapter: forge,
+      config,
+      input: { publish: false, dryRun: true },
+      logger,
+      repository,
+    })
+
+    expect(result.labels).toEqual([])
+    expect(result.pullRequests).toEqual([2, 12, 20])
+  })
+
   it.each([
-    { pullRequests: [] },
-    { pullRequests: [{ number: 1, title: 'fix: unlabeled' }] },
+    { pullRequests: [], expectedPullRequests: [] },
+    {
+      pullRequests: [{ number: 1, title: 'fix: unlabeled' }],
+      expectedPullRequests: [1],
+    },
   ])(
     'returns an empty label array when changes have no labels',
-    async ({ pullRequests }) => {
+    async ({ pullRequests, expectedPullRequests }) => {
       const forge = adapter({ draftReleases: true, releases: [release()] })
       vi.mocked(forge.findChanges).mockResolvedValue({
         commits: [],
@@ -811,10 +895,11 @@ describe('draftRelease', () => {
         repository,
       })
       expect(result.labels).toEqual([])
+      expect(result.pullRequests).toEqual(expectedPullRequests)
     },
   )
 
-  it('returns an empty label array when no comparison base is available', async () => {
+  it('returns empty label and pull request arrays when no comparison base is available', async () => {
     const forge = adapter({ draftReleases: true, releases: [] })
     const result = await draftRelease({
       adapter: forge,
@@ -825,6 +910,7 @@ describe('draftRelease', () => {
     })
     expect(forge.findChanges).not.toHaveBeenCalled()
     expect(result.labels).toEqual([])
+    expect(result.pullRequests).toEqual([])
   })
 
   it('uses an explicit from only as the change comparison base', async () => {

@@ -888,7 +888,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 	let timestamp = Date.parse(value);
 	if (Number.isNaN(timestamp)) logger.warning(`Failed to parse change date "${value}". Sorting it last.`);
 	else return timestamp;
-}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithLabels = async (params) => {
+}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithMetadata = async (params) => {
 	let { adapter, commits, config, input, lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
 	let targetCommitishPromise = params.targetCommitish === void 0 ? adapter.resolveCommitish({
@@ -998,7 +998,8 @@ ${renderTemplate({
 			if (change.type !== "pull-request") return [];
 			let evaluation = evaluations.get(change);
 			return evaluation?.included ? evaluation.matchedLabels : [];
-		}))].sort()
+		}))].sort(),
+		pullRequests: [...new Set(changes.flatMap((change) => change.type === "pull-request" && evaluations.get(change)?.included ? [change.pullRequest.number] : []))].sort((first, second) => first - second)
 	};
 }, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
 	400,
@@ -1321,7 +1322,7 @@ ${renderTemplate({
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
 	}
-	let { releasePayload, labels } = await buildReleasePayloadWithLabels({
+	let { releasePayload, labels, pullRequests: includedPullRequests } = await buildReleasePayloadWithMetadata({
 		adapter,
 		commits,
 		config,
@@ -1359,7 +1360,8 @@ ${renderTemplate({
 		plan,
 		release,
 		releasePayload: finalReleasePayload,
-		labels
+		labels,
+		pullRequests: includedPullRequests
 	};
 }, getErrorStatus = (error) => {
 	if (typeof error != "object" || !error) return;
@@ -2236,7 +2238,8 @@ ${renderTemplate({
 	"minor_version",
 	"patch_version",
 	"body",
-	"labels"
+	"labels",
+	"pull_requests"
 ], getConfig = async (configName, token) => getReleaseDrafterConfig(configName, context, token), defaultAdapter, getGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => {
 	if (octokit || factory !== createGitHubAdapter) return factory(getGitHubAdapterOptions(token, octokit));
 	let sharedOctokit = getGitHubOctokit(token), options = getGitHubAdapterOptions(token, sharedOctokit), key = getGitHubClientCacheKey(options);
@@ -2244,7 +2247,7 @@ ${renderTemplate({
 		key,
 		adapter: factory(options)
 	}), defaultAdapter.adapter;
-}, setActionOutput = ({ release, releasePayload, labels }) => {
+}, setActionOutput = ({ release, releasePayload, labels, pullRequests }) => {
 	info("Set action outputs...");
 	let outputName = release?.name ?? releasePayload.name, outputTagName = release?.tagName ?? releasePayload.tag;
 	writeActionOutputs(actionOutputNames, {
@@ -2258,7 +2261,8 @@ ${renderTemplate({
 		minor_version: releasePayload.minorVersion || void 0,
 		patch_version: releasePayload.patchVersion || void 0,
 		body: releasePayload.body,
-		labels: JSON.stringify(labels)
+		labels: JSON.stringify(labels),
+		pull_requests: JSON.stringify(pullRequests)
 	}), info("Outputs set!");
 }, toReleaseInput = (input) => ({
 	...input.from === void 0 ? {} : { from: input.from },

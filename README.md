@@ -1088,6 +1088,7 @@ The Release Drafter action sets outputs for later workflow steps.
 | `name`             | The name of this release.                                                                                                 |
 | `tag_name`         | The name of the tag associated with this release.                                                                         |
 | `labels`           | A JSON array of unique, sorted labels matched by configuration conditions on included merged PRs. Empty results are `[]`. |
+| `pull_requests`    | A JSON array of unique, sorted numbers of included merged PRs. Empty results are `[]`.                                    |
 | `body`             | The body of the drafted release.                                                                                          |
 | `html_url`         | The URL for viewing the release. For example, `https://github.com/octocat/Hello-World/releases/v1.0.0`.                   |
 | `upload_url`       | The URL for uploading release assets.                                                                                     |
@@ -1105,11 +1106,19 @@ conditions, unselected categories, excluded PRs, or labels not referenced by the
 configuration are omitted. Title-only, path-only and fallback matches add no
 labels.
 
-The output covers the comparison range used to draft the release and is also
+The `pull_requests` output contains unique, ascending-sorted numbers of merged
+pull requests included in the release after `pre-include` and `pre-exclude`
+filtering. It includes categorized, fallback, uncategorized, and grouped pull
+requests, even when they match no label conditions or the release template omits
+`$CHANGES`. Pull requests excluded by `pre-include` or `pre-exclude` and direct
+commits without pull request associations are omitted.
+
+Both outputs cover the comparison range used to draft the release and are also
 set in dry-run mode. Empty results or no available comparison base produce `[]`.
 
-Use it to select later workflow steps, for example deploying a service when one
-of the included pull requests matches a configured `api/user` label condition:
+Use `labels` to select later workflow steps, for example deploying a service
+when one of the included pull requests matches a configured `api/user` label
+condition:
 
 ```yaml
 - uses: release-drafter/release-drafter@v7
@@ -1117,6 +1126,52 @@ of the included pull requests matches a configured `api/user` label condition:
 - name: Deploy user service
   if: contains(fromJSON(steps.release.outputs.labels), 'api/user')
   run: ./deploy-user-service.sh
+```
+
+Use `pull_requests` in a downstream step—or pass it through job outputs to a
+separate job with its own `permissions`—when automation needs to inspect
+included pull requests, for example commenting on merged pull requests or their
+linked issues without granting the Release Drafter job `pull-requests: write` or
+`issues: write`:
+
+```yaml
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      pull_requests: ${{ steps.release.outputs.pull_requests }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: release-drafter/release-drafter@v8
+        id: release
+        with:
+          publish: true
+
+  comment:
+    needs: release
+    if: needs.release.outputs.pull_requests != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on included pull requests
+        uses: actions/github-script@v8
+        env:
+          PULL_REQUESTS: ${{ needs.release.outputs.pull_requests }}
+          TAG_NAME: ${{ needs.release.outputs.tag_name }}
+        with:
+          script: |
+            for (const number of JSON.parse(process.env.PULL_REQUESTS)) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: number,
+                body: `Released in ${process.env.TAG_NAME}.`,
+              })
+            }
 ```
 
 Drafter and Check PR return labels as JSON arrays. The Autolabeler action's

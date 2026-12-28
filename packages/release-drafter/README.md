@@ -211,6 +211,10 @@ The result contains these fields:
 - `labels`: a JSON array of unique, sorted labels matched by successful
   configuration conditions on included PRs. Only labels present on those PRs
   contribute. Excluded PRs and unrelated labels are omitted; empty results are `[]`
+- `pull_requests`: a JSON array of unique, ascending-sorted numbers of included
+  merged pull requests (or merge request IIDs on GitLab) after `pre-include` and
+  `pre-exclude` filtering. Direct commits without pull request associations are
+  omitted; empty results are `[]`
 - `resolved_version`, `major_version`, `minor_version`, `patch_version`, and
   `prerelease_version`: calculated version fields when available
 - `target_commitish`: the resolved release target
@@ -234,7 +238,8 @@ For example:
   "latest": true,
   "dry_run": true,
   "body": "## What's Changed\n",
-  "labels": ["api/user", "feature"]
+  "labels": ["api/user", "feature"],
+  "pull_requests": [12, 34]
 }
 ```
 
@@ -394,6 +399,13 @@ created or updated release.
 successful configuration conditions on included PRs, including in dry-run mode.
 It respects compound title/path predicates and category exclusivity. It is an
 empty array when no configured labels match.
+
+`DraftReleaseResult.pullRequests` contains the unique, ascending-sorted numbers
+of merged pull requests included in the release after `pre-include` and
+`pre-exclude` filtering, including in dry-run mode. It includes categorized,
+fallback, uncategorized, and grouped pull requests, omits excluded pull requests
+and direct commits without pull request associations, and is an empty array when
+no pull requests are included or no comparison base is available.
 
 The v8 `DraftReleaseConfig` uses generic change templates. Set
 `include-commits: true` to include commits without pull request associations,

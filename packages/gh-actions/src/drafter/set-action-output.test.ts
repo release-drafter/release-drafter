@@ -6,6 +6,7 @@ describe('Drafter action outputs', () => {
   it('preserves the complete output contract from a normalized core result', () => {
     setActionOutput({
       labels: ['api/user', 'feature'],
+      pullRequests: [2, 10],
       plan: {
         action: 'create',
         releasePayload: {
@@ -56,9 +57,10 @@ describe('Drafter action outputs', () => {
       ['patch_version', '4'],
       ['body', 'release body'],
       ['labels', '["api/user","feature"]'],
+      ['pull_requests', '[2,10]'],
     ])
   })
-  it('sets an empty JSON array in dry-run mode without a persisted release', () => {
+  it('sets empty JSON arrays in dry-run mode without a persisted release', () => {
     const releasePayload = {
       name: 'v1.0.0',
       tag: 'v1.0.0',
@@ -72,7 +74,9 @@ describe('Drafter action outputs', () => {
       plan: { action: 'dry-run', releasePayload },
       releasePayload,
       labels: [],
+      pullRequests: [],
     })
     expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
+    expect(core.setOutput).toHaveBeenCalledWith('pull_requests', '[]')
   })
 })
