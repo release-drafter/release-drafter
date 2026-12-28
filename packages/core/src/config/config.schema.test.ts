@@ -85,6 +85,8 @@ describe('core config schemas', () => {
           conventional: { type: 'feat', types: [], scopes: [] },
           labels: [],
           'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
           paths: [],
           'paths-mode': 'any',
         },
@@ -101,5 +103,43 @@ describe('core config schemas', () => {
     first['exclude-labels'].push('mutated')
     expect(second['exclude-labels']).toEqual([])
     expect(configSchemaDefaults['exclude-labels']).toEqual([])
+  })
+
+  it('validates exclude-label, exclude-labels, and exclude-labels-mode in when conditions', () => {
+    const parsed = applyConfigDefaults(
+      configSchema.assert({
+        categories: [
+          {
+            title: 'Minor',
+            when: {
+              label: 'minor',
+              'exclude-label': 'dependencies',
+              'exclude-labels': ['bot'],
+              'exclude-labels-mode': 'all',
+            },
+          },
+        ],
+      }),
+    )
+
+    expect(parsed.categories[0]?.when[0]).toMatchObject({
+      label: 'minor',
+      'exclude-label': 'dependencies',
+      'exclude-labels': ['bot'],
+      'exclude-labels-mode': 'all',
+    })
+
+    expect(changeConditionSchema({ 'exclude-label': '' })).toBeInstanceOf(
+      type.errors,
+    )
+    expect(changeConditionSchema({ 'exclude-labels': [''] })).toBeInstanceOf(
+      type.errors,
+    )
+    expect(
+      changeConditionSchema({ 'exclude-labels-mode': 'only' }),
+    ).toBeInstanceOf(type.errors)
+    expect(
+      changeConditionSchema({ 'exclude-labels-mode': 'exactly' }),
+    ).toBeInstanceOf(type.errors)
   })
 })

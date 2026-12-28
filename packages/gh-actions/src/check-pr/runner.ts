@@ -121,12 +121,26 @@ const logMatchingRules = (
     if (category.when.length === 0)
       core.info('Fallback category: cannot satisfy Check PR on its own.')
     category.when.forEach((condition, conditionIndex) => {
-      if (!condition.conventional && condition.labels.length === 0) {
+      if (
+        !condition.conventional &&
+        condition.labels.length === 0 &&
+        condition['exclude-labels'].length === 0
+      ) {
         core.info(`Condition ${conditionIndex + 1}: ignored (path-only).`)
         return
       }
+      if (
+        !condition.conventional &&
+        condition.labels.length === 0 &&
+        condition.paths.length > 0
+      ) {
+        core.info(
+          `Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`,
+        )
+        return
+      }
       const titleMatches = matchesCategoryCondition(
-        { ...condition, paths: [], labels: [] },
+        { ...condition, paths: [], labels: [], 'exclude-labels': [] },
         pullRequest,
       )
       const labelsMatch = matchesCategoryCondition(

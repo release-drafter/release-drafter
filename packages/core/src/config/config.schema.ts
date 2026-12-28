@@ -74,6 +74,40 @@ export const changeConditionSchema = plainObject.and(
      */
     'labels-mode?': "'any' | 'all' | 'only' | 'exactly'",
     /**
+     * Excluded label predicate: excludes a change that carries this label from
+     * matching this condition.
+     *
+     * Shorthand for adding a single value to `exclude-labels`.
+     * If `exclude-label` and `exclude-labels` are both specified, they are combined.
+     *
+     * Use `exclude-labels-mode` to configure how this label is compared to change labels.
+     */
+    'exclude-label?': 'string > 0',
+    /**
+     * Excluded labels predicate: excludes a change that carries these labels from
+     * matching this condition.
+     *
+     * `exclude-labels-mode` defaults to `any`, so the condition does not match when
+     * the change carries at least one configured excluded label unless another mode
+     * is set.
+     *
+     * If `exclude-label` and `exclude-labels` are both specified, they are combined
+     * before `exclude-labels-mode` is applied.
+     */
+    'exclude-labels?': '(string > 0)[]',
+    /**
+     * Matching mode for the `exclude-labels` predicate.
+     *
+     * Has no effect unless `exclude-label` or `exclude-labels` is configured in the
+     * same condition.
+     *
+     * The comparison is set-based (label order is ignored).
+     *
+     * - `any`: Exclude the change if it carries at least one configured excluded label.
+     * - `all`: Exclude the change if it carries every configured excluded label.
+     */
+    'exclude-labels-mode?': "'any' | 'all'",
+    /**
      * Path predicate: matches a change that touched this path pattern. Supports glob patterns.
      *
      * Same as specifying a single `paths` value.
@@ -114,11 +148,19 @@ export const changeConditionSchema = plainObject.and(
 export type ChangeConditionConfig = typeof changeConditionSchema.infer
 type ResolvedChangeCondition = Omit<
   ChangeConditionConfig,
-  'conventional' | 'labels' | 'labels-mode' | 'paths' | 'paths-mode'
+  | 'conventional'
+  | 'labels'
+  | 'labels-mode'
+  | 'exclude-labels'
+  | 'exclude-labels-mode'
+  | 'paths'
+  | 'paths-mode'
 > & {
   conventional?: true | ConventionalObject
   labels: string[]
   'labels-mode': 'any' | 'all' | 'only' | 'exactly'
+  'exclude-labels': string[]
+  'exclude-labels-mode': 'any' | 'all'
   paths: string[]
   'paths-mode': 'any' | 'all' | 'only' | 'exactly'
 }
@@ -126,6 +168,8 @@ type ResolvedChangeCondition = Omit<
 export const changeConditionSchemaDefaults: ResolvedChangeCondition = {
   labels: [],
   'labels-mode': 'any',
+  'exclude-labels': [],
+  'exclude-labels-mode': 'any',
   paths: [],
   'paths-mode': 'any',
 }
@@ -550,6 +594,13 @@ const applyConditionDefaults = (
     labels: [...(condition.labels ?? changeConditionSchemaDefaults.labels)],
     'labels-mode':
       condition['labels-mode'] ?? changeConditionSchemaDefaults['labels-mode'],
+    'exclude-labels': [
+      ...(condition['exclude-labels'] ??
+        changeConditionSchemaDefaults['exclude-labels']),
+    ],
+    'exclude-labels-mode':
+      condition['exclude-labels-mode'] ??
+      changeConditionSchemaDefaults['exclude-labels-mode'],
     paths: [...(condition.paths ?? changeConditionSchemaDefaults.paths)],
     'paths-mode':
       condition['paths-mode'] ?? changeConditionSchemaDefaults['paths-mode'],

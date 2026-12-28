@@ -279,8 +279,10 @@ export type CreateForgeAdapterOptions =
 
 export interface ParsedChangeCondition {
   labels: string[]
+  'exclude-labels': string[]
   paths: string[]
   'labels-mode': 'any' | 'all' | 'only' | 'exactly'
+  'exclude-labels-mode': 'any' | 'all'
   'paths-mode': 'any' | 'all' | 'only' | 'exactly'
   conventional?: {
     types: string[]

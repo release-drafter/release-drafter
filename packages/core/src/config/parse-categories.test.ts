@@ -85,6 +85,8 @@ describe('parseCategories', () => {
           {
             labels: [],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: ['src/**'],
             'paths-mode': 'any',
           },
@@ -137,6 +139,8 @@ describe('parseCategories', () => {
         {
           labels: ['feature'],
           'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
           paths: [],
           'paths-mode': 'any',
         },
@@ -176,6 +180,8 @@ describe('parseCategories', () => {
           {
             labels: ['skip-release'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: ['docs/**'],
             'paths-mode': 'any',
           },
@@ -187,6 +193,8 @@ describe('parseCategories', () => {
           {
             labels: ['app'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: ['src/**'],
             'paths-mode': 'any',
           },
@@ -205,6 +213,8 @@ describe('parseCategories', () => {
           {
             labels: ['breaking'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: [],
             'paths-mode': 'any',
           },
@@ -261,6 +271,8 @@ describe('parseCategories', () => {
           {
             labels: [],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: ['src/**'],
             'paths-mode': 'any',
           },
@@ -272,6 +284,8 @@ describe('parseCategories', () => {
           {
             labels: ['major'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: [],
             'paths-mode': 'any',
           },
@@ -322,12 +336,16 @@ describe('parseCategories', () => {
           {
             labels: ['feature', 'enhancement'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: ['src/**'],
             'paths-mode': 'any',
           },
           {
             labels: ['feature', 'enhancement'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: ['docs/**'],
             'paths-mode': 'any',
           },
@@ -405,6 +423,8 @@ describe('parseCategories', () => {
           {
             labels: ['feature'],
             'labels-mode': 'any',
+            'exclude-labels': [],
+            'exclude-labels-mode': 'any',
             paths: [],
             'paths-mode': 'any',
           },
@@ -439,6 +459,8 @@ describe('parseCategories', () => {
       {
         labels: ['bug'],
         'labels-mode': 'any',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: [],
         'paths-mode': 'any',
       },
@@ -471,6 +493,8 @@ describe('parseCategories', () => {
       {
         labels: [],
         'labels-mode': 'any',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: ['src/**'],
         'paths-mode': 'any',
       },
@@ -505,6 +529,8 @@ describe('parseCategories', () => {
       {
         labels: ['urgent', 'bug'],
         'labels-mode': 'all',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: [],
         'paths-mode': 'any',
       },
@@ -539,6 +565,8 @@ describe('parseCategories', () => {
       {
         labels: [],
         'labels-mode': 'any',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: ['src/**', 'docs/**'],
         'paths-mode': 'all',
       },
@@ -575,6 +603,8 @@ describe('parseCategories', () => {
       {
         labels: [],
         'labels-mode': 'any',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: [],
         'paths-mode': 'any',
         conventional: {
@@ -610,6 +640,8 @@ describe('parseCategories', () => {
       {
         labels: [],
         'labels-mode': 'any',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: [],
         'paths-mode': 'any',
         conventional: {
@@ -645,6 +677,8 @@ describe('parseCategories', () => {
       {
         labels: [],
         'labels-mode': 'any',
+        'exclude-labels': [],
+        'exclude-labels-mode': 'any',
         paths: [],
         'paths-mode': 'any',
         conventional: {
@@ -740,6 +774,116 @@ describe('parseCategories', () => {
     )
 
     expect(parsed[0]?.when).toEqual([])
+  })
+
+  it('normalizes when.exclude-label and combines it with when.exclude-labels', () => {
+    const parsed = parseCategories(
+      {
+        categories: [
+          {
+            title: 'Minor',
+            when: [
+              {
+                label: 'minor',
+                'exclude-label': 'dependencies',
+              },
+              {
+                'exclude-label': 'bot',
+                'exclude-labels': ['dependencies'],
+                'exclude-labels-mode': 'all',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        'exclude-labels': [],
+        'exclude-paths': [],
+        'include-labels': [],
+        'include-paths': [],
+        'version-resolver': versionResolverDefaults,
+      },
+      logger,
+    )
+
+    expect(parsed[0]?.when).toEqual([
+      {
+        labels: ['minor'],
+        'labels-mode': 'any',
+        'exclude-labels': ['dependencies'],
+        'exclude-labels-mode': 'any',
+        paths: [],
+        'paths-mode': 'any',
+      },
+      {
+        labels: [],
+        'labels-mode': 'any',
+        'exclude-labels': ['dependencies', 'bot'],
+        'exclude-labels-mode': 'all',
+        paths: [],
+        'paths-mode': 'any',
+      },
+    ])
+  })
+
+  it('drops conditions that only set exclude-labels-mode without configuring excluded labels', () => {
+    const parsed = parseCategories(
+      {
+        categories: [
+          {
+            title: 'Everything else',
+            when: {
+              'exclude-labels-mode': 'all',
+            },
+          },
+        ],
+      },
+      {
+        'exclude-labels': [],
+        'exclude-paths': [],
+        'include-labels': [],
+        'include-paths': [],
+        'version-resolver': versionResolverDefaults,
+      },
+      logger,
+    )
+
+    expect(parsed[0]?.when).toEqual([])
+  })
+
+  it('combines deprecated category labels with when.exclude-label', () => {
+    const parsed = parseCategories(
+      {
+        categories: [
+          {
+            title: 'Minor',
+            label: 'minor',
+            when: {
+              'exclude-label': 'dependencies',
+            },
+          },
+        ],
+      },
+      {
+        'exclude-labels': [],
+        'exclude-paths': [],
+        'include-labels': [],
+        'include-paths': [],
+        'version-resolver': versionResolverDefaults,
+      },
+      logger,
+    )
+
+    expect(parsed[0]?.when).toEqual([
+      {
+        labels: ['minor'],
+        'labels-mode': 'any',
+        'exclude-labels': ['dependencies'],
+        'exclude-labels-mode': 'any',
+        paths: [],
+        'paths-mode': 'any',
+      },
+    ])
   })
 
   it('defaults to generic change templates and date sorting', () => {

@@ -554,15 +554,18 @@ combined with AND logic.
 
 The condition keys are:
 
-| Key            | Description                                                                    |
-| -------------- | ------------------------------------------------------------------------------ |
-| `conventional` | Conventional commit predicates to compare against the change title or message. |
-| `label`        | Shorthand for one `labels` entry.                                              |
-| `labels`       | Label predicates to compare against the pull request labels.                   |
-| `labels-mode`  | Method for label matching. Default: `any`.                                     |
-| `path`         | Shorthand for one `paths` entry.                                               |
-| `paths`        | Glob patterns to compare against the files changed by the change.              |
-| `paths-mode`   | Method for path matching. Default: `any`.                                      |
+| Key                   | Description                                                                    |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `conventional`        | Conventional commit predicates to compare against the change title or message. |
+| `label`               | Shorthand for one `labels` entry.                                              |
+| `labels`              | Label predicates to compare against the pull request labels.                   |
+| `labels-mode`         | Method for label matching. Default: `any`.                                     |
+| `exclude-label`       | Shorthand for one `exclude-labels` entry.                                      |
+| `exclude-labels`      | Label predicates that exclude matching pull requests from this condition.      |
+| `exclude-labels-mode` | Method for excluded label matching (`any` or `all`). Default: `any`.           |
+| `path`                | Shorthand for one `paths` entry.                                               |
+| `paths`               | Glob patterns to compare against the files changed by the change.              |
+| `paths-mode`          | Method for path matching. Default: `any`.                                      |
 
 ```yml
 categories:
@@ -593,9 +596,9 @@ categories:
       label: 'skip-changelog'
 ```
 
-The `labels-mode` and `paths-mode` options control the comparison of configured
-labels and path patterns. `any` is the default. Path matching uses the
-pull request's changed files.
+The `labels-mode`, `exclude-labels-mode`, and `paths-mode` options control the
+comparison of configured labels, excluded labels, and path patterns. `any` is
+the default. Path matching uses the pull request's changed files.
 
 The `conventional` option parses the pull request title or commit message as a
 conventional commit header. Set it to `true` to match any conventional change,
@@ -627,6 +630,41 @@ applied. With the default `labels-mode: any`,
 `labels: ["feature", "enhancement"]` matches pull requests carrying either
 label.
 
+Use `exclude-label` or `exclude-labels` to exclude pull requests with specific
+labels from matching a condition while keeping your preferred category order.
+For example, to keep `📦 Dependencies` at the bottom of your release notes even
+when Dependabot also adds `major`, `minor`, or `patch`:
+
+```yml
+categories:
+  - title: '🔴 Major changes'
+    semver-increment: 'major'
+    when:
+      label: 'major'
+      exclude-label: 'dependencies'
+  - title: '🟠 Minor changes'
+    semver-increment: 'minor'
+    when:
+      label: 'minor'
+      exclude-label: 'dependencies'
+  - title: '🟡 Patch changes'
+    semver-increment: 'patch'
+    when:
+      label: 'patch'
+      exclude-label: 'dependencies'
+  - title: '📦 Dependencies'
+    collapse-after: 0
+    when:
+      label: 'dependencies'
+```
+
+If both `exclude-label` and `exclude-labels` are present, they are combined
+before `exclude-labels-mode` is applied. `exclude-labels-mode` defaults to
+`any` (exclude when the pull request carries at least one listed label) and
+also supports `all` (exclude only when the pull request carries every listed
+label). A condition with only `exclude-label` or `exclude-labels` matches any
+change that is not excluded.
+
 Likewise, `path` is shorthand for a single `paths` entry. If both `path` and
 `paths` are present, they are combined before `paths-mode` is applied.
 
@@ -634,11 +672,12 @@ The matching modes are:
 
 - `any`: at least one configured value matches
 - `all`: every configured value matches
-- `only`: every change value is included in the configured set
-- `exactly`: the change values and configured values are the same set
+- `only`: every change value is included in the configured set (`labels-mode` and `paths-mode` only)
+- `exactly`: the change values and configured values are the same set (`labels-mode` and `paths-mode` only)
 
-If a condition does not configure any `label`/`labels` or `path`/`paths`, the
-corresponding `*-mode` setting has no effect.
+If a condition does not configure any `label`/`labels`,
+`exclude-label`/`exclude-labels`, or `path`/`paths`, the corresponding `*-mode`
+setting has no effect.
 
 An omitted or empty `when` matches all changes, but the meaning depends on the
 category type:
@@ -1105,11 +1144,12 @@ The Release Drafter action sets outputs for later workflow steps.
 The `labels` output contains labels present on included merged pull requests
 that match successful `label` or `labels` conditions in the configuration. It
 includes matching pre-include conditions and selected changelog and
-version-resolver categories. It respects `labels-mode`, category exclusivity,
-and any title or path predicates in the same condition. Labels from failed
+version-resolver categories. It respects `labels-mode`, `exclude-label` /
+`exclude-labels` (`exclude-labels-mode`), category exclusivity, and any title
+or path predicates in the same condition. Excluded labels, labels from failed
 conditions, unselected categories, excluded PRs, or labels not referenced by the
-configuration are omitted. Title-only, path-only and fallback matches add no
-labels.
+configuration are omitted. Title-only, path-only, exclude-only, and fallback
+matches add no labels.
 
 The `pull_requests` output contains unique, ascending-sorted numbers of merged
 pull requests included in the release after `pre-include` and `pre-exclude`

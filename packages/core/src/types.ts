@@ -176,11 +176,15 @@ export type UploadReleaseAssetsRequest = {
 
 export type ParsedChangeCondition = Omit<
   ChangeConditionConfig,
-  'path' | 'label' | 'conventional'
+  'path' | 'label' | 'exclude-label' | 'conventional'
 > & {
   labels: string[]
+  'exclude-labels': string[]
   paths: string[]
   'labels-mode': NonNullable<ChangeConditionConfig['labels-mode']>
+  'exclude-labels-mode': NonNullable<
+    ChangeConditionConfig['exclude-labels-mode']
+  >
   'paths-mode': NonNullable<ChangeConditionConfig['paths-mode']>
   conventional?: {
     types: string[]

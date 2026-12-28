@@ -129,7 +129,13 @@ export function parseCategories(
 
     const parsedWhenConditions = whenConditions
       .map((condition) => {
-        const { path, label, conventional, ..._cond } = condition
+        const {
+          path,
+          label,
+          'exclude-label': excludeLabel,
+          conventional,
+          ..._cond
+        } = condition
         const normalizedConventional = normalizeConventional(
           conventional,
           logger,
@@ -142,6 +148,9 @@ export function parseCategories(
           'labels-mode':
             condition['labels-mode'] ??
             changeConditionSchemaDefaults['labels-mode'],
+          'exclude-labels-mode':
+            condition['exclude-labels-mode'] ??
+            changeConditionSchemaDefaults['exclude-labels-mode'],
           'paths-mode':
             condition['paths-mode'] ??
             changeConditionSchemaDefaults['paths-mode'],
@@ -150,6 +159,10 @@ export function parseCategories(
             ...deprecatedLabels,
             ...(condition.labels || []),
             ...(label ? [label] : []),
+          ],
+          'exclude-labels': [
+            ...(condition['exclude-labels'] || []),
+            ...(excludeLabel ? [excludeLabel] : []),
           ],
           ...(normalizedConventional
             ? { conventional: normalizedConventional }
@@ -161,6 +174,7 @@ export function parseCategories(
         (condition) =>
           condition.paths.length > 0 ||
           condition.labels.length > 0 ||
+          condition['exclude-labels'].length > 0 ||
           !!condition.conventional,
       )
 
@@ -259,6 +273,8 @@ export function parseCategories(
         {
           labels,
           'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
           paths,
           'paths-mode': 'any',
         },
@@ -306,6 +322,8 @@ export function parseCategories(
         {
           labels,
           'labels-mode': 'any',
+          'exclude-labels': [],
+          'exclude-labels-mode': 'any',
           paths: [],
           'paths-mode': 'any',
         },

@@ -8,6 +8,7 @@ type ReleaseType = Exclude<IncrementType, 'release'>
 type ParsedCategory = ParsedConfig['categories'][number]
 type ParsedCondition = ParsedCategory['when'][number]
 type LabelsMode = ParsedCondition['labels-mode']
+type ExcludeLabelsMode = ParsedCondition['exclude-labels-mode']
 
 export type PullRequestLike = Partial<
   Pick<PullRequest, 'title' | 'labels' | 'changedFiles'>
@@ -94,6 +95,23 @@ const matchesValues = (
   }
 }
 
+const matchesExcludedLabels = (
+  actualValues: string[],
+  excludedValues: string[],
+  mode: ExcludeLabelsMode,
+) => {
+  const excluded = unique(excludedValues)
+  if (excluded.length === 0) return true
+  const actual = unique(actualValues)
+
+  switch (mode) {
+    case 'all':
+      return !excluded.every((value) => actual.includes(value))
+    default:
+      return !excluded.some((value) => actual.includes(value))
+  }
+}
+
 const matchesPullRequestPaths = (
   condition: ParsedCondition,
   pullRequest: PullRequestLike,
@@ -152,14 +170,23 @@ const matchesConventionalTitle = (
 export const matchesCategoryCondition = (
   condition: ParsedCondition,
   pullRequest: PullRequestLike,
-) =>
-  matchesValues(
-    getPullRequestLabels(pullRequest),
-    condition.labels,
-    condition['labels-mode'],
-  ) &&
-  matchesPullRequestPaths(condition, pullRequest) &&
-  matchesConventionalTitle(condition, pullRequest)
+) => {
+  const pullRequestLabels = getPullRequestLabels(pullRequest)
+  return (
+    matchesValues(
+      pullRequestLabels,
+      condition.labels,
+      condition['labels-mode'],
+    ) &&
+    matchesExcludedLabels(
+      pullRequestLabels,
+      condition['exclude-labels'],
+      condition['exclude-labels-mode'],
+    ) &&
+    matchesPullRequestPaths(condition, pullRequest) &&
+    matchesConventionalTitle(condition, pullRequest)
+  )
+}
 
 export const matchesCategory = (
   category: ParsedCategory,

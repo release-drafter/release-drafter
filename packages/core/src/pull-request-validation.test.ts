@@ -213,4 +213,161 @@ describe('pull request validation', () => {
       ).valid,
     ).toBe(true)
   })
+
+  it('respects exclude-label and exclude-labels without reporting excluded labels', () => {
+    const parsed = categories([
+      {
+        title: 'Minor',
+        when: { label: 'minor', 'exclude-label': 'dependencies' },
+      },
+      {
+        title: 'Features',
+        when: {
+          conventional: { type: 'feat' },
+          'exclude-labels': ['dependencies', 'bot'],
+          'exclude-labels-mode': 'all',
+        },
+      },
+    ])
+
+    expect(
+      evaluatePullRequest(
+        { title: 'Update lib', labels: ['minor', 'dependencies'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+
+    expect(
+      evaluatePullRequest({ title: 'Update lib', labels: ['minor'] }, parsed),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: ['minor'],
+    })
+
+    expect(
+      evaluatePullRequest(
+        { title: 'feat: bump', labels: ['dependencies'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: [],
+    })
+
+    expect(
+      evaluatePullRequest(
+        { title: 'feat: bump', labels: ['dependencies', 'bot'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+  })
+
+  it('evaluates exclude-only conditions accurately when no path predicate is present', () => {
+    const parsed = categories([
+      {
+        title: 'Non-dependency changes',
+        when: { 'exclude-label': 'dependencies' },
+      },
+    ])
+
+    expect(
+      evaluatePullRequest({ title: 'Anything', labels: [] }, parsed),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: [],
+    })
+
+    expect(
+      evaluatePullRequest(
+        { title: 'Anything', labels: ['dependencies'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+  })
+
+  it('drops path-gated exclude-only conditions so they do not falsely match or skip PRs', () => {
+    const parsed = categories([
+      {
+        type: 'pre-exclude',
+        when: { path: 'docs/**', 'exclude-label': 'important' },
+      },
+      {
+        title: 'Docs',
+        when: { path: 'docs/**', 'exclude-label': 'dependencies' },
+      },
+      {
+        title: 'Features',
+        when: { conventional: { type: 'feat' } },
+      },
+    ])
+
+    expect(projectPullRequestValidationCategories(parsed)).toEqual([
+      expect.objectContaining({ title: 'Features' }),
+    ])
+
+    expect(
+      evaluatePullRequest({ title: 'bad title', labels: [] }, parsed),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+
+    expect(
+      evaluatePullRequest({ title: 'feat: valid', labels: [] }, parsed),
+    ).toEqual({
+      valid: true,
+      skipped: false,
+      selectedCategoryCount: 1,
+      labels: [],
+    })
+  })
+
+  it('honors exclude-label inside pre-exclude categories', () => {
+    const parsed = categories([
+      {
+        type: 'pre-exclude',
+        when: { label: 'bot', 'exclude-label': 'release-note' },
+      },
+      { title: 'Features', when: { conventional: { type: 'feat' } } },
+    ])
+
+    expect(
+      evaluatePullRequest({ title: 'bad title', labels: ['bot'] }, parsed),
+    ).toEqual({ valid: true, skipped: true, labels: ['bot'] })
+
+    expect(
+      evaluatePullRequest(
+        { title: 'bad title', labels: ['bot', 'release-note'] },
+        parsed,
+      ),
+    ).toEqual({
+      valid: false,
+      skipped: false,
+      selectedCategoryCount: 0,
+      labels: [],
+    })
+  })
 })

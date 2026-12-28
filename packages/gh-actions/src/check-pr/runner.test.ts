@@ -273,6 +273,80 @@ describe('check PR runner', () => {
     )
   })
 
+  it('reports title match and label mismatch when exclude-label blocks a conventional condition', async () => {
+    const value = dependencies(
+      'feat: bump dep',
+      [
+        {
+          title: 'Features',
+          when: {
+            conventional: { type: 'feat' },
+            'exclude-label': 'dependencies',
+          },
+        },
+      ],
+      { payload: payload('feat: bump dep', ['dependencies']) },
+    )
+    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
+    expect(core.info).toHaveBeenCalledWith(
+      'Condition 1: title matches, labels do not match. Path predicates are ignored.',
+    )
+    expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
+  })
+
+  it('logs path-gated exclude-only conditions as ignored during failure diagnostics', async () => {
+    const value = dependencies('invalid title', [
+      {
+        title: 'Docs',
+        when: { path: 'docs/**', 'exclude-label': 'dependencies' },
+      },
+      {
+        title: 'Features',
+        when: { conventional: { type: 'feat' } },
+      },
+    ])
+    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
+    expect(core.info).toHaveBeenCalledWith(
+      'Condition 1: ignored (path-gated without positive title or label predicates).',
+    )
+  })
+
+  it('omits excluded labels from Check PR output even when partially present under exclude-labels-mode all', async () => {
+    const value = dependencies(
+      'Update thing',
+      [
+        {
+          title: 'Minor',
+          when: {
+            label: 'minor',
+            'exclude-labels': ['dependencies', 'bot'],
+            'exclude-labels-mode': 'all',
+          },
+        },
+      ],
+      { payload: payload('Update thing', ['minor', 'dependencies']) },
+    )
+    await expect(checkPullRequest(value)).resolves.toBeUndefined()
+    expect(core.setOutput).toHaveBeenCalledWith('labels', '["minor"]')
+  })
+
+  it('evaluates exclude-only conditions in Check PR without outputting excluded labels', async () => {
+    const passValue = dependencies(
+      'Update thing',
+      [{ title: 'Regular', when: { 'exclude-label': 'dependencies' } }],
+      { payload: payload('Update thing', ['other']) },
+    )
+    await expect(checkPullRequest(passValue)).resolves.toBeUndefined()
+    expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
+
+    const failValue = dependencies(
+      'Bump dep',
+      [{ title: 'Regular', when: { 'exclude-label': 'dependencies' } }],
+      { payload: payload('Bump dep', ['dependencies']) },
+    )
+    await expect(checkPullRequest(failValue)).rejects.toThrow('No configured')
+  })
+
   it('fetches base and proposed configs concurrently while preserving base-then-proposed logs and output', async () => {
     const startedRefs: string[] = []
     let releaseBase!: () => void
