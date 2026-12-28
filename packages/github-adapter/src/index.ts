@@ -4,6 +4,11 @@ export {
   GitHubAdapter,
 } from './adapter.ts'
 export { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
+export {
+  buildAssetUploadUrl,
+  type UploadGitHubReleaseAssetsParams,
+  uploadGitHubReleaseAssets,
+} from './release-assets.ts'
 export { fetchGitHubRepositoryConfig } from './repository-config.ts'
 export type {
   GitHubAdapterOptions,

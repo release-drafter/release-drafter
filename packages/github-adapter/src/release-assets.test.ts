@@ -1,18 +1,15 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import * as core from '@actions/core'
-import type { Release, Repository } from '@release-drafter/core'
-import { createGitHubOctokit } from '@release-drafter/github-adapter'
+import type { Logger, Release, Repository } from '@release-drafter/core'
 import nock from 'nock'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   buildAssetUploadUrl,
-  parseFilePatterns,
-  resolveReleaseAssets,
-  sanitizeReleaseAssetName,
-  uploadReleaseAssets,
-} from './release-assets.ts'
+  createGitHubAdapter,
+  createGitHubOctokit,
+  uploadGitHubReleaseAssets,
+} from './index.ts'
 
 const repository: Repository = {
   owner: 'toolmantim',
@@ -32,59 +29,28 @@ const makeRelease = (overrides: Partial<Release> = {}): Release => ({
   ...overrides,
 })
 
-describe('release-assets', () => {
+const createLogger = () =>
+  ({
+    debug: vi.fn<(message: string) => void>(),
+    info: vi.fn<(message: string) => void>(),
+    warning: vi.fn<(error: string | Error) => void>(),
+    error: vi.fn<(error: string | Error) => void>(),
+  }) satisfies Logger
+
+describe('GitHub release assets', () => {
   let dir: string
-  let warnSpy: ReturnType<typeof vi.spyOn>
-  let infoSpy: ReturnType<typeof vi.spyOn>
+  let logger: ReturnType<typeof createLogger>
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'release-drafter-assets-unit-'))
+    dir = await mkdtemp(path.join(tmpdir(), 'release-drafter-gh-assets-'))
     await mkdir(path.join(dir, 'dist', 'nested'), { recursive: true })
     await writeFile(path.join(dir, 'dist', 'app.zip'), 'zip content')
-    warnSpy = vi.spyOn(core, 'warning').mockImplementation(() => {})
-    infoSpy = vi.spyOn(core, 'info').mockImplementation(() => {})
+    logger = createLogger()
   })
 
   afterEach(async () => {
-    warnSpy.mockRestore()
-    infoSpy.mockRestore()
+    nock.cleanAll()
     await rm(dir, { recursive: true, force: true })
-  })
-
-  describe('parseFilePatterns', () => {
-    it('splits CRLF/LF lines, trims whitespace, and ignores blank lines', () => {
-      expect(
-        parseFilePatterns('  dist/*.zip  \r\n\n  checksums.txt \r\n   '),
-      ).toEqual(['dist/*.zip', 'checksums.txt'])
-      expect(parseFilePatterns(undefined)).toEqual([])
-    })
-  })
-
-  describe('sanitizeReleaseAssetName', () => {
-    it('mirrors GitHub release asset filename sanitization', () => {
-      expect(sanitizeReleaseAssetName('app.zip')).toBe('app.zip')
-      expect(sanitizeReleaseAssetName('app+linux_x64@2.zip')).toBe(
-        'app+linux_x64@2.zip',
-      )
-      expect(sanitizeReleaseAssetName('README')).toBe('README')
-      expect(sanitizeReleaseAssetName('My App (1).dmg')).toBe('My.App.1.dmg')
-      expect(sanitizeReleaseAssetName('café.tar.gz')).toBe('cafe.tar.gz')
-      expect(sanitizeReleaseAssetName('.env')).toBe('default.env')
-      expect(sanitizeReleaseAssetName(' .env')).toBe('default.env')
-      expect(sanitizeReleaseAssetName('..foo')).toBe('default.foo')
-      expect(sanitizeReleaseAssetName('.tar.gz')).toBe('default.tar.gz')
-      expect(sanitizeReleaseAssetName('日本語.zip')).toBe('default.zip')
-      expect(sanitizeReleaseAssetName('日本語.tar.gz')).toBe('default.tar.gz')
-      expect(sanitizeReleaseAssetName('!#.tar.gz')).toBe('default.tar.gz')
-      expect(sanitizeReleaseAssetName(' foo.zip')).toBe('foo.zip')
-      expect(sanitizeReleaseAssetName('foo.')).toBe('foo')
-      expect(sanitizeReleaseAssetName('foo..')).toBe('foo')
-      expect(sanitizeReleaseAssetName('foo.日本語')).toBe('foo')
-      expect(sanitizeReleaseAssetName('default.')).toBe('default')
-      expect(sanitizeReleaseAssetName('日本語')).toBe('default')
-      expect(sanitizeReleaseAssetName('....')).toBe('default')
-      expect(sanitizeReleaseAssetName('foo!')).toBe('foo')
-    })
   })
 
   describe('buildAssetUploadUrl', () => {
@@ -109,113 +75,64 @@ describe('release-assets', () => {
     })
   })
 
-  describe('resolveReleaseAssets', () => {
-    it('skips broken symlinks with a warning instead of failing', async () => {
-      const brokenLink = path.join(dir, 'dist', 'broken.zip')
-      try {
-        await symlink(path.join(dir, 'dist', 'does-not-exist.zip'), brokenLink)
-      } catch (error) {
-        if (
-          process.platform === 'win32' &&
-          (error as NodeJS.ErrnoException).code === 'EPERM'
-        ) {
-          return
-        }
-        throw error
-      }
+  describe('GitHubAdapter.uploadReleaseAssets', () => {
+    it('exposes releaseAssets capability and delegates through the adapter', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const adapter = createGitHubAdapter({ token: 'test-token', logger })
+      expect(adapter.capabilities).toEqual({
+        draftReleases: true,
+        releaseAssets: true,
+      })
 
-      const assets = await resolveReleaseAssets([
-        path.join(dir, 'dist', '*.zip'),
-      ])
+      const uploadScope = nock('https://uploads.github.com', {
+        reqheaders: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(Buffer.byteLength('zip content')),
+        },
+      })
+        .post(
+          '/repos/toolmantim/release-drafter-test-project/releases/11691725/assets',
+        )
+        .query({ name: 'app.zip' })
+        .reply(201, { id: 1, name: 'app.zip' })
 
-      expect([...assets.keys()]).toEqual(['app.zip'])
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('unable to stat target (ENOENT)'),
+      await adapter.uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+      })
+
+      expect(uploadScope.isDone()).toBe(true)
+      expect(logger.info).toHaveBeenCalledWith(
+        `Uploading ${appFile} as release asset app.zip...`,
       )
     })
 
-    it('deduplicates the same physical file matched by multiple patterns or directory symlinks', async () => {
-      const appPath = path.join(dir, 'dist', 'app.zip')
-      const symlinkDir = path.join(dir, 'alias')
-      await symlink(
-        path.join(dir, 'dist'),
-        symlinkDir,
-        process.platform === 'win32' ? 'junction' : 'dir',
-      )
+    it('returns early when assets map is empty', async () => {
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const requestSpy = vi.spyOn(octokit, 'request')
 
-      const assets = await resolveReleaseAssets([
-        path.join(dir, 'dist', '*.zip'),
-        path.join(dir, 'dist', 'app.zip'),
-        path.join(symlinkDir, 'app.zip'),
-      ])
+      await uploadGitHubReleaseAssets({
+        assets: new Map(),
+        octokit,
+        release: makeRelease(),
+        repository,
+      })
 
-      expect([...assets.keys()]).toEqual(['app.zip'])
-      expect(assets.get('app.zip')).toBe(appPath)
+      expect(requestSpy).not.toHaveBeenCalled()
+      requestSpy.mockRestore()
     })
 
-    it('supports warn, error, and ignore modes for unmatched patterns', async () => {
-      const missingPattern = path.join(dir, 'missing', '*.zip')
-
-      const warned = await resolveReleaseAssets([missingPattern], 'warn')
-      expect(warned.size).toBe(0)
-      expect(warnSpy).toHaveBeenCalledWith(
-        `No files matched "${missingPattern}".`,
-      )
-
-      warnSpy.mockClear()
-      const ignored = await resolveReleaseAssets([missingPattern], 'ignore')
-      expect(ignored.size).toBe(0)
-      expect(warnSpy).not.toHaveBeenCalled()
-
-      await expect(
-        resolveReleaseAssets([missingPattern], 'error'),
-      ).rejects.toThrow(`No files matched "${missingPattern}".`)
-    })
-
-    it('gives a helpful message when a pattern matches only directories', async () => {
-      const distDir = path.join(dir, 'dist')
-
-      const warned = await resolveReleaseAssets([distDir], 'warn')
-      expect(warned.size).toBe(0)
-      expect(warnSpy).toHaveBeenCalledWith(
-        `Pattern "${distDir}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${distDir}/**" or archive them first.`,
-      )
-
-      await expect(resolveReleaseAssets([distDir], 'error')).rejects.toThrow(
-        'matched only directories',
-      )
-    })
-
-    it('rejects distinct files whose names collide case-insensitively or after GitHub sanitization', async () => {
-      const upperApp = path.join(dir, 'dist', 'nested', 'App.zip')
-      await writeFile(upperApp, 'upper content')
-
-      await expect(
-        resolveReleaseAssets([path.join(dir, 'dist', 'app.zip'), upperApp]),
-      ).rejects.toThrow(
-        `Release assets must have unique names: "${path.join(dir, 'dist', 'app.zip')}" ("app.zip") and "${upperApp}" ("App.zip") collide case-insensitively as "app.zip".`,
-      )
-
-      const spaced = path.join(dir, 'dist', 'My App.zip')
-      const dotted = path.join(dir, 'dist', 'nested', 'My.App.zip')
-      await writeFile(spaced, 'spaced')
-      await writeFile(dotted, 'dotted')
-
-      await expect(resolveReleaseAssets([spaced, dotted])).rejects.toThrow(
-        `Release assets must have unique names: "${spaced}" ("My App.zip") and "${dotted}" ("My.App.zip") both normalize to "My.App.zip".`,
-      )
-    })
-  })
-
-  describe('uploadReleaseAssets', () => {
     it('throws when the release has no uploadUrl', async () => {
       const octokit = createGitHubOctokit({ token: 'test-token' })
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', path.join(dir, 'dist', 'app.zip')]]),
           octokit,
           release: makeRelease({ uploadUrl: undefined }),
           repository,
+          logger,
         }),
       ).rejects.toThrow('Release 11691725 has no upload URL.')
     })
@@ -237,12 +154,13 @@ describe('release-assets', () => {
         .query({ name: 'empty.txt' })
         .reply(201, { id: 1, name: 'empty.txt' })
 
-      await uploadReleaseAssets({
+      await uploadGitHubReleaseAssets({
         assets: new Map([['empty.txt', emptyFile]]),
         octokit,
         release: makeRelease(),
         repository,
         isNewRelease: true,
+        logger,
       })
 
       expect(uploadScope.isDone()).toBe(true)
@@ -287,12 +205,13 @@ describe('release-assets', () => {
         .query({ name: 'app.zip' })
         .reply(201, { id: 43, name: 'app.zip' })
 
-      await uploadReleaseAssets({
+      await uploadGitHubReleaseAssets({
         assets: new Map([['app.zip', appFile]]),
         octokit,
         release: makeRelease(),
         repository,
         isNewRelease: false,
+        logger,
       })
 
       expect(uploadedBody).toBe('zip content')
@@ -349,20 +268,21 @@ describe('release-assets', () => {
         .query({ name: 'app.zip' })
         .reply(201, { id: 102, name: 'app.zip' })
 
-      await uploadReleaseAssets({
+      await uploadGitHubReleaseAssets({
         assets: new Map([['app.zip', appFile]]),
         octokit,
         release: makeRelease(),
         repository,
         isNewRelease: true,
         retryBaseDelayMs: 0,
+        logger,
       })
 
       expect(retryBody).toBe('zip content')
-      expect(warnSpy).toHaveBeenCalledWith(
+      expect(logger.warning).toHaveBeenCalledWith(
         expect.stringContaining('status 502'),
       )
-      expect(warnSpy).toHaveBeenCalledWith(
+      expect(logger.warning).toHaveBeenCalledWith(
         expect.stringContaining('status 504'),
       )
       expect(firstFailScope.isDone()).toBe(true)
@@ -392,13 +312,14 @@ describe('release-assets', () => {
         .reply(200, [{ id: 99, name: 'app.zip', state: 'uploaded' }])
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', appFile]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
           retryBaseDelayMs: 0,
+          logger,
         }),
       ).rejects.toThrow(/ENOENT/)
 
@@ -425,7 +346,7 @@ describe('release-assets', () => {
         .reply(503, { message: 'Service Unavailable' })
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', appFile]]),
           octokit,
           release: makeRelease(),
@@ -433,6 +354,7 @@ describe('release-assets', () => {
           isNewRelease: true,
           maxRetries: 1,
           retryBaseDelayMs: 0,
+          logger,
         }),
       ).rejects.toThrow('Service Unavailable')
 
@@ -452,18 +374,19 @@ describe('release-assets', () => {
         .reply(422, { message: 'Validation Failed' })
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', appFile]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
           retryBaseDelayMs: 0,
+          logger,
         }),
       ).rejects.toThrow('Validation Failed')
 
       expect(uploadScope.isDone()).toBe(true)
-      expect(warnSpy).not.toHaveBeenCalled()
+      expect(logger.warning).not.toHaveBeenCalled()
 
       const abortError = Object.assign(new Error('Aborted'), {
         name: 'AbortError',
@@ -474,13 +397,14 @@ describe('release-assets', () => {
         .mockRejectedValue(abortError)
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', appFile]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
           retryBaseDelayMs: 0,
+          logger,
         }),
       ).rejects.toThrow('Aborted')
       expect(requestSpy).toHaveBeenCalledTimes(1)
@@ -501,12 +425,13 @@ describe('release-assets', () => {
         .reply(204)
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['gone.zip', missingFile]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: false,
+          logger,
         }),
       ).rejects.toThrow(/ENOENT/)
 
@@ -543,13 +468,14 @@ describe('release-assets', () => {
         .query({ name: 'My App 1.0.dmg' })
         .reply(201, { id: 52, name: 'My.App.1.0.dmg' })
 
-      await uploadReleaseAssets({
+      await uploadGitHubReleaseAssets({
         assets: new Map([['My App 1.0.dmg', spacedFile]]),
         octokit,
         release: makeRelease(),
         repository,
         isNewRelease: false,
         retryBaseDelayMs: 0,
+        logger,
       })
 
       expect(listExistingScope.isDone()).toBe(true)
@@ -597,13 +523,14 @@ describe('release-assets', () => {
         .query({ name: 'app.zip' })
         .reply(201, { id: 1, name: 'app.zip' })
 
-      await uploadReleaseAssets({
+      await uploadGitHubReleaseAssets({
         assets: new Map([['app.zip', appFile]]),
         octokit,
         release: makeRelease(),
         repository,
         isNewRelease: true,
         retryBaseDelayMs: 0,
+        logger,
       })
 
       expect(secondaryLimitScope.isDone()).toBe(true)
@@ -612,76 +539,26 @@ describe('release-assets', () => {
       expect(list2.isDone()).toBe(true)
       expect(successScope.isDone()).toBe(true)
 
-      warnSpy.mockClear()
+      logger.warning.mockClear()
       const forbiddenScope = nock('https://uploads.github.com')
         .post(`${repoPath}/releases/11691725/assets`)
         .query({ name: 'app.zip' })
         .reply(403, { message: 'Resource not accessible by integration' })
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', appFile]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
           retryBaseDelayMs: 0,
+          logger,
         }),
       ).rejects.toThrow('Resource not accessible by integration')
 
       expect(forbiddenScope.isDone()).toBe(true)
-      expect(warnSpy).not.toHaveBeenCalled()
-
-      // 403 with empty or invalid x-ratelimit-reset is not retried
-      const malformedResetScope = nock('https://uploads.github.com')
-        .post(`${repoPath}/releases/11691725/assets`)
-        .query({ name: 'app.zip' })
-        .reply(
-          403,
-          { message: 'Forbidden' },
-          { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '   ' },
-        )
-
-      await expect(
-        uploadReleaseAssets({
-          assets: new Map([['app.zip', appFile]]),
-          octokit,
-          release: makeRelease(),
-          repository,
-          isNewRelease: true,
-          retryBaseDelayMs: 0,
-        }),
-      ).rejects.toThrow('Forbidden')
-
-      expect(malformedResetScope.isDone()).toBe(true)
-      expect(warnSpy).not.toHaveBeenCalled()
-
-      // 403 with overflowing x-ratelimit-reset is not treated as rate-limited
-      const overflowResetScope = nock('https://uploads.github.com')
-        .post(`${repoPath}/releases/11691725/assets`)
-        .query({ name: 'app.zip' })
-        .reply(
-          403,
-          { message: 'Forbidden overflow' },
-          {
-            'x-ratelimit-remaining': '0',
-            'x-ratelimit-reset': `1${'0'.repeat(308)}`,
-          },
-        )
-
-      await expect(
-        uploadReleaseAssets({
-          assets: new Map([['app.zip', appFile]]),
-          octokit,
-          release: makeRelease(),
-          repository,
-          isNewRelease: true,
-          retryBaseDelayMs: 0,
-        }),
-      ).rejects.toThrow('Forbidden overflow')
-
-      expect(overflowResetScope.isDone()).toBe(true)
-      expect(warnSpy).not.toHaveBeenCalled()
+      expect(logger.warning).not.toHaveBeenCalled()
     })
 
     it('rejects non-regular files (such as directories) before deleting existing assets', async () => {
@@ -698,12 +575,13 @@ describe('release-assets', () => {
         .reply(204)
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['dist', distDir]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: false,
+          logger,
         }),
       ).rejects.toThrow(`Release asset "${distDir}" is not a regular file.`)
 
@@ -722,12 +600,13 @@ describe('release-assets', () => {
         .reply(200, '<html>login</html>')
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', appFile]]),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
+          logger,
         }),
       ).rejects.toThrow(
         'Unexpected status 200 while uploading release asset "app.zip".',
@@ -736,7 +615,7 @@ describe('release-assets', () => {
       expect(uploadScope.isDone()).toBe(true)
     })
 
-    it('rejects colliding asset names passed directly to uploadReleaseAssets before any network call', async () => {
+    it('rejects colliding asset names passed directly before any network call', async () => {
       const fileA = path.join(dir, 'dist', 'app.zip')
       const fileB = path.join(dir, 'dist', 'nested', 'other.zip')
       await writeFile(fileB, 'other')
@@ -744,7 +623,7 @@ describe('release-assets', () => {
       const requestSpy = vi.spyOn(octokit, 'request')
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map([
             ['My App.zip', fileA],
             ['My.App.zip', fileB],
@@ -753,6 +632,7 @@ describe('release-assets', () => {
           release: makeRelease(),
           repository,
           isNewRelease: true,
+          logger,
         }),
       ).rejects.toThrow(
         `Release assets must have unique names: "${fileA}" ("My App.zip") and "${fileB}" ("My.App.zip") both normalize to "My.App.zip".`,
@@ -792,13 +672,14 @@ describe('release-assets', () => {
           return { status: 201, data: { id: 1, name } }
         }) as unknown as typeof octokit.request)
 
-      await uploadReleaseAssets({
+      await uploadGitHubReleaseAssets({
         assets: new Map(files),
         octokit,
         release: makeRelease(),
         repository,
         isNewRelease: true,
         concurrency: 2,
+        logger,
       })
 
       expect(maxActive).toBe(2)
@@ -806,7 +687,6 @@ describe('release-assets', () => {
       expect(started[2]).toBe('c.zip')
       requestSpy.mockRestore()
 
-      // On failure, in-flight uploads drain cleanly while queued items are never started.
       let releaseBStarted!: () => void
       const bStarted = new Promise<void>((resolve) => {
         releaseBStarted = resolve
@@ -834,13 +714,14 @@ describe('release-assets', () => {
         }) as unknown as typeof octokit.request)
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map(files),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
           concurrency: 2,
+          logger,
         }),
       ).rejects.toThrow('Upload rejected')
 
@@ -863,7 +744,7 @@ describe('release-assets', () => {
       const bEnteredRetry = new Promise<void>((resolve) => {
         releaseBRetry = resolve
       })
-      warnSpy.mockImplementationOnce(() => {
+      logger.warning.mockImplementationOnce(() => {
         releaseBRetry()
       })
       const requestSpy = vi
@@ -884,7 +765,7 @@ describe('release-assets', () => {
 
       const start = Date.now()
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map(files),
           octokit,
           release: makeRelease(),
@@ -892,10 +773,11 @@ describe('release-assets', () => {
           isNewRelease: true,
           concurrency: 2,
           retryBaseDelayMs: 60_000,
+          logger,
         }),
       ).rejects.toThrow('Permanent a.zip failure')
       expect(Date.now() - start).toBeLessThan(5_000)
-      expect(warnSpy).toHaveBeenCalledWith(
+      expect(logger.warning).toHaveBeenCalledWith(
         expect.stringContaining('retrying in 60000ms'),
       )
       expect(requestSpy).toHaveBeenCalledTimes(2)
@@ -947,13 +829,14 @@ describe('release-assets', () => {
         }) as unknown as typeof octokit.request)
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map(files),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: false,
           concurrency: 2,
+          logger,
         }),
       ).rejects.toThrow('Delete B forbidden')
       expect(deleteSignal?.aborted).toBe(true)
@@ -1018,7 +901,7 @@ describe('release-assets', () => {
       })
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map(files),
           octokit: fetchOctokit,
           release: makeRelease(),
@@ -1026,6 +909,7 @@ describe('release-assets', () => {
           isNewRelease: true,
           concurrency: 2,
           retryBaseDelayMs: 0,
+          logger,
         }),
       ).rejects.toThrow('Rejected A')
       expect(listSignal).toBeDefined()
@@ -1049,13 +933,14 @@ describe('release-assets', () => {
         }) as unknown as typeof octokit.request)
 
       await expect(
-        uploadReleaseAssets({
+        uploadGitHubReleaseAssets({
           assets: new Map(files),
           octokit,
           release: makeRelease(),
           repository,
           isNewRelease: true,
           concurrency: 2,
+          logger,
         }),
       ).rejects.toThrow('Failure A')
       orderSpy.mockRestore()

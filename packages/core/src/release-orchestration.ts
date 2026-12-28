@@ -170,8 +170,10 @@ export const draftRelease = async (params: {
   input: ReleaseInput
   logger: Logger
   repository: Repository
+  assets?: ReadonlyMap<string, string>
 }): Promise<DraftReleaseResult> => {
-  const { adapter, config, logger, repository } = params
+  const { adapter, assets, config, logger, repository } = params
+  const hasAssets = Boolean(assets && assets.size > 0)
   let input = protectReleaseInput({
     commitish: config.commitish,
     input: params.input,
@@ -185,6 +187,25 @@ export const draftRelease = async (params: {
     }
     input = { ...input, dryRun: true }
   }
+  if (
+    hasAssets &&
+    !input.dryRun &&
+    (adapter.capabilities.releaseAssets === false ||
+      !adapter.uploadReleaseAssets)
+  ) {
+    throw new Error(
+      'This forge adapter does not support uploading release assets.',
+    )
+  }
+  const publishAfterUpload =
+    hasAssets &&
+    adapter.capabilities.draftReleases &&
+    input.publish &&
+    !input.dryRun
+  if (publishAfterUpload) {
+    logger.info('Drafting release before uploading assets and publishing...')
+  }
+  const draftInput = publishAfterUpload ? { ...input, publish: false } : input
   const pullRequestTemplate = config['pr-template'] ?? config['change-template']
   const findChangesForBase = (baseRef: string) =>
     adapter.findChanges({
@@ -285,7 +306,7 @@ export const draftRelease = async (params: {
     adapter,
     commits,
     config,
-    input,
+    input: draftInput,
     lastRelease,
     logger,
     newContributorLogins,
@@ -300,14 +321,38 @@ export const draftRelease = async (params: {
       : releases.find(
           (release) => !release.draft && release.tagName === releasePayload.tag,
         ),
-    input,
+    input: draftInput,
     releasePayload,
   })
-  const release = await executeReleasePlan({
+  let release = await executeReleasePlan({
     adapter,
     logger,
     plan,
     repository,
   })
-  return { plan, release, releasePayload, labels }
+  let finalReleasePayload = releasePayload
+  if (hasAssets && assets) {
+    if (!release) {
+      logger.info(
+        `[dry-run] Would upload release assets: ${[...assets.values()].join(', ')}`,
+      )
+    } else {
+      await adapter.uploadReleaseAssets!({
+        assets,
+        release,
+        repository,
+        isNewRelease: plan.action === 'create',
+      })
+      if (publishAfterUpload) {
+        logger.info('Publishing release...')
+        finalReleasePayload = { ...releasePayload, draft: false }
+        release = await adapter.updateRelease({
+          repository,
+          release,
+          payload: finalReleasePayload,
+        })
+      }
+    }
+  }
+  return { plan, release, releasePayload: finalReleasePayload, labels }
 }

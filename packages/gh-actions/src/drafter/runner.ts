@@ -2,9 +2,10 @@ import * as core from '@actions/core'
 import {
   draftRelease,
   formatErrorMessage,
-  isPullRequestMergeRef,
   mergeInputAndConfig,
+  parseFilePatterns,
   type ReleaseInput,
+  resolveReleaseAssets,
 } from '@release-drafter/core'
 import { parseActionInputs } from '../common/action-contract.ts'
 import { context } from '../common/context.ts'
@@ -13,11 +14,6 @@ import { type ActionInput, actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames } from './action-metadata.ts'
 import { getConfig } from './get-config.ts'
 import { getGitHubAdapter } from './github-adapter.ts'
-import {
-  parseFilePatterns,
-  resolveReleaseAssets,
-  uploadReleaseAssets,
-} from './release-assets.ts'
 import { setActionOutput } from './set-action-output.ts'
 
 export const toReleaseInput = (input: ActionInput): ReleaseInput => ({
@@ -46,48 +42,16 @@ export async function run(): Promise<void> {
     const assets = await resolveReleaseAssets(
       parseFilePatterns(input.files),
       input['if-no-files-found'],
+      { logger: actionLogger },
     )
-    // Upload to the draft first, then publish: assets cannot be added to an
-    // immutable release after it is published.
-    const publishAfterUpload =
-      assets.size > 0 &&
-      releaseInput.publish &&
-      !releaseInput.dryRun &&
-      !isPullRequestMergeRef(config.commitish)
-    if (publishAfterUpload) {
-      core.info('Drafting release before uploading assets and publishing...')
-    }
     const result = await draftRelease({
       adapter,
       config,
-      input: publishAfterUpload
-        ? { ...releaseInput, publish: false }
-        : releaseInput,
+      input: releaseInput,
       logger: actionLogger,
       repository,
+      ...(assets.size > 0 ? { assets } : {}),
     })
-    if (assets.size > 0 && !result.release) {
-      core.info(
-        `[dry-run] Would upload release assets: ${[...assets.values()].join(', ')}`,
-      )
-    }
-    if (assets.size > 0 && result.release) {
-      await uploadReleaseAssets({
-        assets,
-        octokit: adapter.octokit,
-        release: result.release,
-        repository,
-        isNewRelease: result.plan.action === 'create',
-      })
-      if (publishAfterUpload) {
-        core.info('Publishing release...')
-        result.release = await adapter.updateRelease({
-          repository,
-          release: result.release,
-          payload: { ...result.releasePayload, draft: false },
-        })
-      }
-    }
     setActionOutput(result)
   } catch (error) {
     core.setFailed(formatErrorMessage(error))

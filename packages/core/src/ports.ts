@@ -9,6 +9,7 @@ import type {
   Release,
   ResolveCommitishRequest,
   UpdateReleaseRequest,
+  UploadReleaseAssetsRequest,
 } from './types.ts'
 
 export type { Repository } from './types.ts'
@@ -34,6 +35,7 @@ export interface ForgeAdapter {
   resolveCommitish(params: ResolveCommitishRequest): Promise<string>
   createRelease(params: CreateReleaseRequest): Promise<Release>
   updateRelease(params: UpdateReleaseRequest): Promise<Release>
+  uploadReleaseAssets?(params: UploadReleaseAssetsRequest): Promise<void>
 }
 
 export interface PullRequestReader {
