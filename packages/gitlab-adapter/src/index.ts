@@ -18,7 +18,6 @@ import {
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
-  collectClosedIssuesInWindow,
   compareCommitsStably,
   comparePullRequestsStably,
   createConcurrencyLimiter,
@@ -27,15 +26,14 @@ import {
   mapConcurrent,
   validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
+import { findGitLabClosedIssues } from './closed-issues.ts'
 import {
   GitLabClient,
   type GitLabProjectDetailsCache,
 } from './gitlab-client.ts'
 import {
-  commitTimestamp,
   mergeRequestKey,
   normalizeCommit,
-  normalizeIssue,
   normalizeMergeRequest,
   normalizeRelease,
   repositoryKey,
@@ -159,7 +157,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       .sort(compareCommitsStably)
     if (commits.length === 0) {
       const issues = request.includeIssues
-        ? await this.findClosedIssues(client, project, request, budget)
+        ? await findGitLabClosedIssues(client, project, request, budget)
         : undefined
       return createEmptyChangeSet({
         includeIssues: request.includeIssues,
@@ -383,7 +381,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       return limit(async () => {
         if (failed) return []
         try {
-          return await this.findClosedIssues(client, project, request, budget)
+          return await findGitLabClosedIssues(client, project, request, budget)
         } catch (error) {
           failed = true
           throw error
@@ -409,65 +407,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       newContributorLogins,
       newCommitContributors: [],
     }
-  }
-
-  private async resolveBaseTimestamp(
-    client: GitLabClient,
-    project: string,
-    baseRef: string,
-    budget: ReturnType<GitLabClient['budget']>,
-  ): Promise<string | undefined> {
-    try {
-      if (baseRef.startsWith('refs/tags/')) {
-        const tag = (
-          await client.tag(project, stripTagRefPrefix(baseRef), budget)
-        ).data
-        return commitTimestamp(tag.commit)
-      }
-      const commit = (
-        await client.commit(project, stripBranchRefPrefix(baseRef), budget)
-      ).data
-      return commitTimestamp(commit)
-    } catch (error) {
-      client.logger.debug(
-        `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
-      )
-      return undefined
-    }
-  }
-
-  private async findClosedIssues(
-    client: GitLabClient,
-    project: string,
-    request: FindChangesRequest,
-    budget: ReturnType<GitLabClient['budget']>,
-  ): Promise<Issue[]> {
-    const since =
-      request.since ??
-      (await this.resolveBaseTimestamp(
-        client,
-        project,
-        request.comparison.baseRef,
-        budget,
-      ))
-    return collectClosedIssuesInWindow({
-      since,
-      until: request.until,
-      baseRef: request.comparison.baseRef,
-      logger: client.logger,
-      loadIssues: async (window) => {
-        const rawIssues = await client.issues(project, budget, {
-          updatedAfter: window.since,
-        })
-        return rawIssues.filter(
-          (issue) =>
-            issue.confidential !== true &&
-            (!issue.state || issue.state === 'closed'),
-        )
-      },
-      getClosedAt: (issue) => issue.closed_at,
-      normalize: (issue) => normalizeIssue(request, issue),
-    })
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {

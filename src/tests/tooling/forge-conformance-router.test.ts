@@ -265,8 +265,6 @@ describe('forge conformance router', () => {
             'release-drafter',
             'github-adapter',
             'rest-adapter',
-            'gitea-adapter',
-            'forgejo-adapter',
             'gitlab-adapter',
           ].map((name) => [
             `packages/${name}`,

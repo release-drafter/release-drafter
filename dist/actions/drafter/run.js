@@ -2,7 +2,7 @@ import { A as union1k1fv9g0ordwelTransform, At as addErrors, B as parseRateLimit
 import { A as changeUrl, B as isTimestampInWindow, D as changeForCategory, E as changeDate, F as pullRequestKey$1, I as pullRequestsForChange, L as splitCommitMessage, M as commitAuthors, N as comparePullRequestsByMergeOrder, O as changeReference, P as issueKey, R as compareOptionalTimestamps, S as isIncludedByPreCategories, T as semverIncrementPriority, V as parseTimestampMs, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories, z as isEmptyTimestampWindow } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { a as FindRecentMergedPullRequestsDocument, c as PollCommitAssociationsDocument, i as FindPullRequestStackDocument, l as ResolveCommitishDocument, n as FindClosedIssuesDocument, o as HydrateComparisonCommitsByIdsDocument, r as FindPullRequestLinkedIssuesDocument, s as HydrateComparisonCommitsDocument, t as findGitHubPullRequestChangedFiles, u as ResolvePullRequestCommitishDocument } from "../../chunks/pull-request-files.js";
+import { _ as PollCommitAssociationsDocument, a as wrapPullRequestResourceError, b as mapConcurrent, c as chunkItems, d as FindClosedIssuesDocument, f as FindPullRequestLinkedIssuesDocument, g as HydrateComparisonCommitsDocument, h as HydrateComparisonCommitsByIdsDocument, i as loadPullRequestConnection, l as recoverPartialGraphqlData, m as FindRecentMergedPullRequestsDocument, n as loadGitHubChangedFiles, o as GRAPHQL_NODE_LIMIT_BUDGET, p as FindPullRequestStackDocument, r as findErroredPullRequestNumbers, s as buildBatchedPullRequestQuery, t as findGitHubPullRequestChangedFiles, u as toPullRequestFieldVariables, v as ResolveCommitishDocument, y as ResolvePullRequestCommitishDocument } from "../../chunks/pull-request-files.js";
 import { setTimeout } from "node:timers/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
@@ -1773,15 +1773,6 @@ ${renderTemplate({
 		labels,
 		pullRequests: includedPullRequests
 	};
-}, mapConcurrent = async (inputs, concurrency, callback) => {
-	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
-	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-		for (; next < inputs.length;) {
-			let index = next;
-			next += 1, outputs[index] = await callback(inputs[index], index);
-		}
-	});
-	return await Promise.all(workers), outputs;
 }, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), compareIssuesStably = (left, right) => {
 	let leftMs = parseTimestampMs(left.closedAt), rightMs = parseTimestampMs(right.closedAt);
 	return leftMs !== void 0 == (rightMs !== void 0) ? leftMs !== void 0 && rightMs !== void 0 && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftMs === void 0 ? 1 : -1;
@@ -1816,41 +1807,6 @@ ${renderTemplate({
 		title,
 		baseRefName,
 		labels: extractLabelNames(params.labels)
-	};
-}, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, chunkItems = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size)), toPullRequestFieldVariables = (fields) => ({
-	withPullRequestBody: fields.body,
-	withPullRequestURL: fields.url,
-	withBaseRefName: fields.baseRefName,
-	withHeadRefName: fields.headRefName
-}), getGraphqlErrorPayload = (error) => {
-	if (typeof error != "object" || !error || !("errors" in error)) return;
-	let { errors, data } = error;
-	if (Array.isArray(errors) && errors.length !== 0) return {
-		errors,
-		data
-	};
-}, recoverPartialGraphqlData = (error, isRecoverableEntry) => {
-	let payload = getGraphqlErrorPayload(error);
-	if (payload) return payload.errors.every((entry) => typeof entry != "object" || !entry ? !1 : isRecoverableEntry(entry, payload.data)) ? { data: payload.data } : void 0;
-}, buildBatchedPullRequestQuery = (params) => {
-	let { operationName, repository, numbers, selection, extraParams = [], extraVariables = {} } = params;
-	return {
-		query: `query ${operationName}(${[
-			"$owner: String!",
-			"$name: String!",
-			...extraParams,
-			...numbers.map((_, index) => `$number${index}: Int!`)
-		].join(", ")}) {
-        repository(owner: $owner, name: $name) {
-          ${numbers.map((_, index) => `pr${index}: pullRequest(number: $number${index}) { ${selection} }`).join("\n")}
-        }
-      }`,
-		variables: {
-			owner: repository.owner,
-			name: repository.name,
-			...extraVariables,
-			...Object.fromEntries(numbers.map((number, index) => [`number${index}`, number]))
-		}
 	};
 }, normalizeGraphAuthor = (author) => author && {
 	login: author.login,
@@ -2275,9 +2231,69 @@ ${renderTemplate({
 			nodes: mergedNodes
 		};
 	}
+}, COMMIT_HYDRATION_BATCH_SIZE = 50, recoverPartialCommitNodes = (error) => {
+	let recovered = recoverPartialGraphqlData(error, ({ type, path }) => type === "NOT_FOUND" && Array.isArray(path) && path[0] === "nodes");
+	return recovered ? recovered.data?.nodes ?? [] : void 0;
+}, hydrateComparisonCommitsByNodeIds = async (params) => {
+	let { graphql, request, comparisonOids, nodeIds, concurrency } = params, needed = new Set(comparisonOids), found = new Map(), pullRequestLimit = clampPullRequestLimit(request.pullRequestLimit), batchSize = Math.min(Math.max(1, request.historyLimit), COMMIT_HYDRATION_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit)), chunks = chunkItems(nodeIds, batchSize), pages = await mapConcurrent(chunks, concurrency, async (ids) => {
+		try {
+			return (await graphql(HydrateComparisonCommitsByIdsDocument.toString(), {
+				ids,
+				pullRequestLimit,
+				...toPullRequestFieldVariables(request.pullRequestFields)
+			})).nodes ?? [];
+		} catch (error) {
+			let partialNodes = recoverPartialCommitNodes(error);
+			if (partialNodes) return partialNodes;
+			throw error;
+		}
+	});
+	for (let nodes of pages) for (let node of nodes) node && (!node.__typename || node.__typename === "Commit") && node.oid && needed.has(node.oid) && found.set(node.oid, node);
+	return [...found.values()];
+}, hydrateComparisonCommitsByHistory = async (params) => {
+	let { graphql, request, comparisonOids } = params, needed = new Set(comparisonOids), found = new Map(), cursor = null, shouldContinue = !0;
+	for (; shouldContinue;) {
+		let object = (await graphql(HydrateComparisonCommitsDocument.toString(), {
+			name: request.repository.name,
+			owner: request.repository.owner,
+			headRef: `${request.comparison.headRef}^{commit}`,
+			cursor,
+			historyLimit: Math.min(Math.max(1, request.historyLimit), 100),
+			pullRequestLimit: clampPullRequestLimit(request.pullRequestLimit),
+			...toPullRequestFieldVariables(request.pullRequestFields)
+		})).repository?.object;
+		if (object?.__typename !== "Commit" || !object.history) throw Error(`GitHub GraphQL head ref ${request.comparison.headRef} did not resolve to a commit`);
+		for (let commit of object.history.nodes ?? []) commit && needed.has(commit.oid) && found.set(commit.oid, commit);
+		found.size === needed.size || !object.history.pageInfo.hasNextPage ? shouldContinue = !1 : (cursor = object.history.pageInfo.endCursor ?? null) || (shouldContinue = !1);
+	}
+	return [...found.values()];
+}, hydrateGitHubComparisonCommits = async (params) => {
+	let { graphql, request, comparisonCommits, concurrency } = params, nodeIds = comparisonCommits.flatMap((commit) => commit.nodeId ? [commit.nodeId] : []), comparisonOids = comparisonCommits.map((commit) => commit.sha);
+	if (nodeIds.length === comparisonCommits.length) {
+		let commits = await hydrateComparisonCommitsByNodeIds({
+			graphql,
+			request,
+			comparisonOids,
+			nodeIds,
+			concurrency
+		}), commitsByOid = new Map(commits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
+		if (missingOids.length === 0) return commits;
+		let fallbackCommits = await hydrateComparisonCommitsByHistory({
+			graphql,
+			request,
+			comparisonOids: missingOids
+		});
+		for (let commit of fallbackCommits) commitsByOid.set(commit.oid, commit);
+		return [...commitsByOid.values()];
+	}
+	return hydrateComparisonCommitsByHistory({
+		graphql,
+		request,
+		comparisonOids
+	});
 }, CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, searchPreviousContributions = async (params) => {
-	let { graphql, repository, entries, concurrency } = params;
-	return (await mapConcurrent(chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE), concurrency, async (chunk) => {
+	let { graphql, repository, entries, concurrency } = params, chunks = chunkItems(entries, CONTRIBUTOR_SEARCH_BATCH_SIZE);
+	return (await mapConcurrent(chunks, concurrency, async (chunk) => {
 		let variables = Object.fromEntries(chunk.map(([login, cutoff], index) => [`query${index}`, `repo:${repository.owner}/${repository.name} is:pr is:merged author:${login} merged:<${cutoff}`])), data = await graphql(`query findPreviousContributions(${chunk.map((_, index) => `$query${index}: String!`).join(", ")}) {
           ${chunk.map((_, index) => `author${index}: search(query: $query${index}, type: ISSUE, first: 1) { issueCount }`).join("\n")}
         }`, variables);
@@ -2330,7 +2346,7 @@ ${renderTemplate({
 			}
 		})).filter((author) => author !== void 0)
 	};
-}, isSkippedLinkedIssueNodeError = (repository, path, matchesPullRequestSegment) => {
+}, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), isSkippedLinkedIssueNodeError = (repository, path, matchesPullRequestSegment) => {
 	if (path[0] !== "repository" || typeof path[1] != "string" || !matchesPullRequestSegment(path[1]) || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
 	let nodes = repository?.[path[1]]?.closingIssuesReferences?.nodes;
 	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
@@ -2372,7 +2388,63 @@ ${renderTemplate({
 		cursor = closingIssues.pageInfo.endCursor ?? null, shouldContinue = closingIssues.pageInfo.hasNextPage && !!cursor;
 	}
 	return totalSkipped > 0 && params.logger?.warning(`Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? "" : "s"} for pull request #${params.number}.`), issues;
-}, buildAssetUploadUrl = (uploadUrl, name) => {
+}, fetchLinkedIssuesBatch = async (params) => {
+	let { graphql, logger, repository, numbers, withIssueBody } = params, { query, variables } = buildBatchedPullRequestQuery({
+		operationName: "findPullRequestsLinkedIssues",
+		repository,
+		numbers,
+		extraParams: ["$withIssueBody: Boolean!"],
+		extraVariables: { withIssueBody },
+		selection: `closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } }`
+	}), data;
+	try {
+		data = await graphql(query, variables);
+	} catch (error) {
+		let recovered = recoverPartialLinkedIssuesData(error, (segment) => /^pr\d+$/.test(segment));
+		if (recovered) data = recovered;
+		else {
+			let failedNumbers = findErroredPullRequestNumbers(error, numbers);
+			throw wrapPullRequestResourceError("linked issues", failedNumbers.length > 0 ? failedNumbers : numbers, error);
+		}
+	}
+	return numbers.map((number, index) => {
+		let closingIssues = data?.repository?.[`pr${index}`]?.closingIssuesReferences;
+		if (!closingIssues) throw wrapPullRequestResourceError("linked issues", [number], Error("Query returned no pull request closing issues connection"));
+		let { issues: items, skippedCount } = extractNormalizedIssues(closingIssues.nodes);
+		if (skippedCount > 0 && logger.warning(`Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? "" : "s"} for pull request #${number}.`), closingIssues.pageInfo.hasNextPage) {
+			if (!closingIssues.pageInfo.endCursor) throw wrapPullRequestResourceError("linked issues", [number], Error("Query returned no end cursor for the next pull request closing issues page"));
+			return {
+				number,
+				items,
+				nextCursor: closingIssues.pageInfo.endCursor
+			};
+		}
+		return {
+			number,
+			items
+		};
+	});
+}, loadGitHubLinkedIssues = (params) => loadPullRequestConnection({
+	repository: params.repository,
+	pullRequests: params.pullRequests,
+	batchSize: LINKED_ISSUES_BATCH_SIZE,
+	concurrency: params.concurrency,
+	resource: "linked issues",
+	fetchFirstPageBatch: (chunk) => fetchLinkedIssuesBatch({
+		graphql: params.graphql,
+		logger: params.logger,
+		repository: params.repository,
+		numbers: chunk,
+		withIssueBody: params.withIssueBody
+	}),
+	fetchRemainingPages: (number, nextCursor) => findGitHubPullRequestLinkedIssues(params.graphql, {
+		repository: params.repository,
+		number,
+		withIssueBody: params.withIssueBody,
+		initialCursor: nextCursor,
+		logger: params.logger
+	})
+}), buildAssetUploadUrl = (uploadUrl, name) => {
 	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
 	return url.searchParams.set("name", name), url.toString();
 }, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), listReleaseAssets = async (params) => {
@@ -2451,21 +2523,7 @@ ${renderTemplate({
 			headers: getErrorHeaders(error)
 		})
 	});
-}, RELEASE_COUNT_LIMIT = 1e3, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, CHANGED_FILES_BATCH_SIZE = 20, LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), findErroredPullRequestNumbers = (error, numbers) => {
-	let payload = getGraphqlErrorPayload(error);
-	if (!payload) return [];
-	let failed = new Set();
-	for (let entry of payload.errors) {
-		let path = typeof entry == "object" && entry && "path" in entry ? entry.path : void 0;
-		if (!Array.isArray(path) || path[0] !== "repository") continue;
-		let match = typeof path[1] == "string" ? /^pr(\d+)$/.exec(path[1]) : null, number = match ? numbers[Number(match[1])] : void 0;
-		number !== void 0 && failed.add(number);
-	}
-	return [...failed];
-}, recoverPartialCommitNodes = (error) => {
-	let recovered = recoverPartialGraphqlData(error, ({ type, path }) => type === "NOT_FOUND" && Array.isArray(path) && path[0] === "nodes");
-	return recovered ? recovered.data?.nodes ?? [] : void 0;
-}, wrapPullRequestResourceError = (resource, numbers, cause) => Error(numbers.length === 1 ? `Failed to list ${resource} for pull request #${numbers[0]}.` : `Failed to list ${resource} for pull requests ${numbers.map((number) => `#${number}`).join(", ")}.`, { cause }), GitHubAdapter = class {
+}, RELEASE_COUNT_LIMIT = 1e3, DEFAULT_CONCURRENCY = 5, GitHubAdapter = class {
 	capabilities = {
 		draftReleases: !0,
 		releaseAssets: !0,
@@ -2552,7 +2610,12 @@ ${renderTemplate({
 				includeEmptyNewCommitContributors: params.includeIssues
 			});
 		}
-		let comparisonOids = comparisonCommits.map((commit) => commit.sha), graphCommits = await this.hydrateComparisonCommits(params, comparisonCommits), commitsByOid = new Map(graphCommits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
+		let comparisonOids = comparisonCommits.map((commit) => commit.sha), graphCommits = await hydrateGitHubComparisonCommits({
+			graphql: this.graphql,
+			request: params,
+			comparisonCommits,
+			concurrency: DEFAULT_CONCURRENCY
+		}), commitsByOid = new Map(graphCommits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
 		if (missingOids.length > 0) throw Error(`GitHub GraphQL did not return data for ${missingOids.length} comparison commits: ${missingOids.join(", ")}`);
 		let orderedGraphCommits = comparisonOids.map((oid) => commitsByOid.get(oid)), comparisonOidSet = new Set(comparisonOids), repositoryName = `${repository.owner}/${repository.name}`, isBranchRef = comparison.headRef.startsWith("refs/heads/"), isPullRequestRef = comparison.headRef.startsWith("refs/pull/"), emptyAssociationsCanBeClassifiedAsUnassociated = !1, matchingRecentPullRequests = [], stackPullRequests = [], checkedStackPullRequestNumbers = new Set();
 		if (isPullRequestRef) {
@@ -2628,8 +2691,20 @@ ${renderTemplate({
 			this.logger.debug(`Classified ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} with empty pull request associations as unassociated.`);
 		}
 		let [changedFiles, linkedIssues, { newContributorLogins, newCommitContributors }, issues] = await Promise.all([
-			params.includeChangedFiles ? this.loadChangedFiles(repository, graphPullRequests) : Promise.resolve(new Map()),
-			params.includeLinkedIssues ? this.loadLinkedIssues(repository, graphPullRequests, params.issueFields?.body ?? !0) : Promise.resolve(new Map()),
+			params.includeChangedFiles ? loadGitHubChangedFiles({
+				graphql: this.graphql,
+				repository,
+				pullRequests: graphPullRequests,
+				concurrency: this.changedFilesConcurrency
+			}) : Promise.resolve(new Map()),
+			params.includeLinkedIssues ? loadGitHubLinkedIssues({
+				graphql: this.graphql,
+				logger: this.logger,
+				repository,
+				pullRequests: graphPullRequests,
+				withIssueBody: params.issueFields?.body ?? !0,
+				concurrency: DEFAULT_CONCURRENCY
+			}) : Promise.resolve(new Map()),
 			params.includeNewContributors ? findGitHubNewContributors({
 				graphql: this.graphql,
 				octokit: this.octokit,
@@ -2661,52 +2736,6 @@ ${renderTemplate({
 			newCommitContributors
 		};
 	}
-	async hydrateComparisonCommits(params, comparisonCommits) {
-		let nodeIds = comparisonCommits.flatMap((commit) => commit.nodeId ? [commit.nodeId] : []), comparisonOids = comparisonCommits.map((commit) => commit.sha);
-		if (nodeIds.length === comparisonCommits.length) {
-			let commits = await this.hydrateComparisonCommitsByNodeIds(params, comparisonOids, nodeIds), commitsByOid = new Map(commits.map((commit) => [commit.oid, commit])), missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid));
-			if (missingOids.length === 0) return commits;
-			let fallbackCommits = await this.hydrateComparisonCommitsByHistory(params, missingOids);
-			for (let commit of fallbackCommits) commitsByOid.set(commit.oid, commit);
-			return [...commitsByOid.values()];
-		}
-		return this.hydrateComparisonCommitsByHistory(params, comparisonOids);
-	}
-	async hydrateComparisonCommitsByNodeIds(params, comparisonOids, nodeIds) {
-		let needed = new Set(comparisonOids), found = new Map(), pullRequestLimit = clampPullRequestLimit(params.pullRequestLimit), pages = await mapConcurrent(chunkItems(nodeIds, Math.min(Math.max(1, params.historyLimit), COMMIT_HYDRATION_BATCH_SIZE, maxCommitBatchSizeByNodeLimit(pullRequestLimit))), DEFAULT_CONCURRENCY, async (ids) => {
-			try {
-				return (await this.graphql(HydrateComparisonCommitsByIdsDocument.toString(), {
-					ids,
-					pullRequestLimit,
-					...toPullRequestFieldVariables(params.pullRequestFields)
-				})).nodes ?? [];
-			} catch (error) {
-				let partialNodes = recoverPartialCommitNodes(error);
-				if (partialNodes) return partialNodes;
-				throw error;
-			}
-		});
-		for (let nodes of pages) for (let node of nodes) node && (!node.__typename || node.__typename === "Commit") && node.oid && needed.has(node.oid) && found.set(node.oid, node);
-		return [...found.values()];
-	}
-	async hydrateComparisonCommitsByHistory(params, comparisonOids) {
-		let needed = new Set(comparisonOids), found = new Map(), cursor = null, shouldContinue = !0;
-		for (; shouldContinue;) {
-			let object = (await this.graphql(HydrateComparisonCommitsDocument.toString(), {
-				name: params.repository.name,
-				owner: params.repository.owner,
-				headRef: `${params.comparison.headRef}^{commit}`,
-				cursor,
-				historyLimit: Math.min(Math.max(1, params.historyLimit), 100),
-				pullRequestLimit: clampPullRequestLimit(params.pullRequestLimit),
-				...toPullRequestFieldVariables(params.pullRequestFields)
-			})).repository?.object;
-			if (object?.__typename !== "Commit" || !object.history) throw Error(`GitHub GraphQL head ref ${params.comparison.headRef} did not resolve to a commit`);
-			for (let commit of object.history.nodes ?? []) commit && needed.has(commit.oid) && found.set(commit.oid, commit);
-			found.size === needed.size || !object.history.pageInfo.hasNextPage ? shouldContinue = !1 : (cursor = object.history.pageInfo.endCursor ?? null) || (shouldContinue = !1);
-		}
-		return [...found.values()];
-	}
 	collectRepositoryMergedPullRequests(commits, repositoryName) {
 		let pullRequests = [];
 		for (let commit of commits) for (let pullRequest of commit.associatedPullRequests?.nodes ?? []) pullRequest && pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged && pullRequests.push(pullRequest);
@@ -2725,128 +2754,6 @@ ${renderTemplate({
 			stackQuerySupported: this.stackQuerySupported
 		});
 		return result.stackQuerySupported === !1 ? this.stackQuerySupported = !1 : this.stackQuerySupported === void 0 && result.stackQuerySupported === !0 && (this.stackQuerySupported = !0), result;
-	}
-	async loadPullRequestConnection(params) {
-		let { repository, pullRequests, batchSize, concurrency, resource, fetchFirstPageBatch, fetchRemainingPages } = params;
-		if (pullRequests.length === 0) return new Map();
-		let keyFor = (number) => `${repository.owner}/${repository.name}#${number}`, firstPages = (await mapConcurrent(chunkItems(pullRequests.map((pullRequest) => pullRequest.number), batchSize), concurrency, fetchFirstPageBatch)).flat(), results = new Map(), paginated = [];
-		for (let page of firstPages) page.nextCursor ? paginated.push({
-			number: page.number,
-			items: page.items,
-			nextCursor: page.nextCursor
-		}) : results.set(keyFor(page.number), page.items);
-		if (paginated.length > 0) {
-			let remaining = await mapConcurrent(paginated, concurrency, async ({ number, items, nextCursor }) => {
-				try {
-					let moreItems = await fetchRemainingPages(number, nextCursor);
-					return [keyFor(number), [...items, ...moreItems]];
-				} catch (error) {
-					throw wrapPullRequestResourceError(resource, [number], error);
-				}
-			});
-			for (let [key, items] of remaining) results.set(key, items);
-		}
-		return results;
-	}
-	async fetchChangedFilesBatch(repository, numbers) {
-		let { query, variables } = buildBatchedPullRequestQuery({
-			operationName: "findPullRequestsChangedFiles",
-			repository,
-			numbers,
-			selection: "files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } }"
-		}), data;
-		try {
-			data = await this.graphql(query, variables);
-		} catch (error) {
-			let failedNumbers = findErroredPullRequestNumbers(error, numbers);
-			throw wrapPullRequestResourceError("changed files", failedNumbers.length > 0 ? failedNumbers : numbers, error);
-		}
-		return numbers.map((number, index) => {
-			let files = data?.repository?.[`pr${index}`]?.files;
-			if (!files) throw wrapPullRequestResourceError("changed files", [number], Error("Query returned no pull request file connection"));
-			let items = (files.nodes ?? []).flatMap((file) => file?.path ? [file.path] : []);
-			if (files.pageInfo.hasNextPage) {
-				if (!files.pageInfo.endCursor) throw wrapPullRequestResourceError("changed files", [number], Error("Query returned no end cursor for the next pull request file page"));
-				return {
-					number,
-					items,
-					nextCursor: files.pageInfo.endCursor
-				};
-			}
-			return {
-				number,
-				items
-			};
-		});
-	}
-	async loadChangedFiles(repository, pullRequests) {
-		return this.loadPullRequestConnection({
-			repository,
-			pullRequests,
-			batchSize: CHANGED_FILES_BATCH_SIZE,
-			concurrency: this.changedFilesConcurrency,
-			resource: "changed files",
-			fetchFirstPageBatch: (chunk) => this.fetchChangedFilesBatch(repository, chunk),
-			fetchRemainingPages: (number, nextCursor) => findGitHubPullRequestChangedFiles(this.graphql, {
-				repository,
-				number,
-				initialCursor: nextCursor
-			})
-		});
-	}
-	async fetchLinkedIssuesBatch(repository, numbers, withIssueBody) {
-		let { query, variables } = buildBatchedPullRequestQuery({
-			operationName: "findPullRequestsLinkedIssues",
-			repository,
-			numbers,
-			extraParams: ["$withIssueBody: Boolean!"],
-			extraVariables: { withIssueBody },
-			selection: `closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } }`
-		}), data;
-		try {
-			data = await this.graphql(query, variables);
-		} catch (error) {
-			let recovered = recoverPartialLinkedIssuesData(error, (segment) => /^pr\d+$/.test(segment));
-			if (recovered) data = recovered;
-			else {
-				let failedNumbers = findErroredPullRequestNumbers(error, numbers);
-				throw wrapPullRequestResourceError("linked issues", failedNumbers.length > 0 ? failedNumbers : numbers, error);
-			}
-		}
-		return numbers.map((number, index) => {
-			let closingIssues = data?.repository?.[`pr${index}`]?.closingIssuesReferences;
-			if (!closingIssues) throw wrapPullRequestResourceError("linked issues", [number], Error("Query returned no pull request closing issues connection"));
-			let { issues: items, skippedCount } = extractNormalizedIssues(closingIssues.nodes);
-			if (skippedCount > 0 && this.logger.warning(`Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? "" : "s"} for pull request #${number}.`), closingIssues.pageInfo.hasNextPage) {
-				if (!closingIssues.pageInfo.endCursor) throw wrapPullRequestResourceError("linked issues", [number], Error("Query returned no end cursor for the next pull request closing issues page"));
-				return {
-					number,
-					items,
-					nextCursor: closingIssues.pageInfo.endCursor
-				};
-			}
-			return {
-				number,
-				items
-			};
-		});
-	}
-	async loadLinkedIssues(repository, pullRequests, withIssueBody) {
-		return this.loadPullRequestConnection({
-			repository,
-			pullRequests,
-			batchSize: LINKED_ISSUES_BATCH_SIZE,
-			concurrency: DEFAULT_CONCURRENCY,
-			resource: "linked issues",
-			fetchFirstPageBatch: (chunk) => this.fetchLinkedIssuesBatch(repository, chunk, withIssueBody),
-			fetchRemainingPages: (number, nextCursor) => findGitHubPullRequestLinkedIssues(this.graphql, {
-				repository,
-				number,
-				withIssueBody,
-				initialCursor: nextCursor,
-				logger: this.logger
-			})
-		});
 	}
 	async findPullRequestChangedFiles(params) {
 		return findGitHubPullRequestChangedFiles(this.graphql, params);

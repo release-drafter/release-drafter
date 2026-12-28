@@ -1,13 +1,9 @@
 import {
   type ChangeSet,
-  type Commit,
-  commitAuthorKey,
   type CreateReleaseRequest,
   type FindChangesRequest,
   type ForgeAdapter,
-  formatErrorMessage,
   type GetPullRequestRequest,
-  type Issue,
   isEmptyTimestampWindow,
   type ListReleasesRequest,
   type PullRequestReader,
@@ -22,7 +18,6 @@ import {
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
-  collectClosedIssuesInWindow,
   compareCommitsStably,
   comparePullRequestsStably,
   createEmptyChangeSet,
@@ -30,22 +25,25 @@ import {
   validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
 import { mapConcurrent, RestClient } from './client.ts'
+import { findRestClosedIssues } from './closed-issues.ts'
+import {
+  findRestNewCommitContributors,
+  findRestNewContributors,
+} from './new-contributors.ts'
 import {
   commitTimestamp,
   normalizeCommit,
-  normalizeIssue,
   normalizePullRequest,
   normalizeRelease,
-  pullRequestKey,
   repositoryKey,
 } from './normalize.ts'
+import { createGiteaCompatibleRestProfile } from './profile.ts'
 import { uploadRestReleaseAssets } from './release-assets.ts'
 import type {
   PullRequestEntry,
   RestAdapterOptions,
   RestCommit,
   RestForgeProfile,
-  RestIssue,
   RestPullRequest,
   RestRelease,
   RestRepository,
@@ -114,7 +112,13 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
       const issues = params.includeIssues
-        ? await this.findClosedIssues(params, budget, baseCommitDate)
+        ? await findRestClosedIssues(
+            this.client,
+            this.profile,
+            params,
+            budget,
+            baseCommitDate,
+          )
         : undefined
       return createEmptyChangeSet({
         includeIssues: params.includeIssues,
@@ -226,14 +230,32 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       .map((entry) => entry.normalized)
       .sort(comparePullRequestsStably)
     const newContributorLogins = params.includeNewContributors
-      ? await this.findNewContributors(params, entries, budget)
+      ? await findRestNewContributors(
+          this.client,
+          this.profile,
+          params,
+          entries,
+          budget,
+        )
       : new Set<string>()
     const newCommitContributors =
       params.includeCommits && params.includeNewContributors
-        ? await this.findNewCommitContributors(params, commits, budget)
+        ? await findRestNewCommitContributors(
+            this.client,
+            this.profile,
+            params,
+            commits,
+            budget,
+          )
         : []
     const issues = params.includeIssues
-      ? await this.findClosedIssues(params, budget, baseCommitDate)
+      ? await findRestClosedIssues(
+          this.client,
+          this.profile,
+          params,
+          budget,
+          baseCommitDate,
+        )
       : undefined
 
     return {
@@ -243,229 +265,6 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       newContributorLogins,
       newCommitContributors,
     }
-  }
-
-  private async resolveBaseTimestamp(
-    repository: Repository,
-    baseRef: string,
-    budget: ReturnType<RestClient['newBudget']>,
-  ): Promise<string | undefined> {
-    try {
-      const normalizedRef = stripBranchRefPrefix(stripTagRefPrefix(baseRef))
-      const response = await this.client.requestJson<RestCommit>({
-        repository,
-        path: this.profile.endpoints.gitCommit(repository, normalizedRef),
-        budget,
-      })
-      return commitTimestamp(response?.data)
-    } catch (error) {
-      this.client.logger.debug(
-        `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
-      )
-      return undefined
-    }
-  }
-
-  private async findClosedIssues(
-    params: FindChangesRequest,
-    budget: ReturnType<RestClient['newBudget']>,
-    baseCommitDate: string | undefined,
-  ): Promise<Issue[]> {
-    const since =
-      params.since ??
-      baseCommitDate ??
-      (await this.resolveBaseTimestamp(
-        params.repository,
-        params.comparison.baseRef,
-        budget,
-      ))
-    return collectClosedIssuesInWindow({
-      since,
-      until: params.until,
-      baseRef: params.comparison.baseRef,
-      logger: this.client.logger,
-      loadIssues: async (window) => {
-        const rawIssues = await this.client.paginate<RestIssue>({
-          repository: params.repository,
-          path: this.profile.endpoints.issues(params.repository),
-          budget,
-          query: {
-            state: 'closed',
-            type: 'issues',
-            since: window.since,
-          },
-        })
-        return rawIssues.filter(
-          (issue) =>
-            issue.pull_request == null &&
-            (!issue.state || issue.state === 'closed'),
-        )
-      },
-      getClosedAt: (issue) => issue.closed_at,
-      normalize: (issue) =>
-        normalizeIssue(params.repository, issue, params.issueFields),
-    })
-  }
-
-  private async hasPriorMergedPullRequest(params: {
-    repository: Repository
-    login: string
-    budget: ReturnType<RestClient['newBudget']>
-    isPriorMerged: (pullRequest: RestPullRequest | null) => boolean
-  }): Promise<boolean> {
-    const list = this.profile.response.pullRequestList
-    let foundPrior = false
-    await this.client.paginate<RestPullRequest | null>({
-      repository: params.repository,
-      path: this.profile.endpoints.pulls(params.repository),
-      budget: params.budget,
-      query: {
-        [list.authorParameter]: params.login,
-        [list.stateParameter]: list.closedState,
-        [list.sortParameter]: list.oldestSort,
-      },
-      shouldStop: (pageItems) => {
-        if (pageItems.some(params.isPriorMerged)) {
-          foundPrior = true
-          return true
-        }
-        return false
-      },
-    })
-    return foundPrior
-  }
-
-  private async findNewCommitContributors(
-    params: FindChangesRequest,
-    commits: Commit[],
-    budget: ReturnType<RestClient['newBudget']>,
-  ) {
-    const candidates = new Map<
-      string,
-      { author: NonNullable<Commit['author']>; committedAt?: string }
-    >()
-    for (const commit of commits) {
-      if (commit.associationStatus !== 'unassociated' || !commit.author)
-        continue
-      const key = commitAuthorKey(commit.author)
-      if (!key) continue
-      const previous = candidates.get(key)
-      if (
-        !previous ||
-        (commit.committedAt ?? '') < (previous.committedAt ?? '')
-      ) {
-        candidates.set(key, {
-          author: commit.author,
-          committedAt: commit.committedAt,
-        })
-      }
-    }
-    if (candidates.size === 0) return []
-
-    try {
-      const remaining = new Set(candidates.keys())
-      await this.client.paginate<RestCommit>({
-        repository: params.repository,
-        path: this.profile.endpoints.commits(params.repository),
-        budget,
-        query: {
-          sha: params.comparison.baseRef,
-          stat: false,
-          verification: false,
-          files: false,
-        },
-        shouldStop: (pageItems) => {
-          for (const commit of pageItems) {
-            try {
-              const key = commitAuthorKey(normalizeCommit(commit).author)
-              if (key) remaining.delete(key)
-            } catch {
-              // Ignore malformed historical commits when checking prior authorship.
-            }
-          }
-          return remaining.size === 0
-        },
-      })
-      if (remaining.size === 0) return []
-      const commitFirst = [...candidates].filter(([key]) => remaining.has(key))
-      const verified = await mapConcurrent(
-        commitFirst,
-        this.client.limits.concurrency,
-        async ([key, candidate]) => {
-          const login = candidate.author.login
-          if (!login) return key
-          const priorMerged = await this.hasPriorMergedPullRequest({
-            repository: params.repository,
-            login,
-            budget,
-            isPriorMerged: (pullRequest) =>
-              Boolean(
-                pullRequest?.merged_at &&
-                pullRequest.merged_at < (candidate.committedAt ?? ''),
-              ),
-          })
-          return priorMerged ? '' : key
-        },
-      )
-      return verified.flatMap((key) => {
-        const author = candidates.get(key)?.author
-        return key && author ? [author] : []
-      })
-    } catch (error) {
-      this.client.logger.warning(
-        `Could not prove whether direct commit authors are new contributors within the bounded commit history. They will not be labeled new. ${formatErrorMessage(error)}`,
-      )
-      return []
-    }
-  }
-
-  private async findNewContributors(
-    params: FindChangesRequest,
-    entries: PullRequestEntry[],
-    budget: ReturnType<RestClient['newBudget']>,
-  ) {
-    const earliestByLogin = new Map<string, PullRequestEntry>()
-    for (const entry of entries) {
-      const login = entry.normalized.author?.login
-      if (!login || !entry.normalized.mergedAt) continue
-      const previous = earliestByLogin.get(login)
-      if (
-        !previous ||
-        (entry.normalized.mergedAt ?? '') < (previous.normalized.mergedAt ?? '')
-      ) {
-        earliestByLogin.set(login, entry)
-      }
-    }
-    const currentKeys = new Set(entries.map((entry) => entry.key))
-    const results = await mapConcurrent(
-      [...earliestByLogin],
-      this.client.limits.concurrency,
-      async ([login, earliest]) => {
-        try {
-          const priorMerged = await this.hasPriorMergedPullRequest({
-            repository: params.repository,
-            login,
-            budget,
-            isPriorMerged: (pullRequest) => {
-              if (!pullRequest?.merged_at || !pullRequest.number) return false
-              return (
-                pullRequest.merged_at < (earliest.normalized.mergedAt ?? '') &&
-                !currentKeys.has(
-                  pullRequestKey(params.repository, pullRequest.number),
-                )
-              )
-            },
-          })
-          return priorMerged ? undefined : login
-        } catch (error) {
-          this.client.logger.warning(
-            `Could not prove whether ${login} is a new contributor within the bounded pull-request history. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
-          )
-          return undefined
-        }
-      },
-    )
-    return new Set(results.flatMap((login) => (login ? [login] : [])))
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
@@ -656,6 +455,24 @@ export const createGitHubCompatibleRestAdapter = (
   options: RestAdapterOptions,
 ): GitHubCompatibleRestAdapterRuntime =>
   new GitHubCompatibleRestAdapter(profile, options)
+
+/** Explicit Gitea REST protocol profile. */
+export const giteaProfile = createGiteaCompatibleRestProfile('normalize')
+
+export class GiteaAdapter extends GitHubCompatibleRestAdapter {
+  constructor(options: RestAdapterOptions) {
+    super(giteaProfile, options)
+  }
+}
+
+/** Forgejo implements the shared REST profile while accepting full refs. */
+export const forgejoProfile = createGiteaCompatibleRestProfile('preserve')
+
+export class ForgejoAdapter extends GitHubCompatibleRestAdapter {
+  constructor(options: RestAdapterOptions) {
+    super(forgejoProfile, options)
+  }
+}
 
 export { defaultRestAdapterLimits } from './client.ts'
 export {

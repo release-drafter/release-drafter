@@ -1,7 +1,9 @@
 import { requestUrl, requestBody } from '../../fetch.ts'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { ForgejoAdapter } from '../../../../packages/forgejo-adapter/src/index.ts'
-import { GiteaAdapter } from '../../../../packages/gitea-adapter/src/index.ts'
+import {
+  ForgejoAdapter,
+  GiteaAdapter,
+} from '../../../../packages/rest-adapter/src/index.ts'
 
 const repository = {
   owner: 'owner',

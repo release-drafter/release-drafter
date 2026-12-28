@@ -9,8 +9,6 @@ const FORGE_WORKSPACES = [
   'release-drafter',
   'github-adapter',
   'rest-adapter',
-  'gitea-adapter',
-  'forgejo-adapter',
   'gitlab-adapter',
 ] as const
 

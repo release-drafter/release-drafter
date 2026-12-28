@@ -1,0 +1,69 @@
+import {
+  type FindChangesRequest,
+  formatErrorMessage,
+  type Issue,
+  stripBranchRefPrefix,
+  stripTagRefPrefix,
+} from '@release-drafter/core'
+import { collectClosedIssuesInWindow } from '@release-drafter/core/adapter'
+import type { GitLabClient } from './gitlab-client.ts'
+import { commitTimestamp, normalizeIssue } from './normalize.ts'
+
+const resolveGitLabBaseTimestamp = async (
+  client: GitLabClient,
+  project: string,
+  baseRef: string,
+  budget: ReturnType<GitLabClient['budget']>,
+): Promise<string | undefined> => {
+  try {
+    if (baseRef.startsWith('refs/tags/')) {
+      const tag = (
+        await client.tag(project, stripTagRefPrefix(baseRef), budget)
+      ).data
+      return commitTimestamp(tag.commit)
+    }
+    const commit = (
+      await client.commit(project, stripBranchRefPrefix(baseRef), budget)
+    ).data
+    return commitTimestamp(commit)
+  } catch (error) {
+    client.logger.debug(
+      `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
+    )
+    return undefined
+  }
+}
+
+export const findGitLabClosedIssues = async (
+  client: GitLabClient,
+  project: string,
+  request: FindChangesRequest,
+  budget: ReturnType<GitLabClient['budget']>,
+): Promise<Issue[]> => {
+  const since =
+    request.since ??
+    (await resolveGitLabBaseTimestamp(
+      client,
+      project,
+      request.comparison.baseRef,
+      budget,
+    ))
+  return collectClosedIssuesInWindow({
+    since,
+    until: request.until,
+    baseRef: request.comparison.baseRef,
+    logger: client.logger,
+    loadIssues: async (window) => {
+      const rawIssues = await client.issues(project, budget, {
+        updatedAfter: window.since,
+      })
+      return rawIssues.filter(
+        (issue) =>
+          issue.confidential !== true &&
+          (!issue.state || issue.state === 'closed'),
+      )
+    },
+    getClosedAt: (issue) => issue.closed_at,
+    normalize: (issue) => normalizeIssue(request, issue),
+  })
+}

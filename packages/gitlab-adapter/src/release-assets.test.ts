@@ -9,6 +9,7 @@ import {
   sanitizeGitLabPackageFileName,
   sanitizeGitLabPackageVersion,
 } from './index.ts'
+import { extractDirectAssetPath } from './package-naming.ts'
 
 const repository: Repository = {
   owner: 'group/subgroup',
@@ -1044,7 +1045,14 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
               name: 'different-label',
               url: 'https://old/77',
               direct_asset_url:
-                'https://gitlab.example/group/subgroup/project/-/releases/v1/downloads/rc1/downloads/app.zip',
+                'https://gitlab.example/group/releases/project/-/releases/v1/downloads/rc1/downloads/app.zip',
+            },
+            {
+              id: 79,
+              name: 'unrelated-external-link',
+              url: 'https://files.example/releases/v1/downloads/rc1/downloads/app.zip',
+              direct_asset_url:
+                'https://files.example/releases/v1/downloads/rc1/downloads/app.zip',
             },
           ])
         }
@@ -1072,6 +1080,18 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     expect(deletedSlashTagLinks).toEqual([
       '/api/v4/projects/group%2Fsubgroup%2Fproject/releases/v1%2Fdownloads%2Frc1/assets/links/77',
     ])
+    expect(
+      extractDirectAssetPath(
+        'https://gitlab.example/releases/downloads/project/-/releases/v1/downloads/rc1/downloads/app.zip',
+        'v1/downloads/rc1',
+      ),
+    ).toBe('/app.zip')
+    expect(
+      extractDirectAssetPath(
+        'https://files.example/releases/v1/downloads/app.zip',
+        'v1',
+      ),
+    ).toBeUndefined()
   })
 
   it('aborts in-flight sibling lookups on worker failure and preserves AbortError during retry backoff', async () => {
