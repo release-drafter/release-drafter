@@ -76,12 +76,35 @@ defineForgeAdapterConformance({
       (await releaseApi<{ description: string }>(release)).description,
     inspectReleaseAssets: async (release) => {
       const encodedTag = encodeURIComponent(release.tagName)
-      const links = await gitlabApi<
-        Array<{ name: string; url: string; direct_asset_url?: string }>
-      >(
-        `projects/${project}/releases/${encodedTag}/assets/links`,
-        'list release links',
-      )
+      const [links, packageFiles] = await Promise.all([
+        gitlabApi<
+          Array<{ name: string; url: string; direct_asset_url?: string }>
+        >(
+          `projects/${project}/releases/${encodedTag}/assets/links`,
+          'list release links',
+        ),
+        (async () => {
+          const packages = await gitlabApi<
+            Array<{ id: number; name: string; version: string }>
+          >(
+            `projects/${project}/packages?package_type=generic&package_name=release-assets&package_version=${encodedTag}`,
+            'list generic packages',
+          )
+          const matchingPackages = packages.filter(
+            (pkg) =>
+              pkg.name === 'release-assets' && pkg.version === release.tagName,
+          )
+          if (matchingPackages.length !== 1) {
+            throw new Error(
+              `Expected 1 GitLab generic package for release-assets@${release.tagName}, found ${matchingPackages.length}`,
+            )
+          }
+          return gitlabApi<Array<{ id: number; file_name: string }>>(
+            `projects/${project}/packages/${matchingPackages[0].id}/package_files`,
+            'list package files',
+          )
+        })(),
+      ])
       for (const link of links) {
         if (!link.direct_asset_url) {
           throw new Error(
@@ -96,27 +119,6 @@ defineForgeAdapterConformance({
         }
       }
 
-      const packages = await gitlabApi<
-        Array<{ id: number; name: string; version: string }>
-      >(
-        `projects/${project}/packages?package_type=generic&package_name=release-assets&package_version=${encodedTag}`,
-        'list generic packages',
-      )
-      const matchingPackages = packages.filter(
-        (pkg) =>
-          pkg.name === 'release-assets' && pkg.version === release.tagName,
-      )
-      if (matchingPackages.length !== 1) {
-        throw new Error(
-          `Expected 1 GitLab generic package for release-assets@${release.tagName}, found ${matchingPackages.length}`,
-        )
-      }
-      const packageFiles = await gitlabApi<
-        Array<{ id: number; file_name: string }>
-      >(
-        `projects/${project}/packages/${matchingPackages[0].id}/package_files`,
-        'list package files',
-      )
       const countsByFileName = new Map<string, number>()
       for (const file of packageFiles) {
         countsByFileName.set(
