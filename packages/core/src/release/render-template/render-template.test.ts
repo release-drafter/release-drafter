@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { renderTemplate } from './index.ts'
+import { hasTemplateVariable, renderTemplate } from './index.ts'
 
 describe('render template', () => {
   it('replaces $A with B', () => {
@@ -301,6 +301,26 @@ describe('render template', () => {
         * Update dependencies (#3) @user
         * chore: Regular maintenance (#4) @user"
       `)
+    })
+  })
+
+  describe('hasTemplateVariable', () => {
+    const variables = {
+      $RESOLVED_VERSION: true,
+      $NEXT_MINOR_VERSION: true,
+    }
+
+    it.each([
+      ['v$RESOLVED_VERSION-rc+1234', true],
+      ['v$RESOLVED_VERSION_123', true],
+      ['$$RESOLVED_VERSION', true],
+      ['v$NEXT_MINOR_VERSION-build.42', true],
+      ['v2.4.0', false],
+      ['v$RESOLVED_VERSIONFOO', false],
+      ['v$UNKNOWN-2.4.0', false],
+      ['price-$100-v2.4.0', false],
+    ])('detects known template variables in %j -> %s', (template, expected) => {
+      expect(hasTemplateVariable(template, variables)).toBe(expected)
     })
   })
 })

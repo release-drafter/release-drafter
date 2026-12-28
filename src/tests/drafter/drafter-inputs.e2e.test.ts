@@ -70,10 +70,36 @@ describe('drafter e2e', () => {
         expect(gqlScope.isDone()).toBe(true) // should call the mocked endpoints
         expect(mocks.core.setFailed).not.toHaveBeenCalled()
       })
+
+      it('resolves a literal semver tag without template variables', async () => {
+        await mockContext('push')
+        await mockInput('tag', 'v2.4.0')
+        mocks.config.mockReturnValue('config-with-input-version-template')
+        const scope = nockGetAndPostReleases({
+          fetchedReleases: ['release'],
+        })
+        const gqlScope = mockGraphqlQuery({
+          payload: 'graphql-comparison-merge-commit',
+        })
+        await runDrafter()
+        expect(mocks.postReleaseBody.mock.lastCall).toEqual([
+          expect.objectContaining({
+            name: 'v2.4.0 (Code name: Placeholder)',
+            tag_name: 'v2.4.0',
+          }),
+        ])
+        expect(mocks.core.setOutput).toHaveBeenCalledWith(
+          'resolved_version',
+          '2.4.0',
+        )
+        expect(scope.isDone()).toBe(true)
+        expect(gqlScope.isDone()).toBe(true)
+        expect(mocks.core.setFailed).not.toHaveBeenCalled()
+      })
     })
 
     describe('with just the tag containing variables', () => {
-      it('gets the version from the tag and expands variables in it', async () => {
+      it('calculates the version from the previous release and expands variables in the tag', async () => {
         await mockContext('push')
         await mockInput('tag', 'v$RESOLVED_VERSION-RC1')
         mocks.config.mockReturnValue('config-with-name-and-tag-template')
@@ -87,12 +113,12 @@ describe('drafter e2e', () => {
         expect(mocks.postReleaseBody.mock.lastCall).toMatchInlineSnapshot(`
           [
             {
-              "body": "Placeholder with example. Automatically calculated values based on previous releases are next major=2.0.0, minor=1.1.0, patch=1.0.1.",
+              "body": "Placeholder with example. Automatically calculated values based on previous releases are next major=3.0.0, minor=2.1.0, patch=2.0.1.",
               "draft": true,
               "make_latest": "true",
-              "name": "v1.0.0-beta (Code name: Hello World)",
+              "name": "v2.0.1-beta (Code name: Hello World)",
               "prerelease": false,
-              "tag_name": "v1.0.0-RC1",
+              "tag_name": "v2.0.1-RC1",
               "target_commitish": "master",
             },
           ]
@@ -101,10 +127,53 @@ describe('drafter e2e', () => {
         expect(gqlScope.isDone()).toBe(true) // should call the mocked endpoints
         expect(mocks.core.setFailed).not.toHaveBeenCalled()
       })
+
+      it.each([
+        {
+          inputTag: 'v$RESOLVED_VERSION-rc+1234',
+          expectedTag: 'v2.0.1-rc+1234',
+        },
+        {
+          inputTag: 'v$RESOLVED_VERSION-RC1234',
+          expectedTag: 'v2.0.1-RC1234',
+        },
+        {
+          inputTag: 'v$NEXT_MINOR_VERSION-build.42',
+          expectedTag: 'v2.1.0-build.42',
+        },
+      ])(
+        'does not coerce digits from templated tag $inputTag without version input',
+        async ({ inputTag, expectedTag }) => {
+          await mockContext('push')
+          await mockInput('tag', inputTag)
+          mocks.config.mockReturnValue('config-with-name-and-tag-template')
+          const scope = nockGetAndPostReleases({
+            fetchedReleases: ['release'],
+          })
+          const gqlScope = mockGraphqlQuery({
+            payload: 'graphql-comparison-merge-commit',
+          })
+          await runDrafter()
+          expect(mocks.postReleaseBody.mock.lastCall).toEqual([
+            expect.objectContaining({
+              body: 'Placeholder with example. Automatically calculated values based on previous releases are next major=3.0.0, minor=2.1.0, patch=2.0.1.',
+              name: 'v2.0.1-beta (Code name: Hello World)',
+              tag_name: expectedTag,
+            }),
+          ])
+          expect(mocks.core.setOutput).toHaveBeenCalledWith(
+            'resolved_version',
+            '2.0.1',
+          )
+          expect(scope.isDone()).toBe(true)
+          expect(gqlScope.isDone()).toBe(true)
+          expect(mocks.core.setFailed).not.toHaveBeenCalled()
+        },
+      )
     })
 
     describe('with just the name', () => {
-      it('gets the version from the name and forces using the name', async () => {
+      it('overrides the release name without overriding the calculated version', async () => {
         await mockContext('push')
         await mockInput('name', 'v2.1.1-alpha (Code name: Foxtrot Unicorn)')
         mocks.config.mockReturnValue('config-with-input-version-template')
@@ -118,12 +187,12 @@ describe('drafter e2e', () => {
         expect(mocks.postReleaseBody.mock.lastCall).toMatchInlineSnapshot(`
           [
             {
-              "body": "Placeholder with example. Automatically calculated values based on previous releases are next major=3.0.0, minor=2.2.0, patch=2.1.2. Manual input version is 2.1.1.",
+              "body": "Placeholder with example. Automatically calculated values based on previous releases are next major=3.0.0, minor=2.1.0, patch=2.0.1. Manual input version is 2.0.1.",
               "draft": true,
               "make_latest": "true",
               "name": "v2.1.1-alpha (Code name: Foxtrot Unicorn)",
               "prerelease": false,
-              "tag_name": "v2.1.1",
+              "tag_name": "v2.0.1",
               "target_commitish": "master",
             },
           ]
@@ -132,10 +201,49 @@ describe('drafter e2e', () => {
         expect(gqlScope.isDone()).toBe(true) // should call the mocked endpoints
         expect(mocks.core.setFailed).not.toHaveBeenCalled()
       })
+
+      it.each([
+        {
+          inputName: '2026.12.28 🚂',
+          expectedName: '2026.12.28 🚂',
+        },
+        {
+          inputName: 'v$RESOLVED_VERSION (2026-12-28)',
+          expectedName: 'v2.0.1 (2026-12-28)',
+        },
+      ])(
+        'does not coerce digits from name input $inputName into tag-template',
+        async ({ inputName, expectedName }) => {
+          await mockContext('push')
+          await mockInput('name', inputName)
+          mocks.config.mockReturnValue('config-with-input-version-template')
+          const scope = nockGetAndPostReleases({
+            fetchedReleases: ['release'],
+          })
+          const gqlScope = mockGraphqlQuery({
+            payload: 'graphql-comparison-merge-commit',
+          })
+          await runDrafter()
+          expect(mocks.postReleaseBody.mock.lastCall).toEqual([
+            expect.objectContaining({
+              body: 'Placeholder with example. Automatically calculated values based on previous releases are next major=3.0.0, minor=2.1.0, patch=2.0.1. Manual input version is 2.0.1.',
+              name: expectedName,
+              tag_name: 'v2.0.1',
+            }),
+          ])
+          expect(mocks.core.setOutput).toHaveBeenCalledWith(
+            'resolved_version',
+            '2.0.1',
+          )
+          expect(scope.isDone()).toBe(true)
+          expect(gqlScope.isDone()).toBe(true)
+          expect(mocks.core.setFailed).not.toHaveBeenCalled()
+        },
+      )
     })
 
     describe('with just the name containing variables', () => {
-      it('gets the version from the name and expands variables in it', async () => {
+      it('calculates the version from the previous release and expands variables in the name', async () => {
         await mockContext('push')
         await mockInput(
           'name',
@@ -152,12 +260,12 @@ describe('drafter e2e', () => {
         expect(mocks.postReleaseBody.mock.lastCall).toMatchInlineSnapshot(`
           [
             {
-              "body": "Placeholder with example. Automatically calculated values based on previous releases are next major=2.0.0, minor=1.1.0, patch=1.0.1.",
+              "body": "Placeholder with example. Automatically calculated values based on previous releases are next major=3.0.0, minor=2.1.0, patch=2.0.1.",
               "draft": true,
               "make_latest": "true",
-              "name": "v1.0.0-RC1 (Code name: Hello World)",
+              "name": "v2.0.1-RC1 (Code name: Hello World)",
               "prerelease": false,
-              "tag_name": "v1.0.0-beta",
+              "tag_name": "v2.0.1-beta",
               "target_commitish": "master",
             },
           ]

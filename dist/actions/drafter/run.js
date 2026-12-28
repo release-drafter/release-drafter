@@ -359,9 +359,9 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		}), !matched && replacer["not-found"] === "empty" && (input = "");
 	}
 	return input;
-}, renderTemplate = (params) => {
+}, TEMPLATE_VARIABLE_PATTERN = /(\$[A-Z_]*[A-Z])/g, hasTemplateVariable = (template, variables) => (template.match(TEMPLATE_VARIABLE_PATTERN) ?? []).some((key) => Object.hasOwn(variables, key)), renderTemplate = (params) => {
 	let { template, object, replacers } = params;
-	return applyReplacers(template.replace(/(\$[A-Z_]*[A-Z])/g, (_, key) => {
+	return applyReplacers(template.replace(TEMPLATE_VARIABLE_PATTERN, (_, key) => {
 		if (!Object.hasOwn(object, key)) return key;
 		let value = object[key];
 		return value == null ? key : `${value}`;
@@ -744,9 +744,29 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 			}
 		});
 	}
+}, VERSION_TEMPLATE_VARIABLE_KEYS = {
+	$NEXT_MAJOR_VERSION: !0,
+	$NEXT_MAJOR_VERSION_MAJOR: !0,
+	$NEXT_MAJOR_VERSION_MINOR: !0,
+	$NEXT_MAJOR_VERSION_PATCH: !0,
+	$NEXT_MINOR_VERSION: !0,
+	$NEXT_MINOR_VERSION_MAJOR: !0,
+	$NEXT_MINOR_VERSION_MINOR: !0,
+	$NEXT_MINOR_VERSION_PATCH: !0,
+	$NEXT_PATCH_VERSION: !0,
+	$NEXT_PATCH_VERSION_MAJOR: !0,
+	$NEXT_PATCH_VERSION_MINOR: !0,
+	$NEXT_PATCH_VERSION_PATCH: !0,
+	$NEXT_PRERELEASE_VERSION: !0,
+	$NEXT_PRERELEASE_VERSION_PRERELEASE: !0,
+	$RESOLVED_VERSION: !0,
+	$RESOLVED_VERSION_MAJOR: !0,
+	$RESOLVED_VERSION_MINOR: !0,
+	$RESOLVED_VERSION_PATCH: !0,
+	$RESOLVED_VERSION_PRERELEASE: !0
 }, getVersionInfo = (params) => {
-	let { lastRelease, config, input, logger, versionKeyIncrement: _versionKeyIncrement } = params;
-	logger.info("Resolving version info based on:"), logger.info(`   - last release: ${lastRelease?.tagName || "none"}`), logger.info(`   - version input: ${input.version || input.tag || input.name || "none"}`), logger.info(`   - version key increment: ${_versionKeyIncrement}`);
+	let { lastRelease, config, input, logger, versionKeyIncrement: _versionKeyIncrement } = params, tagVersionInput = input.tag && !hasTemplateVariable(input.tag, VERSION_TEMPLATE_VARIABLE_KEYS) ? input.tag : void 0, versionInput = input.version || tagVersionInput;
+	!input.version && input.tag && !tagVersionInput && logger.debug(`Ignoring tag input "${input.tag}" for version resolution because it contains version template variables.`), logger.info("Resolving version info based on:"), logger.info(`   - last release: ${lastRelease?.tagName || "none"}`), logger.info(`   - version input: ${versionInput || "none"}`), logger.info(`   - version key increment: ${_versionKeyIncrement}`);
 	let localIncrement = _versionKeyIncrement;
 	logger.info("Coerce and parse versions from last release...");
 	let versionFromLastRelease = new VersionDescriptor(lastRelease, {
@@ -755,7 +775,7 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		preReleaseIdentifier: config["prerelease-identifier"]
 	});
 	logger.info(`Parsed version from last release: ${normalize(versionFromLastRelease.version ?? "") || "none"}.`), logger.info("Coerce and parse versions from input...");
-	let versionFromInput = new VersionDescriptor(input.version || input.tag || input.name, {
+	let versionFromInput = new VersionDescriptor(versionInput, {
 		logger,
 		tagPrefix: config["tag-prefix"],
 		preReleaseIdentifier: config["prerelease-identifier"]

@@ -5,6 +5,19 @@ export type Template = {
   [key: `$${Uppercase<string>}`]: string | number | null | undefined
 }
 
+const TEMPLATE_VARIABLE_PATTERN = /(\$[A-Z_]*[A-Z])/g
+
+/**
+ * returns whether template contains a dollar template token present in variables
+ */
+export const hasTemplateVariable = (
+  template: string,
+  variables: Readonly<Record<string, unknown>>,
+): boolean =>
+  (template.match(TEMPLATE_VARIABLE_PATTERN) ?? []).some((key) =>
+    Object.hasOwn(variables, key),
+  )
+
 /**
  * replaces all uppercase dollar templates with their string representation from object
  * if replacement is undefined in object the dollar template string is left untouched
@@ -17,7 +30,7 @@ export const renderTemplate = (params: {
   const { template, object, replacers } = params
 
   const input = template.replace(
-    /(\$[A-Z_]*[A-Z])/g,
+    TEMPLATE_VARIABLE_PATTERN,
     (_, key: string): string => {
       if (!Object.hasOwn(object, key)) return key
       const value = object[key as keyof Template]

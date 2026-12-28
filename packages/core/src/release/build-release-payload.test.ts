@@ -242,6 +242,27 @@ describe('resolved tag in release bodies', () => {
       version: '2.4.0',
     },
     {
+      description: 'templated input tag with build metadata and no version',
+      config: { 'tag-template': 'configured-$RESOLVED_VERSION' },
+      input: { tag: 'v$RESOLVED_VERSION-rc+1234' },
+      tag: 'v1.2.4-rc+1234',
+      version: '1.2.4',
+    },
+    {
+      description: 'templated input tag with multi-digit RC and no version',
+      config: { 'tag-template': 'configured-$RESOLVED_VERSION' },
+      input: { tag: 'v$RESOLVED_VERSION-RC1234' },
+      tag: 'v1.2.4-RC1234',
+      version: '1.2.4',
+    },
+    {
+      description: 'templated input tag using next minor version and digits',
+      config: { 'tag-template': 'configured-$RESOLVED_VERSION' },
+      input: { tag: 'v$NEXT_MINOR_VERSION-build.42' },
+      tag: 'v1.3.0-build.42',
+      version: '1.2.4',
+    },
+    {
       description: 'non-version input tag',
       config: {},
       input: { tag: 'stable' },
@@ -342,4 +363,33 @@ describe('resolved tag in release bodies', () => {
     expect(payload.body).not.toContain('$RESOLVED_TAG')
     expect(payload.body).not.toContain('$OWNER')
   })
+
+  it.each([
+    {
+      description: 'date and emoji in name input',
+      inputName: '2026.12.28 🚂',
+      expectedName: '2026.12.28 🚂',
+    },
+    {
+      description: 'templated name input with date digits',
+      inputName: 'v$RESOLVED_VERSION (2026-12-28)',
+      expectedName: 'v1.2.4 (2026-12-28)',
+    },
+  ])(
+    'keeps calculated version and tag when given $description',
+    async ({ inputName, expectedName }) => {
+      const payload = await buildPayload({
+        config: {
+          'name-template': 'v$RESOLVED_VERSION 🌈',
+          'tag-template': 'v$RESOLVED_VERSION',
+        },
+        input: { name: inputName },
+      })
+
+      expect(payload.name).toBe(expectedName)
+      expect(payload.tag).toBe('v1.2.4')
+      expect(payload.resolvedVersion).toBe('1.2.4')
+      expect(payload.body).toBe('compare/v1.2.3...v1.2.4; version=1.2.4')
+    },
+  )
 })

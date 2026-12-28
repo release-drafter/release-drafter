@@ -225,5 +225,67 @@ describe('version semantic parity', () => {
       expect(info.$NEXT_PATCH_VERSION).toBe('2.3.4')
       expect(info.$NEXT_PRERELEASE_VERSION).toBe('2.3.4-rc.6')
     })
+
+    it.each([
+      'v$RESOLVED_VERSION-rc+1234',
+      'v$RESOLVED_VERSION-RC1234',
+      'v$NEXT_MINOR_VERSION-build.42',
+      'v$RESOLVED_VERSION_MAJOR.$RESOLVED_VERSION_MINOR.$RESOLVED_VERSION_PATCH',
+      'v$NEXT_PRERELEASE_VERSION',
+    ])(
+      'ignores templated tag input %j during version resolution',
+      (templatedTag) => {
+        const warning = vi.fn<typeof noopLogger.warning>()
+        const debug = vi.fn<typeof noopLogger.debug>()
+        const info = getVersionInfo({
+          lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
+          config: { 'version-template': versionTemplate },
+          input: { tag: templatedTag },
+          versionKeyIncrement: 'patch',
+          logger: { ...noopLogger, warning, debug },
+        })
+
+        expect(info.$RESOLVED_VERSION).toBe('1.2.4')
+        expect(info.$NEXT_MINOR_VERSION).toBe('1.3.0')
+        expect(warning).not.toHaveBeenCalled()
+        expect(debug).toHaveBeenCalledWith(
+          `Ignoring tag input "${templatedTag}" for version resolution because it contains version template variables.`,
+        )
+      },
+    )
+
+    it.each([
+      ['v2.4.0', '2.4.0'],
+      ['v$UNKNOWN_VAR-2.4.0', '2.4.0'],
+    ])(
+      'resolves literal tag input %j to %s when version input is omitted',
+      (tag, expected) => {
+        const info = getVersionInfo({
+          lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
+          config: { 'version-template': versionTemplate },
+          input: { tag },
+          versionKeyIncrement: 'patch',
+          logger: noopLogger,
+        })
+
+        expect(info.$RESOLVED_VERSION).toBe(expected)
+      },
+    )
+
+    it('uses explicit version input over templated tag input without logging tag ignore', () => {
+      const debug = vi.fn<typeof noopLogger.debug>()
+      const info = getVersionInfo({
+        lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
+        config: { 'version-template': versionTemplate },
+        input: { version: '2.4.0', tag: 'v$RESOLVED_VERSION-rc+1234' },
+        versionKeyIncrement: 'patch',
+        logger: { ...noopLogger, debug },
+      })
+
+      expect(info.$RESOLVED_VERSION).toBe('2.4.0')
+      expect(debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('Ignoring tag input'),
+      )
+    })
   })
 })
