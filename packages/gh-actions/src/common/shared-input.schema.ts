@@ -29,6 +29,15 @@ export const actionLatestSchema = type('boolean').or(
   type('string.lower').to("string.boolean.parse | 'legacy'"),
 )
 
+/**
+ * Parses a GitHub Action positive integer input (such as a pull request number)
+ * from a base-10 integer string or safe positive integer, since `@actions/core`
+ * `getInput()` always returns strings.
+ */
+export const actionPositiveIntegerSchema = type(
+  '0 < number.integer <= 9007199254740991',
+).or(type('string.integer.parse').to('number.integer > 0'))
+
 /** Input fields shared across all GitHub Actions entrypoints. */
 export const sharedActionInputDefinition = {
   'config-name': "string = 'release-drafter.yml'",

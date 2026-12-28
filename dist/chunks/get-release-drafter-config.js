@@ -1,4 +1,4 @@
-import { $ as failsWith, A as stringToRegex, F as plainObject, H as checkDigest, I as held, J as failsAt, L as create1vh395w0jelxgl, N as intersectionovbqhc0t5nbksAllows, P as intersection5et56k08qt8isAllows, Q as failsListed, R as unionmzsp1a11bklzeAllows, Tt as createPathMatcher, Vt as info, W as checkHeld, X as failsIn, Y as failsBranches, Z as failsKeyWith, at as Issues, ft as describePredicate, ht as listedIssue, n as ConfigError, ot as ThrownIssues, pt as failsVal, r as describeConfigTarget, t as composeConfigGet, tt as siteOf, xt as silentCtx, z as hole1rmk9hu1qbyv9h } from "./config.js";
+import { $ as failsAt, At as createPathMatcher, B as plainObject, Et as silentCtx, H as create1vh395w0jelxgl, Kt as info, L as intersectionjwoce80uu70f1Allows, P as stringToRegex, R as intersectionovbqhc0t5nbksAllows, U as unionmzsp1a11bklzeAllows, V as held, W as hole1rmk9hu1qbyv9h, Y as checkHeld, _t as describePredicate, bt as listedIssue, dt as ThrownIssues, et as failsBranches, it as failsWith, n as ConfigError, nt as failsKeyWith, ot as siteOf, q as checkDigest, r as describeConfigTarget, rt as failsListed, t as composeConfigGet, tt as failsIn, ut as Issues, vt as failsVal, z as intersection5et56k08qt8isAllows } from "./config.js";
 // node_modules/conventional-commits-parser/dist/regex.js
 var nomatchRegex = /(?!.*)/;
 function joinOr(parts) {
@@ -477,7 +477,7 @@ var CommitParser = class {
 }, predicate1vhgqp21v2yfm0Apply$1 = (data, ctx) => {
 	let errN = ctx.errN;
 	return !hole1rmk9hu1qbyv9h(data, ctx) && ctx.errN === errN ? !failsAt(ctx, siteOf("predicate", describePredicate({ predicate: hole1rmk9hu1qbyv9h })), data) : !ctx.failFast || ctx.errN === errN;
-}, intersectionjwoce80uu70f1Allows = (data, ctx) => Number.isFinite(data) ? !(data % 1 != 0 && failsWith(ctx, data, "divisor", "an integer") || !(data > 0) && failsWith(ctx, data, "min", "positive")) : !failsWith(ctx, data, "domain", "a number"), intersectionrha7g01v95v9iAllows = (data, ctx) => {
+}, intersectionrha7g01v95v9iAllows = (data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
 	for (let i = 0; i < data.length; i++) if (typeof data[i] != "string" && (!ctx?._e || failsVal(ctx, data, i, "domain", "a string"))) return !1;
 	return !0;
@@ -1056,4 +1056,4 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 ${result.summary}`, contexts, void 0, { cause: new ThrownIssues(result) });
 	return applyConfigDefaults(result);
 };
-export { changeTitle as A, isIncludedByPreCategories as C, changeDate as D, semverIncrementPriority as E, commitAuthors as M, pullRequestKey as N, changeForCategory as O, splitCommitMessage as P, highestSemverIncrement as S, needsPullRequestChangedFiles as T, evaluateCategories as _, COERCE as a, getChangelogCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, commonConfigDefinition as g, intersectionjwoce80uu70f1Allows as h, satisfies as i, commitAuthorKey as j, changeReference as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, evaluateChanges as v, matchesCategoryCondition as w, getVersionResolverCategories as x, filterChangesByPreCategories as y };
+export { commitAuthorKey as A, matchesCategoryCondition as C, changeForCategory as D, changeDate as E, pullRequestKey as M, splitCommitMessage as N, changeReference as O, isIncludedByPreCategories as S, semverIncrementPriority as T, evaluateChanges as _, COERCE as a, getVersionResolverCategories as b, PRERELEASE_LOOSE as c, formatFullVersion as d, parse as f, evaluateCategories as g, commonConfigDefinition as h, satisfies as i, commitAuthors as j, changeTitle as k, compareIdentifiers as l, tryParse as m, mergeInputAndConfig as n, COERCE_FULL as o, safeRegex as p, normalizeRange as r, PRERELEASE as s, getReleaseDrafterConfig as t, formatComparableVersion as u, filterChangesByPreCategories as v, needsPullRequestChangedFiles as w, highestSemverIncrement as x, getChangelogCategories as y };

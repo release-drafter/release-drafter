@@ -11,10 +11,15 @@ import { actionLogger } from '../common/github.ts'
 export const getConfig = async (
   configName: string,
   token?: string,
+  options?: { ref?: string },
 ): Promise<ParsedConfig> => {
+  const currentContext =
+    options && 'ref' in options
+      ? { repo: context.repo, ref: options.ref }
+      : context
   const { config, contexts } = await composeConfigGet(
     configName,
-    context,
+    currentContext,
     token,
   )
   if (contexts.length > 1) {
