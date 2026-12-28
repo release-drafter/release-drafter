@@ -2,6 +2,7 @@ import { glob, open, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   computeRetryDelayMs,
+  createAbortError,
   isAbortError,
   parseRateLimitDelayMs,
   waitWithAbort,
@@ -344,7 +345,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   } = params
   if (items.length === 0) return
   if (signal?.aborted) {
-    throw signal.reason
+    throw createAbortError(signal)
   }
 
   const normalizedConcurrency =
@@ -403,6 +404,6 @@ export const runConcurrentAssetUploads = async <Item>(params: {
     throw errors[firstErrorIndex]
   }
   if (signal?.aborted) {
-    throw signal.reason
+    throw createAbortError(signal)
   }
 }

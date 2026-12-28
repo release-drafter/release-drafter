@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import {
   assertUniqueUploadAssetNames,
+  createAbortError,
   DEFAULT_UPLOAD_CONCURRENCY,
   DEFAULT_UPLOAD_RETRIES,
   DEFAULT_UPLOAD_RETRY_BASE_MS,
@@ -269,7 +270,7 @@ export const uploadGitHubReleaseAssets = async (
   }
   const entries = [...assets]
   if (entries.length === 0) return
-  if (signal?.aborted) throw signal.reason
+  if (signal?.aborted) throw createAbortError(signal)
   assertUniqueUploadAssetNames(entries, sanitizeReleaseAssetName)
 
   const owner = repository.owner

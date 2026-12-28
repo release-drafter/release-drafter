@@ -708,9 +708,9 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       allowTotalChange: params.allowTotalChange,
       signal: params.signal,
       shouldStop: (pageItems, _allItems, pageInfo) => {
+        if (pageInfo.totalHeader?.trim()) return false
         if (
           pageInfo.page === 1 &&
-          !pageInfo.totalHeader?.trim() &&
           pageItems.length > this.client.limits.pageSize
         ) {
           return true

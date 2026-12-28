@@ -584,5 +584,35 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       repository,
       isNewRelease: false,
     })
+
+    // Paginated servers with x-total-count must still fail if a subsequent page
+    // comes back empty before the advertised total is reached.
+    let truncatedPage = 0
+    const truncatedAdapter = createGitHubCompatibleRestAdapter(profile, {
+      token: 'secret-token',
+      logger,
+      limits: { pageSize: 2 },
+      fetch: vi.fn<typeof globalThis.fetch>(async () => {
+        truncatedPage += 1
+        return truncatedPage === 1
+          ? json(
+              [
+                { id: 1, name: 'a.zip' },
+                { id: 2, name: 'b.zip' },
+              ],
+              {},
+              { 'x-total-count': '3' },
+            )
+          : json([], {}, { 'x-total-count': '3' })
+      }),
+    })
+    await expect(
+      truncatedAdapter.uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: false,
+      }),
+    ).rejects.toThrow(/expected 3 items/)
   })
 })

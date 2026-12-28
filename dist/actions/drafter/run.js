@@ -1,4 +1,4 @@
-import { $ as failsWith, At as isAbortError, B as lowercaseString, Bt as info, C as union1k1fv9g0ordwelApply, Ct as transformedInApply, D as union70lvwf156dqqyNode, Dt as extractLabelNames, E as union70lvwf156dqqyApply, Et as computeRetryDelayMs, Ft as stripBranchRefPrefix, G as checkInput, H as checkDigest, It as stripTagPrefix, K as contextualValidatorPrototype, Lt as trimTrailingSlashes, M as domainahiy0c0rn7cmrAllows, Mt as normalizeDelayMs, Nt as normalizeRetries, O as union70lvwf156dqqyTransform, Ot as formatErrorMessage, Pt as parseRateLimitDelayMs, Rt as waitWithAbort, S as union1k1fv9g0ordwelAllows, St as throwOnDefault, T as union70lvwf156dqqyAllows, U as checkFacts, V as applyNodeErrors, Vt as setFailed, X as failsIn, _ as writeActionOutputs, _t as pipeApplied, a as getGitHubAdapterOptions, b as sharedActionInputDefinition, bt as setPrototypeOf, c as getGitHubOctokit, ct as addErrors, d as createGitHubOctokit, dt as copyOf, et as freeze, f as deriveEndpoints, g as parseActionInputs, gt as missingTextOf, h as defineActionInputNames, i as actionLogger, j as create1qlp00v14uo0jp, jt as mapConcurrent, k as noopLogger, kt as getNextLinkUrl, l as getRepository, lt as addMorphErrs, m as context, mt as keepOwn, nt as type, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as failsVal, q as describeShape, rt as unfrozenMeta, st as Traversal, tt as siteOf, u as createGitHubGraphql, ut as computeDefaultValueMorph, v as actionBooleanSchema, vt as runtimeConfig, w as union1k1fv9g0ordwelTransform, wt as transformsValid, x as intersectionva77sf1b4nkweAllows, y as actionLatestSchema, yt as setOwnValue } from "../../chunks/config.js";
+import { $ as failsWith, At as getNextLinkUrl, B as lowercaseString, C as union1k1fv9g0ordwelApply, Ct as transformedInApply, D as union70lvwf156dqqyNode, Dt as createAbortError, E as union70lvwf156dqqyApply, Et as computeRetryDelayMs, Ft as parseRateLimitDelayMs, G as checkInput, H as checkDigest, Ht as setFailed, It as stripBranchRefPrefix, K as contextualValidatorPrototype, Lt as stripTagPrefix, M as domainahiy0c0rn7cmrAllows, Mt as mapConcurrent, Nt as normalizeDelayMs, O as union70lvwf156dqqyTransform, Ot as extractLabelNames, Pt as normalizeRetries, Rt as trimTrailingSlashes, S as union1k1fv9g0ordwelAllows, St as throwOnDefault, T as union70lvwf156dqqyAllows, U as checkFacts, V as applyNodeErrors, Vt as info, X as failsIn, _ as writeActionOutputs, _t as pipeApplied, a as getGitHubAdapterOptions, b as sharedActionInputDefinition, bt as setPrototypeOf, c as getGitHubOctokit, ct as addErrors, d as createGitHubOctokit, dt as copyOf, et as freeze, f as deriveEndpoints, g as parseActionInputs, gt as missingTextOf, h as defineActionInputNames, i as actionLogger, j as create1qlp00v14uo0jp, jt as isAbortError, k as noopLogger, kt as formatErrorMessage, l as getRepository, lt as addMorphErrs, m as context, mt as keepOwn, nt as type, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as failsVal, q as describeShape, rt as unfrozenMeta, st as Traversal, tt as siteOf, u as createGitHubGraphql, ut as computeDefaultValueMorph, v as actionBooleanSchema, vt as runtimeConfig, w as union1k1fv9g0ordwelTransform, wt as transformsValid, x as intersectionva77sf1b4nkweAllows, y as actionLatestSchema, yt as setOwnValue, zt as waitWithAbort } from "../../chunks/config.js";
 import { A as changeTitle, C as isIncludedByPreCategories, D as changeDate, E as semverIncrementPriority, M as commitAuthors, N as pullRequestKey$1, O as changeForCategory, P as splitCommitMessage, S as highestSemverIncrement, T as needsPullRequestChangedFiles, _ as evaluateCategories, a as COERCE, b as getChangelogCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeReference, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as evaluateChanges, x as getVersionResolverCategories, y as filterChangesByPreCategories } from "../../chunks/get-release-drafter-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -1095,7 +1095,7 @@ ${renderTemplate({
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = 5, signal, worker } = params;
 	if (items.length === 0) return;
-	if (signal?.aborted) throw signal.reason;
+	if (signal?.aborted) throw createAbortError(signal);
 	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
 		failed = !0, retryController.abort(signal?.reason);
 	};
@@ -1123,7 +1123,7 @@ ${renderTemplate({
 	}
 	let firstErrorIndex = hasError.indexOf(!0);
 	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
-	if (signal?.aborted) throw signal.reason;
+	if (signal?.aborted) throw createAbortError(signal);
 }, semver = /^[v^~<>=]*?(\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+))?(?:-([\da-z\-]+(?:\.[\da-z\-]+)*))?(?:\+[\da-z\-]+(?:\.[\da-z\-]+)*)?)?)?$/i, validateAndParse = (version) => {
 	if (typeof version != "string") throw TypeError("Invalid argument expected string");
 	let match = version.match(semver);
@@ -1431,7 +1431,7 @@ ${renderTemplate({
 	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
 	let entries = [...assets];
 	if (entries.length === 0) return;
-	if (signal?.aborted) throw signal.reason;
+	if (signal?.aborted) throw createAbortError(signal);
 	assertUniqueUploadAssetNames(entries, sanitizeReleaseAssetName);
 	let owner = repository.owner, repo = repository.name, releaseId = Number(release.id), existingAssetIds = new Map();
 	if (!isNewRelease) {

@@ -5,7 +5,7 @@ import {
   type Logger,
   noopLogger,
   paginateBounded,
-  parseRetryAfterMs,
+  parseRateLimitDelayMs,
   readBoundedBody,
   type Repository,
   redactToken,
@@ -112,10 +112,10 @@ type GitLabComparison = {
 }
 
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
-const requestMetadata = (headers: Headers) => {
-  const requestId = headers.get('x-request-id')
-  const remaining = headers.get('ratelimit-remaining')
-  const reset = headers.get('ratelimit-reset')
+const requestMetadataFromRecord = (headers: HeadersRecord) => {
+  const requestId = headers['x-request-id']
+  const remaining = headers['ratelimit-remaining']
+  const reset = headers['ratelimit-reset']
   return [
     requestId ? `request id: ${requestId}` : '',
     remaining ? `rate limit remaining: ${remaining}` : '',
@@ -123,6 +123,16 @@ const requestMetadata = (headers: Headers) => {
   ]
     .filter(Boolean)
     .join(', ')
+}
+
+class GitLabAttemptError extends Error {
+  readonly retryable: boolean
+
+  constructor(message: string, retryableError: boolean) {
+    super(message)
+    this.name = 'GitLabAttemptError'
+    this.retryable = retryableError
+  }
 }
 
 const hasNextPage = (response: Expanded<unknown[]>) =>
@@ -187,6 +197,93 @@ export class GitLabClient {
     return `${this.apiUrl}/${this.projectPath(project)}/packages/generic/${encodeURIComponent(packageName)}/${encodeURIComponent(packageVersion)}/${encodeURIComponent(fileName)}`
   }
 
+  private async executeAttempt(params: {
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE'
+    url: URL
+    budget: RequestBudget
+    headers?: Record<string, string>
+    body?: string | Blob
+    timeoutMs: number
+    maxBytes?: number
+    notFound?: 'return-undefined' | 'throw'
+    signal?: AbortSignal
+  }): Promise<{
+    notFound?: true
+    text: string
+    headers: HeadersRecord
+    status: number
+  }> {
+    if (params.signal?.aborted) {
+      throw createAbortError(params.signal)
+    }
+    params.budget.used += 1
+    if (params.budget.used > params.budget.maximum) {
+      throw new Error(
+        `GitLab request limit of ${params.budget.maximum} was exceeded for one operation`,
+      )
+    }
+    const timeoutController = new AbortController()
+    const timeout = setTimeout(
+      () => timeoutController.abort(),
+      params.timeoutMs,
+    )
+    const signal = params.signal
+      ? AbortSignal.any([timeoutController.signal, params.signal])
+      : timeoutController.signal
+    try {
+      const response = await this.fetch(params.url, {
+        method: params.method,
+        redirect: 'manual',
+        signal,
+        headers: {
+          Accept: 'application/json',
+          'PRIVATE-TOKEN': this.token,
+          ...params.headers,
+        },
+        ...(params.body === undefined ? {} : { body: params.body }),
+      })
+      const maximum = params.maxBytes ?? this.limits.maxResponseBytes
+      const bytes = await readBoundedBody(response, maximum, 'GitLab')
+      const text = new TextDecoder().decode(bytes)
+      const headers = Object.fromEntries(response.headers.entries())
+      if (response.status === 404 && params.notFound === 'return-undefined') {
+        return {
+          notFound: true,
+          text,
+          headers,
+          status: response.status,
+        }
+      }
+      if (!response.ok) {
+        const metadata = requestMetadataFromRecord(headers)
+        const safeBody = redactToken(text, this.token).slice(0, 500)
+        const detail = [safeBody, metadata].filter(Boolean).join(' | ')
+        throw new GitLabHttpError(
+          `GitLab ${params.method} request failed with ${response.status}${detail ? `: ${detail}` : ''}`,
+          response.status,
+          headers,
+        )
+      }
+      return { text, headers, status: response.status }
+    } catch (error) {
+      if (error instanceof GitLabHttpError) throw error
+      if (params.signal?.aborted && !timeoutController.signal.aborted) {
+        throw createAbortError(params.signal)
+      }
+      const detail = redactToken(formatErrorMessage(error), this.token)
+      if (detail.startsWith('GitLab ')) throw new Error(detail)
+      const timedOut = timeoutController.signal.aborted
+      throw new GitLabAttemptError(
+        timedOut
+          ? `GitLab ${params.method} request timed out after ${params.timeoutMs}ms`
+          : `GitLab ${params.method} request failed: ${detail}`,
+        !timedOut,
+      )
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
   private async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     endpoint: string,
@@ -223,104 +320,81 @@ export class GitLabClient {
     let lastError: unknown
     const retries = method === 'POST' ? 0 : this.limits.retries
     for (let attempt = 0; attempt <= retries; attempt += 1) {
-      if (options.signal?.aborted) {
-        throw createAbortError(options.signal)
-      }
-      budget.used += 1
-      if (budget.used > budget.maximum) {
-        throw new Error(
-          `GitLab request limit of ${budget.maximum} was exceeded for one operation`,
-        )
-      }
-      const timeoutSignal = AbortSignal.timeout(this.limits.timeoutMs)
-      const signal = options.signal
-        ? AbortSignal.any([timeoutSignal, options.signal])
-        : timeoutSignal
+      let attemptError: unknown
+      let retryWaitMs: number | undefined
       try {
-        const response = await this.fetch(url, {
+        const result = await this.executeAttempt({
           method,
-          redirect: 'manual',
-          signal,
-          headers: {
-            Accept: 'application/json',
-            'PRIVATE-TOKEN': this.token,
-            ...(body === undefined
-              ? {}
-              : { 'Content-Type': 'application/json' }),
-          },
-          ...(body === undefined ? {} : { body }),
+          url,
+          budget,
+          headers:
+            body === undefined ? {} : { 'Content-Type': 'application/json' },
+          body,
+          timeoutMs: this.limits.timeoutMs,
+          maxBytes: options.maxBytes,
+          notFound: options.notFound,
+          signal: options.signal,
         })
-        const maximum = options.maxBytes ?? this.limits.maxResponseBytes
-        const bytes = await readBoundedBody(response, maximum, 'GitLab')
-        const text = new TextDecoder().decode(bytes)
-        const headers = Object.fromEntries(response.headers.entries())
-        if (
-          response.status === 404 &&
-          options.notFound === 'return-undefined'
-        ) {
+        if (result.notFound) {
           return {
             data: undefined as T,
-            headers,
-            status: response.status,
+            headers: result.headers,
+            status: result.status,
           }
         }
-        const metadata = requestMetadata(response.headers)
-        if (!response.ok) {
-          const safeBody = redactToken(text, this.token).slice(0, 500)
-          const detail = [safeBody, metadata].filter(Boolean).join(' | ')
-          const failure = new GitLabHttpError(
-            `GitLab ${method} request failed with ${response.status}${detail ? `: ${detail}` : ''}`,
-            response.status,
-            headers,
-          )
-          if (retryable(response.status) && attempt < retries) {
-            lastError = failure
-            const retryAfter = parseRetryAfterMs(
-              response.headers.get('retry-after') ?? undefined,
+        const data = result.text ? (JSON.parse(result.text) as T) : (null as T)
+        return {
+          data,
+          headers: result.headers,
+          status: result.status,
+        }
+      } catch (error) {
+        if (error instanceof GitLabHttpError) {
+          if (retryable(error.status) && attempt < retries) {
+            attemptError = error
+            const rateLimitDelay = parseRateLimitDelayMs(
+              error.headers,
+              error.status,
             )
-            const wait =
-              retryAfter !== undefined
-                ? Math.min(retryAfter, this.limits.maxRetryDelayMs)
+            retryWaitMs =
+              rateLimitDelay !== undefined
+                ? Math.min(rateLimitDelay, this.limits.maxRetryDelayMs)
                 : Math.min(
                     this.limits.retryBaseDelayMs * 2 ** attempt,
                     this.limits.maxRetryDelayMs,
                   )
+            const metadata = requestMetadataFromRecord(error.headers)
             this.logger.debug(
-              `Retrying GitLab ${method} request after ${wait}ms${metadata ? ` (${metadata})` : ''}`,
+              `Retrying GitLab ${method} request after ${retryWaitMs}ms${metadata ? ` (${metadata})` : ''}`,
             )
-            await waitWithAbort(wait, options.signal)
-            continue
+          } else {
+            throw error
           }
-          throw failure
-        }
-        const data = text ? (JSON.parse(text) as T) : (null as T)
-        return {
-          data,
-          headers,
-          status: response.status,
-        }
-      } catch (error) {
-        if (error instanceof GitLabHttpError) throw error
-        if (options.signal?.aborted && !timeoutSignal.aborted) {
+        } else if (options.signal?.aborted) {
           throw createAbortError(options.signal)
-        }
-        const detail = redactToken(formatErrorMessage(error), this.token)
-        if (detail.startsWith('GitLab ')) throw new Error(detail)
-        const timedOut = timeoutSignal.aborted
-        lastError = new Error(
-          timedOut
-            ? `GitLab ${method} request timed out after ${this.limits.timeoutMs}ms`
-            : `GitLab ${method} request failed: ${detail}`,
-        )
-        if (attempt >= retries || timedOut) throw lastError
-        await waitWithAbort(
-          Math.min(
+        } else if (error instanceof GitLabAttemptError) {
+          if (!error.retryable || attempt >= retries) throw error
+          attemptError = error
+          retryWaitMs = Math.min(
             this.limits.retryBaseDelayMs * 2 ** attempt,
             this.limits.maxRetryDelayMs,
-          ),
-          options.signal,
-        )
+          )
+        } else {
+          const detail = redactToken(formatErrorMessage(error), this.token)
+          if (detail.startsWith('GitLab ')) throw new Error(detail)
+          const failure = new Error(
+            `GitLab ${method} request failed: ${detail}`,
+          )
+          if (attempt >= retries) throw failure
+          attemptError = failure
+          retryWaitMs = Math.min(
+            this.limits.retryBaseDelayMs * 2 ** attempt,
+            this.limits.maxRetryDelayMs,
+          )
+        }
       }
+      lastError = attemptError
+      await waitWithAbort(retryWaitMs, options.signal)
     }
     throw lastError
   }
@@ -337,12 +411,6 @@ export class GitLabClient {
     if (params.signal?.aborted) {
       throw createAbortError(params.signal)
     }
-    params.budget.used += 1
-    if (params.budget.used > params.budget.maximum) {
-      throw new Error(
-        `GitLab request limit of ${params.budget.maximum} was exceeded for one operation`,
-      )
-    }
     const url = new URL(
       this.genericPackageUrl(
         params.project,
@@ -352,53 +420,15 @@ export class GitLabClient {
       ),
     )
     const blob = await openAsBlob(params.file)
-    const timeoutSignal = AbortSignal.timeout(this.limits.uploadTimeoutMs)
-    const signal = params.signal
-      ? AbortSignal.any([timeoutSignal, params.signal])
-      : timeoutSignal
-    try {
-      const response = await this.fetch(url, {
-        method: 'PUT',
-        redirect: 'manual',
-        signal,
-        headers: {
-          Accept: 'application/json',
-          'PRIVATE-TOKEN': this.token,
-        },
-        body: blob,
-      })
-      const bytes = await readBoundedBody(
-        response,
-        this.limits.maxResponseBytes,
-        'GitLab',
-      )
-      const text = new TextDecoder().decode(bytes)
-      const headers = Object.fromEntries(response.headers.entries())
-      if (!response.ok) {
-        const metadata = requestMetadata(response.headers)
-        const safeBody = redactToken(text, this.token).slice(0, 500)
-        const detail = [safeBody, metadata].filter(Boolean).join(' | ')
-        throw new GitLabHttpError(
-          `GitLab PUT request failed with ${response.status}${detail ? `: ${detail}` : ''}`,
-          response.status,
-          headers,
-        )
-      }
-      return { status: response.status, headers }
-    } catch (error) {
-      if (error instanceof GitLabHttpError) throw error
-      if (params.signal?.aborted && !timeoutSignal.aborted) {
-        throw createAbortError(params.signal)
-      }
-      const detail = redactToken(formatErrorMessage(error), this.token)
-      if (detail.startsWith('GitLab ')) throw new Error(detail)
-      const timedOut = timeoutSignal.aborted
-      throw new Error(
-        timedOut
-          ? `GitLab PUT request timed out after ${this.limits.uploadTimeoutMs}ms`
-          : `GitLab PUT request failed: ${detail}`,
-      )
-    }
+    const result = await this.executeAttempt({
+      method: 'PUT',
+      url,
+      budget: params.budget,
+      body: blob,
+      timeoutMs: this.limits.uploadTimeoutMs,
+      signal: params.signal,
+    })
+    return { status: result.status, headers: result.headers }
   }
 
   projectDetails(project: string, budget: RequestBudget, signal?: AbortSignal) {
@@ -689,7 +719,7 @@ export class GitLabClient {
       name: string
       url: string
       link_type: 'package'
-      direct_asset_path: string
+      direct_asset_path?: string
     },
     budget: RequestBudget,
     signal?: AbortSignal,

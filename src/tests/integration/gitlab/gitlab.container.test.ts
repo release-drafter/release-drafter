@@ -29,23 +29,33 @@ const project = encodeURIComponent(
   `${fixture.repository.owner}/${fixture.repository.name}`,
 )
 
-const releaseApi = async <T>(release: Release, method = 'GET'): Promise<T> => {
-  const response = await fetch(
-    `${fixture.serverUrl}/api/v4/projects/${project}/releases/${encodeURIComponent(release.tagName)}`,
-    {
-      method,
-      signal: AbortSignal.timeout(30_000),
-      headers: { 'Private-Token': fixture.token, Accept: 'application/json' },
-    },
-  )
+const gitlabApi = async <T>(
+  path: string,
+  label: string,
+  options: { method?: string; allowNotFound?: boolean } = {},
+): Promise<T> => {
+  const { method = 'GET', allowNotFound = false } = options
+  const response = await fetch(`${fixture.serverUrl}/api/v4/${path}`, {
+    method,
+    signal: AbortSignal.timeout(30_000),
+    headers: { 'Private-Token': fixture.token, Accept: 'application/json' },
+  })
   const text = await response.text()
+  if (allowNotFound && response.status === 404) {
+    return undefined as T
+  }
   if (!response.ok) {
-    throw new Error(
-      `GitLab ${method} release failed with ${response.status}: ${text}`,
-    )
+    throw new Error(`GitLab ${label} failed with ${response.status}: ${text}`)
   }
   return (text ? JSON.parse(text) : undefined) as T
 }
+
+const releaseApi = <T>(release: Release, method = 'GET') =>
+  gitlabApi<T>(
+    `projects/${project}/releases/${encodeURIComponent(release.tagName)}`,
+    `${method} release`,
+    { method },
+  )
 
 defineForgeAdapterConformance({
   name: `GitLab CE ${gitlabVersion}`,
@@ -65,27 +75,13 @@ defineForgeAdapterConformance({
     inspectReleaseBody: async (release) =>
       (await releaseApi<{ description: string }>(release)).description,
     inspectReleaseAssets: async (release) => {
-      const linksResponse = await fetch(
-        `${fixture.serverUrl}/api/v4/projects/${project}/releases/${encodeURIComponent(release.tagName)}/assets/links`,
-        {
-          signal: AbortSignal.timeout(30_000),
-          headers: {
-            'Private-Token': fixture.token,
-            Accept: 'application/json',
-          },
-        },
-      )
-      if (!linksResponse.ok) {
-        throw new Error(
-          `GitLab list release links failed with ${linksResponse.status}: ${await linksResponse.text()}`,
-        )
-      }
-      const links = (await linksResponse.json()) as Array<{
-        name: string
-        url: string
-        direct_asset_url?: string
-      }>
       const encodedTag = encodeURIComponent(release.tagName)
+      const links = await gitlabApi<
+        Array<{ name: string; url: string; direct_asset_url?: string }>
+      >(
+        `projects/${project}/releases/${encodedTag}/assets/links`,
+        'list release links',
+      )
       for (const link of links) {
         if (!link.direct_asset_url) {
           throw new Error(
@@ -100,26 +96,12 @@ defineForgeAdapterConformance({
         }
       }
 
-      const packagesResponse = await fetch(
-        `${fixture.serverUrl}/api/v4/projects/${project}/packages?package_type=generic&package_name=release-assets&package_version=${encodeURIComponent(release.tagName)}`,
-        {
-          signal: AbortSignal.timeout(30_000),
-          headers: {
-            'Private-Token': fixture.token,
-            Accept: 'application/json',
-          },
-        },
+      const packages = await gitlabApi<
+        Array<{ id: number; name: string; version: string }>
+      >(
+        `projects/${project}/packages?package_type=generic&package_name=release-assets&package_version=${encodedTag}`,
+        'list generic packages',
       )
-      if (!packagesResponse.ok) {
-        throw new Error(
-          `GitLab list generic packages failed with ${packagesResponse.status}: ${await packagesResponse.text()}`,
-        )
-      }
-      const packages = (await packagesResponse.json()) as Array<{
-        id: number
-        name: string
-        version: string
-      }>
       const matchingPackages = packages.filter(
         (pkg) =>
           pkg.name === 'release-assets' && pkg.version === release.tagName,
@@ -129,25 +111,12 @@ defineForgeAdapterConformance({
           `Expected 1 GitLab generic package for release-assets@${release.tagName}, found ${matchingPackages.length}`,
         )
       }
-      const packageFilesResponse = await fetch(
-        `${fixture.serverUrl}/api/v4/projects/${project}/packages/${matchingPackages[0].id}/package_files`,
-        {
-          signal: AbortSignal.timeout(30_000),
-          headers: {
-            'Private-Token': fixture.token,
-            Accept: 'application/json',
-          },
-        },
+      const packageFiles = await gitlabApi<
+        Array<{ id: number; file_name: string }>
+      >(
+        `projects/${project}/packages/${matchingPackages[0].id}/package_files`,
+        'list package files',
       )
-      if (!packageFilesResponse.ok) {
-        throw new Error(
-          `GitLab list package files failed with ${packageFilesResponse.status}: ${await packageFilesResponse.text()}`,
-        )
-      }
-      const packageFiles = (await packageFilesResponse.json()) as Array<{
-        id: number
-        file_name: string
-      }>
       const countsByFileName = new Map<string, number>()
       for (const file of packageFiles) {
         countsByFileName.set(
@@ -184,6 +153,24 @@ defineForgeAdapterConformance({
         }),
       )
     },
-    deleteRelease: (release) => releaseApi(release, 'DELETE'),
+    deleteRelease: async (release) => {
+      await releaseApi(release, 'DELETE')
+      const encodedTag = encodeURIComponent(release.tagName)
+      const packages = await gitlabApi<
+        Array<{ id: number; name: string; version: string }>
+      >(
+        `projects/${project}/packages?package_type=generic&package_name=release-assets&package_version=${encodedTag}`,
+        'list generic packages for cleanup',
+      )
+      for (const pkg of packages) {
+        if (pkg.name === 'release-assets' && pkg.version === release.tagName) {
+          await gitlabApi(
+            `projects/${project}/packages/${pkg.id}`,
+            `delete generic package ${pkg.id}`,
+            { method: 'DELETE', allowNotFound: true },
+          )
+        }
+      }
+    },
   },
 })
