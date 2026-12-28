@@ -4,7 +4,7 @@ import { t as create1u4lwxh08sz9pd } from "../../chunks/create1u4lwxh08sz9pd-1py
 // packages/core/src/pull-request-validation.ts
 var projectPullRequestValidationCategories = (categories) => categories.flatMap((category) => {
 	if (category.when.length === 0) return [category];
-	let when = category.when.flatMap((condition) => condition.conventional === void 0 && condition.labels.length === 0 ? [] : [{
+	let when = category.when.flatMap((condition) => condition.conventional === void 0 && condition.labels.length === 0 && (condition.paths.length > 0 || condition["exclude-labels"].length === 0) ? [] : [{
 		...condition,
 		paths: []
 	}]);
@@ -106,14 +106,19 @@ var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {
 		let name = "title" in category ? category.title : void 0;
 		info(`Category ${index + 1}${name ? ` (${JSON.stringify(name)})` : ""}, type ${category.type}: ${JSON.stringify(category.when)}`), category.when.length === 0 && info("Fallback category: cannot satisfy Check PR on its own."), category.when.forEach((condition, conditionIndex) => {
-			if (!condition.conventional && condition.labels.length === 0) {
+			if (!condition.conventional && condition.labels.length === 0 && condition["exclude-labels"].length === 0) {
 				info(`Condition ${conditionIndex + 1}: ignored (path-only).`);
+				return;
+			}
+			if (!condition.conventional && condition.labels.length === 0 && condition.paths.length > 0) {
+				info(`Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`);
 				return;
 			}
 			let titleMatches = matchesCategoryCondition({
 				...condition,
 				paths: [],
-				labels: []
+				labels: [],
+				"exclude-labels": []
 			}, pullRequest), labelsMatch = matchesCategoryCondition({
 				...condition,
 				paths: [],

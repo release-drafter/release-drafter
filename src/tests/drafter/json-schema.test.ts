@@ -191,7 +191,7 @@ describe('JSON schema', () => {
     expect(strategyForms).toContainEqual({ type: 'null' })
   })
 
-  it('should expose when.path and when.paths in the category condition JSON schema', () => {
+  it('should expose when path and exclude-label fields in the category condition JSON schema', () => {
     const schema = drafterSchema
     const properties = schema.properties as Record<
       string,
@@ -245,12 +245,46 @@ describe('JSON schema', () => {
     expect(singleConditionSchema?.properties?.paths).toMatchObject({
       type: 'array',
     })
+    expect(singleConditionSchema?.properties?.['exclude-label']).toMatchObject({
+      type: 'string',
+      minLength: 1,
+    })
+    expect(singleConditionSchema?.properties?.['exclude-labels']).toMatchObject(
+      {
+        type: 'array',
+        default: [],
+      },
+    )
+    expect(
+      singleConditionSchema?.properties?.['exclude-labels-mode'],
+    ).toMatchObject({
+      enum: ['all', 'any'],
+      default: 'any',
+    })
     expect(multipleConditionsSchema?.properties?.path).toMatchObject({
       type: 'string',
       minLength: 1,
     })
     expect(multipleConditionsSchema?.properties?.paths).toMatchObject({
       type: 'array',
+    })
+    expect(
+      multipleConditionsSchema?.properties?.['exclude-label'],
+    ).toMatchObject({
+      type: 'string',
+      minLength: 1,
+    })
+    expect(
+      multipleConditionsSchema?.properties?.['exclude-labels'],
+    ).toMatchObject({
+      type: 'array',
+      default: [],
+    })
+    expect(
+      multipleConditionsSchema?.properties?.['exclude-labels-mode'],
+    ).toMatchObject({
+      enum: ['all', 'any'],
+      default: 'any',
     })
   })
 })

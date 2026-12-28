@@ -6,7 +6,11 @@ import type { ParsedConfig } from './types.ts'
 
 type Categories = ParsedConfig['categories']
 
-/** Remove path predicates and conditions that contain only path predicates. */
+/**
+ * Remove path predicates and drop conditions that cannot be validated without
+ * changed files (path-only conditions and path-gated conditions that only add
+ * excluded labels).
+ */
 export const projectPullRequestValidationCategories = (
   categories: Categories,
 ): Categories =>
@@ -14,7 +18,11 @@ export const projectPullRequestValidationCategories = (
     if (category.when.length === 0) return [category]
 
     const when = category.when.flatMap((condition) => {
-      if (condition.conventional === undefined && condition.labels.length === 0)
+      if (
+        condition.conventional === undefined &&
+        condition.labels.length === 0 &&
+        (condition.paths.length > 0 || condition['exclude-labels'].length === 0)
+      )
         return []
       return [{ ...condition, paths: [] }]
     })

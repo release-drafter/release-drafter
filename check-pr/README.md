@@ -54,13 +54,15 @@ title and labels satisfy each condition. A broken base configuration still fails
 even if the PR proposes a valid replacement.
 
 A condition that contains `conventional` validates the title. A condition that
-contains `label` or `labels` validates the current labels. If a condition
-contains both types of rule, the title and labels must match.
+contains `label`, `labels`, `exclude-label`, or `exclude-labels` validates the
+current labels. If a condition contains both types of rule, the title and labels
+must match.
 
-The action does not evaluate `path` or `paths`. A condition that contains only
-path rules cannot pass validation. A matching `pre-exclude` category skips the
-pull request. A fallback category without a `when` condition does not make the
-pull request valid.
+The action does not evaluate `path` or `paths`. A condition that relies only on
+path rules (including path rules combined only with `exclude-label` or
+`exclude-labels`) cannot pass validation. A matching `pre-exclude` category
+skips the pull request. A fallback category without a `when` condition does not
+make the pull request valid.
 
 ## Outputs
 
@@ -72,10 +74,11 @@ The `labels` output uses the base configuration. The action sets it after both
 configurations load successfully and both PR checks have been evaluated,
 before reporting validation success, a skip, or a failure. It uses the same
 projected conditions as validation: path predicates are ignored. Only labels
-present on the PR and matched by a successful condition are returned. Unrelated
-labels and labels from failed conditions or unselected categories are omitted.
-Title-only and fallback matches add no labels. For a skipped PR, matching
-pre-include and pre-exclude labels explain the skip; changelog and
+present on the PR and matched by a successful `label` or `labels` condition are
+returned. Excluded labels (`exclude-label` / `exclude-labels`), unrelated
+labels, and labels from failed conditions or unselected categories are omitted.
+Title-only, exclude-only, and fallback matches add no labels. For a skipped PR,
+matching pre-include and pre-exclude labels explain the skip; changelog and
 version-resolver categories are not selected.
 
 Unsupported or malformed events and configuration-loading failures do not set

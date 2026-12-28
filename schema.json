@@ -127,6 +127,23 @@
                       }
                     ]
                   },
+                  "exclude-label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "exclude-labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "default": []
+                  },
+                  "exclude-labels-mode": {
+                    "type": "string",
+                    "enum": ["all", "any"],
+                    "default": "any"
+                  },
                   "label": {
                     "type": "string",
                     "minLength": 1
@@ -207,6 +224,23 @@
                           "const": true
                         }
                       ]
+                    },
+                    "exclude-label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "exclude-labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "default": []
+                    },
+                    "exclude-labels-mode": {
+                      "type": "string",
+                      "enum": ["all", "any"],
+                      "default": "any"
                     },
                     "label": {
                       "type": "string",

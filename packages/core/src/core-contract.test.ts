@@ -28,6 +28,8 @@ const logger = createLogger()
 const condition = (overrides: Record<string, unknown> = {}) => ({
   labels: [],
   'labels-mode': 'any' as const,
+  'exclude-labels': [],
+  'exclude-labels-mode': 'any' as const,
   paths: [],
   'paths-mode': 'any' as const,
   ...overrides,
@@ -214,6 +216,52 @@ describe('evaluateCategories', () => {
         parsed.categories,
       ).matchedLabels,
     ).toEqual(['feature', 'major'])
+  })
+
+  it('never reports excluded labels in matchedLabels', () => {
+    const parsed = mergeInputAndConfig({
+      config: configSchema.assert({
+        categories: [
+          {
+            title: 'Minor',
+            when: {
+              label: 'minor',
+              'exclude-labels': ['dependencies', 'bot'],
+              'exclude-labels-mode': 'all',
+            },
+          },
+          {
+            title: 'Other non-deps',
+            when: {
+              'exclude-label': 'dependencies',
+            },
+          },
+        ],
+      }),
+      input: {},
+      defaultCommitish: 'main',
+      logger,
+    })
+
+    expect(
+      evaluateCategories(
+        { labels: ['minor', 'dependencies', 'unrelated'] },
+        parsed.categories,
+      ),
+    ).toMatchObject({
+      changelogCategories: [expect.objectContaining({ title: 'Minor' })],
+      matchedLabels: ['minor'],
+    })
+
+    expect(
+      evaluateCategories(
+        { labels: ['minor', 'dependencies', 'bot'] },
+        parsed.categories,
+      ),
+    ).toMatchObject({
+      changelogCategories: [],
+      matchedLabels: [],
+    })
   })
 
   it('returns no labels for title-only, path-only or fallback matches', () => {
