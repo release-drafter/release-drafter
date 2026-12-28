@@ -16,12 +16,15 @@ import type {
   ReleasePayload,
 } from './types.ts'
 
-const logger = {
-  debug: vi.fn<(message: string) => void>(),
-  info: vi.fn<(message: string) => void>(),
-  warning: vi.fn<(error: string | Error) => void>(),
-  error: vi.fn<(error: string | Error) => void>(),
-} satisfies Logger
+const createLogger = () =>
+  ({
+    debug: vi.fn<(message: string) => void>(),
+    info: vi.fn<(message: string) => void>(),
+    warning: vi.fn<(error: string | Error) => void>(),
+    error: vi.fn<(error: string | Error) => void>(),
+  }) satisfies Logger
+
+const logger = createLogger()
 const condition = (overrides: Record<string, unknown> = {}) => ({
   labels: [],
   'labels-mode': 'any' as const,
@@ -507,6 +510,218 @@ describe('previous release selection', () => {
         releases: [release()],
       }).lastRelease,
     ).toBeUndefined()
+  })
+
+  it('selects the most recently created matching draft deterministically and warns when duplicates exist', () => {
+    const older = release({
+      id: 101,
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    const newest = release({
+      id: 102,
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:05Z',
+    })
+    const oldest = release({
+      id: 100,
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T11:59:59Z',
+    })
+
+    const inputOrders = [
+      [older, newest],
+      [newest, older],
+    ]
+    for (const releases of inputOrders) {
+      const testLogger = createLogger()
+      const originalOrder = releases.map(({ id }) => id)
+
+      const result = selectPreviousReleases({
+        config: previousReleaseConfig(),
+        logger: testLogger,
+        releases,
+      })
+
+      expect(result.draftRelease).toBe(newest)
+      expect(releases.map(({ id }) => id)).toEqual(originalOrder)
+      expect(testLogger.warning).toHaveBeenCalledTimes(1)
+      expect(testLogger.warning).toHaveBeenCalledWith(
+        'Found 2 matching draft releases. Selecting release id 102 and leaving the remaining draft release (101) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.',
+      )
+    }
+
+    const pluralLogger = createLogger()
+    const pluralResult = selectPreviousReleases({
+      config: previousReleaseConfig(),
+      logger: pluralLogger,
+      releases: [oldest, newest, older],
+    })
+
+    expect(pluralResult.draftRelease).toBe(newest)
+    expect(pluralLogger.warning).toHaveBeenCalledWith(
+      'Found 3 matching draft releases. Selecting release id 102 and leaving the remaining draft releases (101, 100) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.',
+    )
+  })
+
+  it('uses deterministic tie-breakers for duplicate drafts with matching or missing timestamps', () => {
+    const pickDraft = (releases: Release[]) =>
+      selectPreviousReleases({
+        config: previousReleaseConfig(),
+        logger: createLogger(),
+        releases,
+      }).draftRelease
+
+    // Numeric IDs tie-break numerically when timestamps match (e.g. same-second race)
+    const numericLow = release({
+      id: 9,
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    const numericHigh = release({
+      id: 10,
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    expect(pickDraft([numericLow, numericHigh])).toBe(numericHigh)
+    expect(pickDraft([numericHigh, numericLow])).toBe(numericHigh)
+
+    // String IDs tie-break deterministically
+    const stringA = release({
+      id: 'draft-a',
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    const stringB = release({
+      id: 'draft-b',
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    expect(pickDraft([stringA, stringB])).toBe(stringB)
+    expect(pickDraft([stringB, stringA])).toBe(stringB)
+
+    // Mixed numeric and string IDs remain strictly ordered regardless of input order
+    expect(pickDraft([stringB, numericLow])).toBe(numericLow)
+    expect(pickDraft([numericLow, stringB])).toBe(numericLow)
+
+    // Valid createdAt wins over missing or invalid createdAt
+    const dated = release({
+      id: 1,
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T00:00:00Z',
+    })
+    const undated = release({
+      id: 999,
+      tagName: 'next',
+      draft: true,
+      createdAt: undefined,
+    })
+    const invalidDate = release({
+      id: 1000,
+      tagName: 'next',
+      draft: true,
+      createdAt: 'not-a-date',
+    })
+    expect(pickDraft([undated, dated, invalidDate])).toBe(dated)
+    expect(pickDraft([dated, invalidDate, undated])).toBe(dated)
+    expect(pickDraft([undated, invalidDate])).toBe(invalidDate)
+
+    // Identical timestamp and id fall back to tagName and name
+    const tagA = release({
+      id: 'same',
+      tagName: 'v1.0.0',
+      name: 'Release A',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    const tagB = release({
+      id: 'same',
+      tagName: 'v2.0.0',
+      name: 'Release A',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    expect(pickDraft([tagA, tagB])).toBe(tagB)
+    expect(pickDraft([tagB, tagA])).toBe(tagB)
+
+    const nameA = release({
+      id: 'same',
+      tagName: 'next',
+      name: 'Alpha',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    const nameB = release({
+      id: 'same',
+      tagName: 'next',
+      name: 'Beta',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    const nameMissing = release({
+      id: 'same',
+      tagName: 'next',
+      draft: true,
+      createdAt: '2026-01-01T12:00:00Z',
+    })
+    expect(pickDraft([nameA, nameB])).toBe(nameB)
+    expect(pickDraft([nameB, nameA])).toBe(nameB)
+    expect(pickDraft([nameMissing, nameA])).toBe(nameA)
+    expect(pickDraft([nameMissing, { ...nameMissing }])).toEqual(nameMissing)
+  })
+
+  it('does not warn when only one draft matches the configured filters', () => {
+    const testLogger = createLogger()
+
+    const matchingDraft = release({
+      id: 1,
+      tagName: 'v1.1.0',
+      targetCommitish: 'main',
+      draft: true,
+      prerelease: false,
+    })
+
+    const result = selectPreviousReleases({
+      config: previousReleaseConfig({
+        commitish: 'main',
+        'filter-by-commitish': true,
+      }),
+      logger: testLogger,
+      releases: [
+        matchingDraft,
+        release({
+          id: 2,
+          tagName: 'v1.1.0-rc.1',
+          targetCommitish: 'main',
+          draft: true,
+          prerelease: true,
+        }),
+        release({
+          id: 3,
+          tagName: 'v1.2.0',
+          targetCommitish: 'release/1.2',
+          draft: true,
+          prerelease: false,
+        }),
+        release({
+          id: 4,
+          tagName: 'v1.0.0',
+          targetCommitish: 'main',
+          draft: false,
+        }),
+      ],
+    })
+
+    expect(result.draftRelease).toBe(matchingDraft)
+    expect(testLogger.warning).not.toHaveBeenCalled()
   })
 })
 
@@ -1091,5 +1306,48 @@ describe('draftRelease', () => {
 
     expect(forge.listReleases).not.toHaveBeenCalled()
     expect(forge.createRelease).not.toHaveBeenCalled()
+  })
+
+  it('updates the canonical draft and warns when multiple matching drafts exist', async () => {
+    const olderDraft = release({
+      id: 10,
+      tagName: 'v1.1.0',
+      draft: true,
+      createdAt: '2026-01-01T10:00:00Z',
+    })
+    const newerDraft = release({
+      id: 11,
+      tagName: 'v1.1.0',
+      draft: true,
+      createdAt: '2026-01-01T10:01:00Z',
+    })
+    const testLogger = createLogger()
+    const forge = adapter({
+      draftReleases: true,
+      releases: [olderDraft, release({ tagName: 'v1.0.0' }), newerDraft],
+    })
+
+    const result = await draftRelease({
+      adapter: forge,
+      config: orchestrationConfig(),
+      input: { publish: false },
+      logger: testLogger,
+      repository,
+    })
+
+    expect(result.plan).toMatchObject({
+      action: 'update',
+      draftRelease: newerDraft,
+    })
+    expect(forge.updateRelease).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repository,
+        release: newerDraft,
+      }),
+    )
+    expect(forge.createRelease).not.toHaveBeenCalled()
+    expect(testLogger.warning).toHaveBeenCalledWith(
+      expect.stringContaining('Found 2 matching draft releases.'),
+    )
   })
 })
