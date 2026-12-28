@@ -65,13 +65,16 @@ const escapeChangeText = (params: {
 
 export type ChangelogChange = Change & { group?: ChangeGroup }
 
-const formatReleaseAuthor = (author: ReleaseAuthor | null | undefined) =>
-  author
-    ? author.type === 'Bot'
-      ? `[${author.login}[bot]](${author.url})`
-      : author.login
-    : 'ghost'
-
+const formatReleaseAuthor = (author: ReleaseAuthor | null | undefined) => {
+  if (!author) return 'ghost'
+  if (author.type === 'Bot') {
+    const login = author.login.endsWith('[bot]')
+      ? author.login
+      : `${author.login}[bot]`
+    return author.url ? `[${login}](${author.url})` : login
+  }
+  return author.login
+}
 const commitAuthorName = (author: CommitAuthor | null | undefined) => {
   if (!author) return 'ghost'
   return author.login ?? author.name ?? 'ghost'
@@ -226,10 +229,14 @@ export const changeToString = (params: {
       if (change.type === 'issue') {
         const { issue, pullRequests } = change
         const primaryPullRequest = pullRequests.at(-1)
+        const hasClosingPullRequests = pullRequests.length > 0
         const authors = issueNeedsAuthors
           ? generateAuthorsSentence({
-              commits: getPullRequestCommits?.(pullRequests) ?? [],
+              commits: hasClosingPullRequests
+                ? (getPullRequestCommits?.(pullRequests) ?? [])
+                : [],
               pullRequests,
+              issues: hasClosingPullRequests ? [] : [issue],
               serverUrl: params.serverUrl,
               excludeBots: config['change-authors-exclude-bots'],
               excludeMergeCommits:
@@ -240,8 +247,11 @@ export const changeToString = (params: {
               authorsFinalSeparator: config['change-authors-final-separator'],
             })
           : ''
-        const changeAuthor = formatReleaseAuthor(primaryPullRequest?.author)
-        const changeAuthorUrl = primaryPullRequest?.author?.url ?? ''
+        const primaryAuthor = hasClosingPullRequests
+          ? primaryPullRequest?.author
+          : issue.author
+        const changeAuthor = formatReleaseAuthor(primaryAuthor)
+        const changeAuthorUrl = primaryAuthor?.url ?? ''
         const issueAuthor = formatReleaseAuthor(issue.author)
         const issueAuthorUrl = issue.author?.url ?? ''
         const title = renderText(issue.title, 'change-title')
@@ -279,7 +289,6 @@ export const changeToString = (params: {
           },
         })
       }
-
       const { commit } = change
       const authors = commitNeedsAuthors
         ? generateAuthorsSentence({

@@ -3,6 +3,7 @@ import type { ForgeAdapter, Logger, Repository } from '../ports.ts'
 import type {
   Commit,
   CommitAuthor,
+  Issue,
   ParsedConfig,
   PullRequest,
   Release,
@@ -30,6 +31,7 @@ export type BuildReleasePayloadParams = {
   config: ParsedConfig
   existingBody?: string | null
   input: ReleaseInput
+  issues?: Issue[]
   lastRelease?: Release
   logger: Logger
   newContributorLogins?: ReadonlySet<string>
@@ -54,6 +56,7 @@ export const buildReleasePayloadWithMetadata = async (
     commits,
     config,
     input,
+    issues = [],
     lastRelease,
     logger,
     newContributorLogins = new Set<string>(),
@@ -71,7 +74,7 @@ export const buildReleasePayloadWithMetadata = async (
         })
   targetCommitishPromise.catch(() => {})
   const changes = sortChanges({
-    changes: selectChanges({ commits, pullRequests, config, logger }),
+    changes: selectChanges({ commits, pullRequests, issues, config, logger }),
     config,
     logger,
   })

@@ -892,6 +892,7 @@ describe('parseCategories', () => {
     expect(config).toMatchObject({
       'include-commits': false,
       'use-linked-issues': false,
+      'include-issues': false,
       'change-template': '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
       'sort-by': 'date',
       'sort-direction': 'descending',

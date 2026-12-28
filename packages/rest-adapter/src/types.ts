@@ -10,6 +10,7 @@ type RestEndpointProfile = {
   commitPull(repository: Repository, sha: string): string
   pullFiles(repository: Repository, number: number): string
   pulls(repository: Repository): string
+  issues(repository: Repository): string
   gitCommit(repository: Repository, ref: string): string
   pull(repository: Repository, number: number): string
   releases(repository: Repository): string
@@ -46,6 +47,7 @@ export type RestForgeProfile = {
     draftReleases: boolean
     releaseAssets?: boolean
     linkedIssues?: boolean
+    issues?: boolean
   }
   readonly qualifiedRefMode: 'normalize' | 'preserve'
   readonly apiPath: string
@@ -134,11 +136,25 @@ export type RestRelease = {
   body?: string | null
   target_commitish?: string | null
   created_at?: string | null
+  published_at?: string | null
   draft?: boolean
   prerelease?: boolean
   html_url?: string | null
   url?: string | null
   upload_url?: string | null
+}
+
+export type RestIssue = {
+  number?: number
+  title?: string | null
+  body?: string | null
+  html_url?: string | null
+  state?: string | null
+  created_at?: string | null
+  closed_at?: string | null
+  user?: RestUser | null
+  labels?: Array<string | { name?: string | null } | null> | null
+  pull_request?: unknown
 }
 
 export type RestReleaseAsset = {

@@ -87,6 +87,17 @@
               {
                 "type": "object",
                 "properties": {
+                  "change-type": {
+                    "type": "string",
+                    "enum": ["commit", "issue", "pull-request"]
+                  },
+                  "change-types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["commit", "issue", "pull-request"]
+                    }
+                  },
                   "conventional": {
                     "anyOf": [
                       {
@@ -185,6 +196,17 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "change-type": {
+                      "type": "string",
+                      "enum": ["commit", "issue", "pull-request"]
+                    },
+                    "change-types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": ["commit", "issue", "pull-request"]
+                      }
+                    },
                     "conventional": {
                       "anyOf": [
                         {
@@ -386,6 +408,10 @@
       "default": 15
     },
     "include-commits": {
+      "type": "boolean",
+      "default": false
+    },
+    "include-issues": {
       "type": "boolean",
       "default": false
     },

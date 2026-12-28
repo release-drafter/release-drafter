@@ -75,6 +75,19 @@ export type GitLabMergeRequest = {
   changes_count?: string
   first_contribution?: boolean
 }
+export type GitLabIssue = {
+  iid?: number
+  project_id?: number
+  title?: string
+  description?: string | null
+  state?: string
+  confidential?: boolean
+  created_at?: string | null
+  closed_at?: string | null
+  web_url?: string
+  author?: GitLabUser | null
+  labels?: Array<string | { name?: string }> | null
+}
 type GitLabDiff = { old_path?: string; new_path?: string }
 export type GitLabRelease = {
   name?: string | null
@@ -618,6 +631,33 @@ export class GitLabClient {
       'GET',
       `${this.projectPath(project)}/merge_requests/${encodeURIComponent(String(iid))}`,
       budget,
+    )
+  }
+
+  issues(
+    project: string,
+    budget: RequestBudget,
+    options: { updatedAfter?: string } = {},
+  ) {
+    return this.paginated((page) =>
+      this.request<GitLabIssue[]>(
+        'GET',
+        `${this.projectPath(project)}/issues`,
+        budget,
+        {
+          searchParams: {
+            state: 'closed',
+            confidential: false,
+            order_by: 'updated_at',
+            sort: 'desc',
+            ...(options.updatedAfter
+              ? { updated_after: options.updatedAfter }
+              : {}),
+            page,
+            per_page: this.limits.pageSize,
+          },
+        },
+      ),
     )
   }
 

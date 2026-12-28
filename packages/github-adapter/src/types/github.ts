@@ -51,6 +51,18 @@ export type GraphPullRequest = {
   mergeCommit?: { oid?: string | null } | null
 }
 
+export type GraphIssue = {
+  number: number
+  title: string
+  body?: string | null
+  url?: string
+  createdAt?: string | null
+  closedAt?: string | null
+  stateReason?: string | null
+  author?: { __typename?: string; login: string; url?: string } | null
+  labels?: { nodes?: Array<{ name?: string | null } | null> | null } | null
+}
+
 export type GraphCommit = {
   id?: string
   oid: string

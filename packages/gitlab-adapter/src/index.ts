@@ -2,6 +2,7 @@ import {
   type ChangeSet,
   type Commit,
   compareCommitsStably,
+  compareIssuesStably,
   comparePullRequestsStably,
   type CreateReleaseRequest,
   decodeBase64Content,
@@ -10,6 +11,9 @@ import {
   type ForgeAdapter,
   formatErrorMessage,
   type GetPullRequestRequest,
+  type Issue,
+  isEmptyTimestampWindow,
+  isTimestampInWindow,
   type ListReleasesRequest,
   mapConcurrent,
   type PullRequest,
@@ -25,6 +29,7 @@ import {
 import {
   GitLabClient,
   type GitLabCommit,
+  type GitLabIssue,
   type GitLabMergeRequest,
   type GitLabProjectDetailsCache,
   type GitLabRelease,
@@ -163,6 +168,40 @@ const normalizeMergeRequest = (
   }
 }
 
+const normalizeIssue = (
+  request: FindChangesRequest,
+  issue: GitLabIssue,
+): Issue => {
+  if (!Number.isSafeInteger(issue.iid) || (issue.iid ?? 0) <= 0) {
+    throw new Error('GitLab issue omitted a valid iid')
+  }
+  if (!issue.title) {
+    throw new Error(`GitLab issue #${issue.iid} omitted its title`)
+  }
+  const authorLogin = issue.author?.username?.trim()
+  const includeBody = request.issueFields?.body ?? true
+  const includeUrl = request.issueFields?.url ?? true
+  return {
+    number: issue.iid as number,
+    title: issue.title,
+    repository: repositoryKey(request),
+    createdAt: issue.created_at ?? null,
+    closedAt: issue.closed_at ?? null,
+    labels: extractLabelNames(issue.labels),
+    ...(authorLogin
+      ? {
+          author: {
+            login: authorLogin,
+            ...(issue.author?.web_url ? { url: issue.author.web_url } : {}),
+            ...(issue.author?.bot ? { type: 'Bot' as const } : {}),
+          },
+        }
+      : {}),
+    ...(includeBody ? { body: issue.description ?? null } : {}),
+    ...(includeUrl && issue.web_url ? { url: issue.web_url } : {}),
+  }
+}
+
 const normalizeRelease = (release: GitLabRelease): Release => {
   if (!release.tag_name)
     throw new Error('GitLab release response omitted its tag name')
@@ -175,6 +214,7 @@ const normalizeRelease = (release: GitLabRelease): Release => {
     ...(release.released_at || release.created_at
       ? { createdAt: release.released_at ?? release.created_at }
       : {}),
+    ...(release.released_at ? { publishedAt: release.released_at } : {}),
     draft: false,
     prerelease: false,
     ...(release._links?.self || release.tag_path
@@ -188,6 +228,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     draftReleases: false,
     releaseAssets: true,
     linkedIssues: false,
+    issues: true,
   } as const
   private readonly projectDetailsCache: GitLabProjectDetailsCache = new Map()
 
@@ -278,7 +319,26 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       .map((commit) => normalizeCommit(request.repository, commit))
       .sort(compareCommitsStably)
     if (commits.length === 0) {
-      return { commits: [], pullRequests: [], newContributorLogins: new Set() }
+      if (!request.includeIssues) {
+        return {
+          commits: [],
+          pullRequests: [],
+          newContributorLogins: new Set(),
+        }
+      }
+      const issues = await this.findClosedIssues(
+        client,
+        project,
+        request,
+        budget,
+      )
+      return {
+        commits: [],
+        pullRequests: [],
+        issues,
+        newContributorLogins: new Set(),
+        newCommitContributors: [],
+      }
     }
 
     const associated = await mapConcurrent(
@@ -491,7 +551,13 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       )
     }
 
-    await Promise.all([loadChangedFiles(), loadNewContributors()])
+    const [, , issues] = await Promise.all([
+      loadChangedFiles(),
+      loadNewContributors(),
+      request.includeIssues
+        ? this.findClosedIssues(client, project, request, budget)
+        : Promise.resolve(undefined),
+    ])
 
     for (const [login, message] of contributorWarnings) {
       if (!newContributorLogins.has(login)) {
@@ -501,9 +567,73 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     return {
       commits,
       pullRequests,
+      ...(request.includeIssues ? { issues: issues ?? [] } : {}),
       newContributorLogins,
       newCommitContributors: [],
     }
+  }
+
+  private async resolveBaseTimestamp(
+    client: GitLabClient,
+    project: string,
+    baseRef: string,
+    budget: ReturnType<GitLabClient['budget']>,
+  ): Promise<string | undefined> {
+    try {
+      if (baseRef.startsWith('refs/tags/')) {
+        const tag = (
+          await client.tag(project, baseRef.slice('refs/tags/'.length), budget)
+        ).data
+        return tag.commit?.committed_date ?? tag.commit?.created_at
+      }
+      const commit = (
+        await client.commit(project, stripBranchRefPrefix(baseRef), budget)
+      ).data
+      return commit.committed_date ?? commit.created_at
+    } catch (error) {
+      client.logger.debug(
+        `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
+      )
+      return undefined
+    }
+  }
+
+  private async findClosedIssues(
+    client: GitLabClient,
+    project: string,
+    request: FindChangesRequest,
+    budget: ReturnType<GitLabClient['budget']>,
+  ): Promise<Issue[]> {
+    const since =
+      request.since ??
+      (await this.resolveBaseTimestamp(
+        client,
+        project,
+        request.comparison.baseRef,
+        budget,
+      ))
+    if (!since) {
+      client.logger.warning(
+        `Skipping closed issues because no baseline timestamp could be determined for ${request.comparison.baseRef}.`,
+      )
+      return []
+    }
+    const window = { since, until: request.until }
+    if (isEmptyTimestampWindow(window)) return []
+    const rawIssues = await client.issues(project, budget, {
+      updatedAfter: since,
+    })
+    const issuesByIid = new Map<number, Issue>()
+    for (const issue of rawIssues) {
+      if (issue.confidential === true) continue
+      if (issue.state && issue.state !== 'closed') continue
+      if (!isTimestampInWindow(issue.closed_at, window)) continue
+      const normalized = normalizeIssue(request, issue)
+      if (!issuesByIid.has(normalized.number)) {
+        issuesByIid.set(normalized.number, normalized)
+      }
+    }
+    return [...issuesByIid.values()].sort(compareIssuesStably)
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {

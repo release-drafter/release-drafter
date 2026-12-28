@@ -135,12 +135,20 @@ export function parseCategories(
           label,
           'exclude-label': excludeLabel,
           conventional,
+          'change-type': changeType,
+          'change-types': rawChangeTypes,
           ..._cond
         } = condition
         const normalizedConventional = normalizeConventional(
           conventional,
           logger,
         )
+        const changeTypes = [
+          ...new Set([
+            ...(rawChangeTypes ?? []),
+            ...(changeType ? [changeType] : []),
+          ]),
+        ]
 
         // Deprecated category-level labels are shorthand for adding the same
         // label predicate to every `when` branch
@@ -165,6 +173,7 @@ export function parseCategories(
             ...(condition['exclude-labels'] || []),
             ...(excludeLabel ? [excludeLabel] : []),
           ],
+          ...(changeTypes.length > 0 ? { 'change-types': changeTypes } : {}),
           ...(normalizedConventional
             ? { conventional: normalizedConventional }
             : {}),
@@ -176,7 +185,8 @@ export function parseCategories(
           condition.paths.length > 0 ||
           condition.labels.length > 0 ||
           condition['exclude-labels'].length > 0 ||
-          !!condition.conventional,
+          !!condition.conventional ||
+          (condition['change-types']?.length ?? 0) > 0,
       )
 
     const categoryType = _cat.type ?? categorySchemaDefaults.type

@@ -83,6 +83,7 @@ describe('GitHub release assets', () => {
         draftReleases: true,
         releaseAssets: true,
         linkedIssues: true,
+        issues: true,
       })
 
       const uploadScope = nock('https://uploads.github.com', {

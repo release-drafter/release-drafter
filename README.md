@@ -67,14 +67,14 @@ organization's `.github` fallback repository. GitHub automatically grants
 metadata lookups such as reading the default branch). Select these repository
 permissions based on the action and features you use:
 
-| Permission    | Access | Why it is needed                                                                                                                                                                                                               |
-| ------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Contents      | Read   | Load configuration through the Contents API (including Check PR, `_extends`, and the `.github` fallback unless using `file:`), list releases, compare commits, and check direct-commit history.                                |
-| Contents      | Write  | Create and update draft or published releases and upload or replace release assets when `files` is configured (not needed with `dry-run: true`).                                                                               |
-| Pull requests | Read   | Read pull requests associated with commits (`associatedPullRequests`), recent merged pull requests, pull request refs, changed files (when path rules are configured), and prior merged pull requests for `$NEW_CONTRIBUTORS`. |
-| Pull requests | Write  | Add or remove pull request labels in the Autolabeler action (also covers reading changed files for `files` rules and existing labels for `sync-labels: true`).                                                                 |
-| Discussions   | Write  | Create and link a GitHub Discussion when publishing a release with `discussion-category-name` and `publish: true`.                                                                                                             |
-| Issues        | Read   | Read closing linked issues (`closingIssuesReferences`) when `use-linked-issues: true` is enabled (including on target repositories for cross-repository linked issues).                                                        |
+| Permission    | Access | Why it is needed                                                                                                                                                                                                                |
+| ------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contents      | Read   | Load configuration through the Contents API (including Check PR, `_extends`, and the `.github` fallback unless using `file:`), list releases, compare commits, and check direct-commit history.                                 |
+| Contents      | Write  | Create and update draft or published releases and upload or replace release assets when `files` is configured (not needed with `dry-run: true`).                                                                                |
+| Pull requests | Read   | Read pull requests associated with commits (`associatedPullRequests`), recent merged pull requests, pull request refs, changed files (when path rules are configured), and prior merged pull requests for `$NEW_CONTRIBUTORS`.  |
+| Pull requests | Write  | Add or remove pull request labels in the Autolabeler action (also covers reading changed files for `files` rules and existing labels for `sync-labels: true`).                                                                  |
+| Discussions   | Write  | Create and link a GitHub Discussion when publishing a release with `discussion-category-name` and `publish: true`.                                                                                                              |
+| Issues        | Read   | Read closed issues when `include-issues: true` is enabled or closing linked issues (`closingIssuesReferences`) when `use-linked-issues: true` is enabled (including on target repositories for cross-repository linked issues). |
 
 By action:
 
@@ -83,7 +83,8 @@ By action:
   `push` events, because commit hydration queries `associatedPullRequests`.
   Also add **Discussions: Read and write** (`discussions: write`) when using
   `discussion-category-name` with `publish: true`, and **Issues: Read-only**
-  (`issues: read`) when `use-linked-issues: true` is enabled.
+  (`issues: read`) when `use-linked-issues: true` or `include-issues: true` is
+  enabled.
 - **Autolabeler**: needs **Contents: Read-only** (unless loading configuration
   with `file:`) and **Pull requests: Read and write** (in `dry-run: true` mode,
   **Pull requests: Read-only** suffices if rules use `files` or
@@ -98,8 +99,8 @@ By action:
 
 The GitHub GraphQL API uses the same underlying repository permissions as the
 corresponding REST resources; there is no separate "GraphQL" permission to
-select. Unless `use-linked-issues: true` is enabled, no separate **Issues**
-permission is required: Autolabeler's label endpoints
+select. Unless `use-linked-issues: true` or `include-issues: true` is enabled,
+no separate **Issues** permission is required: Autolabeler's label endpoints
 (`/issues/{issue_number}/labels`) and `$NEW_CONTRIBUTORS`'s GraphQL
 `search(type: ISSUE)` query (`is:pr is:merged`) operate only on pull requests,
 so **Pull requests** permission covers both.
@@ -216,18 +217,19 @@ The `.github/release-drafter.yml` file supports these keys:
 | `tag-prefix`                           | Optional | A prefix for release tag filtering. Release Drafter removes the prefix before it parses a matching version. Default: `""`.                                                                                                                                                                                                                                           |
 | `version-template`                     | Optional | The template for the next version number. Use it for projects that do not use Semantic Versioning. Default: `"$MAJOR.$MINOR.$PATCH$PRERELEASE"`.                                                                                                                                                                                                                     |
 | `include-commits`                      | Optional | Includes commits that are not associated with any pull request. Default: `false`. See [Include individual commits](#include-individual-commits).                                                                                                                                                                                                                     |
+| `include-issues`                       | Optional | Includes closed issues in the release window as changes. Default: `false`. See [Include closed issues](#include-closed-issues).                                                                                                                                                                                                                                      |
 | `use-linked-issues`                    | Optional | Lists issues closed by merged pull requests instead of the pull requests themselves (GitHub only). Pull requests without linked closing issues fall back to listing the pull request. Default: `false`. See [Use linked issues](#use-linked-issues).                                                                                                                 |
-| `change-template`                      | Optional | The generic fallback template for pull requests, commits, and linked issues. Use [change template variables](#change-template-variables). Default: `"* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"`.                                                                                                                                                          |
+| `change-template`                      | Optional | The generic fallback template for pull requests, commits, and issues. Use [change template variables](#change-template-variables). Default: `"* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"`.                                                                                                                                                                 |
 | `pr-template`                          | Optional | Overrides `change-template` for pull requests. Supports generic `$CHANGE_*` and pull-request-specific `$PR_*` variables.                                                                                                                                                                                                                                             |
 | `commit-template`                      | Optional | Overrides `change-template` for commits. Supports generic `$CHANGE_*` and commit-specific `$COMMIT_*` variables.                                                                                                                                                                                                                                                     |
-| `issue-template`                       | Optional | Overrides `change-template` for linked issues when `use-linked-issues` is enabled. Supports generic `$CHANGE_*`, issue-specific `$ISSUE_*`, and `$PR_NUMBERS` variables.                                                                                                                                                                                             |
+| `issue-template`                       | Optional | Overrides `change-template` for issues when `use-linked-issues` or `include-issues` is enabled. Supports generic `$CHANGE_*`, issue-specific `$ISSUE_*`, and `$PR_NUMBERS` variables.                                                                                                                                                                                |
 | `change-author-template`               | Optional | The template to use for each author in `$CHANGE_AUTHORS`. Supports `$AUTHOR`, `$AUTHOR_MENTION`, and `$AUTHOR_URL`. Default: `"$AUTHOR_MENTION"`.                                                                                                                                                                                                                    |
 | `change-authors-separator`             | Optional | The separator between authors in `$CHANGE_AUTHORS`. Default: `", "`. Use `"\n"` with a list-style `change-author-template` for multiline output.                                                                                                                                                                                                                     |
 | `change-authors-final-separator`       | Optional | The separator before the final author in `$CHANGE_AUTHORS`. For example, `" and "` produces `@octocat, @cchanche and @jetersen`. Default: the value of `change-authors-separator`.                                                                                                                                                                                   |
 | `change-title-escapes`                 | Optional | Characters to escape in `$CHANGE_TITLE`, `$PR_TITLE`, `$COMMIT_TITLE`, and `$ISSUE_TITLE` so that they are not interpreted as Markdown formatting. Default: `""`.                                                                                                                                                                                                    |
-| `change-authors-exclude-bots`          | Optional | Exclude bot co-authors from `$CHANGE_AUTHORS`. Pull request authors are always retained. Default: `false`.                                                                                                                                                                                                                                                           |
+| `change-authors-exclude-bots`          | Optional | Exclude bot co-authors from `$CHANGE_AUTHORS`. Pull request and standalone issue primary authors are always retained. Default: `false`.                                                                                                                                                                                                                              |
 | `change-authors-exclude-merge-commits` | Optional | Exclude merge commit authors from `$CHANGE_AUTHORS` on pull requests and linked issues. Pull request authors are always retained. Default: `false`.                                                                                                                                                                                                                  |
-| `change-body-escapes`                  | Optional | Characters to escape in `$CHANGE_BODY` when inserting into `change-template`. Uses title escaping rules with multiline backtick matches. See [Body escaping](#body-escaping). Default: `""`.                                                                                                                                                                         |
+| `change-body-escapes`                  | Optional | Characters to escape in `$CHANGE_BODY`, `$PR_BODY`, `$COMMIT_BODY`, and `$ISSUE_BODY` before template insertion. Uses title escaping rules with multiline backtick matches. See [Body escaping](#body-escaping). Default: `""`.                                                                                                                                      |
 | `no-changes-template`                  | Optional | The template to use when there are no changes. Default: `"* No changes"`.                                                                                                                                                                                                                                                                                            |
 | `categories`                           | Optional | Defines how Release Drafter filters and groups changes and selects version increments. Categories support `type`, `when`, `exclusive`, `collapse-after`, and `semver-increment`. See [Categorize changes](#categorize-changes).                                                                                                                                      |
 | `exclude-contributors`                 | Optional | Excludes specified usernames or exact Git author names from `$CONTRIBUTORS`. See [Exclude contributors](#exclude-contributors).                                                                                                                                                                                                                                      |
@@ -236,7 +238,7 @@ The `.github/release-drafter.yml` file supports these keys:
 | `no-contributors-template`             | Optional | The template to use when `$CONTRIBUTORS` has no entries. Default: `"No contributors"`.                                                                                                                                                                                                                                                                               |
 | `group-changes`                        | Optional | Groups pull requests whose titles share the same `group` into a single changelog entry. See [Group changes](#group-changes).                                                                                                                                                                                                                                         |
 | `replacers`                            | Optional | Searches and replaces content in the generated release body or individual change titles and bodies. See [Replacers](#replacers).                                                                                                                                                                                                                                     |
-| `sort-by`                              | Optional | Sorts changes by `date` or `title`. `date` uses the pull request merge date, commit committed date, or linked issue close date (falling back to the latest closing PR merge date). Default: `date`.                                                                                                                                                                  |
+| `sort-by`                              | Optional | Sorts changes by `date` or `title`. `date` uses the pull request merge date, commit committed date, or issue close date (falling back to the latest closing PR merge date for linked issues). Default: `date`.                                                                                                                                                       |
 | `sort-direction`                       | Optional | Sorts the changelog in `ascending` or `descending` order. Default: `descending`.                                                                                                                                                                                                                                                                                     |
 | `prerelease`                           | Optional | Creates a prerelease and includes changes since the previous prerelease when one exists. Default: `false`.                                                                                                                                                                                                                                                           |
 | `prerelease-identifier`                | Optional | The prerelease identifier, such as `alpha`, `beta`, or `rc`. This option increments the prerelease version. A configuration-file identifier enables `prerelease` unless the workflow has a `prerelease: false` action input. Default: `''`.                                                                                                                          |
@@ -253,15 +255,15 @@ The `.github/release-drafter.yml` file supports these keys:
 
 Use these variables in `template`, `header`, and `footer`:
 
-| Variable            | Description                                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `$CHANGES`          | The Markdown list of included pull requests, linked issues, and individual commits.                              |
-| `$CONTRIBUTORS`     | A comma-separated list of included pull request authors and commit authors/coauthors.                            |
-| `$NEW_CONTRIBUTORS` | A Markdown list of primary authors making their first pull request or direct-commit contribution to the project. |
-| `$PREVIOUS_TAG`     | The previous release tag.                                                                                        |
-| `$REPOSITORY`       | The current repository.                                                                                          |
-| `$OWNER`            | The current repository owner.                                                                                    |
-| `$RESOLVED_TAG`     | The final release tag after expanding `tag-template` or the action's `tag` input override.                       |
+| Variable            | Description                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `$CHANGES`          | The Markdown list of included pull requests, individual commits, and issues.                                            |
+| `$CONTRIBUTORS`     | A comma-separated list of included pull request authors, commit authors/coauthors, and standalone closed issue authors. |
+| `$NEW_CONTRIBUTORS` | A Markdown list of primary authors making their first pull request or direct-commit contribution to the project.        |
+| `$PREVIOUS_TAG`     | The previous release tag.                                                                                               |
+| `$REPOSITORY`       | The current repository.                                                                                                 |
+| `$OWNER`            | The current repository owner.                                                                                           |
+| `$RESOLVED_TAG`     | The final release tag after expanding `tag-template` or the action's `tag` input override.                              |
 
 Use `$RESOLVED_TAG` to build compare links that include the complete tag,
 including any prefix in `tag-template`:
@@ -412,18 +414,18 @@ to the contributor's first included pull request or direct commit:
 Use generic `$CHANGE_*` variables in `change-template`, `pr-template`,
 `commit-template`, and `issue-template`:
 
-| Variable             | Description                                                                                                             |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `$CHANGE_TYPE`       | `pull-request`, `commit`, or `issue`.                                                                                   |
-| `$CHANGE_CATEGORY`   | The matched category title, or an empty string for uncategorized changes.                                               |
-| `$CHANGE_TITLE`      | The pull request title, commit headline, or linked issue title.                                                         |
-| `$CHANGE_BODY`       | The pull request body, commit message body, or linked issue body.                                                       |
-| `$CHANGE_URL`        | The pull request, commit, or linked issue URL.                                                                          |
-| `$CHANGE_REFERENCE`  | `#42` for a pull request or same-repo issue, `owner/repo#42` for a cross-repo issue, or a linked short commit SHA.      |
-| `$CHANGE_AUTHOR`     | The primary code author's username or Git author name (for linked issues, the newest closing pull request's author).    |
-| `$CHANGE_AUTHOR_URL` | The primary code author's profile URL when the forge supplies one.                                                      |
-| `$CHANGE_AUTHORS`    | All code authors (for linked issues, across all closing PRs and their commits), rendered with `change-author-template`. |
-| `$CHANGE_DATE`       | The pull request merge date, commit committed date, or linked issue close date (falling back to closing PR merge date). |
+| Variable             | Description                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$CHANGE_TYPE`       | `pull-request`, `commit`, or `issue`.                                                                                                                               |
+| `$CHANGE_CATEGORY`   | The matched category title, or an empty string for uncategorized changes.                                                                                           |
+| `$CHANGE_TITLE`      | The pull request title, commit headline, or issue title.                                                                                                            |
+| `$CHANGE_BODY`       | The pull request body, commit message body, or issue body.                                                                                                          |
+| `$CHANGE_URL`        | The pull request, commit, or issue URL.                                                                                                                             |
+| `$CHANGE_REFERENCE`  | `#42` for a pull request or same-repo issue, `owner/repo#42` for a cross-repo linked issue, or a linked short commit SHA.                                           |
+| `$CHANGE_AUTHOR`     | The primary author's username or Git author name (for linked issues, the newest closing PR's author; for standalone closed issues, the issue author).               |
+| `$CHANGE_AUTHOR_URL` | The primary author's profile URL when the forge supplies one.                                                                                                       |
+| `$CHANGE_AUTHORS`    | All change authors (for linked issues, across all closing PRs and commits; for standalone closed issues, the issue author), rendered with `change-author-template`. |
+| `$CHANGE_DATE`       | The pull request merge date, commit committed date, or issue close date (falling back to closing PR merge date for linked issues).                                  |
 
 `pr-template` also supports `$PR_NUMBER`, `$PR_NUMBERS`, `$PR_TITLE`, `$PR_BODY`, `$PR_URL`,
 `$PR_AUTHOR`, `$PR_AUTHOR_URL`, `$PR_BASE_REF_NAME`, `$PR_HEAD_REF_NAME`, and
@@ -439,12 +441,14 @@ newest member; `$CHANGE_AUTHORS` includes authors of every member.
 `issue-template` also supports `$ISSUE_NUMBER`, `$ISSUE_TITLE`, `$ISSUE_BODY`,
 `$ISSUE_URL`, `$ISSUE_REPOSITORY`, `$ISSUE_AUTHOR`, `$ISSUE_AUTHOR_URL`,
 `$ISSUE_CREATED_DATE`, `$ISSUE_CLOSED_DATE`, and `$PR_NUMBERS`.
-`$ISSUE_AUTHOR` and `$ISSUE_AUTHOR_URL` represent the user who opened the
-issue, whereas `$CHANGE_AUTHOR`, `$CHANGE_AUTHOR_URL`, and `$CHANGE_AUTHORS`
-credit the code authors from the closing pull request(s) and their commits.
-`$PR_NUMBERS` lists every closing pull request for that issue, prefixed with
-`#` and separated by `, `, oldest first.
-
+`$ISSUE_AUTHOR` and `$ISSUE_AUTHOR_URL` always represent the user who opened
+the issue. For linked issues (`use-linked-issues: true`), `$CHANGE_AUTHOR`,
+`$CHANGE_AUTHOR_URL`, and `$CHANGE_AUTHORS` credit the code authors from the
+closing pull request(s) and their commits, and `$PR_NUMBERS` lists every
+closing pull request prefixed with `#` and separated by `, `, oldest first.
+For standalone closed issues (`include-issues: true` without closing pull
+requests), `$CHANGE_AUTHOR`, `$CHANGE_AUTHOR_URL`, and `$CHANGE_AUTHORS`
+credit the issue author, and `$PR_NUMBERS` is empty.
 Version 8 removes the old unprefixed change variables, including `$TITLE`,
 `$NUMBER`, `$NUMBERS`, `$BODY`, `$URL`, and `$AUTHORS`. These names remain valid in their
 separate category, author, and version template contexts where documented.
@@ -546,11 +550,114 @@ Pull request authors are always retained. This option does not change
 
 Set `change-authors-exclude-merge-commits: true` to exclude authors of merge
 commits (commits with more than one parent) from `$CHANGE_AUTHORS` on pull
-requests. Pull request authors are always retained, and non-merge commits
-associated with the pull request—such as regular, squash, or rebased commits—are
-unaffected. Direct merge commits included via `include-commits: true` retain
-their own commit authors. This option does not change `$CHANGE_AUTHOR`,
-`$CONTRIBUTORS`, or `$NEW_CONTRIBUTORS`.
+requests and linked issues. Pull request authors are always retained, and
+non-merge commits associated with the pull request—such as regular, squash, or
+rebased commits—are unaffected. Direct merge commits included via
+`include-commits: true` retain their own commit authors. This option does not
+change `$CHANGE_AUTHOR`, `$CONTRIBUTORS`, or `$NEW_CONTRIBUTORS`.
+
+## Include closed issues
+
+Set `include-issues: true` to include closed issues from the release window as
+first-class changes across GitHub, GitLab, Gitea, and Forgejo. When
+`include-issues` is `false` (default), Release Drafter makes no closed-issue
+list API calls.
+
+Unlike pull requests and commits—which are discovered via git-graph ancestry
+between the baseline ref and target commitish—closed issues are matched by their
+**`closedAt` timestamp**:
+
+- Lower bound (exclusive): strictly after the previous published release's
+  publication/creation timestamp (or the baseline commit's timestamp when
+  `--from` / `from` targets a ref without a matching published release).
+- Upper bound (inclusive, when applicable): when `commitish` targets an
+  existing published release tag, closed issues are bounded up to and including
+  that release's timestamp. When drafting on a live branch such as `main`, no
+  upper cap is applied so issues closed manually or auto-closed by direct
+  commits (`fix #123`) after the last commit are still included.
+- On GitHub, only issues closed as `COMPLETED` (or legacy issues with no state
+  reason) are included; issues closed as `NOT_PLANNED` or `DUPLICATE` are
+  excluded.
+- On GitLab, confidential issues are excluded (`confidential=false`) so private
+  issues are not leaked into release notes.
+- On GitHub Actions, enabling `include-issues: true` requires `issues: read` in
+  workflow `permissions:` (or **Issues: Read-only** on a fine-grained personal
+  access token).
+
+When both `use-linked-issues: true` and `include-issues: true` are enabled
+together, Release Drafter deduplicates issues by repository and issue number:
+issues already represented via a closing pull request keep their linked-issue
+entry (preserving `$PR_NUMBERS`, PR code-author attribution, and changed-file
+path matching), while issues closed without a merged pull request (for example,
+manually closed or closed by a direct commit `fix #123`) are added once as
+standalone closed issues.
+
+Closed issues participate in `categories` (`pre-include`, `pre-exclude`,
+`changelog`, and `version-resolver`) and `sort-by`:
+
+- `when.labels`, `when.exclude-labels`, and `when.conventional` match against
+  the issue's labels and title; `when.paths` does not match standalone closed
+  issues (just like commits), while linked issues inherit `changedFiles` from
+  their closing pull requests.
+- `sort-by: date` orders pull requests by merge date, commits by committed
+  date, and closed issues by `closedAt`.
+- Standalone closed issue authors populate `$CHANGE_AUTHOR`, `$CHANGE_AUTHORS`
+  (primary issue authors are always retained even when
+  `change-authors-exclude-bots: true`), and `$CONTRIBUTORS` (respecting
+  `exclude-contributors` and pre-filter categories). Standalone closed issue
+  authors do not contribute to `$NEW_CONTRIBUTORS`, which tracks first-time
+  code contributions from pull requests and direct commits.
+
+To mix closed issues into label categories alongside pull requests:
+
+```yaml
+include-issues: true
+issue-template: '* $ISSUE_TITLE (#$ISSUE_NUMBER) @$ISSUE_AUTHOR'
+categories:
+  - title: '🚀 Features'
+    semver-increment: 'minor'
+    when:
+      label: 'enhancement'
+  - title: '🐛 Bug Fixes'
+    when:
+      label: 'bug'
+```
+
+To group closed issues into a dedicated **Closed Issues** section alongside
+pull request categories, use `when.change-type`:
+
+```yaml
+include-issues: true
+categories:
+  - title: 'Closed Issues'
+    exclusive: true
+    when:
+      change-type: 'issue'
+  - title: '🚀 Features'
+    semver-increment: 'minor'
+    when:
+      label: 'enhancement'
+  - title: '🐛 Bug Fixes'
+    when:
+      label: 'bug'
+```
+
+To draft release notes exclusively from closed issues (ignoring pull requests):
+
+```yaml
+include-issues: true
+categories:
+  - type: 'pre-include'
+    when:
+      change-type: 'issue'
+  - title: '🚀 Features'
+    semver-increment: 'minor'
+    when:
+      label: 'enhancement'
+  - title: '🐛 Bug Fixes'
+    when:
+      label: 'bug'
+```
 
 ### Body escaping
 
@@ -576,8 +683,8 @@ setting escapes characters without parsing Markdown.
 This setting makes HTML comments visible; it does not remove their contents or
 filter instructions in pull request text. Use [replacers](#replacers) with
 `target: change-body` to remove unwanted sections before escaping. Escaping
-applies to `$CHANGE_BODY`, `$PR_BODY`, `$COMMIT_BODY`, and `$ISSUE_BODY` before template insertion. Global
-replacers run on the generated release body afterward.
+applies to `$CHANGE_BODY`, `$PR_BODY`, `$COMMIT_BODY`, and `$ISSUE_BODY` before
+template insertion. Global replacers run on the generated release body afterward.
 
 ## Categorize changes
 
@@ -613,23 +720,25 @@ Each category can define `when` in one of these forms:
 - One condition object.
 - An array of condition objects. A match against one object is sufficient.
 
-Within one condition, conventional commit, label, and path predicates are
-combined with AND logic.
+Within one condition, change type, conventional commit, label, and path
+predicates are combined with AND logic.
 
 The condition keys are:
 
-| Key                   | Description                                                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `conventional`        | Conventional commit predicates to compare against the change title or message.                                          |
-| `label`               | Shorthand for one `labels` entry.                                                                                       |
-| `labels`              | Label patterns (exact names, `*` wildcards, or `/pattern/flags` regexes) to compare against pull request labels.        |
-| `labels-mode`         | Method for label matching. Default: `any`.                                                                              |
-| `exclude-label`       | Shorthand for one `exclude-labels` entry.                                                                               |
-| `exclude-labels`      | Label patterns (exact names, `*` wildcards, or `/pattern/flags` regexes) that exclude matching PRs from this condition. |
-| `exclude-labels-mode` | Method for excluded label matching (`any` or `all`). Default: `any`.                                                    |
-| `path`                | Shorthand for one `paths` entry.                                                                                        |
-| `paths`               | Glob patterns to compare against the files changed by the change.                                                       |
-| `paths-mode`          | Method for path matching. Default: `any`.                                                                               |
+| Key                   | Description                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `change-type`         | Shorthand for one `change-types` entry (`pull-request`, `commit`, or `issue`).                                                    |
+| `change-types`        | Change types to match (`pull-request`, `commit`, or `issue`).                                                                     |
+| `conventional`        | Conventional commit predicates to compare against the change title or message.                                                    |
+| `label`               | Shorthand for one `labels` entry.                                                                                                 |
+| `labels`              | Label patterns (exact names, `*` wildcards, or `/pattern/flags` regexes) to compare against pull request or issue labels.         |
+| `labels-mode`         | Method for label matching. Default: `any`.                                                                                        |
+| `exclude-label`       | Shorthand for one `exclude-labels` entry.                                                                                         |
+| `exclude-labels`      | Label patterns (exact names, `*` wildcards, or `/pattern/flags` regexes) that exclude matching PRs or issues from this condition. |
+| `exclude-labels-mode` | Method for excluded label matching (`any` or `all`). Default: `any`.                                                              |
+| `path`                | Shorthand for one `paths` entry.                                                                                                  |
+| `paths`               | Glob patterns to compare against the files changed by the change.                                                                 |
+| `paths-mode`          | Method for path matching. Default: `any`.                                                                                         |
 
 ```yml
 categories:
@@ -1369,31 +1478,35 @@ steps:
 
 The Release Drafter action sets outputs for later workflow steps.
 
-| Output             | Description                                                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `id`               | The ID of the release that was created or updated.                                                                        |
-| `name`             | The name of this release.                                                                                                 |
-| `tag_name`         | The name of the tag associated with this release.                                                                         |
-| `labels`           | A JSON array of unique, sorted labels matched by configuration conditions on included merged PRs. Empty results are `[]`. |
-| `pull_requests`    | A JSON array of unique, sorted numbers of included merged PRs. Empty results are `[]`.                                    |
-| `body`             | The body of the drafted release.                                                                                          |
-| `html_url`         | The URL for viewing the release. For example, `https://github.com/octocat/Hello-World/releases/v1.0.0`.                   |
-| `upload_url`       | The URL for uploading release assets.                                                                                     |
-| `resolved_version` | Version from the [version resolver](#version-resolver). Example: `6.3.1`.                                                 |
-| `major_version`    | Major component of the resolved version. Example: `6` for `6.3.1`.                                                        |
-| `minor_version`    | Minor component of the resolved version. Example: `3` for `6.3.1`.                                                        |
-| `patch_version`    | Patch component of the resolved version. Example: `1` for `6.3.1`.                                                        |
+| Output             | Description                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`               | The ID of the release that was created or updated.                                                                                   |
+| `name`             | The name of this release.                                                                                                            |
+| `tag_name`         | The name of the tag associated with this release.                                                                                    |
+| `labels`           | A JSON array of unique, sorted labels matched by configuration conditions on included merged PRs and issues. Empty results are `[]`. |
+| `pull_requests`    | A JSON array of unique, sorted numbers of included merged PRs. Empty results are `[]`.                                               |
+| `body`             | The body of the drafted release.                                                                                                     |
+| `html_url`         | The URL for viewing the release. For example, `https://github.com/octocat/Hello-World/releases/v1.0.0`.                              |
+| `upload_url`       | The URL for uploading release assets.                                                                                                |
+| `resolved_version` | Version from the [version resolver](#version-resolver). Example: `6.3.1`.                                                            |
+| `major_version`    | Major component of the resolved version. Example: `6` for `6.3.1`.                                                                   |
+| `minor_version`    | Minor component of the resolved version. Example: `3` for `6.3.1`.                                                                   |
+| `patch_version`    | Patch component of the resolved version. Example: `1` for `6.3.1`.                                                                   |
 
 The `labels` output contains the actual labels present on included merged pull
-requests that match successful `label` or `labels` conditions in the
-configuration (never raw wildcard or regex pattern strings). It includes
-matching pre-include conditions and selected changelog and version-resolver
-categories. It respects `labels-mode`, `exclude-label` / `exclude-labels`
-(`exclude-labels-mode`), category exclusivity, and any title or path predicates
-in the same condition. Excluded labels, labels from failed conditions,
-unselected categories, excluded PRs, or labels not referenced by the
-configuration are omitted. Title-only, path-only, exclude-only, and fallback
-matches add no labels.
+requests and included issues (linked issues when `use-linked-issues: true` and
+closed issues when `include-issues: true`) that match successful `label` or
+`labels` conditions in the configuration (never raw wildcard or regex pattern
+strings). It includes matching pre-include conditions and selected changelog
+and version-resolver categories. It respects `labels-mode`, `exclude-label` /
+`exclude-labels` (`exclude-labels-mode`), `change-type` / `change-types`,
+category exclusivity, and any title or path predicates in the same condition.
+Excluded labels, labels from failed conditions, unselected categories, excluded
+changes, or labels not referenced by the configuration are omitted. Title-only,
+path-only, exclude-only, and fallback matches add no labels. To restrict a
+condition's `labels` output to pull requests only (for example, for PR-driven
+deployment automation when `include-issues: true`), add
+`change-type: pull-request` to the condition.
 
 The `pull_requests` output contains unique, ascending-sorted numbers of merged
 pull requests included in the release after `pre-include` and `pre-exclude`

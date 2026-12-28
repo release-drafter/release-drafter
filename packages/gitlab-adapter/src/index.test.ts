@@ -1295,6 +1295,7 @@ describe('GitLabAdapter', () => {
       draftReleases: false,
       releaseAssets: true,
       linkedIssues: false,
+      issues: true,
     })
     await expect(instance.listReleases({ repository })).resolves.toEqual([
       expect.objectContaining({

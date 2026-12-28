@@ -9,6 +9,7 @@ import {
   changeForCategory,
   changeReference,
   changeTitle,
+  changeUrl,
   commitAuthorKey,
   commitAuthors,
   pullRequestKey,
@@ -17,6 +18,7 @@ import type {
   Change,
   Commit,
   CommitAuthor,
+  Issue,
   ParsedConfig,
   PullRequest,
 } from '../types.ts'
@@ -90,6 +92,11 @@ export const generateContributorsSentence = (params: {
     directCommits: includedChanges.flatMap((change) =>
       change.type === 'commit' ? [change.commit] : [],
     ),
+    issues: includedChanges.flatMap((change) =>
+      change.type === 'issue' && change.pullRequests.length === 0
+        ? [change.issue]
+        : [],
+    ),
     serverUrl,
     excludeContributors: config['exclude-contributors'],
     noAuthorsTemplate: config['no-contributors-template'],
@@ -100,6 +107,7 @@ export const generateAuthorsSentence = (params: {
   commits: Commit[]
   pullRequests: PullRequest[]
   directCommits?: Commit[]
+  issues?: Issue[]
   serverUrl: string
   excludeContributors?: string[]
   excludeBots?: boolean
@@ -109,7 +117,7 @@ export const generateAuthorsSentence = (params: {
   authorsSeparator?: string
   authorsFinalSeparator?: string
 }) => {
-  const { commits, pullRequests, directCommits = [] } = params
+  const { commits, pullRequests, directCommits = [], issues = [] } = params
   const includedPullRequestKeys = new Set(pullRequests.map(pullRequestKey))
   const includedMergeCommitOids = new Set(
     pullRequests.flatMap((pullRequest) =>
@@ -183,6 +191,19 @@ export const generateAuthorsSentence = (params: {
       contributors.set(`login:${login}`, {
         login,
         url: pullRequest.author.url,
+        isBot,
+      })
+    }
+  }
+
+  // Add from issues
+  for (const issue of issues) {
+    if (issue.author) {
+      const isBot = issue.author.type === 'Bot'
+      const login = normalizeLogin(issue.author.login, isBot)
+      contributors.set(`login:${login}`, {
+        login,
+        url: issue.author.url,
         isBot,
       })
     }
@@ -343,10 +364,7 @@ export const generateNewContributorsList = (params: {
     .map(({ change, author }) => {
       const login = author.login
       const title = changeTitle(change)
-      const url =
-        change.type === 'pull-request'
-          ? (change.pullRequest.url ?? '')
-          : (change.commit.url ?? '')
+      const url = changeUrl(change) ?? ''
       const reference = changeReference(change)
       return renderTemplate({
         template: config['new-contributor-template'],

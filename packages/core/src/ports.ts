@@ -4,6 +4,7 @@ import type {
   FindChangesRequest,
   ForgeCapabilities,
   GetPullRequestRequest,
+  GetReleaseByTagRequest,
   ListReleasesRequest,
   PullRequestValidationData,
   Release,
@@ -31,6 +32,7 @@ export const noopLogger: Logger = {
 export interface ForgeAdapter {
   readonly capabilities: ForgeCapabilities
   listReleases(params: ListReleasesRequest): Promise<Release[]>
+  getReleaseByTag?(params: GetReleaseByTagRequest): Promise<Release | undefined>
   findChanges(params: FindChangesRequest): Promise<ChangeSet>
   resolveCommitish(params: ResolveCommitishRequest): Promise<string>
   createRelease(params: CreateReleaseRequest): Promise<Release>

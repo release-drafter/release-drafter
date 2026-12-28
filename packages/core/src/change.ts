@@ -37,7 +37,6 @@ export const latestPullRequestMergedAt = (
   }
   return latest
 }
-
 export const splitCommitMessage = (message = '') => {
   const [title = '', ...body] = message.replaceAll('\r\n', '\n').split('\n')
   return { title, body: body.join('\n').replace(/^\n+/, '').trimEnd() }
@@ -81,8 +80,16 @@ export const changeDate = (change: Change) => {
   return change.commit.committedAt
 }
 
+export const changeUrl = (change: Change) => {
+  if (change.type === 'pull-request') return change.pullRequest.url
+  if (change.type === 'issue') return change.issue.url
+  return change.commit.url
+}
+
 export const changeForCategory = (change: Change) => {
-  if (change.type === 'pull-request') return change.pullRequest
+  if (change.type === 'pull-request') {
+    return { ...change.pullRequest, changeType: 'pull-request' as const }
+  }
   if (change.type === 'issue') {
     const changedFiles = [
       ...new Set(
@@ -94,10 +101,11 @@ export const changeForCategory = (change: Change) => {
     return {
       title: change.issue.title,
       labels: change.issue.labels,
+      changeType: 'issue' as const,
       ...(changedFiles.length > 0 ? { changedFiles } : {}),
     }
   }
-  return { title: change.commit.message }
+  return { title: change.commit.message, changeType: 'commit' as const }
 }
 
 /** Uses adapter-provided authors when available, falling back to commit trailers. */
