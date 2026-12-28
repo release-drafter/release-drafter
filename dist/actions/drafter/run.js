@@ -1,9 +1,11 @@
-import { $ as siteOf, At as warning, B as checkDigest, C as union1k1fv9g0ordwelApply, Ct as mapConcurrent, D as union70lvwf156dqqyNode, E as union70lvwf156dqqyApply, Et as trimTrailingSlashes, G as describeShape, J as failsIn, O as union70lvwf156dqqyTransform, Ot as info, Q as freeze, S as union1k1fv9g0ordwelAllows, St as formatErrorMessage, T as union70lvwf156dqqyAllows, Tt as stripTagPrefix, U as checkInput, V as checkFacts, W as contextualValidatorPrototype, Z as failsWith, _ as writeActionOutputs, _t as throwOnDefault, a as getGitHubAdapterOptions, at as addMorphErrs, b as sharedActionInputDefinition, c as getGitHubOctokit, d as createGitHubOctokit, et as unfrozenMeta, f as deriveEndpoints, ft as missingTextOf, g as parseActionInputs, h as defineActionInputNames, ht as setPrototypeOf, i as actionLogger, it as Traversal, j as create1qlp00v14uo0jp, k as noopLogger, kt as setFailed, l as getRepository, lt as failsVal, m as context, mt as setOwnValue, o as getGitHubClientCacheKey, ot as computeDefaultValueMorph, p as fetchGitHubRepositoryConfig, pt as runtimeConfig, st as copyOf, u as createGitHubGraphql, ut as keepOwn, v as actionBooleanSchema, vt as transformedInApply, w as union1k1fv9g0ordwelTransform, wt as stripBranchRefPrefix, x as intersectionva77sf1b4nkweAllows, xt as extractLabelNames, y as actionLatestSchema, yt as transformsValid, z as applyNodeErrors } from "../../chunks/config.js";
+import { $ as failsWith, At as stripBranchRefPrefix, B as lowercaseString, C as union1k1fv9g0ordwelApply, Ct as transformedInApply, D as union70lvwf156dqqyNode, Dt as formatErrorMessage, E as union70lvwf156dqqyApply, Et as extractLabelNames, Ft as setFailed, G as checkInput, H as checkDigest, It as warning, K as contextualValidatorPrototype, M as domainahiy0c0rn7cmrAllows, Mt as trimTrailingSlashes, O as union70lvwf156dqqyTransform, Ot as mapConcurrent, Pt as info, S as union1k1fv9g0ordwelAllows, St as throwOnDefault, T as union70lvwf156dqqyAllows, U as checkFacts, V as applyNodeErrors, X as failsIn, _ as writeActionOutputs, _t as pipeApplied, a as getGitHubAdapterOptions, b as sharedActionInputDefinition, bt as setPrototypeOf, c as getGitHubOctokit, ct as addErrors, d as createGitHubOctokit, dt as copyOf, et as freeze, f as deriveEndpoints, g as parseActionInputs, gt as missingTextOf, h as defineActionInputNames, i as actionLogger, j as create1qlp00v14uo0jp, jt as stripTagPrefix, k as noopLogger, kt as parseRetryAfterMs, l as getRepository, lt as addMorphErrs, m as context, mt as keepOwn, nt as type, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as failsVal, q as describeShape, rt as unfrozenMeta, st as Traversal, tt as siteOf, u as createGitHubGraphql, ut as computeDefaultValueMorph, v as actionBooleanSchema, vt as runtimeConfig, w as union1k1fv9g0ordwelTransform, wt as transformsValid, x as intersectionva77sf1b4nkweAllows, y as actionLatestSchema, yt as setOwnValue } from "../../chunks/config.js";
 import { A as changeTitle, C as isIncludedByPreCategories, D as changeDate, E as semverIncrementPriority, M as commitAuthors, N as pullRequestKey$1, O as changeForCategory, P as splitCommitMessage, S as highestSemverIncrement, T as needsPullRequestChangedFiles, _ as evaluateCategories, a as COERCE, b as getChangelogCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeReference, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as evaluateChanges, x as getVersionResolverCategories, y as filterChangesByPreCategories } from "../../chunks/get-release-drafter-config.js";
 import { a as PollCommitAssociationsDocument, i as HydrateComparisonCommitsDocument, n as FindRecentMergedPullRequestsDocument, o as ResolveCommitishDocument, r as HydrateComparisonCommitsByIdsDocument, s as ResolvePullRequestCommitishDocument, t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
-import { setTimeout } from "node:timers/promises";
-import { glob, readFile, stat } from "node:fs/promises";
+import { setTimeout as setTimeout$1 } from "node:timers/promises";
+import { createReadStream } from "node:fs";
+import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 // node_modules/verkit/dist/version-Co1j9Tpq.js
 var COERCE_EXACT = safeRegex(COERCE), COERCE_FULL_EXACT = safeRegex(COERCE_FULL), PRERELEASE_EXACT = safeRegex(`^${PRERELEASE}$`), PRERELEASE_LOOSE_EXACT = safeRegex(`^${PRERELEASE_LOOSE}$`);
 function normalize(version, options = {}) {
@@ -1216,7 +1218,7 @@ ${renderTemplate({
 		number: pullRequest.number,
 		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
 	}) : commit.associatedPullRequests
-}), sleep = (milliseconds) => setTimeout(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
+}), sleep = (milliseconds) => setTimeout$1(milliseconds), RELEASE_COUNT_LIMIT = 1e3, RECENT_PULL_REQUEST_LOOKBACK = 5, DEFAULT_CONCURRENCY = 5, COMMIT_HYDRATION_BATCH_SIZE = 50, GRAPHQL_NODE_LIMIT_BUDGET = 45e4, CHANGED_FILES_BATCH_SIZE = 20, CONTRIBUTOR_SEARCH_BATCH_SIZE = 20, clampPullRequestLimit = (pullRequestLimit) => Math.min(Math.max(1, pullRequestLimit), 100), maxCommitBatchSizeByNodeLimit = (pullRequestLimit) => Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101))), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKey = (pullRequest) => `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), findErroredPullRequestNumbers = (error, numbers) => {
 	let errors = typeof error == "object" && error && "errors" in error ? error.errors : void 0;
 	if (!Array.isArray(errors)) return [];
 	let failed = new Set();
@@ -1712,18 +1714,50 @@ ${renderTemplate({
 	async getRepositoryConfig(request) {
 		return fetchGitHubRepositoryConfig(this.octokit, request);
 	}
-}, createGitHubAdapter = (options) => new GitHubAdapter(options), default1ndmbq80u6izbo = computeDefaultValueMorph("publish", ((make, parts, meta = unfrozenMeta) => {
-	let rootApply = make(parts), validator = setPrototypeOf((data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail), contextualValidatorPrototype);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.meta = meta, validator.allows = parts.allows, validator;
-})((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+}, createGitHubAdapter = (options) => new GitHubAdapter(options), unionnhaans1yoi4do$1 = [(data, ctx) => {
+	switch (data) {
+		case "error":
+		case "ignore":
+		case "warn": return !0;
+	}
+	return !failsWith(ctx, data, "discriminant", "\"error\", \"ignore\" or \"warn\"");
+}], unionnhaans1yoi4do = freeze({
+	tApply: unionnhaans1yoi4do$1[0],
+	allows: unionnhaans1yoi4do$1[0]
+}), morph1h8oj3x0kxfkadR1 = type.errors, morph1h8oj3x0kxfkadR4 = unionnhaans1yoi4do, morph1h8oj3x0kxfkadAllows = (data) => domainahiy0c0rn7cmrAllows(data), morph1h8oj3x0kxfkadApply = (data, ctx) => domainahiy0c0rn7cmrAllows(data, ctx), morph1h8oj3x0kxfkadTransform = (data, ctx) => {
+	let morphed1 = lowercaseString(data);
+	if (morphed1 instanceof morph1h8oj3x0kxfkadR1) return addErrors(ctx, morphed1), data;
+	let morphed2 = pipeApplied(ctx, morph1h8oj3x0kxfkadR4, morphed1);
+	return ctx._errors !== void 0 && morphed2 === ctx._errors ? data : morphed2;
+}, morph1h8oj3x0kxfkad = [
+	morph1h8oj3x0kxfkadAllows,
+	morph1h8oj3x0kxfkadApply,
+	morph1h8oj3x0kxfkadTransform
+], morph1h8oj3x0kxfkadNode = freeze({
+	tfs: !0,
+	tApply: morph1h8oj3x0kxfkad[1],
+	tTransform: morph1h8oj3x0kxfkad[2],
+	allows: morph1h8oj3x0kxfkad[0]
+}), apply1h50d5w1il1ihl = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, union70lvwf156dqqyNode), !1, {
+}, create1qjpmal167q2ol = (make, parts, meta = unfrozenMeta) => {
+	let rootApply = make(parts), validator = setPrototypeOf((data, pipedFromCtx, onFail) => rootApply(data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail), contextualValidatorPrototype);
+	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.meta = meta, validator.allows = parts.allows, validator;
+}, default1ndmbq80u6izbo = computeDefaultValueMorph("publish", create1qjpmal167q2ol(apply1h50d5w1il1ihl, union70lvwf156dqqyNode), !1, {
 	alters: !0,
 	ctxMorph: !0,
 	tfs: !0
-}), intersection5o5dkz1qs661aR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersection5o5dkz1qs661aR7 = default1ndmbq80u6izbo, intersection5o5dkz1qs661aApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection5o5dkz1qs661aR2.m)) && optionall0rmd407ruvmzApply(data, ctx) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || typeof data["prerelease-identifier"] == "string" || !!ctx?._e && !failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || typeof data.commitish == "string" || !!ctx?._e && !failsVal(ctx, data, "commitish", "domain", "a string")) && (!("header" in data) || typeof data.header == "string" || !!ctx?._e && !failsVal(ctx, data, "header", "domain", "a string")) && (!("footer" in data) || typeof data.footer == "string" || !!ctx?._e && !failsVal(ctx, data, "footer", "domain", "a string")) && (!("filter-by-range" in data) || typeof data["filter-by-range"] == "string" || !!ctx?._e && !failsVal(ctx, data, "filter-by-range", "domain", "a string")) && (!("from" in data) || typeof data.from == "string" || !!ctx?._e && !failsVal(ctx, data, "from", "domain", "a string")) && (!("name" in data) || typeof data.name == "string" || !!ctx?._e && !failsVal(ctx, data, "name", "domain", "a string")) && (!("tag" in data) || typeof data.tag == "string" || !!ctx?._e && !failsVal(ctx, data, "tag", "domain", "a string")) && (!("version" in data) || typeof data.version == "string" || !!ctx?._e && !failsVal(ctx, data, "version", "domain", "a string")) && optionalg6j5460at0usjApply(data, ctx) && (!("files" in data) || typeof data.files == "string" || !!ctx?._e && !failsVal(ctx, data, "files", "domain", "a string")) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optionall0rmd407ruvmzApply = (data, ctx) => {
+}), defaultm08bm20yowkl0 = computeDefaultValueMorph("if-no-files-found", create1qjpmal167q2ol((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
+	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
+	return ctx.hasError() ? ctx.fin(onFail) : result;
+}, morph1h8oj3x0kxfkadNode), "warn", {
+	alters: !0,
+	ctxMorph: !0,
+	tfs: !0
+}), intersectionv5ly9j1w4s4laR2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, intersectionv5ly9j1w4s4laR7 = default1ndmbq80u6izbo, intersectionv5ly9j1w4s4laR9 = defaultm08bm20yowkl0, intersectionv5ly9j1w4s4laApply = (data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersectionv5ly9j1w4s4laR2.m)) && optionall0rmd407ruvmzApply(data, ctx) && optionalj9fxvx0y3q7gkApply(data, ctx) && (!("prerelease-identifier" in data) || typeof data["prerelease-identifier"] == "string" || !!ctx?._e && !failsVal(ctx, data, "prerelease-identifier", "domain", "a string")) && optional1dey0ae06icf19Apply(data, ctx) && (!("commitish" in data) || typeof data.commitish == "string" || !!ctx?._e && !failsVal(ctx, data, "commitish", "domain", "a string")) && (!("header" in data) || typeof data.header == "string" || !!ctx?._e && !failsVal(ctx, data, "header", "domain", "a string")) && (!("footer" in data) || typeof data.footer == "string" || !!ctx?._e && !failsVal(ctx, data, "footer", "domain", "a string")) && (!("filter-by-range" in data) || typeof data["filter-by-range"] == "string" || !!ctx?._e && !failsVal(ctx, data, "filter-by-range", "domain", "a string")) && (!("from" in data) || typeof data.from == "string" || !!ctx?._e && !failsVal(ctx, data, "from", "domain", "a string")) && (!("name" in data) || typeof data.name == "string" || !!ctx?._e && !failsVal(ctx, data, "name", "domain", "a string")) && (!("tag" in data) || typeof data.tag == "string" || !!ctx?._e && !failsVal(ctx, data, "tag", "domain", "a string")) && (!("version" in data) || typeof data.version == "string" || !!ctx?._e && !failsVal(ctx, data, "version", "domain", "a string")) && optionalg6j5460at0usjApply(data, ctx) && (!("files" in data) || typeof data.files == "string" || !!ctx?._e && !failsVal(ctx, data, "files", "domain", "a string")) && optionalnaznd51xceb2jApply(data, ctx) && optional1fwzlle1rytr73Apply(data, ctx) : !failsWith(ctx, data, "domain", "an object"), optionall0rmd407ruvmzApply = (data, ctx) => {
 	if ("latest" in data) {
 		if (ctx.path.push("latest"), transformsValid(ctx) && union1k1fv9g0ordwelAllows(data.latest, ctx)) transformedInApply(ctx, union1k1fv9g0ordwelTransform(data.latest, ctx));
 		else if (!union1k1fv9g0ordwelApply(data.latest, ctx)) return ctx.path.pop(), !1;
@@ -1751,6 +1785,13 @@ ${renderTemplate({
 		ctx.path.pop();
 	}
 	return !0;
+}, optionalnaznd51xceb2jApply = (data, ctx) => {
+	if ("if-no-files-found" in data) {
+		if (ctx.path.push("if-no-files-found"), transformsValid(ctx) && morph1h8oj3x0kxfkadAllows(data["if-no-files-found"], ctx)) transformedInApply(ctx, morph1h8oj3x0kxfkadTransform(data["if-no-files-found"], ctx));
+		else if (!morph1h8oj3x0kxfkadApply(data["if-no-files-found"], ctx)) return ctx.path.pop(), !1;
+		ctx.path.pop();
+	}
+	return !0;
 }, optional1fwzlle1rytr73Apply = (data, ctx) => {
 	if ("dry-run" in data) {
 		if (ctx.path.push("dry-run"), transformsValid(ctx) && union70lvwf156dqqyAllows(data["dry-run"], ctx)) transformedInApply(ctx, union70lvwf156dqqyTransform(data["dry-run"], ctx));
@@ -1758,9 +1799,9 @@ ${renderTemplate({
 		ctx.path.pop();
 	}
 	return !0;
-}, intersection5o5dkz1qs661a = [
-	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || "from" in data && typeof data.from != "string" || "name" in data && typeof data.name != "string" || "tag" in data && typeof data.tag != "string" || "version" in data && typeof data.version != "string" || "publish" in data && !union70lvwf156dqqyAllows(data.publish) || "files" in data && typeof data.files != "string" || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"])),
-	intersection5o5dkz1qs661aApply,
+}, intersectionv5ly9j1w4s4la = [
+	(data) => !(!(data instanceof Object || Object(data) === data) || "config-name" in data && typeof data["config-name"] != "string" || !intersectionva77sf1b4nkweAllows(data.token) || "latest" in data && !union1k1fv9g0ordwelAllows(data.latest) || "prerelease" in data && !union70lvwf156dqqyAllows(data.prerelease) || "prerelease-identifier" in data && typeof data["prerelease-identifier"] != "string" || "include-pre-releases" in data && !union70lvwf156dqqyAllows(data["include-pre-releases"]) || "commitish" in data && typeof data.commitish != "string" || "header" in data && typeof data.header != "string" || "footer" in data && typeof data.footer != "string" || "filter-by-range" in data && typeof data["filter-by-range"] != "string" || "from" in data && typeof data.from != "string" || "name" in data && typeof data.name != "string" || "tag" in data && typeof data.tag != "string" || "version" in data && typeof data.version != "string" || "publish" in data && !union70lvwf156dqqyAllows(data.publish) || "files" in data && typeof data.files != "string" || "if-no-files-found" in data && !morph1h8oj3x0kxfkadAllows(data["if-no-files-found"]) || "dry-run" in data && !union70lvwf156dqqyAllows(data["dry-run"])),
+	intersectionv5ly9j1w4s4laApply,
 	(data, ctx) => {
 		let errN = ctx.errN, out = data, value0 = data.latest, transformed0 = value0;
 		"latest" in data && (ctx.path.push("latest"), transformed0 = union1k1fv9g0ordwelTransform(value0, ctx), ctx.path.pop()), Object.is(transformed0, value0) || (out = copyOf(data), setOwnValue(out, "latest", transformed0));
@@ -1770,25 +1811,32 @@ ${renderTemplate({
 		"include-pre-releases" in data && (ctx.path.push("include-pre-releases"), transformed2 = union70lvwf156dqqyTransform(value2, ctx), ctx.path.pop()), Object.is(transformed2, value2) || (out === data && (out = copyOf(data)), setOwnValue(out, "include-pre-releases", transformed2));
 		let value3 = data.publish, transformed3 = value3;
 		"publish" in data && (ctx.path.push("publish"), transformed3 = union70lvwf156dqqyTransform(value3, ctx), ctx.path.pop()), Object.is(transformed3, value3) || (out === data && (out = copyOf(data)), setOwnValue(out, "publish", transformed3));
-		let value4 = data["dry-run"], transformed4 = value4;
-		if ("dry-run" in data && (ctx.path.push("dry-run"), transformed4 = union70lvwf156dqqyTransform(value4, ctx), ctx.path.pop()), Object.is(transformed4, value4) || (out === data && (out = copyOf(data)), setOwnValue(out, "dry-run", transformed4)), ctx.errN > errN) return data;
+		let value4 = data["if-no-files-found"], transformed4 = value4;
+		"if-no-files-found" in data && (ctx.path.push("if-no-files-found"), transformed4 = morph1h8oj3x0kxfkadTransform(value4, ctx), ctx.path.pop()), Object.is(transformed4, value4) || (out === data && (out = copyOf(data)), setOwnValue(out, "if-no-files-found", transformed4));
+		let value5 = data["dry-run"], transformed5 = value5;
+		if ("dry-run" in data && (ctx.path.push("dry-run"), transformed5 = union70lvwf156dqqyTransform(value5, ctx), ctx.path.pop()), Object.is(transformed5, value5) || (out === data && (out = copyOf(data)), setOwnValue(out, "dry-run", transformed5)), ctx.errN > errN) return data;
 		if ("config-name" in data || (out === data && (out = copyOf(data)), out["config-name"] = "release-drafter.yml"), !("publish" in data)) {
 			out === data && (out = copyOf(data));
-			let defaulted = intersection5o5dkz1qs661aR7(out, ctx);
+			let defaulted = intersectionv5ly9j1w4s4laR7(out, ctx);
 			defaulted !== out && addMorphErrs(ctx, defaulted);
 		}
-		return ctx.errN > errN ? data : (out !== data && keepOwn(out, data, "config-name", "token", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range", "from", "name", "tag", "version", "publish", "files", "dry-run"), out);
+		if (!("if-no-files-found" in data)) {
+			out === data && (out = copyOf(data));
+			let defaulted = intersectionv5ly9j1w4s4laR9(out, ctx);
+			defaulted !== out && addMorphErrs(ctx, defaulted);
+		}
+		return ctx.errN > errN ? data : (out !== data && keepOwn(out, data, "config-name", "token", "latest", "prerelease", "prerelease-identifier", "include-pre-releases", "commitish", "header", "footer", "filter-by-range", "from", "name", "tag", "version", "publish", "files", "if-no-files-found", "dry-run"), out);
 	}
-], intersection5o5dkz1qs661aNode = freeze({
+], intersectionv5ly9j1w4s4laNode = freeze({
 	tfs: !0,
-	tApply: intersection5o5dkz1qs661a[1],
-	tTransform: intersection5o5dkz1qs661a[2],
-	allows: intersection5o5dkz1qs661a[0]
-}), created0 = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
+	tApply: intersectionv5ly9j1w4s4la[1],
+	tTransform: intersectionv5ly9j1w4s4la[2],
+	allows: intersectionv5ly9j1w4s4la[0]
+}), created1 = create1qlp00v14uo0jp((node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersection5o5dkz1qs661aNode), actionInputSchema = ((p0, p1, p2, p3) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), checkDigest(p1, "207rkv3ffcd"), created0))(sharedActionInputDefinition, commonConfigDefinition, actionBooleanSchema, actionLatestSchema), actionInputNames = defineActionInputNames()([
+}, intersectionv5ly9j1w4s4laNode), actionInputSchema = ((p0, p1, p2, p3) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), checkDigest(p1, "207rkv3ffcd"), created1))(sharedActionInputDefinition, commonConfigDefinition, actionBooleanSchema, actionLatestSchema), actionInputNames = defineActionInputNames()([
 	"config-name",
 	"token",
 	"name",
@@ -1805,7 +1853,8 @@ ${renderTemplate({
 	"footer",
 	"dry-run",
 	"filter-by-range",
-	"files"
+	"files",
+	"if-no-files-found"
 ]), actionOutputNames = [
 	"id",
 	"html_url",
@@ -1825,43 +1874,162 @@ ${renderTemplate({
 		key,
 		adapter: factory(options)
 	}), defaultAdapter.adapter;
-}, parseFilePatterns = (files) => (files ?? "").split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean), resolveReleaseAssets = async (patterns) => {
-	let assets = new Map();
+}, DEFAULT_UPLOAD_RETRIES = 3, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
+	400,
+	401,
+	403,
+	404,
+	410,
+	422,
+	451
+]), getErrorCode = (error) => {
+	if (typeof error != "object" || !error) return;
+	let { code } = error;
+	return typeof code == "string" ? code : void 0;
+}, getErrorStatus = (error) => {
+	if (typeof error != "object" || !error) return;
+	let { status } = error;
+	return typeof status == "number" && Number.isFinite(status) ? status : void 0;
+}, getRetryAfterHeader = (error) => {
+	let headers = error?.response?.headers;
+	if (typeof headers == "object" && headers) {
+		for (let [key, value] of Object.entries(headers)) if (key.toLowerCase() === "retry-after" && (typeof value == "string" || typeof value == "number")) return String(value);
+	}
+}, isRetryableUploadError = (error) => {
+	if (error instanceof Error && error.name === "AbortError") return !1;
+	let status = getErrorStatus(error);
+	return status !== void 0 && status >= 400 && !NON_RETRYABLE_UPLOAD_STATUSES.has(status);
+}, waitMs = (delayMs) => delayMs <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, delayMs)), getReadableFileSize = async (file) => {
+	let handle = await open(file, "r");
+	try {
+		return (await handle.stat()).size;
+	} finally {
+		await handle.close();
+	}
+}, buildAssetUploadUrl = (uploadUrl, name) => {
+	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
+	return url.searchParams.set("name", name), url.toString();
+}, parseFilePatterns = (files) => (files ?? "").split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean), resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn") => {
+	let assets = new Map(), seenByLowerName = new Map();
 	for (let pattern of patterns) {
-		let matches = [];
-		for await (let match of glob(pattern)) (await stat(match)).isFile() && matches.push(match);
-		if (matches.length === 0) warning(`No files matched "${pattern}".`);
-		else for (let file of matches.sort()) {
-			let name = path.basename(file), existing = assets.get(name);
-			if (existing && path.resolve(existing) !== path.resolve(file)) throw Error(`Release assets must have unique names: "${existing}" and "${file}" both upload as "${name}".`);
-			assets.set(name, file);
+		let matches = [], matchedDirectory = !1;
+		for await (let match of glob(pattern)) try {
+			let entryStat = await stat(match);
+			entryStat.isFile() ? matches.push(match) : entryStat.isDirectory() && (matchedDirectory = !0);
+		} catch (error) {
+			let code = getErrorCode(error);
+			if (code === "ENOENT" || code === "ELOOP") {
+				warning(`Skipping "${match}": unable to stat target (${code}).`);
+				continue;
+			}
+			throw error;
+		}
+		if (matches.length === 0) {
+			let message = matchedDirectory ? `Pattern "${pattern}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${pattern.replace(/[/\\]+$/, "")}/**" or archive them first.` : `No files matched "${pattern}".`;
+			if (ifNoFilesFound === "error") throw Error(message);
+			ifNoFilesFound === "warn" && warning(message);
+		} else for (let file of matches.sort()) {
+			let name = path.basename(file), lowerName = name.toLowerCase(), canonical = await realpath(file), existing = seenByLowerName.get(lowerName);
+			if (existing && existing.canonical !== canonical) throw existing.name === name ? Error(`Release assets must have unique names: "${existing.file}" and "${file}" both upload as "${name}".`) : Error(`Release assets must have unique names (case-insensitive): "${existing.file}" ("${existing.name}") and "${file}" ("${name}") collide.`);
+			existing || (assets.set(name, file), seenByLowerName.set(lowerName, {
+				name,
+				file,
+				canonical
+			}));
 		}
 	}
 	return assets;
-}, uploadReleaseAssets = async (params) => {
-	let { assets, octokit, release, repository } = params;
-	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
-	let owner = repository.owner, repo = repository.name, existingAssets = await octokit.paginate("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
-		owner,
-		repo,
-		release_id: Number(release.id),
-		per_page: 100
+}, listReleaseAssets = (params) => params.octokit.paginate("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
+	owner: params.owner,
+	repo: params.repo,
+	release_id: params.releaseId,
+	per_page: 100
+}), deleteAssetIgnoring404 = async (params) => {
+	try {
+		await params.octokit.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {
+			owner: params.owner,
+			repo: params.repo,
+			asset_id: params.assetId
+		});
+	} catch (error) {
+		if (getErrorStatus(error) !== 404) throw error;
+	}
+}, deleteAssetsByName = async (params) => {
+	let targetName = params.name.toLowerCase(), assets = await listReleaseAssets(params);
+	for (let asset of assets) asset.name.toLowerCase() === targetName && await deleteAssetIgnoring404({
+		octokit: params.octokit,
+		owner: params.owner,
+		repo: params.repo,
+		assetId: asset.id
 	});
-	for (let [name, file] of assets) {
-		let data = await readFile(file), existing = existingAssets.find((asset) => asset.name === name);
-		existing && (info(`Replacing release asset ${name}...`), await octokit.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {
+}, uploadAssetWithRetries = async (params) => {
+	let { file, name, uploadUrl, octokit, owner, repo, releaseId, maxRetries, retryBaseDelayMs } = params, size = params.initialSize;
+	for (let attempt = 0;; attempt += 1) {
+		let fileStream = createReadStream(file);
+		try {
+			await octokit.request({
+				method: "POST",
+				url: uploadUrl,
+				data: Readable.toWeb(fileStream),
+				headers: {
+					"content-type": "application/octet-stream",
+					"content-length": size
+				},
+				request: { retries: 0 }
+			});
+			return;
+		} catch (error) {
+			if (!isRetryableUploadError(error) || attempt >= maxRetries) throw error;
+			let retryAfterMs = parseRetryAfterMs(getRetryAfterHeader(error)), delayMs = Math.min(Math.max(0, retryAfterMs ?? (attempt + 1) ** 2 * retryBaseDelayMs), DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS);
+			warning(`Uploading release asset ${name} failed (status ${getErrorStatus(error)}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), await waitMs(delayMs), size = await getReadableFileSize(file), await deleteAssetsByName({
+				octokit,
+				owner,
+				repo,
+				releaseId,
+				name
+			});
+		} finally {
+			fileStream.destroyed || fileStream.destroy();
+		}
+	}
+}, uploadReleaseAssets = async (params) => {
+	let { assets, octokit, release, repository, isNewRelease = !1, maxRetries = DEFAULT_UPLOAD_RETRIES, retryBaseDelayMs = DEFAULT_UPLOAD_RETRY_BASE_MS } = params;
+	if (!release.uploadUrl) throw Error(`Release ${release.id} has no upload URL.`);
+	let owner = repository.owner, repo = repository.name, releaseId = Number(release.id), existingAssetIds = new Map();
+	if (!isNewRelease) {
+		let existingAssets = await listReleaseAssets({
+			octokit,
 			owner,
 			repo,
-			asset_id: existing.id
-		})), info(`Uploading ${file} as release asset ${name}...`), await octokit.request({
-			method: "POST",
-			url: release.uploadUrl,
+			releaseId
+		});
+		for (let asset of existingAssets) {
+			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
+			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
+		}
+	}
+	for (let [name, file] of assets) {
+		let size = await getReadableFileSize(file), matchingIds = existingAssetIds.get(name.toLowerCase());
+		if (matchingIds && matchingIds.length > 0) {
+			info(`Replacing release asset ${name}...`);
+			for (let assetId of matchingIds) await deleteAssetIgnoring404({
+				octokit,
+				owner,
+				repo,
+				assetId
+			});
+		}
+		info(`Uploading ${file} as release asset ${name}...`), await uploadAssetWithRetries({
+			file,
 			name,
-			data,
-			headers: {
-				"content-type": "application/octet-stream",
-				"content-length": data.byteLength
-			}
+			initialSize: size,
+			uploadUrl: buildAssetUploadUrl(release.uploadUrl, name),
+			octokit,
+			owner,
+			repo,
+			releaseId,
+			maxRetries,
+			retryBaseDelayMs
 		});
 	}
 }, setActionOutput = ({ release, releasePayload, labels }) => {
@@ -1897,7 +2065,9 @@ await async function() {
 			input,
 			defaultCommitish: context.ref || context.payload.ref,
 			logger: actionLogger
-		}), adapter = getGitHubAdapter(input.token), repository = getRepository(), releaseInput = toReleaseInput(input), assets = await resolveReleaseAssets(parseFilePatterns(input.files)), publishAfterUpload = assets.size > 0 && releaseInput.publish && !releaseInput.dryRun, result = await draftRelease({
+		}), adapter = getGitHubAdapter(input.token), repository = getRepository(), releaseInput = toReleaseInput(input), assets = await resolveReleaseAssets(parseFilePatterns(input.files), input["if-no-files-found"]), publishAfterUpload = assets.size > 0 && releaseInput.publish && !releaseInput.dryRun;
+		publishAfterUpload && info("Drafting release before uploading assets and publishing...");
+		let result = await draftRelease({
 			adapter,
 			config,
 			input: publishAfterUpload ? {
@@ -1911,7 +2081,8 @@ await async function() {
 			assets,
 			octokit: adapter.octokit,
 			release: result.release,
-			repository
+			repository,
+			isNewRelease: result.plan.action === "create"
 		}), publishAfterUpload && (info("Publishing release..."), result.release = await adapter.updateRelease({
 			repository,
 			release: result.release,

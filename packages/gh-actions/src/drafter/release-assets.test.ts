@@ -1,0 +1,480 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import * as core from '@actions/core'
+import type { Release, Repository } from '@release-drafter/core'
+import { createGitHubOctokit } from '@release-drafter/github-adapter'
+import nock from 'nock'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  buildAssetUploadUrl,
+  parseFilePatterns,
+  resolveReleaseAssets,
+  uploadReleaseAssets,
+} from './release-assets.ts'
+
+const repository: Repository = {
+  owner: 'toolmantim',
+  name: 'release-drafter-test-project',
+  serverUrl: 'https://github.com',
+}
+
+const makeRelease = (overrides: Partial<Release> = {}): Release => ({
+  id: '11691725',
+  tagName: 'v1.0.0',
+  name: 'v1.0.0',
+  draft: true,
+  prerelease: false,
+  url: 'https://github.com/toolmantim/release-drafter-test-project/releases/tag/v1.0.0',
+  uploadUrl:
+    'https://uploads.github.com/repos/toolmantim/release-drafter-test-project/releases/11691725/assets{?name,label}',
+  ...overrides,
+})
+
+describe('release-assets', () => {
+  let dir: string
+  let warnSpy: ReturnType<typeof vi.spyOn>
+  let infoSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'release-drafter-assets-unit-'))
+    await mkdir(path.join(dir, 'dist', 'nested'), { recursive: true })
+    await writeFile(path.join(dir, 'dist', 'app.zip'), 'zip content')
+    warnSpy = vi.spyOn(core, 'warning').mockImplementation(() => {})
+    infoSpy = vi.spyOn(core, 'info').mockImplementation(() => {})
+  })
+
+  afterEach(async () => {
+    warnSpy.mockRestore()
+    infoSpy.mockRestore()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  describe('parseFilePatterns', () => {
+    it('splits CRLF/LF lines, trims whitespace, and ignores blank lines', () => {
+      expect(
+        parseFilePatterns('  dist/*.zip  \r\n\n  checksums.txt \r\n   '),
+      ).toEqual(['dist/*.zip', 'checksums.txt'])
+      expect(parseFilePatterns(undefined)).toEqual([])
+    })
+  })
+
+  describe('buildAssetUploadUrl', () => {
+    it('strips URI template and sets name without a trailing ampersand', () => {
+      const url = buildAssetUploadUrl(
+        'https://uploads.github.com/repos/o/r/releases/1/assets{?name,label}',
+        'app.zip',
+      )
+      expect(url).toBe(
+        'https://uploads.github.com/repos/o/r/releases/1/assets?name=app.zip',
+      )
+    })
+
+    it('appends name when uploadUrl has no URI template', () => {
+      const url = buildAssetUploadUrl(
+        'https://ghe.example.com/api/uploads/repos/o/r/releases/1/assets',
+        'my app+1.zip',
+      )
+      expect(url).toBe(
+        'https://ghe.example.com/api/uploads/repos/o/r/releases/1/assets?name=my+app%2B1.zip',
+      )
+    })
+  })
+
+  describe('resolveReleaseAssets', () => {
+    it('skips broken symlinks with a warning instead of failing', async () => {
+      const brokenLink = path.join(dir, 'dist', 'broken.zip')
+      try {
+        await symlink(path.join(dir, 'dist', 'does-not-exist.zip'), brokenLink)
+      } catch (error) {
+        if (
+          process.platform === 'win32' &&
+          (error as NodeJS.ErrnoException).code === 'EPERM'
+        ) {
+          return
+        }
+        throw error
+      }
+
+      const assets = await resolveReleaseAssets([
+        path.join(dir, 'dist', '*.zip'),
+      ])
+
+      expect([...assets.keys()]).toEqual(['app.zip'])
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('unable to stat target (ENOENT)'),
+      )
+    })
+
+    it('deduplicates the same physical file matched by multiple patterns or directory symlinks', async () => {
+      const appPath = path.join(dir, 'dist', 'app.zip')
+      const symlinkDir = path.join(dir, 'alias')
+      await symlink(
+        path.join(dir, 'dist'),
+        symlinkDir,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      )
+
+      const assets = await resolveReleaseAssets([
+        path.join(dir, 'dist', '*.zip'),
+        path.join(dir, 'dist', 'app.zip'),
+        path.join(symlinkDir, 'app.zip'),
+      ])
+
+      expect([...assets.keys()]).toEqual(['app.zip'])
+      expect(assets.get('app.zip')).toBe(appPath)
+    })
+
+    it('supports warn, error, and ignore modes for unmatched patterns', async () => {
+      const missingPattern = path.join(dir, 'missing', '*.zip')
+
+      const warned = await resolveReleaseAssets([missingPattern], 'warn')
+      expect(warned.size).toBe(0)
+      expect(warnSpy).toHaveBeenCalledWith(
+        `No files matched "${missingPattern}".`,
+      )
+
+      warnSpy.mockClear()
+      const ignored = await resolveReleaseAssets([missingPattern], 'ignore')
+      expect(ignored.size).toBe(0)
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      await expect(
+        resolveReleaseAssets([missingPattern], 'error'),
+      ).rejects.toThrow(`No files matched "${missingPattern}".`)
+    })
+
+    it('gives a helpful message when a pattern matches only directories', async () => {
+      const distDir = path.join(dir, 'dist')
+
+      const warned = await resolveReleaseAssets([distDir], 'warn')
+      expect(warned.size).toBe(0)
+      expect(warnSpy).toHaveBeenCalledWith(
+        `Pattern "${distDir}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${distDir}/**" or archive them first.`,
+      )
+
+      await expect(resolveReleaseAssets([distDir], 'error')).rejects.toThrow(
+        'matched only directories',
+      )
+    })
+
+    it('rejects distinct files whose names collide case-insensitively', async () => {
+      const upperApp = path.join(dir, 'dist', 'nested', 'App.zip')
+      await writeFile(upperApp, 'upper content')
+
+      await expect(
+        resolveReleaseAssets([path.join(dir, 'dist', 'app.zip'), upperApp]),
+      ).rejects.toThrow(
+        `Release assets must have unique names (case-insensitive): "${path.join(dir, 'dist', 'app.zip')}" ("app.zip") and "${upperApp}" ("App.zip") collide.`,
+      )
+    })
+  })
+
+  describe('uploadReleaseAssets', () => {
+    it('throws when the release has no uploadUrl', async () => {
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', path.join(dir, 'dist', 'app.zip')]]),
+          octokit,
+          release: makeRelease({ uploadUrl: undefined }),
+          repository,
+        }),
+      ).rejects.toThrow('Release 11691725 has no upload URL.')
+    })
+
+    it('uploads a zero-byte file with content-length 0', async () => {
+      const emptyFile = path.join(dir, 'dist', 'empty.txt')
+      await writeFile(emptyFile, '')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+
+      const uploadScope = nock('https://uploads.github.com', {
+        reqheaders: {
+          'content-type': 'application/octet-stream',
+          'content-length': '0',
+        },
+      })
+        .post(
+          '/repos/toolmantim/release-drafter-test-project/releases/11691725/assets',
+        )
+        .query({ name: 'empty.txt' })
+        .reply(201, { id: 1, name: 'empty.txt' })
+
+      await uploadReleaseAssets({
+        assets: new Map([['empty.txt', emptyFile]]),
+        octokit,
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+      })
+
+      expect(uploadScope.isDone()).toBe(true)
+    })
+
+    it('replaces multiple existing assets sharing a name across pages and ignores 404 on delete', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const page1Scope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(
+          200,
+          [
+            { id: 1, name: 'first.zip', state: 'uploaded' },
+            { id: 41, name: 'app.zip', state: 'starter' },
+          ],
+          {
+            link: `<https://api.github.com${repoPath}/releases/11691725/assets?per_page=100&page=2>; rel="next"`,
+          },
+        )
+      const page2Scope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100', page: '2' })
+        .reply(200, [{ id: 42, name: 'App.zip', state: 'uploaded' }])
+      const deleteGoneScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/41`)
+        .reply(404, { message: 'Not Found' })
+      const deleteExistingScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/42`)
+        .reply(204)
+      let uploadedBody = ''
+      const uploadScope = nock('https://uploads.github.com', {
+        reqheaders: { 'content-type': 'application/octet-stream' },
+      })
+        .post(`${repoPath}/releases/11691725/assets`, (body: string) => {
+          uploadedBody = body
+          return true
+        })
+        .query({ name: 'app.zip' })
+        .reply(201, { id: 43, name: 'app.zip' })
+
+      await uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        octokit,
+        release: makeRelease(),
+        repository,
+        isNewRelease: false,
+      })
+
+      expect(uploadedBody).toBe('zip content')
+      expect(page1Scope.isDone()).toBe(true)
+      expect(page2Scope.isDone()).toBe(true)
+      expect(deleteGoneScope.isDone()).toBe(true)
+      expect(deleteExistingScope.isDone()).toBe(true)
+      expect(uploadScope.isDone()).toBe(true)
+    })
+
+    it('cleans up both starter and post-commit uploaded assets on transient 502 retries and respects Retry-After', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const firstFailScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(502, { message: 'Bad Gateway' }, { 'retry-after': '0' })
+      const listStarterScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [
+          { id: 99, name: 'app.zip', state: 'starter' },
+          { id: 100, name: 'other.zip', state: 'starter' },
+        ])
+      const deleteStarterScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/99`)
+        .reply(204)
+
+      const secondFailScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(504, { message: 'Gateway Timeout' })
+      const listUploadedScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [{ id: 101, name: 'app.zip', state: 'uploaded' }])
+      const deleteUploadedScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/101`)
+        .reply(204)
+
+      let retryBody = ''
+      const retryUploadScope = nock('https://uploads.github.com', {
+        reqheaders: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(Buffer.byteLength('zip content')),
+        },
+      })
+        .post(`${repoPath}/releases/11691725/assets`, (body: string) => {
+          retryBody = body
+          return true
+        })
+        .query({ name: 'app.zip' })
+        .reply(201, { id: 102, name: 'app.zip' })
+
+      await uploadReleaseAssets({
+        assets: new Map([['app.zip', appFile]]),
+        octokit,
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+        retryBaseDelayMs: 0,
+      })
+
+      expect(retryBody).toBe('zip content')
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('status 502'),
+      )
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('status 504'),
+      )
+      expect(firstFailScope.isDone()).toBe(true)
+      expect(listStarterScope.isDone()).toBe(true)
+      expect(deleteStarterScope.isDone()).toBe(true)
+      expect(secondFailScope.isDone()).toBe(true)
+      expect(listUploadedScope.isDone()).toBe(true)
+      expect(deleteUploadedScope.isDone()).toBe(true)
+      expect(retryUploadScope.isDone()).toBe(true)
+    })
+
+    it('verifies local file readability before deleting server-side assets on retry', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const failedUploadScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(502, async () => {
+          await rm(appFile)
+          return { message: 'Bad Gateway' }
+        })
+      const listScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [{ id: 99, name: 'app.zip', state: 'uploaded' }])
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow(/ENOENT/)
+
+      expect(failedUploadScope.isDone()).toBe(true)
+      expect(listScope.isDone()).toBe(false)
+    })
+
+    it('fails after exhausting maxRetries on repeated transient errors', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const fail1 = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(503, { message: 'Service Unavailable' })
+      const list1 = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [])
+      const fail2 = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(503, { message: 'Service Unavailable' })
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          maxRetries: 1,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Service Unavailable')
+
+      expect(fail1.isDone()).toBe(true)
+      expect(list1.isDone()).toBe(true)
+      expect(fail2.isDone()).toBe(true)
+    })
+
+    it('does not retry non-retryable 422 or AbortError upload failures', async () => {
+      const appFile = path.join(dir, 'dist', 'app.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const uploadScope = nock('https://uploads.github.com')
+        .post(`${repoPath}/releases/11691725/assets`)
+        .query({ name: 'app.zip' })
+        .reply(422, { message: 'Validation Failed' })
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Validation Failed')
+
+      expect(uploadScope.isDone()).toBe(true)
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      const abortError = Object.assign(new Error('Aborted'), {
+        name: 'AbortError',
+        status: 500,
+      })
+      const requestSpy = vi
+        .spyOn(octokit, 'request')
+        .mockRejectedValue(abortError)
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['app.zip', appFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: true,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('Aborted')
+      expect(requestSpy).toHaveBeenCalledTimes(1)
+      requestSpy.mockRestore()
+    })
+
+    it('keeps the existing asset when the replacement file cannot be opened', async () => {
+      const missingFile = path.join(dir, 'dist', 'gone.zip')
+      const octokit = createGitHubOctokit({ token: 'test-token' })
+      const repoPath = '/repos/toolmantim/release-drafter-test-project'
+
+      const listScope = nock('https://api.github.com')
+        .get(`${repoPath}/releases/11691725/assets`)
+        .query({ per_page: '100' })
+        .reply(200, [{ id: 7, name: 'gone.zip', state: 'uploaded' }])
+      const deleteScope = nock('https://api.github.com')
+        .delete(`${repoPath}/releases/assets/7`)
+        .reply(204)
+
+      await expect(
+        uploadReleaseAssets({
+          assets: new Map([['gone.zip', missingFile]]),
+          octokit,
+          release: makeRelease(),
+          repository,
+          isNewRelease: false,
+        }),
+      ).rejects.toThrow(/ENOENT/)
+
+      expect(listScope.isDone()).toBe(true)
+      expect(deleteScope.isDone()).toBe(false)
+    })
+  })
+})

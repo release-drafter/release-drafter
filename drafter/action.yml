@@ -96,6 +96,12 @@ inputs:
       An existing asset with the same name is replaced.
     required: false
     default: ''
+  if-no-files-found:
+    description: |
+      The desired behavior if a pattern in `files` matches no files.
+      Valid options: 'warn', 'error', 'ignore'. Default: 'warn'.
+    required: false
+    default: warn
 outputs:
   id:
     description: The ID of the release that was created or updated.

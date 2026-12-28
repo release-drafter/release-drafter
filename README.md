@@ -976,20 +976,25 @@ corresponding values in `release-drafter.yml`.
 | `header`                | Text to add before the template body.                                                                                                                                                                                                          |
 | `footer`                | Text to add after the template body.                                                                                                                                                                                                           |
 | `files`                 | Newline-separated glob patterns of files to upload as release assets. See [Upload release assets](#upload-release-assets).                                                                                                                     |
+| `if-no-files-found`     | The desired behavior if a pattern in `files` matches no files: `warn` (default), `error`, or `ignore`.                                                                                                                                         |
 
 ## Upload release assets
 
 Set `files` to upload build outputs to the drafted release. Each line is a glob
-pattern relative to the working directory. Each matched file uploads under its
-base name, and an existing asset with the same name is replaced, so every run
-refreshes the assets of the same draft. GitHub can rename an uploaded file whose
-name contains unsupported characters, such as spaces. Such an asset is not
-matched for replacement, and a later upload of the same file fails, so use
-asset-safe file names. Directories are skipped, a pattern that
-matches no file logs a warning, and two matched files with the same base name
-fail the step before the release is written. With `publish: true`, the action
-uploads the assets to the draft and then publishes it. With `dry-run: true`, it
-only logs the files.
+pattern relative to the working directory (using Node's built-in `fs/promises`
+`glob`, which does not support `!` negation patterns). Each matched file uploads
+under its base name, and an existing asset with the same name is replaced, so
+every run refreshes the assets of the same draft. GitHub can rename an uploaded
+file whose name contains unsupported characters, such as spaces. Such an asset
+is not matched for replacement, and a later upload of the same file fails, so
+use asset-safe file names. Directories and broken symlinks are skipped, a
+pattern that matches no file follows `if-no-files-found` (`warn` by default,
+`error` to fail before writing or publishing the release, or `ignore`), and two
+matched files with the same base name fail the step before the release is
+written. With `publish: true`, the action uploads the assets to the draft and
+then publishes it; set `if-no-files-found: error` if you want to prevent
+publishing an asset-less release when immutable releases are enabled. With
+`dry-run: true`, it only logs the files.
 
 ```yaml
 steps:

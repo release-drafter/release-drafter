@@ -42,11 +42,17 @@ export async function run(): Promise<void> {
     const adapter = getGitHubAdapter(input.token)
     const repository = getRepository()
     const releaseInput = toReleaseInput(input)
-    const assets = await resolveReleaseAssets(parseFilePatterns(input.files))
+    const assets = await resolveReleaseAssets(
+      parseFilePatterns(input.files),
+      input['if-no-files-found'],
+    )
     // Upload to the draft first, then publish: assets cannot be added to an
     // immutable release after it is published.
     const publishAfterUpload =
       assets.size > 0 && releaseInput.publish && !releaseInput.dryRun
+    if (publishAfterUpload) {
+      core.info('Drafting release before uploading assets and publishing...')
+    }
     const result = await draftRelease({
       adapter,
       config,
@@ -67,6 +73,7 @@ export async function run(): Promise<void> {
         octokit: adapter.octokit,
         release: result.release,
         repository,
+        isNewRelease: result.plan.action === 'create',
       })
       if (publishAfterUpload) {
         core.info('Publishing release...')

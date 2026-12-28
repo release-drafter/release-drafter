@@ -114,6 +114,12 @@ const drafterInputs = defineActionInputs<DrafterActionInput>()({
     required: false,
     default: '',
   },
+  'if-no-files-found': {
+    description:
+      "The desired behavior if a pattern in `files` matches no files.\nValid options: 'warn', 'error', 'ignore'. Default: 'warn'.\n",
+    required: false,
+    default: 'warn',
+  },
 })
 
 const drafterOutputs = {

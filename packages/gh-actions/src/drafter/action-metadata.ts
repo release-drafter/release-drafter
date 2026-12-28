@@ -19,6 +19,7 @@ export const actionInputNames = defineActionInputNames<ActionInput>()([
   'dry-run',
   'filter-by-range',
   'files',
+  'if-no-files-found',
 ])
 
 export const actionOutputNames = [
