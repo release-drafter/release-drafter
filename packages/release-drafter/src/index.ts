@@ -29,26 +29,17 @@ export const createForgeAdapter = (
 /** Loads, validates, and normalizes standard configuration using the selected forge. */
 export const loadConfig = async (
   options: LoadConfigOptions,
-): Promise<DraftReleaseConfig> => {
-  const logger = options.logger ?? releaseDrafterCore.noopLogger
-  const ref =
-    options.ref ?? (await options.adapter.getDefaultBranch(options.repository))
-  const config = await releaseDrafterCore.loadConfig({
-    target: options.target ?? 'release-drafter.yml',
+): Promise<DraftReleaseConfig> =>
+  releaseDrafterCore.loadAndMergeConfig({
+    adapter: options.adapter,
     repository: options.repository,
-    ref,
+    target: options.target ?? 'release-drafter.yml',
+    ref: options.ref,
     cwd: options.cwd ?? process.cwd(),
-    reader: options.adapter,
-    logger,
+    overrides: options.overrides,
+    logger: options.logger ?? releaseDrafterCore.noopLogger,
     readLocalFile: releaseDrafterCore.createNodeLocalConfigFileReader(),
   })
-  return releaseDrafterCore.mergeInputAndConfig({
-    config,
-    input: options.overrides ?? {},
-    defaultCommitish: ref,
-    logger,
-  })
-}
 
 /**
  * Calculates and optionally creates or updates a release through an injected
@@ -57,14 +48,14 @@ export const loadConfig = async (
 export const draftRelease = async (
   options: DraftReleaseOptions,
 ): Promise<DraftReleaseResult> => {
-  const result = (await releaseDrafterCore.draftRelease({
+  const result = await releaseDrafterCore.draftRelease({
     adapter: options.adapter,
     config: options.config,
     input: options.input,
     logger: options.logger ?? releaseDrafterCore.noopLogger,
     repository: options.repository,
     ...(options.assets ? { assets: options.assets } : {}),
-  })) as DraftReleaseResult
+  })
 
   return {
     plan: result.plan,

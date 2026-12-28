@@ -266,13 +266,16 @@ const selectCategories = <
   }
 }
 
-/**
- * Evaluates every category concern for one change in one deterministic pass.
- */
-export const evaluateCategories = (
-  pullRequest: PullRequestLike,
+type PartitionedCategories = {
+  preIncludes: ParsedCategory[]
+  preExcludes: ParsedCategory[]
+  changelogCategories: ChangelogCategory[]
+  versionResolverCategories: VersionResolverCategory[]
+}
+
+const partitionCategories = (
   categories: ParsedConfig['categories'],
-) => {
+): PartitionedCategories => {
   const preIncludes: ParsedCategory[] = []
   const preExcludes: ParsedCategory[] = []
   const changelogCategories: ChangelogCategory[] = []
@@ -286,6 +289,19 @@ export const evaluateCategories = (
       versionResolverCategories.push(category)
   }
 
+  return {
+    preIncludes,
+    preExcludes,
+    changelogCategories,
+    versionResolverCategories,
+  }
+}
+
+const evaluatePreCategories = (
+  pullRequest: PullRequestLike,
+  preIncludes: readonly ParsedCategory[],
+  preExcludes: readonly ParsedCategory[],
+) => {
   const matchedConditions: ParsedCondition[] = []
   let matchedPreIncludeCount = 0
   for (const category of preIncludes) {
@@ -309,7 +325,29 @@ export const evaluateCategories = (
     }
   }
 
-  const included = includedByPrecondition && !excluded
+  return {
+    included: includedByPrecondition && !excluded,
+    excluded,
+    matchedConditions,
+  }
+}
+
+const evaluatePartitionedCategories = (
+  pullRequest: PullRequestLike,
+  partitioned: PartitionedCategories,
+) => {
+  const {
+    preIncludes,
+    preExcludes,
+    changelogCategories,
+    versionResolverCategories,
+  } = partitioned
+
+  const { included, excluded, matchedConditions } = evaluatePreCategories(
+    pullRequest,
+    preIncludes,
+    preExcludes,
+  )
   const changelog = included
     ? selectCategories(changelogCategories, pullRequest)
     : { categories: [], matchedConditions: [], usedFallback: false }
@@ -358,43 +396,35 @@ export const evaluateCategories = (
   }
 }
 
+/**
+ * Evaluates every category concern for one change in one deterministic pass.
+ */
+export const evaluateCategories = (
+  pullRequest: PullRequestLike,
+  categories: ParsedConfig['categories'],
+) => evaluatePartitionedCategories(pullRequest, partitionCategories(categories))
+
 export type CategoryEvaluation = ReturnType<typeof evaluateCategories>
 
 export const evaluateChanges = (
   changes: readonly Change[],
   categories: ParsedConfig['categories'],
-): Map<Change, CategoryEvaluation> =>
-  new Map(
+): Map<Change, CategoryEvaluation> => {
+  const partitioned = partitionCategories(categories)
+  return new Map(
     changes.map((change) => [
       change,
-      evaluateCategories(changeForCategory(change), categories),
+      evaluatePartitionedCategories(changeForCategory(change), partitioned),
     ]),
   )
+}
 
 export const isIncludedByPreCategories = (
   pullRequest: PullRequestLike,
   categories: ParsedConfig['categories'],
 ): boolean => {
-  let hasPreInclude = false
-  let matchedPreInclude = false
-  for (const category of categories) {
-    if (category.type !== 'pre-include') continue
-    hasPreInclude = true
-    if (!matchedPreInclude && matchesCategory(category, pullRequest)) {
-      matchedPreInclude = true
-    }
-  }
-  if (hasPreInclude && !matchedPreInclude) return false
-
-  for (const category of categories) {
-    if (
-      category.type === 'pre-exclude' &&
-      matchesCategory(category, pullRequest)
-    ) {
-      return false
-    }
-  }
-  return true
+  const { preIncludes, preExcludes } = partitionCategories(categories)
+  return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included
 }
 
 export const filterPullRequestsByPreCategories = <Pr extends PullRequestLike>(

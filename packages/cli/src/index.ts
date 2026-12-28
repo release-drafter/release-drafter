@@ -9,23 +9,21 @@ import {
   formatErrorMessage,
   type LocalConfigFileReader,
   type Logger,
-  loadConfig,
-  mergeInputAndConfig,
+  loadAndMergeConfig,
   type ParsedConfig,
   type PullRequestReader,
   type ReleaseInput,
   type Repository,
   resolveReleaseAssets,
-  sanitizeReleaseAssetName,
 } from '@release-drafter/core'
-import { sanitizeGitLabPackageFileName } from '@release-drafter/gitlab-adapter'
 import { parseCommandLine, USAGE } from './parse-args.ts'
 import {
   type AdapterOptions,
   type CliAdapter,
   createForgeAdapter,
   type ForgeName,
-  getGitHubHostedApiOrigin,
+  getForgeAssetNameSanitizer,
+  resolveForgeEndpoints,
   resolveToken,
   UsageError,
 } from './resolve-forge.ts'
@@ -35,6 +33,8 @@ export {
   createForgeAdapter,
   DEFAULT_SERVER_URLS,
   type ForgeName,
+  type GitLabAdapterLimits,
+  type RestAdapterLimits,
 } from './resolve-forge.ts'
 export const CLI_PACKAGE_NAME = '@release-drafter/cli' as const
 export const CLI_VERSION = '8.0.0'
@@ -211,20 +211,13 @@ export async function runCli(
       graphqlUrl: options.graphqlUrl,
       token: options.token,
     })
-    const hostedGitHubApiOrigin = getGitHubHostedApiOrigin(
-      options.forge,
-      options.serverUrl,
-    )
-    const isGheCom =
-      hostedGitHubApiOrigin !== undefined &&
-      new URL(options.serverUrl).hostname.toLowerCase() !== 'github.com'
-    const adapterApiUrl =
-      options.apiUrl ?? (isGheCom ? hostedGitHubApiOrigin : undefined)
-    const adapterGraphqlUrl =
-      options.graphqlUrl ??
-      (isGheCom && hostedGitHubApiOrigin
-        ? `${hostedGitHubApiOrigin}/graphql`
-        : undefined)
+    const { apiUrl: adapterApiUrl, graphqlUrl: adapterGraphqlUrl } =
+      resolveForgeEndpoints({
+        forge: options.forge,
+        serverUrl: options.serverUrl,
+        apiUrl: options.apiUrl,
+        graphqlUrl: options.graphqlUrl,
+      })
     const adapter = adapterFactory({
       forge: options.forge,
       repository: options.repository,
@@ -250,19 +243,6 @@ export async function runCli(
         number,
       })
     }
-    const branch =
-      pullRequest?.baseRefName ??
-      options.to ??
-      (await adapter.getDefaultBranch(options.repository))
-    const validatedConfig = await loadConfig({
-      target: options.config,
-      repository: options.repository,
-      ref: branch,
-      cwd,
-      reader: adapter,
-      logger,
-      readLocalFile,
-    })
     const inputOverrides: CommonConfig = {
       ...(options.to !== undefined ? { commitish: options.to } : {}),
       ...(options.prerelease !== undefined
@@ -273,11 +253,15 @@ export async function runCli(
         ? { 'discussion-category-name': options.discussionCategoryName }
         : {}),
     }
-    const config = mergeInputAndConfig({
-      config: validatedConfig,
-      input: inputOverrides,
-      defaultCommitish: branch,
+    const config = await loadAndMergeConfig({
+      adapter,
+      repository: options.repository,
+      target: options.config,
+      ref: pullRequest?.baseRefName ?? options.to,
+      cwd,
+      overrides: inputOverrides,
       logger,
+      readLocalFile,
     })
     if (pullRequest) {
       const evaluation = evaluatePullRequest(pullRequest, config.categories)
@@ -302,18 +286,12 @@ export async function runCli(
         ? { version: options.releaseVersion }
         : {}),
     }
-    const assetNameSanitizer =
-      options.forge === 'gitlab'
-        ? sanitizeGitLabPackageFileName
-        : options.forge === 'github'
-          ? sanitizeReleaseAssetName
-          : (name: string) => name
     const assets =
       options.files.length > 0
         ? await resolveReleaseAssets(options.files, options.ifNoFilesFound, {
             cwd,
             logger,
-            sanitizeName: assetNameSanitizer,
+            sanitizeName: getForgeAssetNameSanitizer(options.forge),
           })
         : new Map<string, string>()
     const result = await draft({

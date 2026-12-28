@@ -1,8 +1,13 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { formatErrorMessage } from '../errors.ts'
-import type { Logger, RepositoryConfigFileReader } from '../ports.ts'
+import type {
+  Logger,
+  RepositoryConfigFileReader,
+  RepositoryConfigReader as FullRepositoryConfigReader,
+} from '../ports.ts'
 import { trimTrailingSlashes } from '../refs.ts'
-import type { Repository } from '../types.ts'
+import type { ParsedConfig, Repository } from '../types.ts'
+import type { CommonConfig } from './common-config.schema.ts'
 import type { Config } from './config.schema.ts'
 import {
   isPathWithinBase,
@@ -10,6 +15,7 @@ import {
   type LocalConfigFileReader,
 } from './local-config-file.ts'
 import { type LoadedConfig, mergeConfigChain } from './merge-config-chain.ts'
+import { mergeInputAndConfig } from './merge-input-and-config.ts'
 import {
   ConfigLoadError,
   parseConfigDocument,
@@ -417,4 +423,41 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
     merged,
     files.map((file) => file.target),
   )
+}
+
+export interface LoadAndMergeConfigOptions {
+  adapter: FullRepositoryConfigReader
+  repository: Repository
+  target: string
+  ref?: string
+  cwd: string
+  overrides?: CommonConfig
+  logger: Logger
+  readLocalFile?: LocalConfigFileReader
+}
+
+/**
+ * Resolves the target ref (defaulting to the repository's default branch),
+ * loads and validates the config chain, and merges runtime overrides.
+ */
+export async function loadAndMergeConfig(
+  options: LoadAndMergeConfigOptions,
+): Promise<ParsedConfig> {
+  const ref =
+    options.ref ?? (await options.adapter.getDefaultBranch(options.repository))
+  const config = await loadConfig({
+    target: options.target,
+    repository: options.repository,
+    ref,
+    cwd: options.cwd,
+    reader: options.adapter,
+    logger: options.logger,
+    readLocalFile: options.readLocalFile,
+  })
+  return mergeInputAndConfig({
+    config,
+    input: options.overrides ?? {},
+    defaultCommitish: ref,
+    logger: options.logger,
+  })
 }

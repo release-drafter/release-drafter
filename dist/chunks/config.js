@@ -2636,7 +2636,126 @@ var inProgress = {
 		}
 	}
 	return merged;
-}, NOT_RESOLVED = Symbol("NOT_RESOLVED");
+}, categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558", withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`, mergeSingularAndPlural = (plural, singular) => [...plural ?? [], ...singular === void 0 ? [] : [singular]], normalizeConventional = (conventional, logger) => {
+	if (!conventional) return;
+	if (conventional === !0) return {
+		types: [],
+		scopes: [],
+		breaking: void 0
+	};
+	let types = mergeSingularAndPlural(conventional.types, conventional.type), scopes = mergeSingularAndPlural(conventional.scopes, conventional.scope), breaking = conventional.breaking;
+	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
+		types,
+		scopes,
+		breaking
+	};
+};
+function parseCategories(categories, deprecatedConfig, logger) {
+	let parsedCategories = (categories.categories ?? []).map((cat) => {
+		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = mergeSingularAndPlural(labels, label);
+		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
+		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
+			let { path, label, "exclude-label": excludeLabel, conventional, "change-type": changeType, "change-types": rawChangeTypes, ..._cond } = condition, normalizedConventional = normalizeConventional(conventional, logger), changeTypes = [...new Set(mergeSingularAndPlural(rawChangeTypes, changeType))];
+			return {
+				..._cond,
+				"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
+				"exclude-labels-mode": condition["exclude-labels-mode"] ?? changeConditionSchemaDefaults["exclude-labels-mode"],
+				"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"],
+				paths: mergeSingularAndPlural(condition.paths, path),
+				labels: [...deprecatedLabels, ...mergeSingularAndPlural(condition.labels, label)],
+				"exclude-labels": mergeSingularAndPlural(condition["exclude-labels"], excludeLabel),
+				...changeTypes.length > 0 ? { "change-types": changeTypes } : {},
+				...normalizedConventional ? { conventional: normalizedConventional } : {}
+			};
+		}).filter((condition) => condition.paths.length > 0 || condition.labels.length > 0 || condition["exclude-labels"].length > 0 || !!condition.conventional || (condition["change-types"]?.length ?? 0) > 0), categoryType = _cat.type ?? categorySchemaDefaults.type;
+		switch (categoryType) {
+			case "changelog": return {
+				type: "changelog",
+				when: parsedWhenConditions,
+				"collapse-after": collapseAfter,
+				"semver-increment": semverIncrement,
+				exclusive,
+				title
+			};
+			case "version-resolver": return title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), {
+				type: "version-resolver",
+				when: parsedWhenConditions,
+				"semver-increment": semverIncrement,
+				exclusive
+			};
+			case "pre-exclude":
+			case "pre-include":
+				if (title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), exclusive) throw Error(`"exclusive" can only be set on categories of type "changelog" or "version-resolver"; it cannot be used on category of type "${categoryType}".`);
+				return semverIncrement !== "patch" && logger.warning(`"semver-increment" "${semverIncrement}" ignored for category of type "${categoryType}"`), {
+					type: categoryType,
+					when: parsedWhenConditions
+				};
+			default: throw Error(`Unsupported category type: ${String(categoryType)}`);
+		}
+	});
+	for (let { type, labelsKey, pathsKey } of [{
+		type: "pre-exclude",
+		labelsKey: "exclude-labels",
+		pathsKey: "exclude-paths"
+	}, {
+		type: "pre-include",
+		labelsKey: "include-labels",
+		pathsKey: "include-paths"
+	}]) {
+		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
+		if (labels.length !== 0 || paths.length !== 0) {
+			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
+			parsedCategories.push({
+				type,
+				when: [{
+					labels,
+					"labels-mode": "any",
+					"exclude-labels": [],
+					"exclude-labels-mode": "any",
+					paths,
+					"paths-mode": "any"
+				}]
+			});
+		}
+	}
+	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
+	if (versionResolverDefault !== versionResolverDefaults.default) {
+		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
+		parsedCategories.push({
+			type: "version-resolver",
+			"semver-increment": versionResolverDefault,
+			when: [],
+			exclusive: !1
+		});
+	}
+	for (let increment of [
+		"major",
+		"minor",
+		"patch"
+	]) {
+		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
+		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
+			type: "version-resolver",
+			"semver-increment": increment,
+			when: [{
+				labels,
+				"labels-mode": "any",
+				"exclude-labels": [],
+				"exclude-labels-mode": "any",
+				paths: [],
+				"paths-mode": "any"
+			}],
+			exclusive: !1
+		}));
+	}
+	for (let category of parsedCategories) for (let condition of category.when) {
+		for (let label of condition.labels) createLabelMatcher(label);
+		for (let label of condition["exclude-labels"]) createLabelMatcher(label);
+	}
+	return parsedCategories;
+}
+// node_modules/js-yaml/dist/js-yaml.mjs
+var NOT_RESOLVED = Symbol("NOT_RESOLVED");
 function defineScalarTag(tagName, options) {
 	return {
 		tagName,
@@ -4502,125 +4621,6 @@ async function loadConfigChain(options) {
 		files
 	};
 }
-// packages/core/src/config/parse-categories.ts
-var categoryMigrationDocumentationUrl = "https://github.com/release-drafter/release-drafter/pull/1558", withMigrationDocumentationLink = (message) => `${message} Migration documentation: ${categoryMigrationDocumentationUrl}`, mergeSingularAndPlural = (plural, singular) => [...plural ?? [], ...singular === void 0 ? [] : [singular]], normalizeConventional = (conventional, logger) => {
-	if (!conventional) return;
-	if (conventional === !0) return {
-		types: [],
-		scopes: [],
-		breaking: void 0
-	};
-	let types = mergeSingularAndPlural(conventional.types, conventional.type), scopes = mergeSingularAndPlural(conventional.scopes, conventional.scope), breaking = conventional.breaking;
-	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
-		types,
-		scopes,
-		breaking
-	};
-};
-function parseCategories(categories, deprecatedConfig, logger) {
-	let parsedCategories = (categories.categories ?? []).map((cat) => {
-		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = mergeSingularAndPlural(labels, label);
-		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
-		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
-			let { path, label, "exclude-label": excludeLabel, conventional, "change-type": changeType, "change-types": rawChangeTypes, ..._cond } = condition, normalizedConventional = normalizeConventional(conventional, logger), changeTypes = [...new Set(mergeSingularAndPlural(rawChangeTypes, changeType))];
-			return {
-				..._cond,
-				"labels-mode": condition["labels-mode"] ?? changeConditionSchemaDefaults["labels-mode"],
-				"exclude-labels-mode": condition["exclude-labels-mode"] ?? changeConditionSchemaDefaults["exclude-labels-mode"],
-				"paths-mode": condition["paths-mode"] ?? changeConditionSchemaDefaults["paths-mode"],
-				paths: mergeSingularAndPlural(condition.paths, path),
-				labels: [...deprecatedLabels, ...mergeSingularAndPlural(condition.labels, label)],
-				"exclude-labels": mergeSingularAndPlural(condition["exclude-labels"], excludeLabel),
-				...changeTypes.length > 0 ? { "change-types": changeTypes } : {},
-				...normalizedConventional ? { conventional: normalizedConventional } : {}
-			};
-		}).filter((condition) => condition.paths.length > 0 || condition.labels.length > 0 || condition["exclude-labels"].length > 0 || !!condition.conventional || (condition["change-types"]?.length ?? 0) > 0), categoryType = _cat.type ?? categorySchemaDefaults.type;
-		switch (categoryType) {
-			case "changelog": return {
-				type: "changelog",
-				when: parsedWhenConditions,
-				"collapse-after": collapseAfter,
-				"semver-increment": semverIncrement,
-				exclusive,
-				title
-			};
-			case "version-resolver": return title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), {
-				type: "version-resolver",
-				when: parsedWhenConditions,
-				"semver-increment": semverIncrement,
-				exclusive
-			};
-			case "pre-exclude":
-			case "pre-include":
-				if (title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), exclusive) throw Error(`"exclusive" can only be set on categories of type "changelog" or "version-resolver"; it cannot be used on category of type "${categoryType}".`);
-				return semverIncrement !== "patch" && logger.warning(`"semver-increment" "${semverIncrement}" ignored for category of type "${categoryType}"`), {
-					type: categoryType,
-					when: parsedWhenConditions
-				};
-			default: throw Error(`Unsupported category type: ${String(categoryType)}`);
-		}
-	});
-	for (let { type, labelsKey, pathsKey } of [{
-		type: "pre-exclude",
-		labelsKey: "exclude-labels",
-		pathsKey: "exclude-paths"
-	}, {
-		type: "pre-include",
-		labelsKey: "include-labels",
-		pathsKey: "include-paths"
-	}]) {
-		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
-		if (labels.length !== 0 || paths.length !== 0) {
-			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
-			parsedCategories.push({
-				type,
-				when: [{
-					labels,
-					"labels-mode": "any",
-					"exclude-labels": [],
-					"exclude-labels-mode": "any",
-					paths,
-					"paths-mode": "any"
-				}]
-			});
-		}
-	}
-	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
-	if (versionResolverDefault !== versionResolverDefaults.default) {
-		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
-		parsedCategories.push({
-			type: "version-resolver",
-			"semver-increment": versionResolverDefault,
-			when: [],
-			exclusive: !1
-		});
-	}
-	for (let increment of [
-		"major",
-		"minor",
-		"patch"
-	]) {
-		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
-		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
-			type: "version-resolver",
-			"semver-increment": increment,
-			when: [{
-				labels,
-				"labels-mode": "any",
-				"exclude-labels": [],
-				"exclude-labels-mode": "any",
-				paths: [],
-				"paths-mode": "any"
-			}],
-			exclusive: !1
-		}));
-	}
-	for (let category of parsedCategories) for (let condition of category.when) {
-		for (let label of condition.labels) createLabelMatcher(label);
-		for (let label of condition["exclude-labels"]) createLabelMatcher(label);
-	}
-	return parsedCategories;
-}
 // packages/core/src/ports.ts
 var noopLogger = {
 	debug() {},
@@ -5793,4 +5793,4 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		throw error;
 	}
 }
-export { intersectionovbqhc0t5nbksAllows as $, setFailed as $t, union70lvwf156dqqyApply as A, computeDefaultValueMorph as At, getNextLinkUrl as B, setPrototypeOf as Bt, union1m1vc7z0yvd7npAllows as C, unfrozenMeta as Ct, union1k1fv9g0ordwelApply as D, Traversal as Dt, union1k1fv9g0ordwelAllows as E, ThrownIssues as Et, isAbortError as F, listedIssue as Ft, describeTarget as G, createPathMatcher as Gt, mergeSingularAndPlural as H, throwOnDefault as Ht, normalizeDelayMs as I, missingTextOf as It, trimTrailingSlashes as J, stringToRegex as Jt, stripBranchRefPrefix as K, createLabelMatcher as Kt, normalizeRetries as L, pipeApplied as Lt, union70lvwf156dqqyTransform as M, describePredicate as Mt, computeRetryDelayMs as N, failsVal as Nt, union1k1fv9g0ordwelTransform as O, addErrors as Ot, createAbortError as P, keepOwn as Pt, intersectionjwoce80uu70f1Allows as Q, info as Qt, parseRateLimitDelayMs as R, runtimeConfig as Rt, intersectionva77sf1b4nkweAllows as S, type as St, union1m1vc7z0yvd7npTransform as T, Issues as Tt, parseCategories as U, transformedInApply as Ut, noopLogger as V, silentCtx as Vt, ConfigLoadError as W, transformsValid as Wt, domainahiy0c0rn7cmrAllows as X, formatErrorMessage as Xt, create1qlp00v14uo0jp as Y, stringToStatelessRegex as Yt, applyConfigDefaults as Z, error as Zt, writeActionOutputs as _, failsKeyWith as _t, getGitHubAdapterOptions as a, hole1rmk9hu1qbyv9h as at, actionPositiveIntegerSchema as b, freeze as bt, getGitHubOctokit as c, checkDigest as ct, createGitHubOctokit as d, checkInput as dt, intersection5et56k08qt8isAllows as et, deriveEndpoints as f, contextualValidatorPrototype as ft, parseActionInputs as g, failsIn as gt, defineActionInputNames as h, failsBranches as ht, actionLogger as i, unionmzsp1a11bklzeAllows as it, union70lvwf156dqqyNode as j, copyOf as jt, union70lvwf156dqqyAllows as k, addMorphErrs as kt, getRepository as l, checkFacts as lt, context as m, failsAt as mt, ConfigError as n, held as nt, getGitHubClientCacheKey as o, lowercaseString as ot, fetchGitHubRepositoryConfig as p, describeShape as pt, stripTagRefPrefix as q, validateConfigLabelPatterns as qt, describeConfigTarget as r, create1vh395w0jelxgl as rt, getGitHubGraphql as s, applyNodeErrors as st, composeConfigGet as t, plainObject as tt, createGitHubGraphql as u, checkHeld as ut, actionBooleanSchema as v, failsListed as vt, union1m1vc7z0yvd7npApply as w, unreadErrors as wt, sharedActionInputDefinition as x, siteOf as xt, actionLatestSchema as y, failsWith as yt, waitWithAbort as z, setOwnValue as zt };
+export { intersectionovbqhc0t5nbksAllows as $, setFailed as $t, union70lvwf156dqqyApply as A, computeDefaultValueMorph as At, getNextLinkUrl as B, setPrototypeOf as Bt, union1m1vc7z0yvd7npAllows as C, unfrozenMeta as Ct, union1k1fv9g0ordwelApply as D, Traversal as Dt, union1k1fv9g0ordwelAllows as E, ThrownIssues as Et, isAbortError as F, listedIssue as Ft, describeTarget as G, createPathMatcher as Gt, ConfigLoadError as H, throwOnDefault as Ht, normalizeDelayMs as I, missingTextOf as It, trimTrailingSlashes as J, stringToRegex as Jt, stripBranchRefPrefix as K, createLabelMatcher as Kt, normalizeRetries as L, pipeApplied as Lt, union70lvwf156dqqyTransform as M, describePredicate as Mt, computeRetryDelayMs as N, failsVal as Nt, union1k1fv9g0ordwelTransform as O, addErrors as Ot, createAbortError as P, keepOwn as Pt, intersectionjwoce80uu70f1Allows as Q, info as Qt, parseRateLimitDelayMs as R, runtimeConfig as Rt, intersectionva77sf1b4nkweAllows as S, type as St, union1m1vc7z0yvd7npTransform as T, Issues as Tt, mergeSingularAndPlural as U, transformedInApply as Ut, noopLogger as V, silentCtx as Vt, parseCategories as W, transformsValid as Wt, domainahiy0c0rn7cmrAllows as X, formatErrorMessage as Xt, create1qlp00v14uo0jp as Y, stringToStatelessRegex as Yt, applyConfigDefaults as Z, error as Zt, writeActionOutputs as _, failsKeyWith as _t, getGitHubAdapterOptions as a, hole1rmk9hu1qbyv9h as at, actionPositiveIntegerSchema as b, freeze as bt, getGitHubOctokit as c, checkDigest as ct, createGitHubOctokit as d, checkInput as dt, intersection5et56k08qt8isAllows as et, deriveEndpoints as f, contextualValidatorPrototype as ft, parseActionInputs as g, failsIn as gt, defineActionInputNames as h, failsBranches as ht, actionLogger as i, unionmzsp1a11bklzeAllows as it, union70lvwf156dqqyNode as j, copyOf as jt, union70lvwf156dqqyAllows as k, addMorphErrs as kt, getRepository as l, checkFacts as lt, context as m, failsAt as mt, ConfigError as n, held as nt, getGitHubClientCacheKey as o, lowercaseString as ot, fetchGitHubRepositoryConfig as p, describeShape as pt, stripTagRefPrefix as q, validateConfigLabelPatterns as qt, describeConfigTarget as r, create1vh395w0jelxgl as rt, getGitHubGraphql as s, applyNodeErrors as st, composeConfigGet as t, plainObject as tt, createGitHubGraphql as u, checkHeld as ut, actionBooleanSchema as v, failsListed as vt, union1m1vc7z0yvd7npApply as w, unreadErrors as wt, sharedActionInputDefinition as x, siteOf as xt, actionLatestSchema as y, failsWith as yt, waitWithAbort as z, setOwnValue as zt };

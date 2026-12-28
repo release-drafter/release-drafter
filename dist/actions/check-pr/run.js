@@ -7,6 +7,33 @@ var create1u4lwxh08sz9pd = (allows, transform) => {
 }, excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), classifyPullRequestValidationCondition = (categoryType, condition) => {
 	let excludeLabels = condition["exclude-labels"] ?? [], hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || excludeLabels.length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0;
 	return hasPullRequestMetadata ? "evaluate" : excludesPullRequests(condition) ? "non-pull-request" : (categoryType === "pre-include" || categoryType === "pre-exclude") && hasChangeTypes && condition.paths.length === 0 ? "evaluate" : excludeLabels.length > 0 && condition.paths.length > 0 ? "ignored-path-gated-exclude" : hasChangeTypes && condition.paths.length === 0 ? "ignored-change-type-only" : "ignored-path-only";
+}, diagnosePullRequestValidationCondition = (categoryType, condition, pullRequest) => {
+	let disposition = classifyPullRequestValidationCondition(categoryType, condition);
+	if (disposition !== "evaluate") return { disposition };
+	let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
+	return !condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0 ? {
+		disposition: "evaluate",
+		changeTypeOnly: !0,
+		changeTypeMatches
+	} : {
+		disposition: "evaluate",
+		changeTypeOnly: !1,
+		hasChangeTypes,
+		changeTypeMatches,
+		titleMatches: matchesCategoryCondition({
+			...condition,
+			"change-types": void 0,
+			paths: [],
+			labels: [],
+			"exclude-labels": []
+		}, pullRequest),
+		labelsMatch: matchesCategoryCondition({
+			...condition,
+			"change-types": void 0,
+			paths: [],
+			conventional: void 0
+		}, pullRequest)
+	};
 }, projectPullRequestValidationCategories = (categories) => {
 	let preIncludeCategories = categories.filter((category) => category.type === "pre-include"), hasUnconditionalPreInclude = preIncludeCategories.some((category) => category.when.length === 0), hasEvaluablePrPreInclude = hasUnconditionalPreInclude, hasPathDependentPrPreInclude = !1;
 	if (!hasUnconditionalPreInclude) for (let category of preIncludeCategories) for (let condition of category.when) {
@@ -123,41 +150,18 @@ var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {
 		let name = "title" in category ? category.title : void 0;
 		info(`Category ${index + 1}${name ? ` (${JSON.stringify(name)})` : ""}, type ${category.type}: ${JSON.stringify(category.when)}`), category.when.length === 0 && info("Fallback category: cannot satisfy Check PR on its own."), category.when.forEach((condition, conditionIndex) => {
-			let disposition = classifyPullRequestValidationCondition(category.type, condition);
-			if (disposition === "ignored-path-only") {
-				info(`Condition ${conditionIndex + 1}: ignored (path-only).`);
+			let diagnosis = diagnosePullRequestValidationCondition(category.type, condition, pullRequest);
+			if (diagnosis.disposition !== "evaluate") {
+				let message = diagnosis.disposition === "ignored-path-only" ? "ignored (path-only)." : diagnosis.disposition === "ignored-path-gated-exclude" ? "ignored (path-gated without positive title or label predicates)." : diagnosis.disposition === "ignored-change-type-only" ? "ignored (change-type-only without title or label predicates)." : "change-type does not match pull requests.";
+				info(`Condition ${conditionIndex + 1}: ${message}`);
 				return;
 			}
-			if (disposition === "ignored-path-gated-exclude") {
-				info(`Condition ${conditionIndex + 1}: ignored (path-gated without positive title or label predicates).`);
+			if (diagnosis.changeTypeOnly) {
+				info(`Condition ${conditionIndex + 1}: change-type ${diagnosis.changeTypeMatches ? "matches" : "does not match"} pull requests.`);
 				return;
 			}
-			if (disposition === "ignored-change-type-only") {
-				info(`Condition ${conditionIndex + 1}: ignored (change-type-only without title or label predicates).`);
-				return;
-			}
-			if (disposition === "non-pull-request") {
-				info(`Condition ${conditionIndex + 1}: change-type does not match pull requests.`);
-				return;
-			}
-			let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
-			if (!condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0) {
-				info(`Condition ${conditionIndex + 1}: change-type ${changeTypeMatches ? "matches" : "does not match"} pull requests.`);
-				return;
-			}
-			let titleMatches = matchesCategoryCondition({
-				...condition,
-				"change-types": void 0,
-				paths: [],
-				labels: [],
-				"exclude-labels": []
-			}, pullRequest), labelsMatch = matchesCategoryCondition({
-				...condition,
-				"change-types": void 0,
-				paths: [],
-				conventional: void 0
-			}, pullRequest), changeTypeDetail = hasChangeTypes ? `change-type ${changeTypeMatches ? "matches" : "does not match"}, ` : "";
-			info(`Condition ${conditionIndex + 1}: ${changeTypeDetail}title ${titleMatches ? "matches" : "does not match"}, labels ${labelsMatch ? "match" : "do not match"}. Path predicates are ignored.`);
+			let changeTypeDetail = diagnosis.hasChangeTypes ? `change-type ${diagnosis.changeTypeMatches ? "matches" : "does not match"}, ` : "";
+			info(`Condition ${conditionIndex + 1}: ${changeTypeDetail}title ${diagnosis.titleMatches ? "matches" : "does not match"}, labels ${diagnosis.labelsMatch ? "match" : "do not match"}. Path predicates are ignored.`);
 		});
 	});
 };

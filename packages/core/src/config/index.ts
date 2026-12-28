@@ -30,8 +30,10 @@ export {
 export {
   ConfigLoadError,
   type ConfigTarget,
+  type LoadAndMergeConfigOptions,
   type LoadConfigChainOptions,
   type LoadConfigOptions,
+  loadAndMergeConfig,
   loadConfig,
   loadConfigChain,
   parseYaml,

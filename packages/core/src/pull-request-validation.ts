@@ -1,5 +1,6 @@
 import {
   evaluateCategories,
+  matchesCategoryCondition,
   type PullRequestLike,
 } from './category-matching.ts'
 import type { ParsedConfig } from './types.ts'
@@ -50,6 +51,87 @@ export const classifyPullRequestValidationCondition = (
     return 'ignored-change-type-only'
   }
   return 'ignored-path-only'
+}
+
+export type PullRequestValidationConditionDiagnosis =
+  | {
+      disposition: Exclude<
+        PullRequestValidationConditionDisposition,
+        'evaluate'
+      >
+    }
+  | {
+      disposition: 'evaluate'
+      changeTypeOnly: true
+      changeTypeMatches: boolean
+    }
+  | {
+      disposition: 'evaluate'
+      changeTypeOnly: false
+      hasChangeTypes: boolean
+      changeTypeMatches: boolean
+      titleMatches: boolean
+      labelsMatch: boolean
+    }
+
+/**
+ * Evaluates a single category condition for Check PR diagnostics, reporting
+ * why a condition was ignored or which predicates matched.
+ */
+export const diagnosePullRequestValidationCondition = (
+  categoryType: Category['type'],
+  condition: Condition,
+  pullRequest: PullRequestLike,
+): PullRequestValidationConditionDiagnosis => {
+  const disposition = classifyPullRequestValidationCondition(
+    categoryType,
+    condition,
+  )
+  if (disposition !== 'evaluate') return { disposition }
+
+  const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
+  const changeTypeMatches =
+    !hasChangeTypes || condition['change-types']!.includes('pull-request')
+  const excludeLabels = condition['exclude-labels'] ?? []
+  if (
+    !condition.conventional &&
+    condition.labels.length === 0 &&
+    excludeLabels.length === 0
+  ) {
+    return {
+      disposition: 'evaluate',
+      changeTypeOnly: true,
+      changeTypeMatches,
+    }
+  }
+
+  const titleMatches = matchesCategoryCondition(
+    {
+      ...condition,
+      'change-types': undefined,
+      paths: [],
+      labels: [],
+      'exclude-labels': [],
+    },
+    pullRequest,
+  )
+  const labelsMatch = matchesCategoryCondition(
+    {
+      ...condition,
+      'change-types': undefined,
+      paths: [],
+      conventional: undefined,
+    },
+    pullRequest,
+  )
+  return {
+    disposition: 'evaluate',
+    changeTypeOnly: false,
+    hasChangeTypes,
+    changeTypeMatches,
+    titleMatches,
+    labelsMatch,
+  }
 }
 
 /**

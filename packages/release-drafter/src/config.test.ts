@@ -1,6 +1,8 @@
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type * as CliTypes from '@release-drafter/cli'
+import type * as CoreTypes from '@release-drafter/core'
 import {
   afterEach,
   describe,
@@ -15,6 +17,7 @@ import {
   loadConfig,
   type RepositoryConfigReader,
 } from './index.ts'
+import type * as PublicTypes from './types.ts'
 
 const repository = {
   owner: 'acme',
@@ -210,5 +213,43 @@ categories:
       }),
     ).rejects.toThrow('Could not read local config')
     expect(adapter.getRepositoryConfig).not.toHaveBeenCalled()
+  })
+
+  it('keeps public facade contract types bidirectionally aligned with core and cli', () => {
+    expectTypeOf<PublicTypes.Logger>().toEqualTypeOf<CoreTypes.Logger>()
+    expectTypeOf<PublicTypes.Repository>().toEqualTypeOf<CoreTypes.Repository>()
+    expectTypeOf<PublicTypes.RepositoryConfigReader>().toEqualTypeOf<CoreTypes.RepositoryConfigReader>()
+    expectTypeOf<PublicTypes.ConfigOverrides>().toEqualTypeOf<CoreTypes.CommonConfig>()
+    expectTypeOf<CoreTypes.ConfigOverrides>().toEqualTypeOf<CoreTypes.CommonConfig>()
+    expectTypeOf<PublicTypes.ReleaseAuthor>().toEqualTypeOf<CoreTypes.ReleaseAuthor>()
+    expectTypeOf<PublicTypes.Issue>().toEqualTypeOf<CoreTypes.Issue>()
+    expectTypeOf<PublicTypes.PullRequest>().toEqualTypeOf<CoreTypes.PullRequest>()
+    expectTypeOf<PublicTypes.CommitAuthor>().toEqualTypeOf<CoreTypes.CommitAuthor>()
+    expectTypeOf<PublicTypes.Commit>().toEqualTypeOf<CoreTypes.Commit>()
+    expectTypeOf<PublicTypes.Change>().toEqualTypeOf<CoreTypes.Change>()
+    expectTypeOf<PublicTypes.Release>().toEqualTypeOf<CoreTypes.Release>()
+    expectTypeOf<PublicTypes.ChangeSet>().toEqualTypeOf<CoreTypes.ChangeSet>()
+    expectTypeOf<PublicTypes.ReleasePayload>().toEqualTypeOf<CoreTypes.ReleasePayload>()
+    expectTypeOf<PublicTypes.IssueFieldSelection>().toEqualTypeOf<CoreTypes.IssueFieldSelection>()
+    expectTypeOf<PublicTypes.FindChangesRequest>().toEqualTypeOf<CoreTypes.FindChangesRequest>()
+    expectTypeOf<PublicTypes.ListReleasesRequest>().toEqualTypeOf<CoreTypes.ListReleasesRequest>()
+    expectTypeOf<PublicTypes.GetReleaseByTagRequest>().toEqualTypeOf<CoreTypes.GetReleaseByTagRequest>()
+    expectTypeOf<PublicTypes.ResolveCommitishRequest>().toEqualTypeOf<CoreTypes.ResolveCommitishRequest>()
+    expectTypeOf<PublicTypes.CreateReleaseRequest>().toEqualTypeOf<CoreTypes.CreateReleaseRequest>()
+    expectTypeOf<PublicTypes.UpdateReleaseRequest>().toEqualTypeOf<CoreTypes.UpdateReleaseRequest>()
+    expectTypeOf<PublicTypes.UploadReleaseAssetsRequest>().toEqualTypeOf<CoreTypes.UploadReleaseAssetsRequest>()
+    expectTypeOf<PublicTypes.ForgeAdapter>().toEqualTypeOf<CoreTypes.ForgeAdapter>()
+    expectTypeOf<PublicTypes.ForgeName>().toEqualTypeOf<CliTypes.ForgeName>()
+    expectTypeOf<PublicTypes.RestForgeAdapterLimits>().toEqualTypeOf<CliTypes.RestAdapterLimits>()
+    expectTypeOf<PublicTypes.GitLabForgeAdapterLimits>().toEqualTypeOf<CliTypes.GitLabAdapterLimits>()
+    expectTypeOf<PublicTypes.ParsedChangeCondition>().toEqualTypeOf<CoreTypes.ParsedChangeCondition>()
+    expectTypeOf<PublicTypes.ParsedCategory>().toEqualTypeOf<CoreTypes.ParsedCategory>()
+    expectTypeOf<PublicTypes.ParsedReplacer>().toEqualTypeOf<CoreTypes.ParsedReplacer>()
+    expectTypeOf<PublicTypes.ParsedGroupChange>().toEqualTypeOf<CoreTypes.ParsedGroupChange>()
+    expectTypeOf<PublicTypes.DraftReleaseConfig>().toExtend<CoreTypes.ParsedConfig>()
+    expectTypeOf<CoreTypes.ParsedConfig>().toExtend<PublicTypes.DraftReleaseConfig>()
+    expectTypeOf<PublicTypes.ReleaseInput>().toEqualTypeOf<CoreTypes.ReleaseInput>()
+    expectTypeOf<PublicTypes.ReleasePlan>().toEqualTypeOf<CoreTypes.ReleasePlan>()
+    expectTypeOf<PublicTypes.DraftReleaseResult>().toEqualTypeOf<CoreTypes.DraftReleaseResult>()
   })
 })
