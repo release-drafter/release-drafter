@@ -1,12 +1,14 @@
 import { createLabelMatcher } from '../label-matcher.ts'
 import type { Logger } from '../ports.ts'
 import {
-  type CategoryConfig,
-  type ChangeConditionConfig,
   categorySchemaDefaults,
   changeConditionSchemaDefaults,
-  type RawConfig,
   versionResolverDefaults,
+} from './config-defaults.ts'
+import type {
+  CategoryConfig,
+  ChangeConditionConfig,
+  RawConfig,
 } from './config.schema.ts'
 
 type RawCategory = CategoryConfig

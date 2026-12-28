@@ -52,7 +52,7 @@ vi.mock(import('@actions/core'), async (iom) => {
 
 beforeEach(async () => {
   const { resetEnvProxyWarning } =
-    await import('#gh-actions/common/github-fetch.ts')
+    await import('#gh-actions/common/env-proxy.ts')
   resetEnvProxyWarning()
   for (const name of [
     'HTTP_PROXY',

@@ -6,18 +6,19 @@ export {
 } from './common-config.schema.ts'
 export {
   applyConfigDefaults,
-  type CategoryConfig,
-  type ChangeConditionConfig,
   type Config,
   categorySchemaDefaults,
-  changeConditionSchema,
   changeConditionSchemaDefaults,
-  configSchema,
   configSchemaDefaults,
   conventionalObjectDefaults,
-  type ExclusiveConfig,
-  type RawConfig,
   versionResolverDefaults,
+} from './config-defaults.ts'
+export {
+  type CategoryConfig,
+  type ChangeConditionConfig,
+  changeConditionSchema,
+  configSchema,
+  type RawConfig,
 } from './config.schema.ts'
 export {
   type ConfigFile,

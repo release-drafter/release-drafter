@@ -10,7 +10,7 @@ import {
   type SemVer,
   tryParse,
 } from 'verkit'
-import type { Config } from '../config/config.schema.ts'
+import type { Config } from '../config/config-defaults.ts'
 import type { Logger } from '../ports.ts'
 import type { Release } from '../types.ts'
 import { renderTemplate } from './render-template/index.ts'

@@ -2,17 +2,6 @@ import { type } from 'arktype'
 import { commonConfigDefinition } from './common-config.schema.ts'
 import { plainObject } from './plain-object.ts'
 
-export {
-  applyConfigDefaults,
-  type Config,
-  categorySchemaDefaults,
-  changeConditionSchemaDefaults,
-  configSchemaDefaults,
-  conventionalObjectDefaults,
-  type ExclusiveConfig,
-  versionResolverDefaults,
-} from './config-defaults.ts'
-
 const conventionalObjectSchema = plainObject.and(
   type({
     /** Shorthand for one `types` entry. */

@@ -1,4 +1,3 @@
-import type { CommonConfig } from './common-config.schema.ts'
 import type {
   CategoryConfig,
   ChangeConditionConfig,
@@ -284,17 +283,6 @@ export const applyConfigDefaults = (raw: RawConfig) => {
 /**
  * Full config params (from the config-file)
  *
- * For the config params exclusive to the config-file, see `ExclusiveConfig`
- *
  * For the config params that can be overwritten by the action's input, see `CommonConfig`
  */
 export type Config = ReturnType<typeof applyConfigDefaults>
-
-/**
- * Configs exclusive to the config-file
- *
- * For the full config params, see `Config`
- *
- * For the config params that can be overwritten by the action's input, see `CommonConfig`
- */
-export type ExclusiveConfig = Omit<Config, keyof CommonConfig>

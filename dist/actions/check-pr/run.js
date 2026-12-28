@@ -1,10 +1,8 @@
-import { $t as error, C as sharedActionInputDefinition, Ct as siteOf, Dt as Issues, Et as unreadErrors, Ft as failsVal, It as keepOwn, Nt as copyOf, Ot as ThrownIssues, Qt as formatErrorMessage, Rt as missingTextOf, Wt as throwOnDefault, _ as defineActionInputNames, dt as checkFacts, en as info, et as intersectionjwoce80uu70f1Allows, g as context, ht as describeShape, i as actionLogger, n as ConfigError, nt as intersection5et56k08qt8isAllows, pt as checkInput, tn as setFailed, ut as checkDigest, v as parseActionInputs, vt as failsIn, w as intersectionva77sf1b4nkweAllows, xt as failsWith, y as writeActionOutputs, yt as failsKeyWith } from "../../chunks/config.js";
-import { C as matchesCategoryCondition, g as evaluateCategories, n as mergeInputAndConfig, t as getReleaseDrafterConfig } from "../../chunks/get-release-drafter-config.js";
-// \0~arktype/create1u4lwxh08sz9pd-1py7g121k28i9p
-var create1u4lwxh08sz9pd = (allows, transform) => {
-	let validator = (data, pipedFromCtx, onFail) => allows(data) ? transform ? transform(data) : data : unreadErrors(allows, data, pipedFromCtx ? (errors) => pipedFromCtx.piped(errors) : onFail);
-	return validator.assert = (data, pipedFromCtx) => validator(data, pipedFromCtx, throwOnDefault), validator.allows = allows, validator;
-}, excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), classifyPullRequestValidationCondition = (categoryType, condition) => {
+import { At as copyOf, D as parseActionInputs, E as defineActionInputNames, Jt as error, M as sharedActionInputDefinition, Mt as failsVal, N as intersectionva77sf1b4nkweAllows, Nt as keepOwn, O as writeActionOutputs, Pt as missingTextOf, Q as intersectionjwoce80uu70f1Allows, T as context, Tt as ThrownIssues, Xt as setFailed, Yt as info, _t as failsKeyWith, a as actionLogger, bt as siteOf, dt as checkFacts, et as intersection5et56k08qt8isAllows, ft as checkInput, gt as failsIn, i as ConfigError, mt as describeShape, qt as formatErrorMessage, t as getReleaseDrafterConfig, ut as checkDigest, vt as failsWith, wt as Issues } from "../../chunks/get-release-drafter-config.js";
+import { m as evaluateCategories, t as mergeInputAndConfig, x as matchesCategoryCondition } from "../../chunks/merge-input-and-config.js";
+import { n as create1u4lwxh08sz9pd, t as intersectionaop45s176mvzrAllows } from "../../chunks/intersectionaop45s176mvzr.js";
+// packages/core/src/pull-request-validation.ts
+var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), classifyPullRequestValidationCondition = (categoryType, condition) => {
 	let excludeLabels = condition["exclude-labels"] ?? [], hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || excludeLabels.length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0;
 	return hasPullRequestMetadata ? "evaluate" : excludesPullRequests(condition) ? "non-pull-request" : (categoryType === "pre-include" || categoryType === "pre-exclude") && hasChangeTypes && condition.paths.length === 0 ? "evaluate" : excludeLabels.length > 0 && condition.paths.length > 0 ? "ignored-path-gated-exclude" : hasChangeTypes && condition.paths.length === 0 ? "ignored-change-type-only" : "ignored-path-only";
 }, diagnosePullRequestValidationCondition = (categoryType, condition, pullRequest) => {
@@ -84,7 +82,7 @@ var create1u4lwxh08sz9pd = (allows, transform) => {
 		case "unlabeled": return !0;
 	}
 	return !failsWith(ctx, data, "discriminant", "\"edited\", \"labeled\", \"opened\", \"ready_for_review\", \"reopened\", \"synchronize\" or \"unlabeled\"");
-}, intersectionaop45s176mvzrAllows = (data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersection5et56k08qt8isAllows, data, "ref", "a string") : !failsWith(ctx, data, "domain", "an object"), intersection104vf1d1hokt1qAllows = (data, ctx) => {
+}, intersection104vf1d1hokt1qAllows = (data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "an array");
 	for (let i = 0; i < data.length; i++) if (failsIn(ctx, union5r8vuo03b3os8Allows, data, i)) return !1;
 	return !0;

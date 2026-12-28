@@ -159,9 +159,7 @@ describe('configuration target validation', () => {
 
   it('does not use organization fallback for non-object transport failures', async () => {
     const getRepositoryConfig = vi
-      .fn<
-        import('./load-config.ts').RepositoryConfigReader['getRepositoryConfig']
-      >()
+      .fn<LoadConfigOptions['reader']['getRepositoryConfig']>()
       .mockRejectedValue('connection lost')
     await expect(
       loadConfig(options({ reader: { getRepositoryConfig } })),
@@ -227,9 +225,7 @@ describe('configuration parsing and inheritance', () => {
     'uses %s with an absent inherited list and warns about unused strategies',
     async (strategy) => {
       const getRepositoryConfig = vi
-        .fn<
-          import('./load-config.ts').RepositoryConfigReader['getRepositoryConfig']
-        >()
+        .fn<LoadConfigOptions['reader']['getRepositoryConfig']>()
         .mockResolvedValueOnce(
           JSON.stringify({
             template: 'child',
@@ -266,9 +262,7 @@ describe('configuration parsing and inheritance', () => {
     'rejects %s of scalar values',
     async (strategy) => {
       const getRepositoryConfig = vi
-        .fn<
-          import('./load-config.ts').RepositoryConfigReader['getRepositoryConfig']
-        >()
+        .fn<LoadConfigOptions['reader']['getRepositoryConfig']>()
         .mockResolvedValueOnce(
           JSON.stringify({
             template: 'child',

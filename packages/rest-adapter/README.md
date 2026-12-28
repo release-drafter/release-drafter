@@ -19,9 +19,9 @@ The package accepts an explicit profile and provides:
 
 Profiles define endpoint paths, authentication syntax, pagination fields,
 response fields, and capabilities. Shared code does not select behavior from a
-forge name. The package exports the profile factory that Gitea and Forgejo use.
-Each forge package configures the shared adapter factory and owns its profile
-instance. Separate instances prevent shared mutable state.
+forge name. The package exports the shared adapter factory along with the
+concrete `giteaProfile` / `GiteaAdapter` and `forgejoProfile` / `ForgejoAdapter`
+implementations. Separate adapter instances prevent shared mutable state.
 
 The profile controls the handling of fully qualified branch and tag refs. Gitea
 normalizes refs for versions that require short branch names or commit SHAs.

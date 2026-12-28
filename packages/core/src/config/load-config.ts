@@ -3,12 +3,12 @@ import { formatErrorMessage } from '../errors.ts'
 import type {
   Logger,
   RepositoryConfigFileReader,
-  RepositoryConfigReader as FullRepositoryConfigReader,
+  RepositoryConfigReader,
 } from '../ports.ts'
 import { trimTrailingSlashes } from '../refs.ts'
 import type { ParsedConfig, Repository } from '../types.ts'
 import type { CommonConfig } from './common-config.schema.ts'
-import type { Config } from './config.schema.ts'
+import type { Config } from './config-defaults.ts'
 import {
   isPathWithinBase,
   LocalConfigFileBoundaryError,
@@ -41,9 +41,6 @@ export {
 
 const SUPPORTED_EXTENSIONS = ['json', 'yml', 'yaml'] as const
 const MAX_EXTENDS_DEPTH = 33
-
-export type ConfigLogger = Logger
-export type RepositoryConfigReader = RepositoryConfigFileReader
 
 export interface LoadConfigChainOptions {
   /**
@@ -238,16 +235,14 @@ const loadSingleConfigFile = async (
     })
   } catch (error) {
     const detail = formatErrorMessage(error)
-    const safeError = new ConfigLoadError(
+    throw new ConfigLoadError(
       `Could not read repository config ${describeTarget(fetchedTarget)}.`,
       'read-repo',
       [fetchedTarget],
       undefined,
       detail,
-      { cause: error },
-    ) as ConfigLoadError & { configNotFound?: boolean }
-    safeError.configNotFound = isNotFoundError(error)
-    throw safeError
+      { cause: error, configNotFound: isNotFoundError(error) },
+    )
   }
   return {
     config: parseConfigDocument(contents, fetchedTarget),
@@ -268,10 +263,9 @@ const loadConfigFile = async (
     try {
       return await loadSingleConfigFile(candidate, options, parent)
     } catch (error) {
-      const configNotFound =
-        error instanceof Error &&
-        (error as Error & { configNotFound?: boolean }).configNotFound === true
-      if (!configNotFound) throw error
+      if (!(error instanceof ConfigLoadError && error.configNotFound)) {
+        throw error
+      }
       lastNotFound = error
     }
   }
@@ -326,10 +320,12 @@ export async function loadConfigChain(
   try {
     initial = await loadConfigFile(initialTarget, options)
   } catch (error) {
-    const configNotFound =
-      error instanceof Error &&
-      (error as Error & { configNotFound?: boolean }).configNotFound === true
-    if (!canUseOrgFallback || !configNotFound) throw error
+    if (
+      !canUseOrgFallback ||
+      !(error instanceof ConfigLoadError && error.configNotFound)
+    ) {
+      throw error
+    }
 
     const fallbackTarget: ConfigTarget = {
       ...initialTarget,
@@ -426,7 +422,7 @@ export async function loadConfig(options: LoadConfigOptions): Promise<Config> {
 }
 
 export interface LoadAndMergeConfigOptions {
-  adapter: FullRepositoryConfigReader
+  adapter: RepositoryConfigReader
   repository: Repository
   target: string
   ref?: string

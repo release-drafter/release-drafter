@@ -1,5 +1,5 @@
 import { type IncrementType, normalize } from 'verkit'
-import type { Config } from '../config/config.schema.ts'
+import type { Config } from '../config/config-defaults.ts'
 import type { Logger } from '../ports.ts'
 import type { Release, ReleaseInput } from '../types.ts'
 import { hasTemplateVariable } from './render-template/index.ts'

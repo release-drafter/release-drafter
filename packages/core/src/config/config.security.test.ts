@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import {
-  type ConfigLogger,
-  type LoadConfigOptions,
-  loadConfig,
-} from './load-config.ts'
+import type { Logger } from '../ports.ts'
+import { type LoadConfigOptions, loadConfig } from './load-config.ts'
 import { LocalConfigFileBoundaryError } from './local-config-file.ts'
 
 const repository = {
@@ -12,7 +9,7 @@ const repository = {
   serverUrl: 'https://github.com',
 }
 
-const logger = (): ConfigLogger => ({
+const logger = (): Logger => ({
   debug: vi.fn<(message: string) => void>(),
   info: vi.fn<(message: string) => void>(),
   warning: vi.fn<(message: string) => void>(),

@@ -1,5 +1,5 @@
-import { A as union1k1fv9g0ordwelTransform, At as addErrors, B as parseRateLimitDelayMs, Bt as runtimeConfig, C as sharedActionInputDefinition, Ct as siteOf, F as computeRetryDelayMs, Ft as failsVal, Gt as transformedInApply, H as getNextLinkUrl, Ht as setPrototypeOf, I as createAbortError, It as keepOwn, J as stripBranchRefPrefix, Kt as transformsValid, L as isAbortError, M as union70lvwf156dqqyApply, Mt as computeDefaultValueMorph, N as union70lvwf156dqqyNode, Nt as copyOf, O as union1k1fv9g0ordwelAllows, P as union70lvwf156dqqyTransform, Q as domainahiy0c0rn7cmrAllows, Qt as formatErrorMessage, R as normalizeDelayMs, Rt as missingTextOf, St as freeze, Tt as unfrozenMeta, U as noopLogger, V as waitWithAbort, Vt as setOwnValue, Wt as throwOnDefault, X as trimTrailingSlashes, Y as stripTagRefPrefix, Z as create1qlp00v14uo0jp, _ as defineActionInputNames, a as getGitHubAdapterOptions, b as actionBooleanSchema, c as getGitHubOctokit, ct as lowercaseString, d as createGitHubOctokit, dt as checkFacts, en as info, f as deriveEndpoints, g as context, h as getErrorStatus, ht as describeShape, i as actionLogger, j as union70lvwf156dqqyAllows, jt as addMorphErrs, k as union1k1fv9g0ordwelApply, kt as Traversal, l as getRepository, lt as applyNodeErrors, m as getErrorHeaders, mt as contextualValidatorPrototype, o as getGitHubClientCacheKey, p as fetchGitHubRepositoryConfig, pt as checkInput, tn as setFailed, u as createGitHubGraphql, ut as checkDigest, v as parseActionInputs, vt as failsIn, w as intersectionva77sf1b4nkweAllows, wt as type, x as actionLatestSchema, xt as failsWith, y as writeActionOutputs, z as normalizeRetries, zt as pipeApplied } from "../../chunks/config.js";
-import { A as changeUrl, B as isTimestampInWindow, D as changeForCategory, E as changeDate, F as pullRequestKey$1, I as pullRequestsForChange, L as splitCommitMessage, M as commitAuthors, N as comparePullRequestsByMergeOrder, O as changeReference, P as issueKey, R as compareOptionalTimestamps, S as isIncludedByPreCategories, T as semverIncrementPriority, V as parseTimestampMs, _ as evaluateChanges, a as COERCE, b as getVersionResolverCategories, c as PRERELEASE_LOOSE, d as formatFullVersion, f as parse, g as evaluateCategories, h as commonConfigDefinition, i as satisfies, j as commitAuthorKey, k as changeTitle, l as compareIdentifiers, m as tryParse$1, n as mergeInputAndConfig, o as COERCE_FULL, p as safeRegex, r as normalizeRange, s as PRERELEASE, t as getReleaseDrafterConfig, u as formatComparableVersion, v as filterChangesByPreCategories, w as needsPullRequestChangedFiles, x as highestSemverIncrement, y as getChangelogCategories, z as isEmptyTimestampWindow } from "../../chunks/get-release-drafter-config.js";
+import { A as actionLatestSchema, At as copyOf, B as union70lvwf156dqqyAllows, Bt as throwOnDefault, C as waitWithAbort, D as parseActionInputs, Dt as addErrors, E as defineActionInputNames, Et as Traversal, Ft as pipeApplied, H as union70lvwf156dqqyNode, Ht as transformsValid, It as runtimeConfig, J as stripTagRefPrefix, L as union1k1fv9g0ordwelAllows, Lt as setOwnValue, M as sharedActionInputDefinition, Mt as failsVal, N as intersectionva77sf1b4nkweAllows, Nt as keepOwn, O as writeActionOutputs, Ot as addMorphErrs, Pt as missingTextOf, R as union1k1fv9g0ordwelApply, Rt as setPrototypeOf, S as parseRateLimitDelayMs, St as unfrozenMeta, T as context, U as union70lvwf156dqqyTransform, V as union70lvwf156dqqyApply, Vt as transformedInApply, W as noopLogger, X as create1qlp00v14uo0jp, Xt as setFailed, Y as trimTrailingSlashes, Yt as info, Z as domainahiy0c0rn7cmrAllows, _ as computeRetryDelayMs, a as actionLogger, b as normalizeDelayMs, bt as siteOf, ct as lowercaseString, d as createGitHubGraphql, dt as checkFacts, f as createGitHubOctokit, ft as checkInput, g as getErrorStatus, gt as failsIn, h as getErrorHeaders, k as actionBooleanSchema, kt as computeDefaultValueMorph, lt as applyNodeErrors, m as fetchGitHubRepositoryConfig, mt as describeShape, nt as commonConfigDefinition, o as getCachedGitHubAdapter, p as deriveEndpoints, pt as contextualValidatorPrototype, q as stripBranchRefPrefix, qt as formatErrorMessage, s as getGitHubAdapterOptions, t as getReleaseDrafterConfig, u as getRepository, ut as checkDigest, v as createAbortError, vt as failsWith, w as getNextLinkUrl, x as normalizeRetries, xt as type, y as isAbortError, yt as freeze, z as union1k1fv9g0ordwelTransform } from "../../chunks/get-release-drafter-config.js";
+import { A as commitAuthors, C as semverIncrementPriority, D as changeTitle, E as changeReference, F as splitCommitMessage, I as compareOptionalTimestamps, L as isEmptyTimestampWindow, M as issueKey, N as pullRequestKey$1, O as changeUrl, P as pullRequestsForChange, R as isTimestampInWindow, S as needsPullRequestChangedFiles, T as changeForCategory, _ as getChangelogCategories, a as COERCE_FULL, b as isIncludedByPreCategories, c as compareIdentifiers, d as parse, f as safeRegex, g as filterChangesByPreCategories, h as evaluateChanges, i as COERCE, j as comparePullRequestsByMergeOrder, k as commitAuthorKey, l as formatComparableVersion, m as evaluateCategories, n as normalizeRange, o as PRERELEASE, p as tryParse$1, r as satisfies, s as PRERELEASE_LOOSE, t as mergeInputAndConfig, u as formatFullVersion, v as getVersionResolverCategories, w as changeDate, y as highestSemverIncrement, z as parseTimestampMs } from "../../chunks/merge-input-and-config.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { _ as PollCommitAssociationsDocument, a as wrapPullRequestResourceError, b as mapConcurrent, c as chunkItems, d as FindClosedIssuesDocument, f as FindPullRequestLinkedIssuesDocument, g as HydrateComparisonCommitsDocument, h as HydrateComparisonCommitsByIdsDocument, i as loadPullRequestConnection, l as recoverPartialGraphqlData, m as FindRecentMergedPullRequestsDocument, n as loadGitHubChangedFiles, o as GRAPHQL_NODE_LIMIT_BUDGET, p as FindPullRequestStackDocument, r as findErroredPullRequestNumbers, s as buildBatchedPullRequestQuery, t as findGitHubPullRequestChangedFiles, u as toPullRequestFieldVariables, v as ResolveCommitishDocument, y as ResolvePullRequestCommitishDocument } from "../../chunks/pull-request-files.js";
@@ -1228,133 +1228,6 @@ ${renderTemplate({
 		file,
 		sanitizeName
 	});
-}, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
-	400,
-	401,
-	403,
-	404,
-	410,
-	422,
-	451
-]), isRetryableUploadStatus = (status, headers) => status === void 0 || status < 400 ? !1 : status === 403 ? parseRateLimitDelayMs(headers, status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status), waitForRetry = async (delayMs, signal) => {
-	try {
-		return await waitWithAbort(delayMs, signal), !signal.aborted;
-	} catch {
-		return !1;
-	}
-}, retryAssetOperation = async (params) => {
-	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
-	for (let attempt = 0;; attempt += 1) try {
-		await operation(attempt);
-		return;
-	} catch (error) {
-		let retryInfo = isAbortError(error) ? void 0 : getRetryInfo(error);
-		if (!(retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
-		if (signal.aborted) return;
-		let delayMs = computeRetryDelayMs({
-			attempt,
-			retryAfterMs: parseRateLimitDelayMs(retryInfo.headers, retryInfo.status),
-			baseDelayMs: retryBaseDelayMs,
-			maxDelayMs: maxRetryDelayMs
-		});
-		if (logger.warning(`${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
-	}
-}, runConcurrentAssetUploads = async (params) => {
-	let { items, concurrency = 5, signal, worker } = params;
-	if (items.length === 0) return;
-	if (signal?.aborted) throw createAbortError(signal);
-	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
-		failed = !0, retryController.abort(signal?.reason);
-	};
-	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
-	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), runWorker = async () => {
-		for (; !failed && !retryController.signal.aborted;) {
-			let index = nextIndex;
-			if (index >= items.length) return;
-			nextIndex += 1;
-			try {
-				await worker(items[index], index, {
-					isFailed: () => failed || retryController.signal.aborted,
-					signal: retryController.signal
-				});
-			} catch (error) {
-				if (failed && retryController.signal.aborted && !signal?.aborted && (error === retryController.signal.reason || isAbortError(error))) return;
-				failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
-			}
-		}
-	};
-	try {
-		await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-	} finally {
-		signal?.removeEventListener("abort", onExternalAbort);
-	}
-	let firstErrorIndex = hasError.indexOf(!0);
-	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
-	if (signal?.aborted) throw createAbortError(signal);
-}, uploadSinglePhaseReleaseAssets = async (params) => {
-	let { assets, isNewRelease = !1, concurrency = 5, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, 3), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
-	if (entries.length === 0) return;
-	if (signal?.aborted) throw createAbortError(signal);
-	assertUniqueUploadAssetNames(entries, sanitizeName);
-	let existingAssetIds = new Map();
-	if (!isNewRelease) {
-		let existingAssets = await listAssets({ signal });
-		for (let asset of existingAssets) {
-			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
-			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
-		}
-	}
-	let collectMatchingIds = (name) => {
-		let matched = new Set();
-		for (let key of getMatchingKeys(name)) for (let id of existingAssetIds.get(key) ?? []) matched.add(id);
-		return [...matched];
-	}, deleteAssetsByName = async (name, retrySignal) => {
-		let targetNames = getMatchingKeys(name), currentAssets = await listAssets({
-			allowTotalChange: !0,
-			signal: retrySignal
-		});
-		for (let asset of currentAssets) {
-			if (retrySignal.aborted) return;
-			targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404(asset.id, retrySignal);
-		}
-	};
-	await runConcurrentAssetUploads({
-		items: entries,
-		concurrency,
-		signal,
-		worker: async ([name, file], _index, context) => {
-			let size = await getReadableFileSize(file);
-			if (context.isFailed()) return;
-			let matchingIds = collectMatchingIds(name);
-			if (matchingIds.length > 0) {
-				logger.info(`Replacing release asset ${name}...`);
-				for (let assetId of matchingIds) {
-					if (context.isFailed()) return;
-					await deleteAssetIgnoring404(assetId, context.signal);
-				}
-			}
-			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
-				description: `Uploading release asset ${name}`,
-				maxRetries,
-				retryBaseDelayMs,
-				signal: context.signal,
-				logger,
-				getRetryInfo,
-				operation: async () => {
-					let response = await uploadAsset({
-						name,
-						file,
-						size,
-						signal
-					});
-					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
-				},
-				onRetry: async () => {
-					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
-				}
-			}));
-		}
-	});
 }, getErrorCode = (error) => {
 	if (typeof error != "object" || !error) return;
 	let { code } = error;
@@ -1808,6 +1681,133 @@ ${renderTemplate({
 		baseRefName,
 		labels: extractLabelNames(params.labels)
 	};
+}, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
+	400,
+	401,
+	403,
+	404,
+	410,
+	422,
+	451
+]), isRetryableUploadStatus = (status, headers) => status === void 0 || status < 400 ? !1 : status === 403 ? parseRateLimitDelayMs(headers, status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status), waitForRetry = async (delayMs, signal) => {
+	try {
+		return await waitWithAbort(delayMs, signal), !signal.aborted;
+	} catch {
+		return !1;
+	}
+}, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
+	for (let attempt = 0;; attempt += 1) try {
+		await operation(attempt);
+		return;
+	} catch (error) {
+		let retryInfo = isAbortError(error) ? void 0 : getRetryInfo(error);
+		if (!(retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		if (signal.aborted) return;
+		let delayMs = computeRetryDelayMs({
+			attempt,
+			retryAfterMs: parseRateLimitDelayMs(retryInfo.headers, retryInfo.status),
+			baseDelayMs: retryBaseDelayMs,
+			maxDelayMs: maxRetryDelayMs
+		});
+		if (logger.warning(`${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
+	}
+}, runConcurrentAssetUploads = async (params) => {
+	let { items, concurrency = 5, signal, worker } = params;
+	if (items.length === 0) return;
+	if (signal?.aborted) throw createAbortError(signal);
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
+		failed = !0, retryController.abort(signal?.reason);
+	};
+	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
+	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), runWorker = async () => {
+		for (; !failed && !retryController.signal.aborted;) {
+			let index = nextIndex;
+			if (index >= items.length) return;
+			nextIndex += 1;
+			try {
+				await worker(items[index], index, {
+					isFailed: () => failed || retryController.signal.aborted,
+					signal: retryController.signal
+				});
+			} catch (error) {
+				if (failed && retryController.signal.aborted && !signal?.aborted && (error === retryController.signal.reason || isAbortError(error))) return;
+				failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
+			}
+		}
+	};
+	try {
+		await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+	} finally {
+		signal?.removeEventListener("abort", onExternalAbort);
+	}
+	let firstErrorIndex = hasError.indexOf(!0);
+	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
+	if (signal?.aborted) throw createAbortError(signal);
+}, uploadSinglePhaseReleaseAssets = async (params) => {
+	let { assets, isNewRelease = !1, concurrency = 5, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, 3), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
+	if (entries.length === 0) return;
+	if (signal?.aborted) throw createAbortError(signal);
+	assertUniqueUploadAssetNames(entries, sanitizeName);
+	let existingAssetIds = new Map();
+	if (!isNewRelease) {
+		let existingAssets = await listAssets({ signal });
+		for (let asset of existingAssets) {
+			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
+			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
+		}
+	}
+	let collectMatchingIds = (name) => {
+		let matched = new Set();
+		for (let key of getMatchingKeys(name)) for (let id of existingAssetIds.get(key) ?? []) matched.add(id);
+		return [...matched];
+	}, deleteAssetsByName = async (name, retrySignal) => {
+		let targetNames = getMatchingKeys(name), currentAssets = await listAssets({
+			allowTotalChange: !0,
+			signal: retrySignal
+		});
+		for (let asset of currentAssets) {
+			if (retrySignal.aborted) return;
+			targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404(asset.id, retrySignal);
+		}
+	};
+	await runConcurrentAssetUploads({
+		items: entries,
+		concurrency,
+		signal,
+		worker: async ([name, file], _index, context) => {
+			let size = await getReadableFileSize(file);
+			if (context.isFailed()) return;
+			let matchingIds = collectMatchingIds(name);
+			if (matchingIds.length > 0) {
+				logger.info(`Replacing release asset ${name}...`);
+				for (let assetId of matchingIds) {
+					if (context.isFailed()) return;
+					await deleteAssetIgnoring404(assetId, context.signal);
+				}
+			}
+			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
+				description: `Uploading release asset ${name}`,
+				maxRetries,
+				retryBaseDelayMs,
+				signal: context.signal,
+				logger,
+				getRetryInfo,
+				operation: async () => {
+					let response = await uploadAsset({
+						name,
+						file,
+						size,
+						signal
+					});
+					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
+				},
+				onRetry: async () => {
+					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
+				}
+			}));
+		}
+	});
 }, normalizeGraphAuthor = (author) => author && {
 	login: author.login,
 	url: author.url,
@@ -2545,7 +2545,7 @@ ${renderTemplate({
 		let endpoints = deriveEndpoints(options);
 		this.serverUrl = endpoints.serverUrl, this.apiUrl = endpoints.apiUrl, this.graphqlUrl = endpoints.graphqlUrl, this.logger = options.logger ?? noopLogger, this.changedFilesConcurrency = options.changedFilesConcurrency ?? DEFAULT_CONCURRENCY, this.contributorConcurrency = options.contributorConcurrency ?? DEFAULT_CONCURRENCY;
 		for (let [name, value] of [["changedFilesConcurrency", this.changedFilesConcurrency], ["contributorConcurrency", this.contributorConcurrency]]) if (!Number.isSafeInteger(value) || value <= 0) throw Error(`${name} must be a positive safe integer`);
-		this.octokit = createGitHubOctokit(options), this.graphql = createGitHubGraphql(this.octokit, this.graphqlUrl);
+		this.octokit = createGitHubOctokit(options), this.graphql = options.graphql ?? createGitHubGraphql(this.octokit, this.graphqlUrl);
 	}
 	async listReleases({ repository }) {
 		let releaseCount = 0;
@@ -3009,14 +3009,7 @@ ${renderTemplate({
 	"body",
 	"labels",
 	"pull_requests"
-], getConfig = async (configName, token) => getReleaseDrafterConfig(configName, context, token), defaultAdapter, getGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => {
-	if (octokit || factory !== createGitHubAdapter) return factory(getGitHubAdapterOptions(token, octokit));
-	let sharedOctokit = getGitHubOctokit(token), options = getGitHubAdapterOptions(token, sharedOctokit), key = getGitHubClientCacheKey(options);
-	return defaultAdapter?.key !== key && (defaultAdapter = {
-		key,
-		adapter: factory(options)
-	}), defaultAdapter.adapter;
-}, setActionOutput = ({ release, releasePayload, labels, pullRequests }) => {
+], getConfig = async (configName, token) => getReleaseDrafterConfig(configName, context, token), getGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => octokit || factory !== createGitHubAdapter ? factory(getGitHubAdapterOptions(token, octokit)) : getCachedGitHubAdapter(token, createGitHubAdapter), setActionOutput = ({ release, releasePayload, labels, pullRequests }) => {
 	info("Set action outputs...");
 	let outputName = release?.name ?? releasePayload.name, outputTagName = release?.tagName ?? releasePayload.tag;
 	writeActionOutputs(actionOutputNames, {

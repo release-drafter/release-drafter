@@ -64,15 +64,6 @@ export const fetchGitHubRepositoryConfig = async (
     )
   }
   if (typeof response.data === 'string') {
-    if (
-      contentType &&
-      !contentType.startsWith('application/vnd.github.v3.raw') &&
-      !contentType.startsWith('text/plain')
-    ) {
-      throw new Error(
-        `Fetched content has wrong content-type (${contentType}), expected a raw file. (target: ${target})`,
-      )
-    }
     return response.data
   }
   if ('type' in response.data && response.data.type !== 'file') {

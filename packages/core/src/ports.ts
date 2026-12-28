@@ -12,7 +12,7 @@ import type {
   ResolveCommitishRequest,
   UpdateReleaseRequest,
   UploadReleaseAssetsRequest,
-} from './types.ts'
+} from './contracts.ts'
 
 export type { Repository }
 

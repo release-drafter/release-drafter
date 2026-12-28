@@ -2,18 +2,20 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  isRetryableUploadStatus,
+  retryAssetOperation,
+  runConcurrentAssetUploads,
+  waitForRetry,
+} from './adapter/release-assets.ts'
 import type { Logger } from './ports.ts'
 import {
   assertUniqueUploadAssetNames,
   formatAssetCollisionError,
   getReadableFileSize,
-  isRetryableUploadStatus,
   parseFilePatterns,
   resolveReleaseAssets,
-  retryAssetOperation,
-  runConcurrentAssetUploads,
   sanitizeReleaseAssetName,
-  waitForRetry,
 } from './release-assets.ts'
 
 const createLogger = () =>

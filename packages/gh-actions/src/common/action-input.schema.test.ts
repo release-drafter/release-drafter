@@ -1,8 +1,9 @@
 import { TraversalError } from 'arktype'
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { actionInputSchema as autolabelerActionInputSchema } from '../autolabeler/action-input.schema.ts'
 import { actionInputSchema as checkPrActionInputSchema } from '../check-pr/action-input.schema.ts'
 import { actionInputSchema as drafterActionInputSchema } from '../drafter/action-input.schema.ts'
+import { resolveActionToken } from './shared-input.schema.ts'
 
 describe('action input schemas', () => {
   it('accepts boolean and case-insensitive boolean string values for dry-run and publish', () => {
@@ -140,6 +141,20 @@ describe('action input schemas', () => {
         }),
       ).toThrow(TraversalError)
     }
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('resolves explicit or ambient token without mutating process.env.GITHUB_TOKEN', () => {
+    vi.stubEnv('GITHUB_TOKEN', '')
+
+    expect(resolveActionToken({ token: 'explicit-token' })).toEqual({
+      token: 'explicit-token',
+    })
+    expect(process.env.GITHUB_TOKEN).toBe('')
+
+    vi.stubEnv('GITHUB_TOKEN', 'ambient-token')
+    expect(resolveActionToken({})).toEqual({ token: 'ambient-token' })
   })
 
   it('throws TraversalError with guidance when token is empty', () => {

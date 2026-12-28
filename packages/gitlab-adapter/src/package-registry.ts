@@ -1,4 +1,5 @@
-import { getReadableFileSize, retryAssetOperation } from '@release-drafter/core'
+import { getReadableFileSize } from '@release-drafter/core'
+import { retryAssetOperation } from '@release-drafter/core/adapter'
 import { type GitLabClient, GitLabHttpError } from './gitlab-client.ts'
 import type { GitLabPackage, GitLabPackageFile } from './types.ts'
 

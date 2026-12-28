@@ -1,20 +1,17 @@
-import {
-  defaultClientConditions,
-  defaultServerConditions,
-  defineConfig,
-} from 'vite-plus'
-
-const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
+import { defineConfig } from 'vite-plus'
+import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
 export default defineConfig({
   resolve: {
-    conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
+    conditions: [...workspaceSourceResolveConfig.resolve.conditions],
     tsconfigPaths: true,
   },
   environments: {
     ssr: {
       resolve: {
-        conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultServerConditions],
+        conditions: [
+          ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
+        ],
       },
     },
   },

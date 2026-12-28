@@ -35,6 +35,8 @@ if (
 
 const pct = total.statements.pct
 const branchPct = total.branches.pct
+// Match the CI workflow's 90% floor when reporting coverage summaries locally
+// (Vitest leaves thresholds unset by default so targeted test runs do not fail).
 const threshold = readCoverageThreshold('COVERAGE_THRESHOLD') ?? 90
 const branchThreshold = readCoverageThreshold('BRANCH_COVERAGE_THRESHOLD') ?? 90
 const meetsThreshold = pct >= threshold && branchPct >= branchThreshold
