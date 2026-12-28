@@ -175,17 +175,21 @@ npx release-drafter check-pr owner/repo 123
 
 The command loads configuration from the pull request's base branch. A
 condition that contains `conventional` validates the title. A condition that
-contains `label` or `labels` validates the current labels. If a condition
+contains `label`, `labels`, `exclude-label`, or `exclude-labels` validates the
+current labels (supporting exact names, `*` wildcards such as `ui/*`, and
+`/pattern/flags` regular expressions such as `/^area\//i`). If a condition
 contains both types of rule, the title and labels must match.
 
-The command does not evaluate `path` or `paths`. A condition that contains only
-path rules cannot pass validation. A matching `pre-exclude` category skips the
-pull request. A fallback category without a `when` condition does not make the
-pull request valid.
+The command does not evaluate `path` or `paths`. A condition that relies only on
+path rules (including path rules combined only with `exclude-label` or
+`exclude-labels`) cannot pass validation. A matching `pre-exclude` category
+skips the pull request. A fallback category without a `when` condition does not
+make the pull request valid.
 
 The command exits with `0` for valid or excluded pull requests and `1` for an
 invalid pull request. In JSON mode, it returns the pull request number, title,
-labels, status, validity, skip status, and number of selected categories.
+labels, status, validity, skip status, and (for non-skipped pull requests)
+`selected_category_count`.
 `labels` is a JSON array of unique, sorted labels matched by successful
 configuration conditions under Check PR's validation rules. Unrelated labels
 are omitted. For excluded PRs, it contains labels matched by pre-include and
@@ -218,13 +222,14 @@ The result contains these fields:
   Excluded changes and unrelated labels are omitted; empty results are `[]`
 - `pull_requests`: a JSON array of unique, ascending-sorted numbers of included
   merged pull requests (or merge request IIDs on GitLab) after `pre-include` and
-  `pre-exclude` filtering. Direct commits without pull request associations are
-  omitted; empty results are `[]`
+  `pre-exclude` filtering, including closing pull requests of included linked
+  issues. Standalone closed issues and direct commits without pull request
+  associations are omitted; empty results are `[]`
 - `resolved_version`, `major_version`, `minor_version`, `patch_version`, and
   `prerelease_version`: calculated version fields when available
 - `target_commitish`: the resolved release target
-- `draft`, `prerelease`, `latest`, and `dry_run`: resolved release and execution
-  booleans
+- `draft`, `prerelease`, and `dry_run`: resolved release and execution booleans
+- `latest`: resolved latest setting (`true`, `false`, or `'legacy'`)
 - `discussion_category_name`: GitHub Discussion category name, when publishing
   with `discussion-category-name` configured
 
@@ -412,9 +417,10 @@ empty array when no configured labels match.
 `DraftReleaseResult.pullRequests` contains the unique, ascending-sorted numbers
 of merged pull requests included in the release after `pre-include` and
 `pre-exclude` filtering, including in dry-run mode. It includes categorized,
-fallback, uncategorized, and grouped pull requests, omits excluded pull requests
-and direct commits without pull request associations, and is an empty array when
-no pull requests are included or no comparison base is available.
+fallback, uncategorized, grouped, and closing pull requests of included linked
+issues, omits excluded pull requests, standalone closed issues, and direct
+commits without pull request associations, and is an empty array when no pull
+requests are included or no comparison base is available.
 
 The v8 `DraftReleaseConfig` uses generic change templates. Set
 `include-commits: true` to include commits without pull request associations,

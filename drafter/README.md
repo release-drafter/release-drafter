@@ -9,3 +9,5 @@ steps:
   # This entrypoint is equivalent to the repository root.
   - uses: release-drafter/release-drafter/drafter@v8
 ```
+
+See the [root README](../README.md) for configuration, inputs, and outputs.
