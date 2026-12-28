@@ -126,7 +126,11 @@ export class GitLabClient {
   }
 
   budget(maximum = this.limits.maxRequestsPerOperation): RequestBudget {
-    return new RequestBudget(maximum, 'GitLab')
+    return new RequestBudget(maximum, 'GitLab', (limit, requests) =>
+      requests === 1
+        ? `GitLab request limit of ${limit} was exceeded for one operation`
+        : `GitLab request limit of ${limit} cannot satisfy ${requests} more requests for one operation`,
+    )
   }
 
   project(repository: Repository) {

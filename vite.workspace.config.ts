@@ -10,6 +10,53 @@ import {
 import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
 
 const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
+
+export const workspaceSourceResolveConfig = {
+  resolve: {
+    conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
+  },
+  environments: {
+    ssr: {
+      resolve: {
+        conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultServerConditions],
+      },
+    },
+  },
+} as const
+
+type ExportEntry = Record<string, unknown> | string | null
+
+const derivePackEntries = (
+  workspaceRoot: string,
+  manifest: {
+    exports?: Record<string, ExportEntry>
+    bin?: Record<string, string> | string
+  },
+): Record<string, string> => {
+  const entries: Record<string, string> = {}
+  for (const target of Object.values(manifest.exports ?? {})) {
+    if (!target || typeof target !== 'object') continue
+    const sourcePath = target[WORKSPACE_SOURCE_CONDITION]
+    if (typeof sourcePath !== 'string') continue
+    const entryName = sourcePath.replace(/^\.\/src\//, '').replace(/\.ts$/, '')
+    entries[entryName] = resolve(workspaceRoot, sourcePath)
+  }
+  const binTargets =
+    typeof manifest.bin === 'string'
+      ? [manifest.bin]
+      : Object.values(manifest.bin ?? {})
+  for (const binTarget of binTargets) {
+    const entryName = binTarget
+      .replace(/^(?:\.\/)?dist\//, '')
+      .replace(/\.js$/, '')
+    entries[entryName] = resolve(workspaceRoot, `src/${entryName}.ts`)
+  }
+  if (Object.keys(entries).length === 0) {
+    entries.index = resolve(workspaceRoot, 'src/index.ts')
+  }
+  return entries
+}
+
 export const createWorkspaceConfig = (workspaceRoot: string) => {
   const workspaceManifest = JSON.parse(
     readFileSync(resolve(workspaceRoot, 'package.json'), 'utf8'),
@@ -17,6 +64,8 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
     name?: unknown
     version?: unknown
     dependencies?: Record<string, unknown>
+    exports?: Record<string, ExportEntry>
+    bin?: Record<string, string> | string
   }
   const workspaceVersion = workspaceManifest.version
   if (typeof workspaceVersion !== 'string')
@@ -24,7 +73,6 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
   const packageName = workspaceManifest.name
   if (typeof packageName !== 'string')
     throw new Error('workspace package name is required')
-  const bundlesGitHubActions = packageName === '@release-drafter/gh-actions'
   const workspaceRuntimeDependencies = new Set(
     Object.keys(workspaceManifest.dependencies ?? {}),
   )
@@ -35,29 +83,7 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
   const declarationEntries =
     packageName === 'release-drafter' ? ['src/index.ts'] : undefined
 
-  const entries: Record<string, string> =
-    packageName === 'release-drafter'
-      ? {
-          index: resolve(workspaceRoot, 'src/index.ts'),
-          cli: resolve(workspaceRoot, 'src/cli.ts'),
-        }
-      : packageName === '@release-drafter/core'
-        ? {
-            index: resolve(workspaceRoot, 'src/index.ts'),
-            'adapter/index': resolve(workspaceRoot, 'src/adapter/index.ts'),
-          }
-        : bundlesGitHubActions
-          ? {
-              index: resolve(workspaceRoot, 'src/index.ts'),
-              'drafter/index': resolve(workspaceRoot, 'src/drafter/index.ts'),
-              'autolabeler/index': resolve(
-                workspaceRoot,
-                'src/autolabeler/index.ts',
-              ),
-              'check-pr/index': resolve(workspaceRoot, 'src/check-pr/index.ts'),
-              config: resolve(workspaceRoot, 'src/config.ts'),
-            }
-          : { index: resolve(workspaceRoot, 'src/index.ts') }
+  const entries = derivePackEntries(workspaceRoot, workspaceManifest)
 
   return {
     root: workspaceRoot,
@@ -148,12 +174,14 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
       },
     },
     resolve: {
-      conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
+      conditions: [...workspaceSourceResolveConfig.resolve.conditions],
     },
     environments: {
       ssr: {
         resolve: {
-          conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultServerConditions],
+          conditions: [
+            ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
+          ],
         },
       },
     },

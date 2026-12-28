@@ -12,8 +12,6 @@ import type {
   PullRequestValidationData,
 } from '../types.ts'
 
-export { isEmptyTimestampWindow, isTimestampInWindow }
-
 export const extractLabelNames = (
   labels:
     | ReadonlyArray<string | { name?: string | null } | null | undefined>

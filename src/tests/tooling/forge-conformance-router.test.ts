@@ -579,6 +579,7 @@ describe('forge conformance router', () => {
         ['src/tests/integration/forge-conformance/github.test.ts', false],
         ['src/tests/integration/forge-conformance/contract.ts', true],
         ['vite.config.ts', false],
+        ['vite.workspace.config.ts', true],
         ['vitest.gitlab.config.ts', true],
         ['.github/workflows/ci.yml', true],
         ['packages/gitlab-adapter/tsconfig.json', true],

@@ -5,12 +5,13 @@ import {
   createGitHubGraphql,
   createGitHubOctokit,
   deriveEndpoints,
+  type GitHubAdapter,
   type GitHubAdapterOptions,
   type GitHubOctokit,
 } from '@release-drafter/github-adapter'
 
 import { context } from './context.ts'
-import { warnIfEnvProxyDisabled } from './github-fetch.ts'
+import { warnIfEnvProxyDisabled } from './env-proxy.ts'
 
 export const actionLogger = {
   debug: core.debug,
@@ -28,6 +29,7 @@ export const getRepository = (): Repository => ({
 export const getGitHubAdapterOptions = (
   token: string,
   octokit?: GitHubOctokit,
+  graphql?: GitHubOctokit['graphql'],
 ): GitHubAdapterOptions => {
   if (!octokit) warnIfEnvProxyDisabled(process.env)
   return {
@@ -37,10 +39,11 @@ export const getGitHubAdapterOptions = (
     graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
     logger: actionLogger,
     octokit,
+    ...(graphql ? { graphql } : {}),
   }
 }
 
-export const getGitHubClientCacheKey = (
+const getGitHubClientCacheKey = (
   options: Pick<
     GitHubAdapterOptions,
     'token' | 'serverUrl' | 'apiUrl' | 'graphqlUrl'
@@ -55,6 +58,7 @@ let defaultClient:
       key: string
       octokit: GitHubOctokit
       graphql: GitHubOctokit['graphql']
+      adapter?: GitHubAdapter
     }
   | undefined
 
@@ -71,6 +75,17 @@ const getDefaultGitHubClient = (token: string) => {
     }
   }
   return defaultClient
+}
+
+export const getCachedGitHubAdapter = (
+  token: string,
+  create: (options: GitHubAdapterOptions) => GitHubAdapter,
+): GitHubAdapter => {
+  const client = getDefaultGitHubClient(token)
+  client.adapter ??= create(
+    getGitHubAdapterOptions(token, client.octokit, client.graphql),
+  )
+  return client.adapter
 }
 
 export const getGitHubOctokit = (

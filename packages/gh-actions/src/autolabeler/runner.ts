@@ -1,5 +1,4 @@
 import * as core from '@actions/core'
-import type { components } from '@octokit/openapi-webhooks-types'
 import { matchLabels } from '@release-drafter/autolabeler'
 import { formatErrorMessage } from '@release-drafter/core'
 import { findGitHubPullRequestChangedFiles } from '@release-drafter/github-adapter'
@@ -15,46 +14,28 @@ import {
 } from '../common/github.ts'
 import { actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames, actionOutputNames } from './action-metadata.ts'
+import {
+  type AutolabelerPullRequest,
+  parseAutolabelerPullRequestEvent,
+} from './event.ts'
 import { getConfig } from './get-config.ts'
 
-type PullRequestPayload = Pick<
-  components['schemas']['webhook-pull-request-opened'],
-  'number' | 'pull_request'
->
-
-type ResolvedPullRequest = {
-  number: number
-  branch: string
-  title: string
-  body: string | null
-}
-
-const resolvePullRequest = async (
+const fetchPullRequestByNumber = async (
   octokit: ReturnType<typeof getGitHubOctokit>,
-  explicitPrNumber: number | undefined,
-): Promise<ResolvedPullRequest> => {
-  if (explicitPrNumber !== undefined) {
-    const { data: pullRequest } = await octokit.request(
-      'GET /repos/{owner}/{repo}/pulls/{pull_number}',
-      {
-        ...context.repo,
-        pull_number: explicitPrNumber,
-      },
-    )
-    return {
-      number: explicitPrNumber,
-      branch: pullRequest.head.ref,
-      title: pullRequest.title,
-      body: pullRequest.body ?? null,
-    }
-  }
-
-  const payload = context.payload as PullRequestPayload
+  prNumber: number,
+): Promise<AutolabelerPullRequest> => {
+  const { data: pullRequest } = await octokit.request(
+    'GET /repos/{owner}/{repo}/pulls/{pull_number}',
+    {
+      ...context.repo,
+      pull_number: prNumber,
+    },
+  )
   return {
-    number: payload.number,
-    branch: payload.pull_request.head.ref,
-    title: payload.pull_request.title,
-    body: payload.pull_request.body,
+    number: prNumber,
+    branch: pullRequest.head.ref,
+    title: pullRequest.title,
+    body: pullRequest.body ?? null,
   }
 }
 
@@ -66,15 +47,10 @@ export async function run(): Promise<void> {
       `Running for event "${context.eventName || '[undefined]'}.${context.payload.action || '[undefined]'}"`,
     )
     const explicitPrNumber = input['pr-number']
-    if (
-      explicitPrNumber === undefined &&
-      context.eventName !== 'pull_request' &&
-      context.eventName !== 'pull_request_target'
-    ) {
-      throw new Error(
-        `Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`,
-      )
-    }
+    const eventPullRequest =
+      explicitPrNumber === undefined
+        ? parseAutolabelerPullRequestEvent(context.eventName, context.payload)
+        : undefined
 
     const configOptions =
       explicitPrNumber !== undefined && context.ref?.startsWith('refs/pull/')
@@ -86,7 +62,9 @@ export async function run(): Promise<void> {
       configOptions,
     )
     const octokit = getGitHubOctokit(input.token)
-    const pullRequest = await resolvePullRequest(octokit, explicitPrNumber)
+    const pullRequest =
+      eventPullRequest ??
+      (await fetchPullRequestByNumber(octokit, explicitPrNumber!))
     const needsFiles = config.autolabeler.some((rule) => rule.files.length > 0)
     const [filesResult, currentLabelsResult] = await Promise.allSettled([
       needsFiles

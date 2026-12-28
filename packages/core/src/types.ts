@@ -1,4 +1,4 @@
-import type { Config } from './config/config.schema.ts'
+import type { Config } from './config/config-defaults.ts'
 import type {
   LatestReleaseSetting,
   ParsedCategory,

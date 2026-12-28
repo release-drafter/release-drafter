@@ -1,5 +1,6 @@
-import { Bt as runtimeConfig, C as sharedActionInputDefinition, Ct as siteOf, D as union1m1vc7z0yvd7npTransform, E as union1m1vc7z0yvd7npApply, Ft as failsVal, G as mergeSingularAndPlural, Gt as transformedInApply, It as keepOwn, Kt as transformsValid, M as union70lvwf156dqqyApply, Nt as copyOf, P as union70lvwf156dqqyTransform, Pt as describePredicate, Qt as formatErrorMessage, Rt as missingTextOf, S as actionPositiveIntegerSchema, St as freeze, T as union1m1vc7z0yvd7npAllows, Ut as silentCtx, Vt as setOwnValue, Xt as stringToRegex, Z as create1qlp00v14uo0jp, _ as defineActionInputNames, at as create1vh395w0jelxgl, b as actionBooleanSchema, c as getGitHubOctokit, dt as checkFacts, en as info, g as context, gt as failsAt, ht as describeShape, i as actionLogger, it as held, j as union70lvwf156dqqyAllows, kt as Traversal, l as getRepository, lt as applyNodeErrors, nt as intersection5et56k08qt8isAllows, ot as unionmzsp1a11bklzeAllows, pt as checkInput, qt as createPathMatcher, rt as plainObject, s as getGitHubGraphql, st as hole1rmk9hu1qbyv9h, t as composeConfigGet, tn as setFailed, tt as intersectionovbqhc0t5nbksAllows, v as parseActionInputs, vt as failsIn, w as intersectionva77sf1b4nkweAllows, xt as failsWith, y as writeActionOutputs } from "../../chunks/config.js";
+import { $ as intersectionovbqhc0t5nbksAllows, At as copyOf, B as union70lvwf156dqqyAllows, D as parseActionInputs, E as defineActionInputNames, Et as Traversal, F as union1m1vc7z0yvd7npApply, G as mergeSingularAndPlural, Gt as stringToRegex, Ht as transformsValid, I as union1m1vc7z0yvd7npTransform, It as runtimeConfig, Lt as setOwnValue, M as sharedActionInputDefinition, Mt as failsVal, N as intersectionva77sf1b4nkweAllows, Nt as keepOwn, O as writeActionOutputs, P as union1m1vc7z0yvd7npAllows, Pt as missingTextOf, Q as intersectionjwoce80uu70f1Allows, T as context, Tt as ThrownIssues, U as union70lvwf156dqqyTransform, Ut as createPathMatcher, V as union70lvwf156dqqyApply, Vt as transformedInApply, X as create1qlp00v14uo0jp, Xt as setFailed, Yt as info, _t as failsKeyWith, a as actionLogger, at as create1vh395w0jelxgl, bt as siteOf, c as getGitHubGraphql, dt as checkFacts, et as intersection5et56k08qt8isAllows, ft as checkInput, gt as failsIn, ht as failsAt, it as held, j as actionPositiveIntegerSchema, jt as describePredicate, k as actionBooleanSchema, l as getGitHubOctokit, lt as applyNodeErrors, mt as describeShape, n as logFetchedConfigs, ot as unionmzsp1a11bklzeAllows, qt as formatErrorMessage, r as composeConfigGet, rt as plainObject, st as hole1rmk9hu1qbyv9h, u as getRepository, vt as failsWith, wt as Issues, yt as freeze, zt as silentCtx } from "../../chunks/get-release-drafter-config.js";
 import { t as findGitHubPullRequestChangedFiles } from "../../chunks/pull-request-files.js";
+import { n as create1u4lwxh08sz9pd, t as intersectionaop45s176mvzrAllows } from "../../chunks/intersectionaop45s176mvzr.js";
 // \0~arktype/intersectionqfrh040nqlhnm
 var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "a non-empty string") : !failsWith(ctx, data, "domain", "a non-empty string"), intersectionzelt4x1uc5mh0Allows = (data, ctx) => {
 	if (!Array.isArray(data)) return !failsWith(ctx, data, "proto", "a non-empty array of non-empty strings");
@@ -153,39 +154,35 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 	"config-name",
 	"dry-run",
 	"pr-number"
-]), actionOutputNames = ["number", "labels"], getConfig = async (configName, token, options) => {
+]), actionOutputNames = ["number", "labels"], unionlz1fvr0j9unknAllows = (data, ctx) => data === null || typeof data == "string" || !failsWith(ctx, data, "discriminant", "a string or null"), intersectionmbpie70k41r0vAllows = (data, ctx) => data instanceof Object || Object(data) === data ? (typeof data.title == "string" || !failsKeyWith(ctx, data, "title", "domain", "a string")) && (!("body" in data) || !failsIn(ctx, unionlz1fvr0j9unknAllows, data, "body")) && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "head", "an object") : !failsWith(ctx, data, "domain", "an object"), pullRequestEventSchema = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersectionmbpie70k41r0vAllows, data, "pull_request", "an object") : !failsWith(ctx, data, "domain", "an object")), parseAutolabelerPullRequestEvent = (eventName, payload) => {
+	if (eventName !== "pull_request" && eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${eventName}'`);
+	let result = pullRequestEventSchema(payload);
+	if (result instanceof Issues) throw Error(`Malformed pull request event: ${result.summary}`, { cause: new ThrownIssues(result) });
+	return {
+		number: result.number,
+		branch: result.pull_request.head.ref,
+		title: result.pull_request.title,
+		body: result.pull_request.body ?? null
+	};
+}, getConfig = async (configName, token, options) => {
 	let currentContext = options && "ref" in options ? {
 		repo: context.repo,
 		ref: options.ref
 	} : context, { config, contexts } = await composeConfigGet(configName, currentContext, token);
-	if (contexts.length > 1) info(`Config was fetched from ${contexts.length} different contexts.`);
-	else if (contexts.length === 1) {
-		let source = contexts[0];
-		info(`Config fetched ${source.scheme === "file" ? "locally" : `on remote "${source.repo.owner}/${source.repo.repo}${source.ref ? `@${source.ref}` : ""}"${source.ref ? "" : " on the default branch"}`}.`);
-	}
-	return parseConfig({
+	return logFetchedConfigs(contexts), parseConfig({
 		config: configSchema.assert(config),
 		logger: actionLogger
 	});
-}, resolvePullRequest = async (octokit, explicitPrNumber) => {
-	if (explicitPrNumber !== void 0) {
-		let { data: pullRequest } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
-			...context.repo,
-			pull_number: explicitPrNumber
-		});
-		return {
-			number: explicitPrNumber,
-			branch: pullRequest.head.ref,
-			title: pullRequest.title,
-			body: pullRequest.body ?? null
-		};
-	}
-	let payload = context.payload;
+}, fetchPullRequestByNumber = async (octokit, prNumber) => {
+	let { data: pullRequest } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+		...context.repo,
+		pull_number: prNumber
+	});
 	return {
-		number: payload.number,
-		branch: payload.pull_request.head.ref,
-		title: payload.pull_request.title,
-		body: payload.pull_request.body
+		number: prNumber,
+		branch: pullRequest.head.ref,
+		title: pullRequest.title,
+		body: pullRequest.body ?? null
 	};
 };
 // packages/gh-actions/src/autolabeler/run.ts
@@ -193,9 +190,7 @@ await async function() {
 	try {
 		let input = parseActionInputs(actionInputNames, actionInputSchema);
 		info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`);
-		let explicitPrNumber = input["pr-number"];
-		if (explicitPrNumber === void 0 && context.eventName !== "pull_request" && context.eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${context.eventName}'`);
-		let configOptions = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? { ref: void 0 } : void 0, config = await getConfig(input["config-name"], input.token, configOptions), octokit = getGitHubOctokit(input.token), pullRequest = await resolvePullRequest(octokit, explicitPrNumber), needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+		let explicitPrNumber = input["pr-number"], eventPullRequest = explicitPrNumber === void 0 ? parseAutolabelerPullRequestEvent(context.eventName, context.payload) : void 0, configOptions = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? { ref: void 0 } : void 0, config = await getConfig(input["config-name"], input.token, configOptions), octokit = getGitHubOctokit(input.token), pullRequest = eventPullRequest ?? await fetchPullRequestByNumber(octokit, explicitPrNumber), needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
 			repository: getRepository(),
 			number: pullRequest.number
 		}) : Promise.resolve([]), config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {

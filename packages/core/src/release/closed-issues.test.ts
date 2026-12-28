@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import {
-  compareIssuesStably,
-  isEmptyTimestampWindow,
-  isTimestampInWindow,
-} from '../adapter/records.ts'
+import { compareIssuesStably } from '../adapter/records.ts'
+import { isEmptyTimestampWindow, isTimestampInWindow } from '../timestamps.ts'
 import { evaluateChanges } from '../category-matching.ts'
 import {
   changeDate,

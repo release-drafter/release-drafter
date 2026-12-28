@@ -215,15 +215,6 @@ export const matchesCategoryCondition = (
   )
 }
 
-export const matchesCategory = (
-  category: ParsedCategory,
-  pullRequest: PullRequestLike,
-) =>
-  category.when.length === 0 ||
-  category.when.some((condition) =>
-    matchesCategoryCondition(condition, pullRequest),
-  )
-
 const matchCategoryConditions = (
   category: ParsedCategory,
   pullRequest: PullRequestLike,
@@ -426,14 +417,6 @@ export const isIncludedByPreCategories = (
   const { preIncludes, preExcludes } = partitionCategories(categories)
   return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included
 }
-
-export const filterPullRequestsByPreCategories = <Pr extends PullRequestLike>(
-  pullRequests: Pr[],
-  categories: ParsedConfig['categories'],
-) =>
-  pullRequests.filter((pullRequest) =>
-    isIncludedByPreCategories(pullRequest, categories),
-  )
 
 export const filterChangesByPreCategories = (
   changes: Change[],

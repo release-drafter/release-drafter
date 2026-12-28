@@ -9,18 +9,6 @@ import {
 import type { IfNoFilesFound } from './types.ts'
 
 export {
-  type ConcurrentUploadContext,
-  DEFAULT_UPLOAD_CONCURRENCY,
-  DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
-  DEFAULT_UPLOAD_RETRIES,
-  DEFAULT_UPLOAD_RETRY_BASE_MS,
-  isRetryableUploadStatus,
-  type RetryAssetOperationParams,
-  retryAssetOperation,
-  runConcurrentAssetUploads,
-  waitForRetry,
-} from './adapter/release-assets.ts'
-export {
   assertUniqueUploadAssetNames,
   formatAssetCollisionError,
   getReadableFileSize,

@@ -156,19 +156,34 @@ const autolabelerFilePath = resolve(
   'schema.json',
 )
 
-async function writeFormatted(filePath: string, content: unknown) {
+function formatJson(filePath: string, content: unknown): string {
   const raw = JSON.stringify(content, null, 2)
-  const formatted = execFileSync('vp', ['fmt', '--stdin-filepath', filePath], {
+  return execFileSync('vp', ['fmt', '--stdin-filepath', filePath], {
     input: raw,
     encoding: 'utf-8',
   })
-  await writeFile(filePath, formatted, { encoding: 'utf-8', flag: 'w' })
 }
 
 if (import.meta.url === pathToFileURL(resolve(process.argv[1] ?? '')).href) {
   const drafterSchema = generateDrafterJSONSchema()
   const autolabelerSchema = generateAutolabelerJSONSchema()
-  await writeFormatted(drafterFilePath, drafterSchema)
-  await writeFormatted(alternateDrafterFilePath, drafterSchema)
-  await writeFormatted(autolabelerFilePath, autolabelerSchema)
+  const formattedDrafterSchema = formatJson(drafterFilePath, drafterSchema)
+  const formattedAutolabelerSchema = formatJson(
+    autolabelerFilePath,
+    autolabelerSchema,
+  )
+  await Promise.all([
+    writeFile(drafterFilePath, formattedDrafterSchema, {
+      encoding: 'utf-8',
+      flag: 'w',
+    }),
+    writeFile(alternateDrafterFilePath, formattedDrafterSchema, {
+      encoding: 'utf-8',
+      flag: 'w',
+    }),
+    writeFile(autolabelerFilePath, formattedAutolabelerSchema, {
+      encoding: 'utf-8',
+      flag: 'w',
+    }),
+  ])
 }

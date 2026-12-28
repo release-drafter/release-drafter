@@ -109,7 +109,8 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       }
     }
     this.octokit = createGitHubOctokit(options)
-    this.graphql = createGitHubGraphql(this.octokit, this.graphqlUrl)
+    this.graphql =
+      options.graphql ?? createGitHubGraphql(this.octokit, this.graphqlUrl)
   }
 
   async listReleases({

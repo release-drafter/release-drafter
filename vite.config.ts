@@ -1,14 +1,10 @@
 import { builtinModules } from 'node:module'
 import { precompile } from '@ark/aot/unplugin'
-import {
-  defaultClientConditions,
-  defaultServerConditions,
-  defineConfig,
-} from 'vite-plus'
+import { defineConfig } from 'vite-plus'
 import { readCoverageThreshold } from './src/scripts/coverage-threshold.ts'
 import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
+import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
-const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
 const buildReport = process.env.RELEASE_DRAFTER_BUILD_REPORT === '1'
 const repositoryInputs = [
   '**/*',
@@ -190,7 +186,7 @@ export default defineConfig({
     thirdPartyNoticesPlugin({ fileName: 'THIRD_PARTY_NOTICES' }),
   ],
   resolve: {
-    conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions],
+    conditions: [...workspaceSourceResolveConfig.resolve.conditions],
     tsconfigPaths: true,
   },
   // GitHub Actions libraries read inputs and context from process.env at runtime.
@@ -202,7 +198,9 @@ export default defineConfig({
     },
     ssr: {
       resolve: {
-        conditions: [WORKSPACE_SOURCE_CONDITION, ...defaultServerConditions],
+        conditions: [
+          ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
+        ],
       },
     },
   },

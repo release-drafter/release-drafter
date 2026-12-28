@@ -25,7 +25,10 @@ import {
   actionOutputNames as drafterOutputNames,
 } from '#gh-actions/drafter/action-metadata.ts'
 import { actionManifests } from '#src/scripts/action-metadata-config.ts'
-import { collectWorkflowFailures } from '#src/scripts/guard-packages.ts'
+import {
+  collectPackageFailures,
+  collectWorkflowFailures,
+} from '#src/scripts/guard-packages.ts'
 import { syncWorkspaceVersions } from '#src/scripts/sync-workspace-versions.ts'
 import { publicPackageConfig } from '../../../packages/release-drafter/vite.config.ts'
 import repositoryConfig from '../../../vite.config.ts'
@@ -249,6 +252,7 @@ describe('workspace foundation', () => {
       const manifest = {
         version: '1.0.0',
         private: true,
+        engines: { node: '^24.16.0 || >=26.0.0' },
         devDependencies: {
           'vite-plus': '1.2.0',
           vitest: '5.0.1',
@@ -263,6 +267,7 @@ describe('workspace foundation', () => {
         name: 'example',
         version: '1.0.0',
         private: true,
+        engines: { node: '^24.16.0 || >=26.0.0' },
         devDependencies: { 'vite-plus': '1.2.0' },
       }
       const write = (path: string, contents: object) =>
@@ -333,6 +338,68 @@ describe('workspace foundation', () => {
       }
     },
   )
+
+  it('rejects workspace packages whose engines.node drifts across packages', () => {
+    const root = mkdtempSync(join(tmpdir(), 'engines-guard-'))
+    try {
+      for (const path of [
+        '.github/workflows',
+        'packages/alpha',
+        'packages/beta',
+        'node_modules/vite-plus',
+      ]) {
+        mkdirSync(join(root, path), { recursive: true })
+      }
+      const overrides = {
+        vite: 'npm:@voidzero-dev/vite-plus-core@8.2.1000',
+        vitest: '5.0.1',
+      }
+      writeFileSync(
+        join(root, 'package.json'),
+        JSON.stringify({
+          version: '1.0.0',
+          private: true,
+          engines: { node: '^24.16.0 || >=26.0.0' },
+          devDependencies: {
+            'vite-plus': '1.2.0',
+            vitest: '5.0.1',
+            '@vitest/coverage-v8': '5.0.1',
+          },
+          overrides,
+        }),
+      )
+      writeFileSync(
+        join(root, 'packages/alpha/package.json'),
+        JSON.stringify({
+          name: '@release-drafter/alpha',
+          version: '1.0.0',
+          private: true,
+          engines: { node: '>=24.16.0' },
+          devDependencies: { 'vite-plus': '1.2.0' },
+        }),
+      )
+      writeFileSync(
+        join(root, 'packages/beta/package.json'),
+        JSON.stringify({
+          name: '@release-drafter/beta',
+          version: '1.0.0',
+          private: true,
+          engines: { node: '>=24.0.0' },
+          devDependencies: { 'vite-plus': '1.2.0' },
+        }),
+      )
+      writeFileSync(
+        join(root, 'node_modules/vite-plus/package.json'),
+        JSON.stringify({ version: '1.2.0', dependencies: overrides }),
+      )
+
+      expect(collectPackageFailures(root)).toEqual([
+        '@release-drafter/beta engines.node >=24.0.0 must match workspace engines.node >=24.16.0',
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 
   it('rejects npm publication from .yaml workflows', () => {
     const fixtureRoot = mkdtempSync(

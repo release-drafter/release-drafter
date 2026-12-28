@@ -1,13 +1,13 @@
 import {
   assertUniqueUploadAssetNames,
   getReadableFileSize,
-  retryAssetOperation,
-  runConcurrentAssetUploads,
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
   normalizeDelayMs,
   normalizeRetries,
+  retryAssetOperation,
+  runConcurrentAssetUploads,
 } from '@release-drafter/core/adapter'
 import type { GitLabClient } from './gitlab-client.ts'
 import {

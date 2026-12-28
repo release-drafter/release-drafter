@@ -8,6 +8,7 @@ type PackageJson = {
   name?: string
   version?: string
   private?: boolean
+  engines?: { node?: string }
   publishConfig?: unknown
   devDependencies?: Record<string, string>
   overrides?: Record<string, string>
@@ -80,6 +81,8 @@ export function collectPackageFailures(rootDir = '.') {
   const failures: string[] = []
   if (!root.version) failures.push('root package must declare a version')
   if (root.private !== true) failures.push('root package must be private')
+  if (!root.engines?.node)
+    failures.push('root package must declare engines.node')
   // npm overrides can silently replace Vite+'s exact component dependencies.
   // Compare declarations with the installed release's dependency metadata.
   const require = createRequire(resolve(rootDir, 'package.json'))
@@ -117,6 +120,7 @@ export function collectPackageFailures(rootDir = '.') {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort()
+  let expectedWorkspaceNodeEngine: string | undefined
   for (const dir of packageDirs) {
     const manifest = JSON.parse(
       readFileSync(join(rootDir, 'packages', dir, 'package.json'), 'utf8'),
@@ -130,6 +134,15 @@ export function collectPackageFailures(rootDir = '.') {
       failures.push(
         `${manifest.name} version ${manifest.version ?? '<missing>'} must match root version ${root.version}`,
       )
+    if (!manifest.engines?.node) {
+      failures.push(`${manifest.name} must declare engines.node`)
+    } else if (expectedWorkspaceNodeEngine === undefined) {
+      expectedWorkspaceNodeEngine = manifest.engines.node
+    } else if (manifest.engines.node !== expectedWorkspaceNodeEngine) {
+      failures.push(
+        `${manifest.name} engines.node ${manifest.engines.node} must match workspace engines.node ${expectedWorkspaceNodeEngine}`,
+      )
+    }
     if (dir === 'release-drafter') {
       if (manifest.name !== 'release-drafter')
         failures.push('facade package must be unscoped release-drafter')

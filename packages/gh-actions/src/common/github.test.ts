@@ -10,7 +10,7 @@ import {
   getGitHubGraphql,
   getGitHubOctokit,
 } from './github.ts'
-import { resetEnvProxyWarning } from './github-fetch.ts'
+import { resetEnvProxyWarning } from './env-proxy.ts'
 
 describe('Action GitHub adapter composition', () => {
   beforeEach(() => {

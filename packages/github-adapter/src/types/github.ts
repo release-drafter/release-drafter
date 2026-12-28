@@ -10,6 +10,7 @@ export type GitHubAdapterOptions = {
   graphqlUrl?: string
   logger?: Logger
   octokit?: GitHubOctokit
+  graphql?: GitHubOctokit['graphql']
   fetch?: GitHubFetch
   requestAgent?: object
   requestRetries?: number

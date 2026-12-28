@@ -1,6 +1,9 @@
 import type { ActionInput as AutolabelerActionInput } from '#gh-actions/autolabeler/action-input.schema.ts'
+import type { actionOutputNames as autolabelerOutputNames } from '#gh-actions/autolabeler/action-metadata.ts'
 import type { ActionInput as CheckPrActionInput } from '#gh-actions/check-pr/action-input.schema.ts'
+import type { actionOutputNames as checkPrOutputNames } from '#gh-actions/check-pr/action-metadata.ts'
 import type { ActionInput as DrafterActionInput } from '#gh-actions/drafter/action-input.schema.ts'
+import type { actionOutputNames as drafterOutputNames } from '#gh-actions/drafter/action-metadata.ts'
 
 type ActionParameterMetadata = {
   description: string
@@ -8,33 +11,46 @@ type ActionParameterMetadata = {
   default?: string
 }
 
+type ActionOutputMetadata = {
+  description: string
+}
+
 type StringKeyOf<Value> = Extract<keyof Value, string>
-type ExactInputMetadata<
-  Input,
-  Metadata extends Record<string, ActionParameterMetadata>,
+type ExactRecord<
+  Key extends string,
+  Metadata extends Record<string, unknown>,
 > = Metadata &
-  Record<Exclude<StringKeyOf<Input>, keyof Metadata>, never> &
-  Record<Exclude<keyof Metadata, StringKeyOf<Input>>, never>
+  Record<Exclude<Key, keyof Metadata>, never> &
+  Record<Exclude<keyof Metadata, Key>, never>
 
 const defineActionInputs =
   <Input>() =>
   <const Metadata extends Record<string, ActionParameterMetadata>>(
-    metadata: ExactInputMetadata<Input, Metadata>,
+    metadata: ExactRecord<StringKeyOf<Input>, Metadata>,
   ): Metadata =>
     metadata
 
+const defineActionOutputs =
+  <Outputs extends readonly string[]>() =>
+  <const Metadata extends Record<string, ActionOutputMetadata>>(
+    metadata: ExactRecord<Outputs[number], Metadata>,
+  ): Metadata =>
+    metadata
+
+const configNameInput = (subject: string): ActionParameterMetadata => ({
+  description: `${subject} configuration target.\nA relative path starts in the repository's \`.github\` directory.\n`,
+  required: false,
+  default: 'release-drafter.yml',
+})
+
+const tokenInput = (purpose: string): ActionParameterMetadata => ({
+  description: `Access token for ${purpose}. Default: github.token.\n`,
+  default: `\${{ github.token }}`,
+})
+
 const drafterInputs = defineActionInputs<DrafterActionInput>()({
-  'config-name': {
-    description:
-      "Release Drafter configuration target.\nA relative path starts in the repository's `.github` directory.\n",
-    required: false,
-    default: 'release-drafter.yml',
-  },
-  token: {
-    description:
-      'Access token for GitHub API requests. Default: github.token.\n',
-    default: `\${{ github.token }}`,
-  },
+  'config-name': configNameInput('Release Drafter'),
+  token: tokenInput('GitHub API requests'),
   name: {
     description:
       'Release name. This value overrides `name-template` without affecting version resolution.\n',
@@ -130,7 +146,7 @@ const drafterInputs = defineActionInputs<DrafterActionInput>()({
   },
 })
 
-const drafterOutputs = {
+const drafterOutputs = defineActionOutputs<typeof drafterOutputNames>()({
   id: { description: 'The ID of the release that was created or updated.' },
   name: { description: 'The name of the release.' },
   tag_name: {
@@ -163,20 +179,11 @@ const drafterOutputs = {
   resolved_version: {
     description: 'The resolved version number.',
   },
-}
+})
 
 const autolabelerInputs = defineActionInputs<AutolabelerActionInput>()({
-  token: {
-    description:
-      'Access token for GitHub API requests. Default: github.token.\n',
-    default: `\${{ github.token }}`,
-  },
-  'config-name': {
-    description:
-      "Autolabeler configuration target.\nA relative path starts in the repository's `.github` directory.\n",
-    required: false,
-    default: 'release-drafter.yml',
-  },
+  token: tokenInput('GitHub API requests'),
+  'config-name': configNameInput('Autolabeler'),
   'dry-run': {
     description:
       'Prevents label updates. The action logs the labels that it would add.\n',
@@ -191,25 +198,25 @@ const autolabelerInputs = defineActionInputs<AutolabelerActionInput>()({
   },
 })
 
-const autolabelerOutputs = {
-  number: { description: 'The pull request number that was evaluated.' },
-  labels: {
-    description:
-      'A comma-separated list of labels matched by the configuration.',
+const autolabelerOutputs = defineActionOutputs<typeof autolabelerOutputNames>()(
+  {
+    number: { description: 'The pull request number that was evaluated.' },
+    labels: {
+      description:
+        'A comma-separated list of labels matched by the configuration.',
+    },
   },
-}
+)
 
 const checkPrInputs = defineActionInputs<CheckPrActionInput>()({
-  'config-name': {
+  'config-name': configNameInput('Release Drafter'),
+  token: tokenInput('configuration reads'),
+})
+
+const checkPrOutputs = defineActionOutputs<typeof checkPrOutputNames>()({
+  labels: {
     description:
-      "Release Drafter configuration target.\nA relative path starts in the repository's `.github` directory.\n",
-    required: false,
-    default: 'release-drafter.yml',
-  },
-  token: {
-    description:
-      'Access token for configuration reads. Default: github.token.\n',
-    default: `\${{ github.token }}`,
+      'A JSON array of unique, sorted PR labels matched by base-configuration conditions under Check PR validation rules, including prefilter matches for skipped PRs. Empty results are [].',
   },
 })
 
@@ -227,11 +234,6 @@ export const actionManifests = {
   checkPr: {
     paths: ['check-pr/action.yml'],
     inputs: checkPrInputs,
-    outputs: {
-      labels: {
-        description:
-          'A JSON array of unique, sorted PR labels matched by base-configuration conditions under Check PR validation rules, including prefilter matches for skipped PRs. Empty results are [].',
-      },
-    },
+    outputs: checkPrOutputs,
   },
 } as const

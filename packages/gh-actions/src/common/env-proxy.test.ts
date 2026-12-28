@@ -1,6 +1,6 @@
 import * as core from '@actions/core'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { resetEnvProxyWarning, warnIfEnvProxyDisabled } from './github-fetch.ts'
+import { resetEnvProxyWarning, warnIfEnvProxyDisabled } from './env-proxy.ts'
 
 describe('Action GitHub proxy warning', () => {
   beforeEach(() => {

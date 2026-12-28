@@ -4,8 +4,24 @@ import {
   ConfigLoadError,
   validateDrafterConfig,
 } from '@release-drafter/core'
-import { ConfigError, describeConfigTarget } from './config-error.ts'
+import {
+  ConfigError,
+  type ConfigTarget,
+  describeConfigTarget,
+} from './config-error.ts'
 import { composeConfigGet } from './index.ts'
+
+/** Log each resolved configuration source fetched for an action run. */
+export const logFetchedConfigs = (contexts: readonly ConfigTarget[]): void => {
+  for (const { filepath, ref, repo, scheme } of contexts) {
+    const remotePath = `${repo.owner}/${repo.repo}/${filepath}${ref ? `@${ref}` : ''}`
+    const location =
+      scheme === 'file'
+        ? `locally from "${filepath}"`
+        : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
+    core.info(`Config fetched ${location}.`)
+  }
+}
 
 /** Load and validate the standard Release Drafter configuration. */
 export const getReleaseDrafterConfig = async (
@@ -21,14 +37,7 @@ export const getReleaseDrafterConfig = async (
     currentContext,
     token,
   )
-  contexts.forEach(({ filepath, ref, repo, scheme }) => {
-    const remotePath = `${repo.owner}/${repo.repo}/${filepath}${ref ? `@${ref}` : ''}`
-    const location =
-      scheme === 'file'
-        ? `locally from "${filepath}"`
-        : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
-    core.info(`Config fetched ${location}.`)
-  })
+  logFetchedConfigs(contexts)
   try {
     return validateDrafterConfig(config)
   } catch (error) {

@@ -98,8 +98,8 @@ Library builds use `packages/*/tsconfig.build.json` to exclude test declarations
 Action builds, workspace package builds, source test runs, schema and Action
 metadata generation, and Knip checks use Vite Task caching. A cache hit restores
 generated outputs and replays the previous result.
-The public package caches its bundles and third-party notices in separate tasks,
-so a notice cache hit cannot overwrite a newly built bundle.
+The public package caches its bundles and `THIRD_PARTY_NOTICES` together as
+outputs of `release-drafter#build`.
 Source tests also restore coverage reports and fingerprint both coverage
 threshold environment variables. Run `vp run --no-cache ci` to execute all checks
 fresh, or `vp cache clean` to clear local task results.
@@ -197,8 +197,8 @@ Common commands:
   then tests their generated output and package consumers.
 - `vp run coverage` prints statement coverage and, in GitHub Actions, adds a
   coverage table to the job summary.
-- `vp run check:dependencies` uses Knip to find unused files, unused
-  dependencies, and unlisted dependencies. It does not report unused exports.
+- `vp run check:dependencies` uses Knip to find unused files, unused exports and
+  types, unused dependencies, and unlisted dependencies.
   It uses Knip's normal parser to avoid raw-transfer buffer allocation failures
   on memory-limited workers, including Mend Renovate.
 - `vp run check:dependencies:production` uses Knip strict mode to report

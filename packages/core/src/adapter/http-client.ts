@@ -25,6 +25,10 @@ export class RequestBudget {
   constructor(
     private readonly maximum: number,
     private readonly label = 'REST',
+    private readonly formatExceeded?: (
+      maximum: number,
+      requests: number,
+    ) => string,
   ) {}
 
   take() {
@@ -40,9 +44,8 @@ export class RequestBudget {
     }
     if (this.used + requests > this.maximum) {
       throw new Error(
-        requests === 1 && this.label === 'GitLab'
-          ? `GitLab request limit of ${this.maximum} was exceeded for one operation`
-          : `${this.label} request limit of ${this.maximum} cannot satisfy ${requests} more requests for one operation`,
+        this.formatExceeded?.(this.maximum, requests) ??
+          `${this.label} request limit of ${this.maximum} cannot satisfy ${requests} more requests for one operation`,
       )
     }
   }

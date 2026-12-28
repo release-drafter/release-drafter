@@ -31,6 +31,7 @@ export const FORGE_CONFORMANCE_PATHSPECS = [
   '.node-version',
   '.npmrc',
   ':(glob)tsconfig*.json',
+  'vite.workspace.config.ts',
   'vitest.forge.config.ts',
   'vitest.gitlab.config.ts',
   ':(glob)src/tests/integration/forge-conformance/**',

@@ -3,11 +3,8 @@ import type { Logger } from '../ports.ts'
 import { stringToRegex } from '../string-to-regex.ts'
 import type { ParsedConfig } from '../types.ts'
 import type { CommonConfig } from './common-config.schema.ts'
-import {
-  applyConfigDefaults,
-  type Config,
-  type RawConfig,
-} from './config.schema.ts'
+import { applyConfigDefaults, type Config } from './config-defaults.ts'
+import type { RawConfig } from './config.schema.ts'
 import { parseCategories } from './parse-categories.ts'
 import { parseGroupChanges } from './parse-group-changes.ts'
 
