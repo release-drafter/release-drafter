@@ -85,69 +85,63 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
   }
 
   try {
+    let version = ''
     const { instance: runningContainer } = await startForgeInstance(flavor, {
       timeoutMs: 180_000,
+      pollIntervalMs: 50,
       logPath: containerLogPath,
-      ready: async (started) =>
-        (
-          await fetch(`${started.serverUrl}/api/v1/version`, {
-            signal: AbortSignal.timeout(5_000),
-          })
-        ).ok,
+      ready: async (started) => {
+        const response = await fetch(`${started.serverUrl}/api/v1/version`, {
+          signal: AbortSignal.timeout(5_000),
+        })
+        if (!response.ok) return false
+        const payload = (await response.json()) as { version?: string }
+        if (!payload.version) return false
+        version = payload.version
+        return true
+      },
     })
     instance = runningContainer
+    if (!version.startsWith(forge.expectedVersion)) {
+      throw new Error(
+        `Expected ${flavor} ${forge.expectedVersion}, but the container reported ${version}`,
+      )
+    }
 
     const serverUrl = runningContainer.serverUrl
     const apiUrl = `${serverUrl}/api/v1`
 
-    const createUser = async (username: string, admin: boolean) => {
-      const command = [
-        forge.binary,
-        'admin user create',
-        `--username ${username}`,
-        `--password '${PASSWORD}'`,
-        `--email ${username}@example.com`,
-        '--must-change-password=false',
-        admin ? '--admin' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')
-      const result = await runningContainer.exec([
-        '/bin/sh',
-        '-c',
-        `su git -c "${command}"`,
-      ])
-      if (result.exitCode !== 0) {
-        throw new Error(`Could not create ${username}: ${result.output}`)
-      }
-    }
-
-    await createUser(OWNER, true)
-    await createUser(NEWCOMER, false)
-
-    const mintToken = async (username: string) => {
-      const response = await responseJson<{ sha1?: string; sha?: string }>(
-        await fetch(`${apiUrl}/users/${username}/tokens`, {
-          method: 'POST',
-          signal: AbortSignal.timeout(15_000),
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Basic ${Buffer.from(`${username}:${PASSWORD}`).toString('base64')}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            name: 'release-drafter-conformance',
-            scopes: ['all'],
-          }),
-        }),
+    // Create both users and mint their API tokens in one exec call to avoid
+    // repeated container exec overhead and Basic Auth password hashing.
+    const provisionResult = await runningContainer.exec([
+      'su-exec',
+      'git',
+      '/bin/sh',
+      '-e',
+      '-c',
+      [
+        `${forge.binary} admin user create --username ${OWNER} --password '${PASSWORD}' --email ${OWNER}@example.com --must-change-password=false --admin >/dev/null`,
+        `${forge.binary} admin user create --username ${NEWCOMER} --password '${PASSWORD}' --email ${NEWCOMER}@example.com --must-change-password=false >/dev/null`,
+        `${forge.binary} admin user generate-access-token --username ${OWNER} --token-name release-drafter-conformance --scopes all --raw`,
+        `${forge.binary} admin user generate-access-token --username ${NEWCOMER} --token-name release-drafter-conformance --scopes all --raw`,
+      ].join('\n'),
+    ])
+    if (provisionResult.exitCode !== 0) {
+      throw new Error(
+        `Could not provision ${flavor} users and tokens: ${provisionResult.output}`,
       )
-      const token = response.sha1 ?? response.sha
-      if (!token) throw new Error(`${flavor} returned a blank API token`)
-      return token
     }
-
-    const token = await mintToken(OWNER)
-    const newcomerToken = await mintToken(NEWCOMER)
+    const provisionedTokens = provisionResult.output
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    const token = provisionedTokens.at(-2)
+    const newcomerToken = provisionedTokens.at(-1)
+    if (!token || !newcomerToken) {
+      throw new Error(
+        `${flavor} returned blank API tokens: ${provisionResult.output}`,
+      )
+    }
     const client = { apiUrl, token }
     const newcomerClient = { apiUrl, token: newcomerToken }
     const api = <T>(path: string, body?: unknown, method = 'POST') =>
@@ -166,12 +160,12 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
       expectedFile: string,
     ) => {
       let lastFiles: Array<{ filename?: string }> = []
-      for (let attempt = 0; attempt < 120; attempt += 1) {
+      for (let attempt = 0; attempt < 600; attempt += 1) {
         lastFiles = await api<Array<{ filename?: string }>>(
           `${repoPath}/pulls/${pullNumber}/files`,
         )
         if (lastFiles.some(({ filename }) => filename === expectedFile)) return
-        await sleep(250)
+        await sleep(50)
       }
       const pull = await api<{
         merge_base?: string
@@ -185,7 +179,7 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
     }
 
     const merge = async (pullNumber: number) => {
-      for (let attempt = 0; attempt < 60; attempt += 1) {
+      for (let attempt = 0; attempt < 600; attempt += 1) {
         const response = await authenticatedFetch(
           client,
           `/repos/${OWNER}/${REPOSITORY}/pulls/${pullNumber}/merge`,
@@ -204,22 +198,9 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
             `Could not merge pull request #${pullNumber}: ${response.status} ${text}`,
           )
         }
-        await sleep(500)
+        await sleep(50)
       }
       throw new Error(`Pull request #${pullNumber} never became mergeable`)
-    }
-
-    const version = (
-      await responseJson<{ version: string }>(
-        await fetch(`${apiUrl}/version`, {
-          signal: AbortSignal.timeout(15_000),
-        }),
-      )
-    ).version
-    if (!version.startsWith(forge.expectedVersion)) {
-      throw new Error(
-        `Expected ${flavor} ${forge.expectedVersion}, but the container reported ${version}`,
-      )
     }
 
     await api('/user/repos', {
@@ -230,15 +211,23 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
     })
     const repoPath = `/repos/${OWNER}/${REPOSITORY}`
 
-    await api(`${repoPath}/branches`, {
-      new_branch_name: 'groundwork',
-      old_branch_name: 'main',
-    })
-    await api(`${repoPath}/contents/groundwork.txt`, {
-      branch: 'groundwork',
-      content: Buffer.from('groundwork').toString('base64'),
-      message: 'add groundwork',
-    })
+    const [, label] = await Promise.all([
+      api(
+        `${repoPath}/collaborators/${NEWCOMER}`,
+        { permission: 'write' },
+        'PUT',
+      ),
+      api<{ id: number }>(`${repoPath}/labels`, {
+        name: 'feature',
+        color: '00aabb',
+      }),
+      api(`${repoPath}/contents/groundwork.txt`, {
+        branch: 'main',
+        new_branch: 'groundwork',
+        content: Buffer.from('groundwork').toString('base64'),
+        message: 'add groundwork',
+      }),
+    ])
     const groundwork = await api<{ number: number }>(`${repoPath}/pulls`, {
       base: 'main',
       head: 'groundwork',
@@ -246,7 +235,7 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
     })
     await merge(groundwork.number)
 
-    await api(
+    const configFile = await api<{ commit?: { sha?: string } }>(
       `${repoPath}/contents/${encodeURIComponent('.github/release-drafter.yml')}`,
       {
         branch: 'main',
@@ -254,59 +243,53 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
         message: 'add release drafter config',
       },
     )
-    const baseline = await api<JsonObject>(`${repoPath}/releases`, {
-      tag_name: 'v1.0.0',
-      target_commitish: 'main',
-      name: 'Baseline',
-      body: 'Baseline release',
-      draft: false,
-      prerelease: false,
-    })
-    const baselineCommit = await api<{ sha: string }>(
-      `${repoPath}/git/commits/v1.0.0`,
-    )
+    const baselineCommitSha = configFile.commit?.sha
+    if (!baselineCommitSha) {
+      throw new Error(`${flavor} did not return a commit SHA for config file`)
+    }
 
-    await api(
-      `${repoPath}/collaborators/${NEWCOMER}`,
-      { permission: 'write' },
-      'PUT',
-    )
-    await newcomerApi(`${repoPath}/branches`, {
-      new_branch_name: 'feature',
-      old_branch_name: 'main',
-    })
-    await newcomerApi(`${repoPath}/contents/feature.txt`, {
-      branch: 'feature',
-      content: Buffer.from('conformance feature').toString('base64'),
-      message: 'add conformance feature',
-    })
-    const label = await api<{ id: number }>(`${repoPath}/labels`, {
-      name: 'feature',
-      color: '00aabb',
-    })
-    const openedPull = await newcomerApi<{ number: number }>(
-      `${repoPath}/pulls`,
-      {
-        base: 'main',
-        head: 'feature',
-        title: 'Add conformance feature',
-        body: 'Conformance pull request body',
-      },
-    )
-    await api(`${repoPath}/issues/${openedPull.number}/labels`, {
+    const [baseline] = await Promise.all([
+      api<JsonObject>(`${repoPath}/releases`, {
+        tag_name: 'v1.0.0',
+        target_commitish: 'main',
+        name: 'Baseline',
+        body: 'Baseline release',
+        draft: false,
+        prerelease: false,
+      }),
+      newcomerApi(`${repoPath}/contents/feature.txt`, {
+        branch: 'main',
+        new_branch: 'feature',
+        content: Buffer.from('conformance feature').toString('base64'),
+        message: 'add conformance feature',
+      }),
+    ])
+
+    const openedPull = await newcomerApi<{
+      number: number
+      head?: { sha?: string }
+    }>(`${repoPath}/pulls`, {
+      base: 'main',
+      head: 'feature',
+      title: 'Add conformance feature',
+      body: 'Conformance pull request body',
       labels: [label.id],
     })
-    const beforeMerge = await api<{
-      head: { sha: string }
-    }>(`${repoPath}/pulls/${openedPull.number}`)
+    const beforeMergeHeadSha = openedPull.head?.sha
+    if (!beforeMergeHeadSha) {
+      throw new Error(`${flavor} did not return head.sha for opened PR`)
+    }
+
     await waitForChangedFile(openedPull.number, 'feature.txt')
     await merge(openedPull.number)
-    await waitForChangedFile(openedPull.number, 'feature.txt')
-    const pull = await api<{
-      number: number
-      merge_commit_sha: string
-      html_url: string
-    }>(`${repoPath}/pulls/${openedPull.number}`)
+    const [, pull] = await Promise.all([
+      waitForChangedFile(openedPull.number, 'feature.txt'),
+      api<{
+        number: number
+        merge_commit_sha: string
+        html_url: string
+      }>(`${repoPath}/pulls/${openedPull.number}`),
+    ])
 
     const fixture: RestForgeFixture = {
       flavor,
@@ -330,15 +313,15 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
           commitish: 'refs/heads/main',
           expected: flavor === 'forgejo' ? 'refs/heads/main' : 'main',
         },
-        { commitish: baselineCommit.sha, expected: baselineCommit.sha },
+        { commitish: baselineCommitSha, expected: baselineCommitSha },
         {
           commitish: 'refs/tags/v1.0.0',
           expected:
-            flavor === 'forgejo' ? 'refs/tags/v1.0.0' : baselineCommit.sha,
+            flavor === 'forgejo' ? 'refs/tags/v1.0.0' : baselineCommitSha,
         },
         {
           commitish: `refs/pull/${pull.number}/head`,
-          expected: beforeMerge.head.sha,
+          expected: beforeMergeHeadSha,
         },
         {
           commitish: `refs/pull/${pull.number}/merge`,

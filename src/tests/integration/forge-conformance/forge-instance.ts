@@ -72,6 +72,9 @@ const start = async (forge: ConformanceForge): Promise<ForgeInstance> => {
   if (definition.cpus) {
     builder = builder.withResourcesQuota({ cpu: definition.cpus })
   }
+  if (definition.command) {
+    builder = builder.withCommand(definition.command)
+  }
   const container: StartedTestContainer = await builder.start()
   return {
     id: container.getId(),
@@ -158,7 +161,7 @@ const attach = async (
       if (Date.now() > deadline) {
         throw new Error(`The prestarted ${forge} container did not start`)
       }
-      await sleep(200)
+      await sleep(50)
     }
   }
   const { stdout: id } = await docker('inspect', '--format', '{{.Id}}', name)

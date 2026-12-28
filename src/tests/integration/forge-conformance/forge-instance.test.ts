@@ -3,6 +3,7 @@ import {
   buildGitLabReadyCommand,
   waitForGitLabReady,
 } from '../gitlab/gitlab-fixture.ts'
+import { dockerRunArguments, FORGE_CONTAINERS } from './containers.ts'
 import { type ForgeInstance, waitForForgeInstance } from './forge-instance.ts'
 
 const createFakeInstance = (
@@ -197,5 +198,34 @@ describe('GitLab in-container readiness wait', () => {
 
   it('clamps non-positive budgets in buildGitLabReadyCommand', () => {
     expect(buildGitLabReadyCommand(0)).toContain('+ 1))')
+  })
+})
+
+describe('dockerRunArguments', () => {
+  it.each([
+    ['gitea', 'GITEA'],
+    ['forgejo', 'FORGEJO'],
+  ] as const)(
+    'appends direct service command and tuned env vars for %s',
+    (forge, prefix) => {
+      const args = dockerRunArguments(forge)
+      const imageIndex = args.indexOf(FORGE_CONTAINERS[forge].image)
+      expect(imageIndex).toBeGreaterThan(-1)
+      expect(args.slice(imageIndex + 1)).toEqual([
+        'sh',
+        '-c',
+        'cd /etc/s6/gitea && exec ./run',
+      ])
+      expect(args).toContain(`${prefix}__server__DISABLE_SSH=true`)
+      expect(args).toContain(`${prefix}__queue__TYPE=immediate`)
+      expect(args).toContain(
+        `${prefix}__security__PASSWORD_HASH_ALGO=pbkdf2$1000$16`,
+      )
+    },
+  )
+
+  it('leaves the GitLab image command untouched', () => {
+    const args = dockerRunArguments('gitlab')
+    expect(args.at(-1)).toBe(FORGE_CONTAINERS.gitlab.image)
   })
 })

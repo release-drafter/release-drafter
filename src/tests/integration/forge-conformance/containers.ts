@@ -10,6 +10,7 @@ export type ConformanceForge = keyof typeof FORGE_IMAGES
 export type ContainerDefinition = {
   image: string
   port: number
+  command?: string[]
   environment: Record<string, string>
   tmpfs: Record<string, string>
   cpus?: number
@@ -21,6 +22,9 @@ const restForge = (
 ): ContainerDefinition => ({
   image,
   port: 3000,
+  // Run the forge service directly instead of s6-svscan so the container skips
+  // OpenSSH startup and SSH host key generation on every fresh boot.
+  command: ['sh', '-c', 'cd /etc/s6/gitea && exec ./run'],
   // Match GitHub's public-runner CPU shape during local verification.
   cpus: 4,
   // Keep repository data on overlay storage; only SQLite is safe on tmpfs.
@@ -32,7 +36,19 @@ const restForge = (
     [`${prefix}__database__DB_TYPE`]: 'sqlite3',
     [`${prefix}__database__PATH`]: '/var/lib/forge-test-db/gitea.db',
     [`${prefix}__security__INSTALL_LOCK`]: 'true',
+    // Disposable test container: use a low-cost hash so test user provisioning
+    // avoids Argon2 / high-iteration PBKDF2 overhead.
+    [`${prefix}__security__PASSWORD_HASH_ALGO`]: 'pbkdf2$1000$16',
     [`${prefix}__server__HTTP_PORT`]: '3000',
+    [`${prefix}__server__DISABLE_SSH`]: 'true',
+    [`${prefix}__cron__ENABLED`]: 'false',
+    [`${prefix}__actions__ENABLED`]: 'false',
+    [`${prefix}__packages__ENABLED`]: 'false',
+    [`${prefix}__mirror__ENABLED`]: 'false',
+    [`${prefix}__indexer__REPO_INDEXER_ENABLED`]: 'false',
+    // Run internal queues (including pr_patch_checker) inline so newly opened
+    // PRs become mergeable immediately without async 405 retry delays.
+    [`${prefix}__queue__TYPE`]: 'immediate',
     [`${prefix}__log__LEVEL`]: 'warn',
   },
 })
@@ -72,6 +88,7 @@ export const dockerRunArguments = (forge: ConformanceForge) => {
       `${name}=${value}`,
     ]),
     definition.image,
+    ...(definition.command ?? []),
   ]
 }
 
