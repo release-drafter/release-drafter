@@ -140,6 +140,7 @@ export const defineForgeAdapterConformance = ({
             expect.objectContaining({
               id: created.id,
               tagName: created.tagName,
+              body: fixture.createPayload.body,
             }),
           ]),
         )

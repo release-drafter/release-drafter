@@ -408,6 +408,43 @@ describe('GitLab response fallbacks', () => {
     ])
   })
 
+  it('maps GitLab release descriptions onto normalized release bodies', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      json([
+        {
+          tag_name: 'v1.1.0',
+          description:
+            'Manual note\n\n<!-- release-drafter:start -->\n* MR !1\n<!-- release-drafter:end -->',
+        },
+        { tag_name: 'v1.0.1', description: '' },
+        { tag_name: 'v1.0.0', description: null },
+      ]),
+    )
+    await expect(adapter(fetch).listReleases({ repository })).resolves.toEqual([
+      {
+        id: 'v1.1.0',
+        tagName: 'v1.1.0',
+        body: 'Manual note\n\n<!-- release-drafter:start -->\n* MR !1\n<!-- release-drafter:end -->',
+        draft: false,
+        prerelease: false,
+      },
+      {
+        id: 'v1.0.1',
+        tagName: 'v1.0.1',
+        body: '',
+        draft: false,
+        prerelease: false,
+      },
+      {
+        id: 'v1.0.0',
+        tagName: 'v1.0.0',
+        body: null,
+        draft: false,
+        prerelease: false,
+      },
+    ])
+  })
+
   it.each([{}, { default_branch: '  ' }])(
     'rejects absent or blank default branches: %j',
     async (response) => {

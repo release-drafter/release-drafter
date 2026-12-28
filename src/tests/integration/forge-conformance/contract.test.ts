@@ -28,6 +28,7 @@ const adapter: ForgeAdapter = {
       id: 'v2.0.0',
       tagName: 'v2.0.0',
       name: 'v2.0.0',
+      body: 'body',
       draft: false,
       prerelease: false,
     },

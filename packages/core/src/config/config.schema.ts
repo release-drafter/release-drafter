@@ -542,6 +542,10 @@ export const configSchema = plainObject.and(
      * Optional as it may be inherited via `_extends`.
      */
     'template?': 'string',
+    /**
+     * Preserve manual Markdown content written outside Release Drafter HTML comment markers (`<!-- release-drafter:start -->` and `<!-- release-drafter:end -->`) when updating an existing release.
+     */
+    'preserve-manual-content?': 'boolean',
     ...commonConfigDefinition,
   }),
 )
@@ -578,6 +582,7 @@ export const configSchemaDefaults = {
   'version-resolver': versionResolverDefaults,
   'category-template': '## $TITLE',
   template: '',
+  'preserve-manual-content': false,
 }
 
 const applyConditionDefaults = (
@@ -731,6 +736,9 @@ export const applyConfigDefaults = (raw: RawConfig) => {
     'category-template':
       raw['category-template'] ?? configSchemaDefaults['category-template'],
     template: raw.template ?? configSchemaDefaults.template,
+    'preserve-manual-content':
+      raw['preserve-manual-content'] ??
+      configSchemaDefaults['preserve-manual-content'],
   }
 }
 

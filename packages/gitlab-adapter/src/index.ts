@@ -170,6 +170,7 @@ const normalizeRelease = (release: GitLabRelease): Release => {
     id: release.tag_name,
     tagName: release.tag_name,
     ...(release.name !== undefined ? { name: release.name } : {}),
+    ...(release.description !== undefined ? { body: release.description } : {}),
     ...(release.commit?.id ? { targetCommitish: release.commit.id } : {}),
     ...(release.released_at || release.created_at
       ? { createdAt: release.released_at ?? release.created_at }

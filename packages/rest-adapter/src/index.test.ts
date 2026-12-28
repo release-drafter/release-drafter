@@ -462,6 +462,33 @@ describe('REST response fallbacks', () => {
     ])
   })
 
+  it('preserves release body values on normalized REST releases', async () => {
+    const fetch = routeFetch(() =>
+      json([
+        {
+          id: 1,
+          tag_name: 'v1.1.0',
+          draft: true,
+          body: 'Manual note\n\n<!-- release-drafter:start -->\n* PR #1\n<!-- release-drafter:end -->',
+        },
+        { id: 2, tag_name: 'v1.0.1', body: '' },
+        { id: 3, tag_name: 'v1.0.0', body: null },
+      ]),
+    )
+    await expect(
+      createAdapter(fetch).listReleases({ repository }),
+    ).resolves.toEqual([
+      {
+        id: 1,
+        tagName: 'v1.1.0',
+        draft: true,
+        body: 'Manual note\n\n<!-- release-drafter:start -->\n* PR #1\n<!-- release-drafter:end -->',
+      },
+      { id: 2, tagName: 'v1.0.1', body: '' },
+      { id: 3, tagName: 'v1.0.0', body: null },
+    ])
+  })
+
   it.each([{ tag_name: 'v1' }, { id: 1 }])(
     'rejects malformed releases: %j',
     async (release) => {

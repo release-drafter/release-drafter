@@ -5,6 +5,7 @@ export const normalizeRelease = (release: {
   id: string | number
   tag_name: string
   name?: string | null
+  body?: string | null
   target_commitish?: string
   created_at?: string
   draft?: boolean
@@ -15,6 +16,7 @@ export const normalizeRelease = (release: {
   id: release.id,
   tagName: release.tag_name,
   name: release.name,
+  ...(release.body !== undefined ? { body: release.body } : {}),
   targetCommitish: release.target_commitish,
   createdAt: release.created_at,
   draft: release.draft,

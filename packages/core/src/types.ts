@@ -64,6 +64,7 @@ export type Release = {
   id: string | number
   tagName: string
   name?: string | null
+  body?: string | null
   targetCommitish?: string
   createdAt?: string
   draft?: boolean
@@ -249,6 +250,7 @@ export type ParsedConfig = Omit<
   | 'group-changes'
   | 'change-authors-exclude-bots'
   | 'change-authors-exclude-merge-commits'
+  | 'preserve-manual-content'
 > & {
   commitish: string
   latest: LatestReleaseSetting
@@ -258,6 +260,7 @@ export type ParsedConfig = Omit<
   'group-changes'?: ParsedGroupChange[]
   'change-authors-exclude-bots'?: boolean
   'change-authors-exclude-merge-commits'?: boolean
+  'preserve-manual-content'?: boolean
 }
 
 export type ReleaseInput = {

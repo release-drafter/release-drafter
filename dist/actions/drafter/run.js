@@ -813,7 +813,33 @@ var searchCache = new WeakMap(), MAX_REPLACE_PATTERN_CACHE_SIZE = 256, replacePa
 		$RESOLVED_VERSION_PATCH: resolved.patch,
 		$RESOLVED_VERSION_PRERELEASE: resolved.prerelease
 	};
-}, lastReleaseNotFoundTemplate = "> [!WARNING]\n> Release Drafter could not find a previous **published release** for `$OWNER/$REPOSITORY`. This draft was created **without a comparison baseline**.\n\n> [!IMPORTANT]\n> Treat this draft as a manual starting point.\n> Review the proposed version, tag, and notes before publishing.\n\nIf you did not expect this to happen, [open an issue](https://github.com/release-drafter/release-drafter/issues/new?template=previous-published-release-not-found.yml).\n", renderVersionedTemplate = (params) => {
+}, lastReleaseNotFoundTemplate = "> [!WARNING]\n> Release Drafter could not find a previous **published release** for `$OWNER/$REPOSITORY`. This draft was created **without a comparison baseline**.\n\n> [!IMPORTANT]\n> Treat this draft as a manual starting point.\n> Review the proposed version, tag, and notes before publishing.\n\nIf you did not expect this to happen, [open an issue](https://github.com/release-drafter/release-drafter/issues/new?template=previous-published-release-not-found.yml).\n", MANUAL_CONTENT_START_MARKER = "<!-- release-drafter:start -->", MANUAL_CONTENT_END_MARKER = "<!-- release-drafter:end -->", findMarkerIndices = (text, marker) => {
+	let indices = [], fromIndex = 0;
+	for (; fromIndex <= text.length;) {
+		let index = text.indexOf(marker, fromIndex);
+		if (index === -1) break;
+		indices.push(index), fromIndex = index + marker.length;
+	}
+	return indices;
+}, stripManualContentMarkers = (text) => {
+	let sanitized = text;
+	for (; sanitized.includes("<!-- release-drafter:start -->") || sanitized.includes("<!-- release-drafter:end -->");) sanitized = sanitized.replaceAll(MANUAL_CONTENT_START_MARKER, "").replaceAll(MANUAL_CONTENT_END_MARKER, "");
+	return sanitized;
+}, wrapGeneratedBody = (body) => body.length === 0 ? `${MANUAL_CONTENT_START_MARKER}
+${MANUAL_CONTENT_END_MARKER}` : `${MANUAL_CONTENT_START_MARKER}
+${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeManualContent = (params) => {
+	let { generatedBody, existingBody, logger } = params, sanitizedGeneratedBody = stripManualContentMarkers(generatedBody);
+	sanitizedGeneratedBody !== generatedBody && logger.warning("Removed preserve-manual-content marker from generated release body to prevent marker injection.");
+	let wrapped = wrapGeneratedBody(sanitizedGeneratedBody);
+	if (existingBody == null || existingBody.trim().length === 0) return wrapped;
+	let startIndices = findMarkerIndices(existingBody, MANUAL_CONTENT_START_MARKER), endIndices = findMarkerIndices(existingBody, MANUAL_CONTENT_END_MARKER);
+	if (startIndices.length === 0 && endIndices.length === 0) return logger.info(`Existing release body does not contain preserve-manual-content markers (${MANUAL_CONTENT_START_MARKER} and ${MANUAL_CONTENT_END_MARKER}). Adding markers now so manual content outside them will be preserved on subsequent runs.`), wrapped;
+	if (startIndices.length === 1 && endIndices.length === 1) {
+		let startIndex = startIndices[0], endIndex = endIndices[0];
+		return startIndex < endIndex ? `${existingBody.slice(0, startIndex)}${wrapped}${existingBody.slice(endIndex + 28)}` : (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" before "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
+	}
+	return startIndices.length === 1 && endIndices.length === 0 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_START_MARKER}" without a matching "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : startIndices.length === 0 && endIndices.length === 1 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" without a matching "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : (logger.warning(`Existing release body contains multiple preserve-manual-content markers (${startIndices.length} start, ${endIndices.length} end). Expected a single "${MANUAL_CONTENT_START_MARKER}" followed by "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
+}, renderVersionedTemplate = (params) => {
 	let { input, fallbackTemplate, versionInfo } = params;
 	return input === void 0 ? versionInfo ? renderTemplate({
 		template: fallbackTemplate || "",
@@ -967,13 +993,20 @@ ${renderTemplate({
 		versionInfo,
 		logger
 	});
-	body = renderTemplate({
+	if (body = renderTemplate({
 		template: body,
 		object: {
 			...versionInfo,
 			$RESOLVED_TAG: tag
 		}
-	});
+	}), config["preserve-manual-content"]) {
+		let existingBody = params.existingBody === void 0 ? params.resolveExistingBody?.(tag) : params.existingBody;
+		body = mergeManualContent({
+			generatedBody: body,
+			existingBody,
+			logger
+		});
+	}
 	let draft = !input.publish, configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, discussionCategoryName = draft ? void 0 : configuredDiscussionCategoryName;
 	configuredDiscussionCategoryName && draft && !params.suppressDraftDiscussionCategoryNotice && logger.info(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`);
 	let releasePayload = {
@@ -1326,7 +1359,7 @@ ${renderTemplate({
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
 	}
-	let { releasePayload, labels, pullRequests: includedPullRequests } = await buildReleasePayloadWithMetadata({
+	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { releasePayload, labels, pullRequests: includedPullRequests } = await buildReleasePayloadWithMetadata({
 		adapter,
 		commits,
 		config,
@@ -1337,10 +1370,11 @@ ${renderTemplate({
 		newCommitContributors,
 		pullRequests,
 		repository,
+		resolveExistingBody: (tag) => resolveTargetRelease(tag)?.body,
 		targetCommitish,
 		suppressDraftDiscussionCategoryNotice: publishAfterUpload
 	}), plan = buildReleasePlan({
-		draftRelease: adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === releasePayload.tag),
+		draftRelease: resolveTargetRelease(releasePayload.tag),
 		input: draftInput,
 		releasePayload
 	}), release = await executeReleasePlan({
@@ -1543,6 +1577,7 @@ ${renderTemplate({
 	id: release.id,
 	tagName: release.tag_name,
 	name: release.name,
+	...release.body === void 0 ? {} : { body: release.body },
 	targetCommitish: release.target_commitish,
 	createdAt: release.created_at,
 	draft: release.draft,

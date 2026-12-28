@@ -358,6 +358,11 @@ export const draftRelease = async (params: {
       )
     }
   }
+  const resolveTargetRelease = (tag: string) =>
+    adapter.capabilities.draftReleases
+      ? draftRelease
+      : releases.find((release) => !release.draft && release.tagName === tag)
+
   const {
     releasePayload,
     labels,
@@ -373,15 +378,12 @@ export const draftRelease = async (params: {
     newCommitContributors,
     pullRequests,
     repository,
+    resolveExistingBody: (tag) => resolveTargetRelease(tag)?.body,
     targetCommitish,
     suppressDraftDiscussionCategoryNotice: publishAfterUpload,
   })
   const plan = buildReleasePlan({
-    draftRelease: adapter.capabilities.draftReleases
-      ? draftRelease
-      : releases.find(
-          (release) => !release.draft && release.tagName === releasePayload.tag,
-        ),
+    draftRelease: resolveTargetRelease(releasePayload.tag),
     input: draftInput,
     releasePayload,
   })

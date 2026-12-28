@@ -130,6 +130,7 @@ export type RestRelease = {
   id?: string | number
   tag_name?: string | null
   name?: string | null
+  body?: string | null
   target_commitish?: string | null
   created_at?: string | null
   draft?: boolean
