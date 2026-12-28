@@ -10,13 +10,29 @@ import {
 } from './containers.ts'
 
 type ExecResult = { exitCode: number; output: string }
+type ExecOptions = { timeoutMs?: number }
 
 /** A running forge container, started here or before the suite. */
 export type ForgeInstance = {
   id: string
   serverUrl: string
-  exec(command: string[]): Promise<ExecResult>
+  exec(command: string[], options?: ExecOptions): Promise<ExecResult>
   stop(logPath?: string): Promise<void>
+}
+
+type ForgeReadinessOptions<T = void> = (
+  | {
+      ready: (instance: ForgeInstance) => Promise<boolean>
+      pollIntervalMs?: number
+      wait?: never
+    }
+  | {
+      wait: (instance: ForgeInstance, remainingMs: number) => Promise<T>
+      ready?: never
+    }
+) & {
+  timeoutMs: number
+  logPath?: string
 }
 
 const execFileAsync = promisify(execFile)
@@ -25,6 +41,27 @@ const docker = (...args: string[]) =>
 
 const sleep = (milliseconds: number) =>
   new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds))
+
+const runWithTimeout = async <T>(
+  operation: Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => Error,
+): Promise<T> => {
+  // Prevent an unhandled rejection if the underlying operation rejects after
+  // the timeout has already settled the race.
+  void operation.catch(() => {})
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(onTimeout()), Math.max(0, timeoutMs))
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
 
 const start = async (forge: ConformanceForge): Promise<ForgeInstance> => {
   const definition = FORGE_CONTAINERS[forge]
@@ -39,8 +76,16 @@ const start = async (forge: ConformanceForge): Promise<ForgeInstance> => {
   return {
     id: container.getId(),
     serverUrl: `http://${container.getHost()}:${container.getMappedPort(definition.port)}`,
-    async exec(command) {
-      const { exitCode, output } = await container.exec(command)
+    async exec(command, options) {
+      const execution = container.exec(command)
+      const { exitCode, output } =
+        options?.timeoutMs === undefined
+          ? await execution
+          : await runWithTimeout(
+              execution,
+              options.timeoutMs,
+              () => new Error(`Command timed out after ${options.timeoutMs}ms`),
+            )
       return { exitCode, output }
     },
     async stop(logPath) {
@@ -65,15 +110,29 @@ const start = async (forge: ConformanceForge): Promise<ForgeInstance> => {
 const dockerExec = async (
   name: string,
   command: string[],
+  options?: ExecOptions,
 ): Promise<ExecResult> => {
   try {
-    const { stdout, stderr } = await docker('exec', name, ...command)
+    const { stdout, stderr } = await execFileAsync(
+      'docker',
+      ['exec', name, ...command],
+      {
+        maxBuffer: 256 * 1024 * 1024,
+        ...(options?.timeoutMs !== undefined
+          ? { timeout: Math.max(1, Math.trunc(options.timeoutMs)) }
+          : {}),
+      },
+    )
     return { exitCode: 0, output: `${stdout}${stderr}` }
   } catch (error) {
     const failure = error as {
       code?: unknown
+      killed?: boolean
       stdout?: string
       stderr?: string
+    }
+    if (options?.timeoutMs !== undefined && failure.killed) {
+      throw new Error(`Command timed out after ${options.timeoutMs}ms`)
     }
     return {
       exitCode: typeof failure.code === 'number' ? failure.code : 1,
@@ -106,7 +165,7 @@ const attach = async (
   return {
     id: id.trim(),
     serverUrl: `http://${address.replace(/^0\.0\.0\.0:/, '127.0.0.1:')}`,
-    exec: (command) => dockerExec(name, command),
+    exec: (command, options) => dockerExec(name, command, options),
     async stop(logPath) {
       if (logPath) {
         const { stdout, stderr } = await docker('logs', name)
@@ -118,26 +177,60 @@ const attach = async (
 }
 
 /**
- * Starts the forge container with Testcontainers, or attaches to the one CI
- * started earlier (FORGE_CONFORMANCE_PRESTARTED=true), then waits until
- * `ready` succeeds.
+ * Waits for a started forge container to become ready, stopping it (and
+ * collecting logs if `logPath` is set) when readiness fails or times out.
  */
-export const startForgeInstance = async (
+export const waitForForgeInstance = async <T = void>(
   forge: ConformanceForge,
-  ready: (instance: ForgeInstance) => Promise<boolean>,
-  timeoutMs: number,
-): Promise<ForgeInstance> => {
-  const deadline = Date.now() + timeoutMs
+  instance: ForgeInstance,
+  options: ForgeReadinessOptions<T>,
+  deadline = Date.now() + options.timeoutMs,
+): Promise<T> => {
+  const timeoutError = () =>
+    new Error(`${forge} did not become ready within ${options.timeoutMs}ms`)
+  try {
+    if (options.wait) {
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) throw timeoutError()
+      return await runWithTimeout(
+        options.wait(instance, remainingMs),
+        remainingMs,
+        timeoutError,
+      )
+    }
+    const pollIntervalMs = options.pollIntervalMs ?? 200
+    while (true) {
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) throw timeoutError()
+      const isReady = await runWithTimeout(
+        options.ready(instance).catch(() => false),
+        remainingMs,
+        timeoutError,
+      )
+      if (isReady) return undefined as T
+      const sleepMs = Math.min(pollIntervalMs, deadline - Date.now())
+      if (sleepMs > 0) await sleep(sleepMs)
+    }
+  } catch (error) {
+    await instance.stop(options.logPath).catch(() => {})
+    throw error
+  }
+}
+
+/**
+ * Starts the forge container with Testcontainers, or attaches to the one CI
+ * started earlier (FORGE_CONFORMANCE_PRESTARTED=true), then waits until the
+ * forge is ready.
+ */
+export const startForgeInstance = async <T = void>(
+  forge: ConformanceForge,
+  options: ForgeReadinessOptions<T>,
+): Promise<{ instance: ForgeInstance; ready: T }> => {
+  const deadline = Date.now() + options.timeoutMs
   const instance =
     process.env.FORGE_CONFORMANCE_PRESTARTED === 'true'
       ? await attach(forge, deadline)
       : await start(forge)
-  while (!(await ready(instance).catch(() => false))) {
-    if (Date.now() > deadline) {
-      await instance.stop().catch(() => {})
-      throw new Error(`${forge} did not become ready within ${timeoutMs}ms`)
-    }
-    await sleep(200)
-  }
-  return instance
+  const ready = await waitForForgeInstance(forge, instance, options, deadline)
+  return { instance, ready }
 }
