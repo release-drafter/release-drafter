@@ -1016,7 +1016,7 @@ var S = (e, t) => e === t ? {
 	return i && e.startsWith("@(!)") ? "!" + P(e.slice(4), {
 		windowsPathsNoEscape: i,
 		magicalBraces: r
-	}) : r ? i ? e.replace(/\[([^/\\])\]/g, "$1") : e.replace(/\\.|\[([^/\\])\]/g, (e, t) => t ?? e).replace(/\\([^/])/g, "$1") : i ? e.replace(/\[([^/\\{}])\]/g, "$1") : e.replace(/\\.|\[([^/\\{}])\]/g, (e, t) => t ?? e).replace(/\\([^/{}])/g, "$1");
+	}) : r ? i ? e.replace(/\[([^/\\])\]/gu, "$1") : e.replace(/\\.|\[([^/\\])\]/gu, (e, t) => t ?? e).replace(/\\([^/])/g, "$1") : i ? e.replace(/\[([^/\\{}])\]/gu, "$1") : e.replace(/\\.|\[([^/\\{}])\]/gu, (e, t) => t ?? e).replace(/\\([^/{}])/g, "$1");
 }, F = 1e5, I = (e) => Number.isFinite(e) ? e : void 0, L = "allowWindowsEscape", R = (e, t, n) => (N(t), !n?.nocomment && t.charAt(0) === "#" ? !1 : dr(t, n).match(e)), z = new Map(), ir = new Map(), B = 0, V = 0, H = 4096, ar = (e) => {
 	let t = 0;
 	for (let n of e.globSet) if ((t += n.length + 1) > H) return t;

@@ -39,7 +39,7 @@
     "compare-versions": "^6.1.1",
     "conventional-commits-parser": "^7.1.6",
     "js-yaml": "^5.6.1",
-    "minimatch": "^11.0.20",
+    "minimatch": "^11.0.21",
     "verkit": "0.5.0"
   },
   "license": "ISC",
