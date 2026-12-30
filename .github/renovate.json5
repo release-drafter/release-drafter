@@ -33,7 +33,7 @@
     // Keep postUpgradeTasks aligned with Node 24 LTS (.node-version) until
     // Node 26 + @ark/aot worker memory limits under Mend's 6 GB runner are resolved.
     "node": "^24.24.0",
-    "npm": "^12.1.0",
+    "npm": "^12.2.0",
   },
   "commitMessageExtra": "to {{newVersion}}",
   // Mirror .npmrc min-release-age.
