@@ -1890,7 +1890,8 @@ describe('GitLabAdapter', () => {
     }
   })
 
-  it('shares the request budget across overlapped diff and contributor lookups', async () => {
+  it('prioritizes mandatory multi-page diff lookups ahead of best-effort contributor lookups under a tight request budget', async () => {
+    const warning = vi.fn<(message: string) => void>()
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const urlPath = pathOf(input)
       if (urlPath.includes('/repository/compare')) {
@@ -1900,10 +1901,18 @@ describe('GitLabAdapter', () => {
         })
       }
       if (urlPath.includes('/commits/a/merge_requests')) {
-        return json([mergeRequest(1, { changes_count: '1' })])
+        // Omit changes_count so page count is unknown before fetching diffs.
+        return json([mergeRequest(1)], {}, { 'x-total': '1' })
       }
-      if (urlPath.includes('/merge_requests/1/diffs')) {
-        return json([{ new_path: 'a.ts' }], {}, { 'x-total': '1' })
+      if (urlPath.includes('/merge_requests/1/diffs?page=1')) {
+        return json(
+          [{ new_path: 'a.ts' }],
+          {},
+          { 'x-total': '2', 'x-next-page': '2' },
+        )
+      }
+      if (urlPath.includes('/merge_requests/1/diffs?page=2')) {
+        return json([{ new_path: 'b.ts' }], {}, { 'x-total': '2' })
       }
       if (urlPath.endsWith('/merge_requests/1')) {
         return json(mergeRequest(1, { first_contribution: true }))
@@ -1911,19 +1920,55 @@ describe('GitLabAdapter', () => {
       throw new Error(`Unexpected ${urlPath}`)
     })
 
-    // compare (1) + associated MRs (1) + diffs (1) + contributor MR (1) = 4.
-    // With maxRequestsPerOperation: 3 and concurrency: 1, diffs runs first (3/3)
-    // and contributor lookup hits the budget limit (caught as a warning), while
-    // maxRequestsPerOperation: 2 fails diffs directly.
-    await expect(
-      adapter(fetch, {
-        concurrency: 1,
-        maxRequestsPerOperation: 2,
-      }).findChanges(
-        request({ includeChangedFiles: true, includeNewContributors: true }),
-      ),
-    ).rejects.toThrow('request limit of 2 was exceeded')
-    expect(fetch).toHaveBeenCalledTimes(2)
+    // compare (1) + associated MRs (1) + diffs page 1 (1) + diffs page 2 (1) = 4;
+    // contributor lookup (5th) hits the budget limit and degrades to a warning
+    // instead of starving diff page 2.
+    const result = await new GitLabAdapter({
+      token: 'test-token',
+      fetch,
+      limits: {
+        concurrency: 4,
+        pageSize: 1,
+        maxRequestsPerOperation: 4,
+      },
+      logger: { debug() {}, info() {}, warning, error() {} },
+    }).findChanges(
+      request({ includeChangedFiles: true, includeNewContributors: true }),
+    )
+    expect(result.pullRequests[0]?.changedFiles).toEqual(['a.ts', 'b.ts'])
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('request limit of 4 was exceeded'),
+    )
+    expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('clamps GitLab diff per_page requests to 100', async () => {
+    const requestedPerPages: string[] = []
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = new URL(requestUrl(input))
+      if (url.pathname.endsWith('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [commit('a', '2026-01-01')],
+        })
+      }
+      if (url.pathname.endsWith('/commits/a/merge_requests')) {
+        return json([mergeRequest(1)], {}, { 'x-total': '1' })
+      }
+      if (url.pathname.endsWith('/merge_requests/1/diffs')) {
+        requestedPerPages.push(url.searchParams.get('per_page') ?? '')
+        return json([{ new_path: 'a.ts' }], {}, { 'x-total': '1' })
+      }
+      throw new Error(`Unexpected ${url.pathname}${url.search}`)
+    })
+
+    const result = await new GitLabAdapter({
+      token: 'test-token',
+      fetch,
+      limits: { pageSize: 300 },
+    }).findChanges(request({ includeChangedFiles: true }))
+    expect(result.pullRequests[0]?.changedFiles).toEqual(['a.ts'])
+    expect(requestedPerPages).toEqual(['100'])
   })
 
   it('skips malformed out-of-window closed issues while still rejecting malformed in-window issues', async () => {

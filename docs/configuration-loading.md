@@ -228,7 +228,7 @@ template: |
 >
 > The fallback only applies when:
 >
-> - `config-name` does not select another repository.
+> - `config-name` does not explicitly specify a repository.
 > - Release Drafter is not running in the `.github` repository. This restriction
 >   prevents a lookup loop.
 

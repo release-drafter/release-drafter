@@ -191,8 +191,10 @@ export const uploadPackageFileWithCleanup = async (params: {
         )
       }
     },
-    onRetry: async () => {
+    validateBeforeRetry: async () => {
       await getReadableFileSize(params.file)
+    },
+    onRetry: async () => {
       if (params.retrySignal.aborted) return
       const currentPackageFiles = await listExistingPackageFilesByName({
         client: params.client,

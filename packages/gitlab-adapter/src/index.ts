@@ -302,6 +302,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
 
     const contributorWarnings = new Map<string, string>()
     const limit = createConcurrencyLimiter(client.limits.concurrency)
+    const abortController = new AbortController()
     let failed = false
 
     const loadChangedFiles = async () => {
@@ -317,6 +318,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
                 project,
                 mergeRequest.number,
                 budget,
+                abortController.signal,
               )
               const files = [
                 ...new Set(
@@ -335,6 +337,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
               mergeRequest.changedFiles = files
             } catch (error) {
               failed = true
+              abortController.abort(error)
               throw error
             }
           }),
@@ -351,7 +354,12 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
             if (failed) return
             try {
               const expanded = (
-                await client.mergeRequest(project, number, budget)
+                await client.mergeRequest(
+                  project,
+                  number,
+                  budget,
+                  abortController.signal,
+                )
               ).data
               if (expanded.first_contribution === true) {
                 newContributorLogins.add(login)
@@ -381,19 +389,43 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       return limit(async () => {
         if (failed) return []
         try {
-          return await findGitLabClosedIssues(client, project, request, budget)
+          return await findGitLabClosedIssues(
+            client,
+            project,
+            request,
+            budget,
+            abortController.signal,
+          )
         } catch (error) {
           failed = true
+          abortController.abort(error)
           throw error
         }
       })
     }
 
-    const [, , issues] = await Promise.all([
-      loadChangedFiles(),
-      loadNewContributors(),
-      loadClosedIssues(),
-    ])
+    // Overlap best-effort contributor lookups with mandatory diff/issue lookups
+    // only when the remaining budget covers the worst-case pagination bound.
+    const requiredForOverlap =
+      (diffLookups.length * client.limits.maxPages +
+        (request.includeIssues ? client.limits.maxPages + 1 : 0) +
+        pendingContributorLookups.length) *
+      (client.limits.retries + 1)
+
+    let issues: Issue[] | undefined
+    if (
+      pendingContributorLookups.length > 0 &&
+      budget.remaining() >= requiredForOverlap
+    ) {
+      ;[, , issues] = await Promise.all([
+        loadChangedFiles(),
+        loadNewContributors(),
+        loadClosedIssues(),
+      ])
+    } else {
+      ;[, issues] = await Promise.all([loadChangedFiles(), loadClosedIssues()])
+      await loadNewContributors()
+    }
 
     for (const [login, message] of contributorWarnings) {
       if (!newContributorLogins.has(login)) {

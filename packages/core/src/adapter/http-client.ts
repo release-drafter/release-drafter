@@ -11,11 +11,24 @@ export class ForgeHttpError extends Error {
     message: string,
     status: number,
     headers: Record<string, string>,
+    options?: ErrorOptions,
   ) {
-    super(message)
+    super(message, options)
     this.name = 'ForgeHttpError'
     this.status = status
     this.headers = headers
+  }
+}
+
+export class ForgeTransportError extends Error {
+  readonly timedOut: boolean
+  readonly retryable: boolean
+
+  constructor(message: string, timedOut = false, retryable = !timedOut) {
+    super(message)
+    this.name = 'ForgeTransportError'
+    this.timedOut = timedOut
+    this.retryable = retryable
   }
 }
 
@@ -30,6 +43,10 @@ export class RequestBudget {
       requests: number,
     ) => string,
   ) {}
+
+  remaining(): number {
+    return Math.max(0, this.maximum - this.used)
+  }
 
   take() {
     this.ensureAvailable(1)
@@ -98,7 +115,8 @@ export const executeBoundedHttpRequest = async (params: {
     formatErrorMetadata,
     createHttpError = (message, status, responseHeaders) =>
       new ForgeHttpError(message, status, responseHeaders),
-    createTransportError = (message) => new Error(message),
+    createTransportError = (message, timedOut) =>
+      new ForgeTransportError(message, timedOut),
   } = params
 
   if (signal?.aborted) {
@@ -134,7 +152,10 @@ export const executeBoundedHttpRequest = async (params: {
     }
     if (!response.ok) {
       const safeBody = redactToken(text, token).slice(0, 500)
-      const metadata = formatErrorMetadata?.(headersRecord) ?? ''
+      const metadata = redactToken(
+        formatErrorMetadata?.(headersRecord) ?? '',
+        token,
+      )
       const detail = [safeBody, metadata].filter(Boolean).join(' | ')
       throw createHttpError(
         `${label} ${method} request failed with ${response.status}${detail ? `: ${detail}` : ''}`,

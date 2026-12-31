@@ -1,5 +1,5 @@
 import { C as checkFacts, F as freeze, G as addErrors, K as addMorphErrs, L as siteOf, O as describeShape, P as failsWith, Q as copyOf, R as type, S as checkDigest, T as checkInput, W as Traversal, Z as computeDefaultValueMorph, _ as lowercaseString, a as normalizeRange, bt as info, c as COERCE_FULL, d as compareIdentifiers, et as failsVal, f as formatComparableVersion, g as tryParse$1, h as safeRegex, it as pipeApplied, j as failsIn, l as PRERELEASE, lt as setOwnValue, m as parse, mt as transformsValid, o as satisfies, p as formatFullVersion, pt as transformedInApply, rt as missingTextOf, s as COERCE, st as runtimeConfig, tt as keepOwn, u as PRERELEASE_LOOSE, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { $ as changeUrl, A as commonConfigDefinition, B as getVersionResolverCategories, C as create1qlp00v14uo0jp, G as semverIncrementPriority, H as isIncludedByPreCategories, I as evaluateCategories, J as formatErrorMessage, L as evaluateChanges, Q as changeTitle, R as filterChangesByPreCategories, S as trimTrailingSlashes, V as highestSemverIncrement, W as needsPullRequestChangedFiles, X as changeForCategory, Y as changeDate, Z as changeReference, _ as mergeInputAndConfig, a as normalizeDelayMs, at as pullRequestsForChange, b as stripBranchRefPrefix, ct as isEmptyTimestampWindow, d as getNextLinkUrl, et as commitAuthorKey, i as isAbortError, it as pullRequestKey$1, l as waitWithAbort, lt as isTimestampInWindow, n as computeRetryDelayMs, nt as comparePullRequestsByMergeOrder, o as normalizeRetries, ot as splitCommitMessage, p as noopLogger, r as createAbortError, rt as issueKey, s as parseRateLimitDelayMs, st as compareOptionalTimestamps, t as mapConcurrent, tt as commitAuthors, ut as parseTimestampMs, w as domainahiy0c0rn7cmrAllows, x as stripTagRefPrefix, z as getChangelogCategories } from "../../chunks/core.js";
+import { $ as changeReference, B as filterChangesByPreCategories, C as stripTagRefPrefix, E as domainahiy0c0rn7cmrAllows, H as getVersionResolverCategories, K as needsPullRequestChangedFiles, M as commonConfigDefinition, Q as changeForCategory, R as evaluateCategories, S as stripBranchRefPrefix, T as create1qlp00v14uo0jp, U as highestSemverIncrement, V as getChangelogCategories, W as isIncludedByPreCategories, X as formatErrorMessage, Z as changeDate, a as createAbortError, at as issueKey, c as normalizeRetries, ct as splitCommitMessage, d as waitWithAbort, dt as isTimestampInWindow, et as changeTitle, ft as parseTimestampMs, h as noopLogger, i as computeRetryDelayMs, it as comparePullRequestsByMergeOrder, l as parseRateLimitDelayMs, lt as compareOptionalTimestamps, nt as commitAuthorKey, o as isAbortError, ot as pullRequestKey$1, p as getNextLinkUrl, q as semverIncrementPriority, r as ForgeTransportError, rt as commitAuthors, s as normalizeDelayMs, st as pullRequestsForChange, t as mapConcurrent, tt as changeUrl, ut as isEmptyTimestampWindow, w as trimTrailingSlashes, y as mergeInputAndConfig, z as evaluateChanges } from "../../chunks/core.js";
 import { glob, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { C as union1k1fv9g0ordwelAllows, D as union70lvwf156dqqyApply, E as union70lvwf156dqqyAllows, O as union70lvwf156dqqyNode, T as union1k1fv9g0ordwelTransform, a as actionLogger, d as context, f as defineActionInputNames, g as actionLatestSchema, h as actionBooleanSchema, k as union70lvwf156dqqyTransform, m as writeActionOutputs, o as getCachedGitHubAdapter, p as parseActionInputs, s as getGitHubAdapterOptions, t as getReleaseDrafterConfig, u as getRepository, v as sharedActionInputDefinition, w as union1k1fv9g0ordwelApply, y as intersectionva77sf1b4nkweAllows } from "../../chunks/gh-actions.js";
@@ -1701,21 +1701,32 @@ ${renderTemplate({
 		return !1;
 	}
 }, retryAssetOperation = async (params) => {
-	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, validateBeforeRetry, onRetry, transformFinalError } = params;
 	for (let attempt = 0;; attempt += 1) try {
 		await operation(attempt);
 		return;
 	} catch (error) {
-		let retryInfo = isAbortError(error) ? void 0 : getRetryInfo(error);
-		if (!(retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		let isTransport = !isAbortError(error) && error instanceof ForgeTransportError && error.retryable, retryInfo = isAbortError(error) || isTransport ? void 0 : getRetryInfo(error);
+		if (!(isTransport || retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
 		if (signal.aborted) return;
+		let rateLimitDelayMs = retryInfo ? parseRateLimitDelayMs(retryInfo.headers, retryInfo.status) : void 0;
+		if (rateLimitDelayMs !== void 0 && rateLimitDelayMs > maxRetryDelayMs) throw logger.warning(`${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`), transformFinalError ? transformFinalError(error) : error;
 		let delayMs = computeRetryDelayMs({
 			attempt,
-			retryAfterMs: parseRateLimitDelayMs(retryInfo.headers, retryInfo.status),
+			retryAfterMs: rateLimitDelayMs,
 			baseDelayMs: retryBaseDelayMs,
 			maxDelayMs: maxRetryDelayMs
-		});
-		if (logger.warning(`${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
+		}), reason = isTransport ? "transport error" : `status ${retryInfo?.status}`;
+		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || validateBeforeRetry && (await validateBeforeRetry(attempt), signal.aborted)) return;
+		if (onRetry) {
+			try {
+				await onRetry(attempt);
+			} catch (cleanupError) {
+				if (signal.aborted) return;
+				logger.warning(`${description} retry cleanup failed; continuing with next attempt: ${formatErrorMessage(cleanupError)}`);
+			}
+			if (signal.aborted) return;
+		}
 	}
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = 5, signal, worker } = params;
@@ -1807,8 +1818,11 @@ ${renderTemplate({
 					});
 					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
 				},
+				validateBeforeRetry: async () => {
+					size = await getReadableFileSize(file);
+				},
 				onRetry: async () => {
-					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
+					await deleteAssetsByName(name, context.signal);
 				}
 			}));
 		}

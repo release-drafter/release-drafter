@@ -233,8 +233,7 @@ export const uploadGitLabReleaseAssets = async (
         budget,
         abortSignal,
       )
-      // Suppress unhandled rejection if package upload fails before a worker
-      // awaits existingLinksPromise (abortSignal cancels the in-flight request).
+      // Suppress unhandled rejection if another startup lookup fails first.
       existingLinksPromise.catch(() => {})
     }
     return existingLinksPromise
@@ -248,11 +247,12 @@ export const uploadGitLabReleaseAssets = async (
       await getReadableFileSize(file)
       if (context.isFailed()) return
 
-      const linksPromise = getExistingLinks(context.signal)
-      const [packageProject, existingPackageFiles] = await Promise.all([
-        getPackageProject(context.signal),
-        getExistingPackageFiles(context.signal),
-      ])
+      const [packageProject, existingPackageFiles, existingLinks] =
+        await Promise.all([
+          getPackageProject(context.signal),
+          getExistingPackageFiles(context.signal),
+          getExistingLinks(context.signal),
+        ])
       if (context.isFailed()) return
 
       const fileName = sanitizeGitLabPackageFileName(name)
@@ -291,9 +291,6 @@ export const uploadGitLabReleaseAssets = async (
         retrySignal: context.signal,
         isFailed: context.isFailed,
       })
-      if (context.isFailed()) return
-
-      const existingLinks = await linksPromise
       if (context.isFailed()) return
 
       await replaceReleaseAssetLinkWithRetries({

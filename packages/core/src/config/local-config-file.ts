@@ -84,35 +84,66 @@ const assertSameFile = (
   }
 }
 
+const isDirectoryOpenUnsupportedError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false
+  const code = (error as { code?: unknown }).code
+  return code === 'EISDIR' || code === 'EPERM' || code === 'EINVAL'
+}
+
 /**
- * Creates a local config reader that opens once and reads only from the
- * validated descriptor. The post-open identity check detects path replacement
- * without re-opening the attacker-controlled lexical path.
+ * Creates a local config reader that validates the canonical path within `cwd`
+ * before opening the resolved target once with `O_NOFOLLOW`, then verifies
+ * file and directory identities before reading from that single descriptor.
+ * On platforms without `O_DIRECTORY` (such as Windows), `cwd` identity is
+ * verified via `stat` without opening a directory descriptor.
  */
 export const createLocalConfigFileReader =
   (fileSystem: LocalConfigFileSystem): LocalConfigFileReader =>
   async (path, cwd) => {
-    const cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS)
+    let cwdHandle: LocalConfigFileHandle | undefined
+    if (typeof constants.O_DIRECTORY === 'number') {
+      try {
+        cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS)
+      } catch (error) {
+        if (!isDirectoryOpenUnsupportedError(error)) throw error
+      }
+    }
 
     try {
       const canonicalCwd = await fileSystem.realpath(cwd)
-      const cwdIdentity = await cwdHandle.stat()
-      assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd))
-      const handle = await fileSystem.open(path, LOCAL_CONFIG_OPEN_FLAGS)
+      const cwdIdentity = cwdHandle
+        ? await cwdHandle.stat()
+        : await fileSystem.stat(canonicalCwd)
+      if (cwdHandle) {
+        assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd))
+      }
+
+      const canonicalPath = await fileSystem.realpath(path)
+      if (!isPathWithinBase(canonicalCwd, canonicalPath)) {
+        throw new LocalConfigFileBoundaryError(
+          'Local config path must remain within cwd.',
+          'outside-cwd',
+        )
+      }
+
+      const handle = await fileSystem.open(
+        canonicalPath,
+        LOCAL_CONFIG_OPEN_FLAGS,
+      )
 
       try {
-        const canonicalPath = await fileSystem.realpath(path)
-        if (!isPathWithinBase(canonicalCwd, canonicalPath)) {
+        const [openedIdentity, canonicalIdentity, recheckedPath] =
+          await Promise.all([
+            handle.stat(),
+            fileSystem.stat(canonicalPath),
+            fileSystem.realpath(path),
+          ])
+        if (recheckedPath !== canonicalPath) {
           throw new LocalConfigFileBoundaryError(
-            'Local config path must remain within cwd.',
-            'outside-cwd',
+            'Local config path changed while it was being opened.',
+            'changed',
           )
         }
-
-        const [openedIdentity, canonicalIdentity] = await Promise.all([
-          handle.stat(),
-          fileSystem.stat(canonicalPath),
-        ])
         assertSameFile(openedIdentity, canonicalIdentity)
         assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd))
 
@@ -124,7 +155,7 @@ export const createLocalConfigFileReader =
         await handle.close()
       }
     } finally {
-      await cwdHandle.close()
+      await cwdHandle?.close()
     }
   }
 

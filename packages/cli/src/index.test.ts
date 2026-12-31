@@ -999,7 +999,9 @@ describe('config loading', () => {
     const state = createAdapter({
       getConfig: async ({ repository }) => {
         if (repository.name === 'widgets')
-          throw new Error('Config file not found')
+          throw Object.assign(new Error('Config file not found'), {
+            status: 404,
+          })
         return BASE_CONFIG
       },
     })

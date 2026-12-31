@@ -9,6 +9,7 @@ import {
   createAbortError,
   createConcurrencyLimiter,
   decodeBase64Content,
+  executeBoundedHttpRequest,
   extractLabelNames,
   getHeaderValue,
   getNextLinkUrl,
@@ -19,6 +20,7 @@ import {
   paginateBounded,
   parseRateLimitDelayMs,
   parseRetryAfterMs,
+  RequestBudget,
   readBoundedBody,
   redactToken,
   waitWithAbort,
@@ -66,11 +68,23 @@ describe('adapter utilities', () => {
     )
   })
 
-  it('parses Retry-After seconds and HTTP-dates', () => {
+  it('parses Retry-After seconds and HTTP-dates and rejects invalid headers', () => {
     const now = Date.UTC(2026, 5, 1, 12, 0, 0)
+    expect(parseRetryAfterMs(undefined, now)).toBeUndefined()
+    expect(parseRetryAfterMs('   ', now)).toBeUndefined()
+    expect(parseRetryAfterMs('0', now)).toBe(0)
     expect(parseRetryAfterMs('5', now)).toBe(5_000)
-    expect(parseRetryAfterMs('Mon, 01 Jun 2026 12:00:07 GMT', now)).toBe(7_000)
+    expect(parseRetryAfterMs('0.25', now)).toBe(250)
+    expect(parseRetryAfterMs('-2', now)).toBeUndefined()
+    expect(parseRetryAfterMs(`1${'0'.repeat(308)}`, now)).toBeUndefined()
+    expect(parseRetryAfterMs('+5', now)).toBeUndefined()
+    expect(parseRetryAfterMs('retry 5', now)).toBeUndefined()
+    expect(parseRetryAfterMs('error 1', now)).toBeUndefined()
+    expect(parseRetryAfterMs('0x10', now)).toBeUndefined()
     expect(parseRetryAfterMs('invalid', now)).toBeUndefined()
+    expect(parseRetryAfterMs('Mon, 01 Jun 2026 12:00:07 GMT', now)).toBe(7_000)
+    expect(parseRetryAfterMs('Mon, 01 Jun 2026 11:59:55 GMT', now)).toBe(0)
+    expect(parseRetryAfterMs('Mon Jun  1 12:00:04 2026', now)).toBe(4_000)
   })
 
   it('handles shared retry, header, rate-limit, link, and abort helpers', async () => {
@@ -416,5 +430,50 @@ describe('adapter utilities', () => {
           : { items: [], totalHeader: '3' },
     })
     expect(emptiedEarly).toEqual(['a'])
+  })
+
+  it('stops sibling mapConcurrent workers after a failure', async () => {
+    const started: number[] = []
+    let releaseSibling!: () => void
+    const siblingGate = new Promise<void>((resolve) => {
+      releaseSibling = resolve
+    })
+
+    await expect(
+      mapConcurrent([0, 1, 2, 3, 4, 5], 2, async (item) => {
+        started.push(item)
+        if (item === 0) throw new Error('boom')
+        await siblingGate
+        return item
+      }),
+    ).rejects.toThrow('boom')
+
+    releaseSibling()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(started).toEqual([0, 1])
+  })
+
+  it('redacts tokens in error metadata headers from executeBoundedHttpRequest', async () => {
+    await expect(
+      executeBoundedHttpRequest({
+        label: 'GitLab',
+        fetch: async () =>
+          new Response('secret-tok in body', {
+            status: 401,
+            headers: { 'x-request-id': 'req-secret-tok' },
+          }),
+        url: new URL('https://gitlab.example/api/v4/projects'),
+        method: 'GET',
+        headers: {},
+        token: 'secret-tok',
+        budget: new RequestBudget(5),
+        timeoutMs: 1_000,
+        maxBytes: 1_024,
+        formatErrorMetadata: (headers) =>
+          `request id: ${headers['x-request-id']}`,
+      }),
+    ).rejects.toThrow(
+      'GitLab GET request failed with 401: [REDACTED] in body | request id: req-[REDACTED]',
+    )
   })
 })

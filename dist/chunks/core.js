@@ -769,16 +769,30 @@ var subMillisecondRemainder = (timestamp) => {
 	return !(!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath));
 }, sameFile = (opened, canonical) => opened.dev === canonical.dev && opened.ino === canonical.ino, assertSameFile = (opened, canonical) => {
 	if (!sameFile(opened, canonical)) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
+}, isDirectoryOpenUnsupportedError = (error) => {
+	if (!error || typeof error != "object") return !1;
+	let code = error.code;
+	return code === "EISDIR" || code === "EPERM" || code === "EINVAL";
 }, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
-	let cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS);
+	let cwdHandle;
+	if (typeof constants.O_DIRECTORY == "number") try {
+		cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS);
+	} catch (error) {
+		if (!isDirectoryOpenUnsupportedError(error)) throw error;
+	}
 	try {
-		let canonicalCwd = await fileSystem.realpath(cwd), cwdIdentity = await cwdHandle.stat();
-		assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
-		let handle = await fileSystem.open(path, LOCAL_CONFIG_OPEN_FLAGS);
+		let canonicalCwd = await fileSystem.realpath(cwd), cwdIdentity = cwdHandle ? await cwdHandle.stat() : await fileSystem.stat(canonicalCwd);
+		cwdHandle && assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
+		let canonicalPath = await fileSystem.realpath(path);
+		if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
+		let handle = await fileSystem.open(canonicalPath, LOCAL_CONFIG_OPEN_FLAGS);
 		try {
-			let canonicalPath = await fileSystem.realpath(path);
-			if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
-			let [openedIdentity, canonicalIdentity] = await Promise.all([handle.stat(), fileSystem.stat(canonicalPath)]);
+			let [openedIdentity, canonicalIdentity, recheckedPath] = await Promise.all([
+				handle.stat(),
+				fileSystem.stat(canonicalPath),
+				fileSystem.realpath(path)
+			]);
+			if (recheckedPath !== canonicalPath) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
 			assertSameFile(openedIdentity, canonicalIdentity), assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
 			let contents = await handle.readFile({ encoding: "utf8" });
 			return assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd)), {
@@ -790,7 +804,7 @@ var subMillisecondRemainder = (timestamp) => {
 			await handle.close();
 		}
 	} finally {
-		await cwdHandle.close();
+		await cwdHandle?.close();
 	}
 }, createNodeLocalConfigFileReader = () => createLocalConfigFileReader({
 	open,
@@ -1206,10 +1220,14 @@ ${summary}`, "schema", targets, void 0, summary);
 		absolutePath: candidate,
 		relativePath: relative(resolvedCwd, candidate).split(sep).join("/")
 	};
+}, getNumericStatus = (error) => {
+	if (typeof error.status == "number") return error.status;
+	if (typeof error.statusCode == "number") return error.statusCode;
+	if (typeof error.response?.status == "number") return error.response.status;
 }, isNotFoundError = (error) => {
 	if (!error || typeof error != "object") return !1;
-	let candidate = error;
-	return candidate.status === 404 || candidate.statusCode === 404 || candidate.response?.status === 404 || candidate.code === "ENOENT" || candidate.code === "NOT_FOUND" || typeof candidate.message == "string" && /(?:\b404\b|not[ -]?found|no such file)/i.test(candidate.message);
+	let candidate = error, status = getNumericStatus(candidate);
+	return status === void 0 ? candidate.code === "ENOENT" || candidate.code === "NOT_FOUND" : status === 404;
 }, assertAllowedSchemeTransition = (target, parent) => {
 	if (parent?.scheme === "github" && target.scheme === "file") throw Error(`The _extends chain cannot transition from github to file at ${describeTarget(target)}.`);
 }, normalizeTargetPath = (target, parent, options) => {
@@ -1376,14 +1394,31 @@ var noopLogger = {
 		signal?.removeEventListener("abort", onAbort), resolve();
 	}, delayMs);
 	signal?.addEventListener("abort", onAbort, { once: !0 });
-}), mapConcurrent = async (inputs, concurrency, callback) => {
+}), ForgeHttpError = class extends Error {
+	status;
+	headers;
+	constructor(message, status, headers, options) {
+		super(message, options), this.name = "ForgeHttpError", this.status = status, this.headers = headers;
+	}
+}, ForgeTransportError = class extends Error {
+	timedOut;
+	retryable;
+	constructor(message, timedOut = !1, retryable = !timedOut) {
+		super(message), this.name = "ForgeTransportError", this.timedOut = timedOut, this.retryable = retryable;
+	}
+}, mapConcurrent = async (inputs, concurrency, callback) => {
 	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
-	let outputs = [], next = 0, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-		for (; next < inputs.length;) {
+	let outputs = [], next = 0, failed = !1, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+		for (; !failed && next < inputs.length;) {
 			let index = next;
-			next += 1, outputs[index] = await callback(inputs[index], index);
+			next += 1;
+			try {
+				outputs[index] = await callback(inputs[index], index);
+			} catch (error) {
+				throw failed = !0, error;
+			}
 		}
 	});
 	return await Promise.all(workers), outputs;
 };
-export { changeUrl as $, commonConfigDefinition as A, getVersionResolverCategories as B, create1qlp00v14uo0jp as C, create1u4lwxh08sz9pd as D, intersectionjwoce80uu70f1Node as E, hole1rmk9hu1qbyv9h as F, semverIncrementPriority as G, isIncludedByPreCategories as H, evaluateCategories as I, formatErrorMessage as J, createPathMatcher as K, evaluateChanges as L, held as M, create1vh395w0jelxgl as N, intersectionovbqhc0t5nbksAllows as O, unionmzsp1a11bklzeAllows as P, changeTitle as Q, filterChangesByPreCategories as R, trimTrailingSlashes as S, intersectionjwoce80uu70f1Allows as T, matchesCategoryCondition as U, highestSemverIncrement as V, needsPullRequestChangedFiles as W, changeForCategory as X, changeDate as Y, changeReference as Z, mergeInputAndConfig as _, normalizeDelayMs as a, pullRequestsForChange as at, stripBranchRefPrefix as b, parseRetryAfterMs as c, isEmptyTimestampWindow as ct, getNextLinkUrl as d, commitAuthorKey as et, decodeBase64Content as f, ConfigLoadError as g, validateDrafterConfig as h, isAbortError as i, pullRequestKey as it, plainObject as j, intersection5et56k08qt8isAllows as k, waitWithAbort as l, isTimestampInWindow as lt, loadConfigChain as m, computeRetryDelayMs as n, comparePullRequestsByMergeOrder as nt, normalizeRetries as o, splitCommitMessage as ot, noopLogger as p, stringToRegex as q, createAbortError as r, issueKey as rt, parseRateLimitDelayMs as s, compareOptionalTimestamps as st, mapConcurrent as t, commitAuthors as tt, getHeaderValue as u, parseTimestampMs as ut, mergeSingularAndPlural as v, domainahiy0c0rn7cmrAllows as w, stripTagRefPrefix as x, createNodeLocalConfigFileReader as y, getChangelogCategories as z };
+export { changeReference as $, intersectionovbqhc0t5nbksAllows as A, filterChangesByPreCategories as B, stripTagRefPrefix as C, intersectionjwoce80uu70f1Allows as D, domainahiy0c0rn7cmrAllows as E, create1vh395w0jelxgl as F, matchesCategoryCondition as G, getVersionResolverCategories as H, unionmzsp1a11bklzeAllows as I, createPathMatcher as J, needsPullRequestChangedFiles as K, hole1rmk9hu1qbyv9h as L, commonConfigDefinition as M, plainObject as N, intersectionjwoce80uu70f1Node as O, held as P, changeForCategory as Q, evaluateCategories as R, stripBranchRefPrefix as S, create1qlp00v14uo0jp as T, highestSemverIncrement as U, getChangelogCategories as V, isIncludedByPreCategories as W, formatErrorMessage as X, stringToRegex as Y, changeDate as Z, validateDrafterConfig as _, createAbortError as a, issueKey as at, mergeSingularAndPlural as b, normalizeRetries as c, splitCommitMessage as ct, waitWithAbort as d, isTimestampInWindow as dt, changeTitle as et, getHeaderValue as f, parseTimestampMs as ft, loadConfigChain as g, noopLogger as h, computeRetryDelayMs as i, comparePullRequestsByMergeOrder as it, intersection5et56k08qt8isAllows as j, create1u4lwxh08sz9pd as k, parseRateLimitDelayMs as l, compareOptionalTimestamps as lt, decodeBase64Content as m, ForgeHttpError as n, commitAuthorKey as nt, isAbortError as o, pullRequestKey as ot, getNextLinkUrl as p, semverIncrementPriority as q, ForgeTransportError as r, commitAuthors as rt, normalizeDelayMs as s, pullRequestsForChange as st, mapConcurrent as t, changeUrl as tt, parseRetryAfterMs as u, isEmptyTimestampWindow as ut, ConfigLoadError as v, trimTrailingSlashes as w, createNodeLocalConfigFileReader as x, mergeInputAndConfig as y, evaluateChanges as z };

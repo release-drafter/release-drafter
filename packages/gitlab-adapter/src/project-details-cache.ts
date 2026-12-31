@@ -12,11 +12,13 @@ type CachedProjectDetails = {
   controller: AbortController
   activeWaiters: number
   settled: boolean
+  expiresAt?: number
 }
 
 export type GitLabProjectDetailsCache = Map<string, CachedProjectDetails>
 
 const MAX_PROJECT_DETAILS_CACHE_SIZE = 1_000
+const DEFAULT_PROJECT_DETAILS_TTL_MS = 60_000
 
 export const getOrLoadProjectDetails = (params: {
   cache: GitLabProjectDetailsCache
@@ -29,6 +31,14 @@ export const getOrLoadProjectDetails = (params: {
     return Promise.reject(createAbortError(signal))
   }
   let entry = cache.get(cacheKey)
+  if (
+    entry?.settled &&
+    entry.expiresAt !== undefined &&
+    Date.now() >= entry.expiresAt
+  ) {
+    cache.delete(cacheKey)
+    entry = undefined
+  }
   if (!entry) {
     if (cache.size >= MAX_PROJECT_DETAILS_CACHE_SIZE) {
       const oldestKey = cache.keys().next().value
@@ -44,6 +54,7 @@ export const getOrLoadProjectDetails = (params: {
     created.promise = load(controller.signal).then(
       (response) => {
         created.settled = true
+        created.expiresAt = Date.now() + DEFAULT_PROJECT_DETAILS_TTL_MS
         return response
       },
       (error: unknown) => {

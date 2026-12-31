@@ -1,5 +1,4 @@
 import {
-  formatErrorMessage,
   type Logger,
   noopLogger,
   type Repository,
@@ -12,7 +11,6 @@ import {
   mapConcurrent,
   paginateBounded,
   RequestBudget,
-  redactToken,
 } from '@release-drafter/core/adapter'
 import type {
   Fetch,
@@ -143,10 +141,8 @@ export class RestClient {
         headers: result.headers,
         status: result.status,
       }
-    } catch (error) {
-      throw new Error(
-        `REST ${params.method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
-      )
+    } catch {
+      throw new Error(`REST ${params.method} response was not valid JSON`)
     }
   }
 

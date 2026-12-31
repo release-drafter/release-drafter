@@ -1,8 +1,10 @@
+import { formatErrorMessage } from '../errors.ts'
 import type { Logger } from '../ports.ts'
 import {
   assertUniqueUploadAssetNames,
   getReadableFileSize,
 } from '../release-asset-files.ts'
+import { ForgeTransportError } from './http-client.ts'
 import {
   computeRetryDelayMs,
   createAbortError,
@@ -56,6 +58,7 @@ export type RetryAssetOperationParams = {
     error: unknown,
   ) => { status?: number; headers?: Record<string, unknown> } | undefined
   operation: (attempt: number) => Promise<void>
+  validateBeforeRetry?: (attempt: number) => Promise<void>
   onRetry?: (attempt: number) => Promise<void>
   transformFinalError?: (error: unknown) => unknown
 }
@@ -72,6 +75,7 @@ export const retryAssetOperation = async (
     logger,
     getRetryInfo,
     operation,
+    validateBeforeRetry,
     onRetry,
     transformFinalError,
   } = params
@@ -81,30 +85,59 @@ export const retryAssetOperation = async (
       await operation(attempt)
       return
     } catch (error) {
-      const retryInfo = isAbortError(error) ? undefined : getRetryInfo(error)
+      const isTransport =
+        !isAbortError(error) &&
+        error instanceof ForgeTransportError &&
+        error.retryable
+      const retryInfo =
+        isAbortError(error) || isTransport ? undefined : getRetryInfo(error)
       const retryable =
-        retryInfo !== undefined &&
-        isRetryableUploadStatus(retryInfo.status, retryInfo.headers)
+        isTransport ||
+        (retryInfo !== undefined &&
+          isRetryableUploadStatus(retryInfo.status, retryInfo.headers))
       if (!retryable || attempt >= maxRetries) {
         throw transformFinalError ? transformFinalError(error) : error
       }
       if (signal.aborted) return
+      const rateLimitDelayMs = retryInfo
+        ? parseRateLimitDelayMs(retryInfo.headers, retryInfo.status)
+        : undefined
+      if (
+        rateLimitDelayMs !== undefined &&
+        rateLimitDelayMs > maxRetryDelayMs
+      ) {
+        logger.warning(
+          `${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`,
+        )
+        throw transformFinalError ? transformFinalError(error) : error
+      }
       const delayMs = computeRetryDelayMs({
         attempt,
-        retryAfterMs: parseRateLimitDelayMs(
-          retryInfo.headers,
-          retryInfo.status,
-        ),
+        retryAfterMs: rateLimitDelayMs,
         baseDelayMs: retryBaseDelayMs,
         maxDelayMs: maxRetryDelayMs,
       })
+      const reason = isTransport
+        ? 'transport error'
+        : `status ${retryInfo?.status}`
       logger.warning(
-        `${description} failed (status ${retryInfo.status}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
+        `${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`,
       )
       const shouldContinue = await waitForRetry(delayMs, signal)
       if (!shouldContinue) return
+      if (validateBeforeRetry) {
+        await validateBeforeRetry(attempt)
+        if (signal.aborted) return
+      }
       if (onRetry) {
-        await onRetry(attempt)
+        try {
+          await onRetry(attempt)
+        } catch (cleanupError) {
+          if (signal.aborted) return
+          logger.warning(
+            `${description} retry cleanup failed; continuing with next attempt: ${formatErrorMessage(cleanupError)}`,
+          )
+        }
         if (signal.aborted) return
       }
     }
@@ -330,9 +363,10 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
             )
           }
         },
-        onRetry: async () => {
+        validateBeforeRetry: async () => {
           size = await getReadableFileSize(file)
-          if (context.signal.aborted) return
+        },
+        onRetry: async () => {
           await deleteAssetsByName(name, context.signal)
         },
       })

@@ -302,4 +302,79 @@ describe('GitLabAdapter closed issues', () => {
       'Skipping closed issues because no baseline timestamp could be determined for refs/tags/v1.0.0.',
     )
   })
+
+  it('aborts an in-flight baseline timestamp lookup when a sibling diff lookup fails', async () => {
+    let baselineAborted = false
+    let notifyBaselineStarted!: () => void
+    const baselineStarted = new Promise<void>((resolve) => {
+      notifyBaselineStarted = resolve
+    })
+    const requestedPaths: string[] = []
+
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url = new URL(requestUrl(input))
+      requestedPaths.push(url.pathname)
+      if (url.pathname.endsWith('/repository/compare')) {
+        return json({
+          commits: [
+            {
+              id: 'sha1',
+              title: 'feat: change',
+              committed_date: '2026-01-02T00:00:00Z',
+            },
+          ],
+        })
+      }
+      if (url.pathname.endsWith('/merge_requests')) {
+        return json(
+          [
+            {
+              iid: 1,
+              title: 'PR 1',
+              state: 'merged',
+              merged_at: '2026-01-02T00:00:00Z',
+            },
+          ],
+          { 'x-total': '1' },
+        )
+      }
+      if (url.pathname.endsWith('/merge_requests/1/diffs')) {
+        await baselineStarted
+        return new Response('Bad Request', { status: 400 })
+      }
+      if (url.pathname.endsWith('/repository/tags/v1.0.0')) {
+        notifyBaselineStarted()
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              baselineAborted = true
+              reject(
+                Object.assign(new Error('Aborted'), { name: 'AbortError' }),
+              )
+            },
+            { once: true },
+          )
+        })
+      }
+      throw new Error(`Unexpected URL: ${url.toString()}`)
+    })
+
+    const adapter = new GitLabAdapter({
+      token: 'token',
+      fetch,
+      limits: { retries: 0 },
+    })
+
+    await expect(
+      adapter.findChanges(
+        findChangesRequest({
+          includeChangedFiles: true,
+          includeIssues: true,
+        }),
+      ),
+    ).rejects.toThrow(/400/)
+    expect(baselineAborted).toBe(true)
+    expect(requestedPaths.some((path) => path.endsWith('/issues'))).toBe(false)
+  })
 })

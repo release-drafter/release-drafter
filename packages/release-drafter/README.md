@@ -405,7 +405,9 @@ const config = await loadConfig({
 
 The bundled adapters returned by `createForgeAdapter` support configuration
 loading. A custom `RepositoryConfigReader` can provide `getDefaultBranch` and
-`getRepositoryConfig` for another forge or storage layer. Applications that
+`getRepositoryConfig` for another forge or storage layer; report missing files
+by throwing an error with `status: 404` (or `code: 'NOT_FOUND'` / `'ENOENT'`)
+so `.github` fallback and blob-URL ref probing recognize them. Applications that
 already load and normalize configuration can pass their `DraftReleaseConfig`
 directly to `draftRelease`.
 

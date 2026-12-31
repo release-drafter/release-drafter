@@ -1002,18 +1002,19 @@ GraphQL APIs without `github.com`-specific configuration.
 
 ## HTTP proxies
 
-Release Drafter uses Node.js 24's built-in `fetch`. When routing traffic through
-`HTTP_PROXY`, `HTTPS_PROXY`, or `NO_PROXY`, set `NODE_USE_ENV_PROXY=1` in the
-workflow `env:` block or self-hosted runner `.env` file:
+Release Drafter uses Node.js 24's built-in `fetch`. When `HTTP_PROXY` or
+`HTTPS_PROXY` is set in a GitHub Actions workflow or self-hosted runner
+environment, the Action automatically configures Node.js proxy routing (honoring
+`NO_PROXY`) via `http.setGlobalProxyFromEnv()`.
+
+To opt out of automatic proxy routing while keeping proxy environment variables
+set, pass `NODE_USE_ENV_PROXY=0` (or `--no-use-env-proxy` in `NODE_OPTIONS`):
 
 ```yaml
 - uses: release-drafter/release-drafter@v8
   env:
-    NODE_USE_ENV_PROXY: '1'
+    NODE_USE_ENV_PROXY: '0'
 ```
-
-If proxy variables are set without `NODE_USE_ENV_PROXY=1` (or
-`--use-env-proxy`), Release Drafter logs a warning with setup instructions.
 
 ## Adopters
 

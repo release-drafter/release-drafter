@@ -74,7 +74,11 @@ describe('local config file reader', () => {
     })
 
     expect(fileSystem.open).toHaveBeenNthCalledWith(1, CWD, CWD_FLAGS)
-    expect(fileSystem.open).toHaveBeenNthCalledWith(2, FILE, FILE_FLAGS)
+    expect(fileSystem.open).toHaveBeenNthCalledWith(
+      2,
+      CANONICAL_FILE,
+      FILE_FLAGS,
+    )
     expect(fileSystem.stat).toHaveBeenCalledWith(CANONICAL_FILE)
     expect(fileSystem.stat).toHaveBeenCalledWith(CANONICAL_CWD)
     expect(fileHandle.readFile).toHaveBeenCalledWith({ encoding: 'utf8' })
@@ -102,8 +106,9 @@ describe('local config file reader', () => {
     await expect(read(FILE, CWD)).rejects.toMatchObject({
       reason: 'outside-cwd',
     })
+    expect(fileSystem.open).toHaveBeenCalledTimes(1)
     expect(fileHandle.readFile).not.toHaveBeenCalled()
-    expect(fileHandle.close).toHaveBeenCalledTimes(1)
+    expect(fileHandle.close).not.toHaveBeenCalled()
     expect(cwdHandle.close).toHaveBeenCalledTimes(1)
   })
 
@@ -150,13 +155,45 @@ describe('local config file reader', () => {
     expect(cwdHandle.close).toHaveBeenCalledTimes(1)
   })
 
-  it('closes both descriptors when file canonicalization fails', async () => {
+  it('closes the cwd descriptor when file canonicalization fails before open', async () => {
     const { cwdHandle, fileHandle, fileSystem, read } = setup()
     vi.mocked(fileSystem.realpath)
       .mockResolvedValueOnce(CANONICAL_CWD)
       .mockRejectedValueOnce(new Error('realpath failed'))
 
     await expect(read(FILE, CWD)).rejects.toThrow('realpath failed')
+    expect(fileHandle.close).not.toHaveBeenCalled()
+    expect(cwdHandle.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to stat when directory open is unsupported (Windows EISDIR)', async () => {
+    const { fileHandle, fileSystem, read } = setup()
+    vi.mocked(fileSystem.open).mockImplementation(async (path: string) => {
+      if (path === CWD) {
+        throw Object.assign(new Error('illegal operation on a directory'), {
+          code: 'EISDIR',
+        })
+      }
+      return fileHandle
+    })
+
+    await expect(read(FILE, CWD)).resolves.toEqual({
+      contents: 'template: local\n',
+      canonicalCwd: CANONICAL_CWD,
+      canonicalPath: CANONICAL_FILE,
+    })
+    expect(fileHandle.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects symlink retargeting between initial realpath and post-open recheck', async () => {
+    const { cwdHandle, fileHandle, fileSystem, read } = setup()
+    vi.mocked(fileSystem.realpath)
+      .mockResolvedValueOnce(CANONICAL_CWD)
+      .mockResolvedValueOnce(CANONICAL_FILE)
+      .mockResolvedValueOnce('/real/checkout/configs/other.yml')
+
+    await expect(read(FILE, CWD)).rejects.toMatchObject({ reason: 'changed' })
+    expect(fileHandle.readFile).not.toHaveBeenCalled()
     expect(fileHandle.close).toHaveBeenCalledTimes(1)
     expect(cwdHandle.close).toHaveBeenCalledTimes(1)
   })

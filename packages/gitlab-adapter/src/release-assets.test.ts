@@ -1118,12 +1118,6 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
           return json({ id: 42 })
         }
         if (method === 'GET' && url.pathname.endsWith('/packages')) {
-          return json([])
-        }
-        if (method === 'PUT' && url.pathname.endsWith('/app.zip')) {
-          return json({ message: '201 Created' }, { status: 201 })
-        }
-        if (method === 'PUT' && url.pathname.endsWith('/second.zip')) {
           await linksStarted
           return json({ message: 'Bad Request' }, { status: 400 })
         }
@@ -1169,7 +1163,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         timeoutMs: 15,
         retries: 1,
         retryBaseDelayMs: 500,
-        maxRetryDelayMs: 500,
+        maxRetryDelayMs: 5_000,
       },
       fetch: vi.fn<typeof globalThis.fetch>(async () => {
         setTimeout(() => externalAbort.abort(abortReason), 35)
@@ -1312,5 +1306,58 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         }),
       ).rejects.toThrow(expectedSnippet)
     }
+  })
+
+  it('fails immediately before cleanup when a local asset ceases to be a regular file before retry', async () => {
+    const volatileFile = path.join(dir, 'dist', 'volatile.zip')
+    await writeFile(volatileFile, 'initial')
+    const warnings: string[] = []
+    let putCalls = 0
+    const retryAdapter = new GitLabAdapter({
+      token: 'gitlab-token',
+      logger: {
+        debug() {},
+        info() {},
+        warning: (message) => warnings.push(String(message)),
+        error() {},
+      },
+      limits: { retries: 0 },
+      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const url = new URL(requestUrl(input))
+        const method = init?.method ?? 'GET'
+        if (
+          method === 'GET' &&
+          url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
+        ) {
+          return json({ id: 42 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/packages')) {
+          return json([])
+        }
+        if (method === 'PUT') {
+          putCalls += 1
+          await rm(volatileFile)
+          await mkdir(volatileFile)
+          return json({ message: 'Bad Gateway' }, { status: 502 })
+        }
+        throw new Error(`Unexpected ${method} ${url.href}`)
+      }),
+    })
+
+    await expect(
+      retryAdapter.uploadReleaseAssets({
+        assets: new Map([['volatile.zip', volatileFile]]),
+        release: makeRelease(),
+        repository,
+        isNewRelease: true,
+        maxRetries: 2,
+        retryBaseDelayMs: 0,
+      }),
+    ).rejects.toThrow(/regular file/i)
+
+    expect(putCalls).toBe(1)
+    expect(
+      warnings.some((entry) => entry.includes('retry cleanup failed')),
+    ).toBe(false)
   })
 })

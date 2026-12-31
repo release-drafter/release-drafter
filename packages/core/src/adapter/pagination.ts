@@ -30,13 +30,19 @@ export const mapConcurrent = async <Input, Output>(
   }
   const outputs: Output[] = []
   let next = 0
+  let failed = false
   const workers = Array.from(
     { length: Math.min(concurrency, inputs.length) },
     async () => {
-      while (next < inputs.length) {
+      while (!failed && next < inputs.length) {
         const index = next
         next += 1
-        outputs[index] = await callback(inputs[index] as Input, index)
+        try {
+          outputs[index] = await callback(inputs[index] as Input, index)
+        } catch (error) {
+          failed = true
+          throw error
+        }
       }
     },
   )
