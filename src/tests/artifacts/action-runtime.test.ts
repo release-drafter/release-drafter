@@ -632,10 +632,15 @@ describe('bundled Action runtime smoke tests (precompiled @ark/aot)', () => {
         eventName: 'pull_request',
         eventPayload,
         inputs: { 'config-name': 'release-drafter.yml' },
-        env: { ...proxyEnv, NODE_USE_ENV_PROXY: '0' },
+        env: {
+          HTTP_PROXY: proxyUrl,
+          NO_PROXY: '',
+          NODE_USE_ENV_PROXY: '0',
+        },
       })
 
-      expect(optedOut.exitCode).toBe(1)
+      expect(optedOut.exitCode, optedOut.stdout + optedOut.stderr).toBe(0)
+      expect(optedOut.outputs.labels).toBe('["type/feat"]')
       expect(proxiedTargets).toHaveLength(countBeforeOptOut)
     } finally {
       proxyServer.closeAllConnections()
