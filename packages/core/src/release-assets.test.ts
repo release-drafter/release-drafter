@@ -369,7 +369,7 @@ describe('core release-assets', () => {
       ).rejects.toThrow('wrapped: forbidden')
     })
 
-    it('retries retryable ForgeTransportError and continues when onRetry throws a non-signal AbortError', async () => {
+    it('retries retryable ForgeTransportError and propagates onRetry failures', async () => {
       const logger = createLogger()
       const controller = new AbortController()
       let attempts = 0
@@ -387,17 +387,28 @@ describe('core release-assets', () => {
             throw new ForgeTransportError('socket reset', false)
           }
         },
-        onRetry: async () => {
-          throw Object.assign(new Error('inner cleanup abort'), {
-            name: 'AbortError',
-          })
-        },
       })
-
       expect(attempts).toBe(2)
-      expect(logger.warning).toHaveBeenCalledWith(
-        expect.stringContaining('retry cleanup failed'),
-      )
+
+      let cleanupFailedAttempts = 0
+      await expect(
+        retryAssetOperation({
+          description: 'Uploading release asset app.zip',
+          maxRetries: 2,
+          retryBaseDelayMs: 0,
+          signal: controller.signal,
+          logger,
+          getRetryInfo: () => undefined,
+          operation: async () => {
+            cleanupFailedAttempts += 1
+            throw new ForgeTransportError('socket reset', false)
+          },
+          onRetry: async () => {
+            throw new Error('cleanup failed')
+          },
+        }),
+      ).rejects.toThrow('cleanup failed')
+      expect(cleanupFailedAttempts).toBe(1)
     })
 
     it('fails fast on excessive upload rate limits', async () => {
@@ -424,34 +435,6 @@ describe('core release-assets', () => {
         }),
       ).rejects.toThrow('rate limited')
       expect(uploadRateLimitedAttempts).toBe(1)
-    })
-
-    it('propagates validateBeforeRetry failures without running cleanup or retrying', async () => {
-      const logger = createLogger()
-      const controller = new AbortController()
-      let validatedAttempts = 0
-      const onRetry = vi.fn<() => Promise<void>>()
-
-      await expect(
-        retryAssetOperation({
-          description: 'Uploading release asset app.zip',
-          maxRetries: 2,
-          retryBaseDelayMs: 0,
-          signal: controller.signal,
-          logger,
-          getRetryInfo: () => undefined,
-          operation: async () => {
-            validatedAttempts += 1
-            throw new ForgeTransportError('socket reset', false)
-          },
-          validateBeforeRetry: async () => {
-            throw new Error('file disappeared')
-          },
-          onRetry,
-        }),
-      ).rejects.toThrow('file disappeared')
-      expect(validatedAttempts).toBe(1)
-      expect(onRetry).not.toHaveBeenCalled()
     })
   })
 })

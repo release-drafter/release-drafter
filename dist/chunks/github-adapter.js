@@ -166,7 +166,7 @@ var TypedDocumentString = class extends String {
 	try {
 		response = await fetchConfig();
 	} catch (error) {
-		let status = typeof error == "object" && error && "status" in error && typeof error.status == "number" ? error.status : void 0;
+		let status = getErrorStatus(error);
 		if (status === 404) throw new ForgeHttpError(`Config file not found with error 404. (target: ${target})`, 404, {}, { cause: error });
 		let message = `Failed to fetch config from repo: ${formatErrorMessage(error)}`;
 		throw status === void 0 ? Error(message, { cause: error }) : new ForgeHttpError(message, status, {}, { cause: error });

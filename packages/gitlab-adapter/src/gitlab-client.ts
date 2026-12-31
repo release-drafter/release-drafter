@@ -17,10 +17,6 @@ import {
   redactToken,
   waitWithAbort,
 } from '@release-drafter/core/adapter'
-import {
-  type GitLabProjectDetailsCache,
-  getOrLoadProjectDetails,
-} from './project-details-cache.ts'
 import type {
   GitLabAdapterLimits,
   GitLabAdapterOptions,
@@ -47,15 +43,6 @@ type RequestOptions = {
   signal?: AbortSignal
 }
 
-export class GitLabHttpError extends ForgeHttpError {
-  constructor(message: string, status: number, headers: HeadersRecord) {
-    super(message, status, headers)
-    this.name = 'GitLabHttpError'
-  }
-}
-
-export type { GitLabProjectDetailsCache } from './project-details-cache.ts'
-
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
 const requestMetadataFromRecord = (headers: HeadersRecord) => {
   const requestId = headers['x-request-id']
@@ -70,13 +57,6 @@ const requestMetadataFromRecord = (headers: HeadersRecord) => {
     .join(', ')
 }
 
-class GitLabAttemptError extends ForgeTransportError {
-  constructor(message: string, retryableError: boolean, timedOut = false) {
-    super(message, timedOut, retryableError)
-    this.name = 'GitLabAttemptError'
-  }
-}
-
 const hasNextPage = (response: Expanded<unknown[]>) =>
   Boolean(response.headers['x-next-page']?.trim())
 
@@ -89,12 +69,10 @@ export class GitLabClient {
   private readonly fetch: typeof globalThis.fetch
   private readonly apiUrl: string
   private readonly token: string
-  private readonly projectDetailsCache: GitLabProjectDetailsCache
 
   constructor(
     options: GitLabAdapterOptions & {
       defaults: GitLabAdapterLimits
-      projectDetailsCache?: GitLabProjectDetailsCache
     },
     repository: Repository,
   ) {
@@ -109,7 +87,6 @@ export class GitLabClient {
     this.apiUrl = trimTrailingSlashes(options.apiUrl ?? `${host}/api/v4`)
     this.token = options.token
     this.logger = options.logger ?? noopLogger
-    this.projectDetailsCache = options.projectDetailsCache ?? new Map()
     this.limits = { ...options.defaults, ...options.limits }
     for (const [name, value] of Object.entries(this.limits)) {
       if (
@@ -187,10 +164,6 @@ export class GitLabClient {
       notFound: params.notFound,
       signal: params.signal,
       formatErrorMetadata: requestMetadataFromRecord,
-      createHttpError: (message, status, headers) =>
-        new GitLabHttpError(message, status, headers),
-      createTransportError: (message, timedOut) =>
-        new GitLabAttemptError(message, !timedOut, timedOut),
     })
     return {
       ...(result.notFound ? { notFound: true as const } : {}),
@@ -262,11 +235,7 @@ export class GitLabClient {
         try {
           data = result.text ? (JSON.parse(result.text) as T) : (null as T)
         } catch {
-          throw new GitLabAttemptError(
-            `GitLab ${method} response was not valid JSON`,
-            false,
-            false,
-          )
+          throw new Error(`GitLab ${method} response was not valid JSON`)
         }
         return {
           data,
@@ -274,7 +243,7 @@ export class GitLabClient {
           status: result.status,
         }
       } catch (error) {
-        if (error instanceof GitLabHttpError) {
+        if (error instanceof ForgeHttpError) {
           if (retryable(error.status) && attempt < retries) {
             const rateLimitDelay = parseRateLimitDelayMs(
               error.headers,
@@ -309,7 +278,7 @@ export class GitLabClient {
           }
         } else if (options.signal?.aborted) {
           throw createAbortError(options.signal)
-        } else if (error instanceof GitLabAttemptError) {
+        } else if (error instanceof ForgeTransportError) {
           if (!error.retryable || attempt >= retries) throw error
           attemptError = error
           retryWaitMs = Math.min(
@@ -373,18 +342,12 @@ export class GitLabClient {
     budget: RequestBudget,
     signal?: AbortSignal,
   ): Promise<Expanded<GitLabProjectDetails>> {
-    return getOrLoadProjectDetails({
-      cache: this.projectDetailsCache,
-      cacheKey: `${this.apiUrl}\0${this.projectPath(project)}`,
-      signal,
-      load: (abortSignal) =>
-        this.request<GitLabProjectDetails>(
-          'GET',
-          this.projectPath(project),
-          budget,
-          { signal: abortSignal },
-        ),
-    })
+    return this.request<GitLabProjectDetails>(
+      'GET',
+      this.projectPath(project),
+      budget,
+      { signal },
+    )
   }
 
   repositoryFile(

@@ -3,8 +3,11 @@ import type {
   Repository,
   UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
-import { uploadSinglePhaseReleaseAssets } from '@release-drafter/core/adapter'
-import { type RestClient, RestHttpError } from './client.ts'
+import {
+  ForgeHttpError,
+  uploadSinglePhaseReleaseAssets,
+} from '@release-drafter/core/adapter'
+import type { RestClient } from './client.ts'
 import type { RestForgeProfile, RestReleaseAsset } from './types.ts'
 
 const listReleaseAssets = async (
@@ -107,7 +110,7 @@ export const uploadRestReleaseAssets = async (
       })
     },
     getRetryInfo: (error) =>
-      error instanceof RestHttpError
+      error instanceof ForgeHttpError
         ? { status: error.status, headers: error.headers }
         : undefined,
   })

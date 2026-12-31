@@ -1,5 +1,5 @@
 import { $ as describePredicate, A as failsBranches, B as unreadErrors, F as freeze, H as ThrownIssues, J as allowsUntracked, K as addMorphErrs, L as siteOf, M as failsKeyWith, N as failsListed, P as failsWith, Q as copyOf, R as type, S as checkDigest, U as TransformErrors, V as Issues, W as Traversal, Y as arrayPathKeyOf, a as normalizeRange, at as pipeChecked, b as applyErrors, ct as runtimeScope, dt as silentCtx, et as failsVal, ft as throwOnDefault, gt as CommitParser, ht as $, i as load, j as failsIn, k as failsAt, lt as setOwnValue, mt as transformsValid, nt as listedIssue, pt as transformedInApply, q as allowsInContext, r as YAMLException, st as runtimeConfig, w as checkHeld, x as applyNodeErrors } from "./vendor.js";
-import { open, realpath, stat } from "node:fs/promises";
+import { open, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { constants } from "node:fs";
 // packages/core/src/timestamps.ts
@@ -759,7 +759,7 @@ var subMillisecondRemainder = (timestamp) => {
 	};
 }), plainObject, mergeStrategiesSchema, extendsObjectSchema), function() {
 	return hole7c4hlz094a3hv = arguments[0], !0;
-}((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), LOCAL_CONFIG_CWD_FLAGS = constants.O_RDONLY | (typeof constants.O_DIRECTORY == "number" ? constants.O_DIRECTORY : 0), LocalConfigFileBoundaryError = class extends Error {
+}((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), LocalConfigFileBoundaryError = class extends Error {
 	reason;
 	constructor(message, reason) {
 		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
@@ -767,49 +767,22 @@ var subMillisecondRemainder = (timestamp) => {
 }, isPathWithinBase = (parent, candidate) => {
 	let relativePath = relative(parent, candidate);
 	return !(!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath));
-}, sameFile = (opened, canonical) => opened.dev === canonical.dev && opened.ino === canonical.ino, assertSameFile = (opened, canonical) => {
-	if (!sameFile(opened, canonical)) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
-}, isDirectoryOpenUnsupportedError = (error) => {
-	if (!error || typeof error != "object") return !1;
-	let code = error.code;
-	return code === "EISDIR" || code === "EPERM" || code === "EINVAL";
 }, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
-	let cwdHandle;
-	if (typeof constants.O_DIRECTORY == "number") try {
-		cwdHandle = await fileSystem.open(cwd, LOCAL_CONFIG_CWD_FLAGS);
-	} catch (error) {
-		if (!isDirectoryOpenUnsupportedError(error)) throw error;
-	}
+	let [canonicalCwd, canonicalPath] = await Promise.all([fileSystem.realpath(cwd), fileSystem.realpath(path)]);
+	if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
+	let handle = await fileSystem.open(canonicalPath, LOCAL_CONFIG_OPEN_FLAGS);
 	try {
-		let canonicalCwd = await fileSystem.realpath(cwd), cwdIdentity = cwdHandle ? await cwdHandle.stat() : await fileSystem.stat(canonicalCwd);
-		cwdHandle && assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
-		let canonicalPath = await fileSystem.realpath(path);
-		if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
-		let handle = await fileSystem.open(canonicalPath, LOCAL_CONFIG_OPEN_FLAGS);
-		try {
-			let [openedIdentity, canonicalIdentity, recheckedPath] = await Promise.all([
-				handle.stat(),
-				fileSystem.stat(canonicalPath),
-				fileSystem.realpath(path)
-			]);
-			if (recheckedPath !== canonicalPath) throw new LocalConfigFileBoundaryError("Local config path changed while it was being opened.", "changed");
-			assertSameFile(openedIdentity, canonicalIdentity), assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd));
-			let contents = await handle.readFile({ encoding: "utf8" });
-			return assertSameFile(cwdIdentity, await fileSystem.stat(canonicalCwd)), {
-				contents,
-				canonicalCwd,
-				canonicalPath
-			};
-		} finally {
-			await handle.close();
-		}
+		return {
+			contents: await handle.readFile({ encoding: "utf8" }),
+			canonicalCwd,
+			canonicalPath
+		};
 	} finally {
-		await cwdHandle?.close();
+		await handle.close();
 	}
 }, createNodeLocalConfigFileReader = () => createLocalConfigFileReader({
 	open,
-	realpath,
-	stat
+	realpath
 }), sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
 	let repository = `${target.repository.owner}/${target.repository.name}`, ref = target.ref ? `@${target.ref}` : "";
 	return `${target.scheme}:${repository}:${target.path}${ref}`;

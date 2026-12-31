@@ -11,7 +11,7 @@ import {
 } from '@release-drafter/github-adapter'
 
 import { context } from './context.ts'
-import { warnIfEnvProxyDisabled } from './env-proxy.ts'
+import { configureEnvProxy } from './env-proxy.ts'
 
 export const actionLogger = {
   debug: core.debug,
@@ -31,7 +31,7 @@ export const getGitHubAdapterOptions = (
   octokit?: GitHubOctokit,
   graphql?: GitHubOctokit['graphql'],
 ): GitHubAdapterOptions => {
-  if (!octokit) warnIfEnvProxyDisabled(process.env)
+  if (!octokit) configureEnvProxy(process.env)
   return {
     token,
     serverUrl: process.env.GITHUB_SERVER_URL,

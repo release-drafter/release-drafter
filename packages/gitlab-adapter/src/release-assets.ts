@@ -233,8 +233,6 @@ export const uploadGitLabReleaseAssets = async (
         budget,
         abortSignal,
       )
-      // Suppress unhandled rejection if another startup lookup fails first.
-      existingLinksPromise.catch(() => {})
     }
     return existingLinksPromise
   }

@@ -27,10 +27,7 @@ import {
   validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
 import { findGitLabClosedIssues } from './closed-issues.ts'
-import {
-  GitLabClient,
-  type GitLabProjectDetailsCache,
-} from './gitlab-client.ts'
+import { GitLabClient } from './gitlab-client.ts'
 import {
   mergeRequestKey,
   normalizeCommit,
@@ -67,7 +64,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     linkedIssues: false,
     issues: true,
   } as const
-  private readonly projectDetailsCache: GitLabProjectDetailsCache = new Map()
 
   constructor(private readonly options: GitLabAdapterOptions) {}
 
@@ -76,7 +72,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       {
         ...this.options,
         defaults: defaultGitLabAdapterLimits,
-        projectDetailsCache: this.projectDetailsCache,
       },
       repository,
     )
@@ -303,7 +298,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     const contributorWarnings = new Map<string, string>()
     const limit = createConcurrencyLimiter(client.limits.concurrency)
     const abortController = new AbortController()
-    let failed = false
 
     const loadChangedFiles = async () => {
       if (diffLookups.length === 0) return
@@ -312,7 +306,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         client.limits.concurrency,
         ({ mergeRequest, advertised }) =>
           limit(async () => {
-            if (failed) return
+            if (abortController.signal.aborted) return
             try {
               const diffs = await client.diffs(
                 project,
@@ -336,7 +330,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
               }
               mergeRequest.changedFiles = files
             } catch (error) {
-              failed = true
               abortController.abort(error)
               throw error
             }
@@ -351,15 +344,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         client.limits.concurrency,
         ([login, number]) =>
           limit(async () => {
-            if (failed) return
             try {
               const expanded = (
-                await client.mergeRequest(
-                  project,
-                  number,
-                  budget,
-                  abortController.signal,
-                )
+                await client.mergeRequest(project, number, budget)
               ).data
               if (expanded.first_contribution === true) {
                 newContributorLogins.add(login)
@@ -387,7 +374,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     const loadClosedIssues = async (): Promise<Issue[] | undefined> => {
       if (!request.includeIssues) return undefined
       return limit(async () => {
-        if (failed) return []
+        if (abortController.signal.aborted) return []
         try {
           return await findGitLabClosedIssues(
             client,
@@ -397,35 +384,19 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
             abortController.signal,
           )
         } catch (error) {
-          failed = true
           abortController.abort(error)
           throw error
         }
       })
     }
 
-    // Overlap best-effort contributor lookups with mandatory diff/issue lookups
-    // only when the remaining budget covers the worst-case pagination bound.
-    const requiredForOverlap =
-      (diffLookups.length * client.limits.maxPages +
-        (request.includeIssues ? client.limits.maxPages + 1 : 0) +
-        pendingContributorLookups.length) *
-      (client.limits.retries + 1)
-
-    let issues: Issue[] | undefined
-    if (
-      pendingContributorLookups.length > 0 &&
-      budget.remaining() >= requiredForOverlap
-    ) {
-      ;[, , issues] = await Promise.all([
-        loadChangedFiles(),
-        loadNewContributors(),
-        loadClosedIssues(),
-      ])
-    } else {
-      ;[, issues] = await Promise.all([loadChangedFiles(), loadClosedIssues()])
-      await loadNewContributors()
-    }
+    // Run mandatory diff and issue lookups before best-effort contributor
+    // enrichment so optional lookups can never starve required ones.
+    const [, issues] = await Promise.all([
+      loadChangedFiles(),
+      loadClosedIssues(),
+    ])
+    await loadNewContributors()
 
     for (const [login, message] of contributorWarnings) {
       if (!newContributorLogins.has(login)) {

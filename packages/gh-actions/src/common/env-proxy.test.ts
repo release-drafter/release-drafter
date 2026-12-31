@@ -1,16 +1,15 @@
 import * as core from '@actions/core'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { resetEnvProxyWarning, warnIfEnvProxyDisabled } from './env-proxy.ts'
+import { configureEnvProxy, resetEnvProxy } from './env-proxy.ts'
 
 describe('Action GitHub proxy configuration', () => {
   beforeEach(() => {
-    resetEnvProxyWarning()
+    resetEnvProxy()
     vi.mocked(core.warning).mockClear()
   })
 
   it.each([
     { HTTP_PROXY: 'http://http-proxy.example.com:8080' },
-    { http_proxy: 'http://http-proxy.example.com:8080' },
     { HTTPS_PROXY: 'http://https-proxy.example.com:8080' },
     { https_proxy: 'http://https-proxy.example.com:8080' },
   ])(
@@ -19,14 +18,14 @@ describe('Action GitHub proxy configuration', () => {
       const restore = vi.fn<() => void>()
       const setGlobalProxyFromEnv = vi.fn<() => () => void>(() => restore)
 
-      warnIfEnvProxyDisabled(env, [], setGlobalProxyFromEnv)
-      warnIfEnvProxyDisabled(env, [], setGlobalProxyFromEnv)
+      configureEnvProxy(env, [], setGlobalProxyFromEnv)
+      configureEnvProxy(env, [], setGlobalProxyFromEnv)
 
       expect(setGlobalProxyFromEnv).toHaveBeenCalledTimes(1)
       expect(setGlobalProxyFromEnv).toHaveBeenCalledWith(env)
       expect(core.warning).not.toHaveBeenCalled()
 
-      resetEnvProxyWarning()
+      resetEnvProxy()
       expect(restore).toHaveBeenCalledTimes(1)
     },
   )
@@ -45,12 +44,26 @@ describe('Action GitHub proxy configuration', () => {
     (env) => {
       const setGlobalProxyFromEnv = vi.fn<() => () => void>()
 
-      warnIfEnvProxyDisabled(env, [], setGlobalProxyFromEnv)
+      configureEnvProxy(env, [], setGlobalProxyFromEnv)
 
       expect(setGlobalProxyFromEnv).not.toHaveBeenCalled()
       expect(core.warning).not.toHaveBeenCalled()
     },
   )
+
+  it('warns once on older runner Node 24 binaries without setGlobalProxyFromEnv', () => {
+    const env = { HTTPS_PROXY: 'http://https-proxy.example.com:8080' }
+    // Cast null to bypass the default parameter and simulate Node <24.14.0.
+    const unavailable = null as unknown as undefined
+
+    configureEnvProxy(env, [], unavailable)
+    configureEnvProxy(env, [], unavailable)
+
+    expect(core.warning).toHaveBeenCalledTimes(1)
+    expect(core.warning).toHaveBeenCalledWith(
+      expect.stringContaining('NODE_USE_ENV_PROXY=1'),
+    )
+  })
 
   it('warns once without leaking credentials when setGlobalProxyFromEnv throws', () => {
     const env = { HTTPS_PROXY: 'http://https-proxy.example.com:8080' }
@@ -63,8 +76,8 @@ describe('Action GitHub proxy configuration', () => {
       )
     })
 
-    warnIfEnvProxyDisabled(env, [], throwingConfigure)
-    warnIfEnvProxyDisabled(env, [], throwingConfigure)
+    configureEnvProxy(env, [], throwingConfigure)
+    configureEnvProxy(env, [], throwingConfigure)
 
     expect(throwingConfigure).toHaveBeenCalledTimes(1)
     expect(core.warning).toHaveBeenCalledTimes(1)
@@ -91,7 +104,7 @@ describe('Action GitHub proxy configuration', () => {
     'does not configure or warn when proxy handling is not needed: %j',
     (env) => {
       const setGlobalProxyFromEnv = vi.fn<() => () => void>()
-      warnIfEnvProxyDisabled(env, [], setGlobalProxyFromEnv)
+      configureEnvProxy(env, [], setGlobalProxyFromEnv)
 
       expect(setGlobalProxyFromEnv).not.toHaveBeenCalled()
       expect(core.warning).not.toHaveBeenCalled()
@@ -100,7 +113,7 @@ describe('Action GitHub proxy configuration', () => {
 
   it('does not configure or warn when Node was launched with --use-env-proxy', () => {
     const setGlobalProxyFromEnv = vi.fn<() => () => void>()
-    warnIfEnvProxyDisabled(
+    configureEnvProxy(
       { HTTPS_PROXY: 'http://https-proxy.example.com:8080' },
       ['--use-env-proxy'],
       setGlobalProxyFromEnv,

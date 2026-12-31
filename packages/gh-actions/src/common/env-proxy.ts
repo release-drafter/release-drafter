@@ -35,10 +35,10 @@ let restoreGlobalProxy: (() => void) | undefined
 
 /**
  * Enable Node.js built-in env proxy routing when proxy env vars are set and
- * neither already enabled nor explicitly disabled, warning once if proxy
- * configuration fails.
+ * neither already enabled nor explicitly disabled. Warns once if the runner's
+ * Node 24 binary lacks `http.setGlobalProxyFromEnv` or proxy setup fails.
  */
-export const warnIfEnvProxyDisabled = (
+export const configureEnvProxy = (
   env: NodeJS.ProcessEnv = process.env,
   execArgv: readonly string[] = process.execArgv,
   setGlobalProxyFromEnv: SetGlobalProxyFromEnv | undefined = (
@@ -49,13 +49,19 @@ export const warnIfEnvProxyDisabled = (
   if (
     !hasProxyEnvVar(env) ||
     hasNodeEnvProxyEnabled(env, execArgv) ||
-    hasNodeEnvProxyDisabled(env, execArgv) ||
-    typeof setGlobalProxyFromEnv !== 'function'
+    hasNodeEnvProxyDisabled(env, execArgv)
   ) {
     return
   }
 
   hasConfiguredOrWarnedAboutProxy = true
+  if (typeof setGlobalProxyFromEnv !== 'function') {
+    core.warning(
+      'Proxy environment variables (HTTP_PROXY/HTTPS_PROXY) are set, but this runner Node.js version does not support automatic proxy configuration. Set NODE_USE_ENV_PROXY=1 in your workflow env or self-hosted runner .env file (or upgrade actions/runner to v2.333.0+).',
+    )
+    return
+  }
+
   try {
     restoreGlobalProxy = setGlobalProxyFromEnv(env)
   } catch (error) {
@@ -73,7 +79,7 @@ export const warnIfEnvProxyDisabled = (
 }
 
 /** Reset the one-time proxy configuration/warning guard between test cases. */
-export const resetEnvProxyWarning = (): void => {
+export const resetEnvProxy = (): void => {
   restoreGlobalProxy?.()
   restoreGlobalProxy = undefined
   hasConfiguredOrWarnedAboutProxy = false

@@ -7,7 +7,6 @@ import {
 import {
   type BoundedPageInfo,
   executeBoundedHttpRequest,
-  ForgeHttpError,
   mapConcurrent,
   paginateBounded,
   RequestBudget,
@@ -33,17 +32,6 @@ export const defaultRestAdapterLimits: RestAdapterLimits = {
   maxChangedFiles: 1_000,
   maxRequestsPerOperation: 500,
   concurrency: 4,
-}
-
-export class RestHttpError extends ForgeHttpError {
-  constructor(
-    message: string,
-    status: number,
-    headers: Record<string, string>,
-  ) {
-    super(message, status, headers)
-    this.name = 'RestHttpError'
-  }
 }
 
 const deriveApiUrl = (
@@ -124,8 +112,6 @@ export class RestClient {
       maxBytes: params.maxBytes ?? this.limits.maxResponseBytes,
       notFound: params.notFound,
       signal: params.signal,
-      createHttpError: (message, status, headers) =>
-        new RestHttpError(message, status, headers),
     })
     if (result.notFound) return undefined
     if (!result.text) {

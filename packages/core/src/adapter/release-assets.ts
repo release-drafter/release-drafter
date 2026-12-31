@@ -1,4 +1,3 @@
-import { formatErrorMessage } from '../errors.ts'
 import type { Logger } from '../ports.ts'
 import {
   assertUniqueUploadAssetNames,
@@ -58,7 +57,6 @@ export type RetryAssetOperationParams = {
     error: unknown,
   ) => { status?: number; headers?: Record<string, unknown> } | undefined
   operation: (attempt: number) => Promise<void>
-  validateBeforeRetry?: (attempt: number) => Promise<void>
   onRetry?: (attempt: number) => Promise<void>
   transformFinalError?: (error: unknown) => unknown
 }
@@ -75,7 +73,6 @@ export const retryAssetOperation = async (
     logger,
     getRetryInfo,
     operation,
-    validateBeforeRetry,
     onRetry,
     transformFinalError,
   } = params
@@ -125,19 +122,8 @@ export const retryAssetOperation = async (
       )
       const shouldContinue = await waitForRetry(delayMs, signal)
       if (!shouldContinue) return
-      if (validateBeforeRetry) {
-        await validateBeforeRetry(attempt)
-        if (signal.aborted) return
-      }
       if (onRetry) {
-        try {
-          await onRetry(attempt)
-        } catch (cleanupError) {
-          if (signal.aborted) return
-          logger.warning(
-            `${description} retry cleanup failed; continuing with next attempt: ${formatErrorMessage(cleanupError)}`,
-          )
-        }
+        await onRetry(attempt)
         if (signal.aborted) return
       }
     }
@@ -363,10 +349,9 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
             )
           }
         },
-        validateBeforeRetry: async () => {
-          size = await getReadableFileSize(file)
-        },
         onRetry: async () => {
+          size = await getReadableFileSize(file)
+          if (context.signal.aborted) return
           await deleteAssetsByName(name, context.signal)
         },
       })

@@ -1,13 +1,16 @@
 import { getReadableFileSize } from '@release-drafter/core'
-import { retryAssetOperation } from '@release-drafter/core/adapter'
-import { type GitLabClient, GitLabHttpError } from './gitlab-client.ts'
+import {
+  ForgeHttpError,
+  retryAssetOperation,
+} from '@release-drafter/core/adapter'
+import type { GitLabClient } from './gitlab-client.ts'
 import type { GitLabPackage, GitLabPackageFile } from './types.ts'
 
 export type GitLabRequestBudget = ReturnType<GitLabClient['budget']>
 export type PackageFileRef = { packageId: number; fileId: number }
 
 export const getGitLabRetryInfo = (error: unknown) =>
-  error instanceof GitLabHttpError
+  error instanceof ForgeHttpError
     ? { status: error.status, headers: error.headers }
     : undefined
 
@@ -32,10 +35,10 @@ export const listExistingPackageFilesByName = async (params: {
       params.allowTotalChange,
     )
   } catch (error) {
-    if (error instanceof GitLabHttpError && error.status === 404) {
+    if (error instanceof ForgeHttpError && error.status === 404) {
       return byName
     }
-    if (error instanceof GitLabHttpError && error.status === 403) {
+    if (error instanceof ForgeHttpError && error.status === 403) {
       params.client.logger.warning(
         `Could not list existing GitLab Generic Package files before upload (status 403); continuing with upload. ${error.message}`,
       )
@@ -56,10 +59,10 @@ export const listExistingPackageFilesByName = async (params: {
         params.allowTotalChange,
       )
     } catch (error) {
-      if (error instanceof GitLabHttpError && error.status === 404) {
+      if (error instanceof ForgeHttpError && error.status === 404) {
         continue
       }
-      if (error instanceof GitLabHttpError && error.status === 403) {
+      if (error instanceof ForgeHttpError && error.status === 403) {
         params.client.logger.warning(
           `Could not list files for GitLab Generic Package ${pkg.id} before upload (status 403); continuing with upload. ${error.message}`,
         )
@@ -101,7 +104,7 @@ const deletePackageFilesIgnoring403And404 = async (params: {
         params.signal,
       )
     } catch (error) {
-      if (error instanceof GitLabHttpError && error.status === 403) {
+      if (error instanceof ForgeHttpError && error.status === 403) {
         params.client.logger.warning(
           `Could not delete existing GitLab Generic Package file for ${params.name} (status 403); continuing with upload. ${error.message}`,
         )
@@ -114,7 +117,7 @@ const deletePackageFilesIgnoring403And404 = async (params: {
 
 const formatPackageRegistryUploadError = (
   name: string,
-  error: GitLabHttpError,
+  error: ForgeHttpError,
 ): Error => {
   if (error.status === 403) {
     return new Error(
@@ -172,7 +175,7 @@ export const uploadPackageFileWithCleanup = async (params: {
     logger: params.client.logger,
     getRetryInfo: getGitLabRetryInfo,
     transformFinalError: (error) =>
-      error instanceof GitLabHttpError
+      error instanceof ForgeHttpError
         ? formatPackageRegistryUploadError(params.name, error)
         : error,
     operation: async () => {
@@ -191,10 +194,8 @@ export const uploadPackageFileWithCleanup = async (params: {
         )
       }
     },
-    validateBeforeRetry: async () => {
-      await getReadableFileSize(params.file)
-    },
     onRetry: async () => {
+      await getReadableFileSize(params.file)
       if (params.retrySignal.aborted) return
       const currentPackageFiles = await listExistingPackageFilesByName({
         client: params.client,

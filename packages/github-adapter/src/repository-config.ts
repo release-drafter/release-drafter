@@ -5,6 +5,7 @@ import {
 } from '@release-drafter/core/adapter'
 import type { RepositoryConfigRequest } from './types/github.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
+import { getErrorStatus } from './utils/retry.ts'
 
 /** Fetches a repository configuration file using REST raw mode with base64 fallback. */
 export const fetchGitHubRepositoryConfig = async (
@@ -28,13 +29,7 @@ export const fetchGitHubRepositoryConfig = async (
   try {
     response = await fetchConfig()
   } catch (error) {
-    const status =
-      typeof error === 'object' &&
-      error !== null &&
-      'status' in error &&
-      typeof error.status === 'number'
-        ? error.status
-        : undefined
+    const status = getErrorStatus(error)
     if (status === 404) {
       throw new ForgeHttpError(
         `Config file not found with error 404. (target: ${target})`,

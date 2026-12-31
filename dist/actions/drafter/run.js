@@ -1701,7 +1701,7 @@ ${renderTemplate({
 		return !1;
 	}
 }, retryAssetOperation = async (params) => {
-	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, validateBeforeRetry, onRetry, transformFinalError } = params;
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
 	for (let attempt = 0;; attempt += 1) try {
 		await operation(attempt);
 		return;
@@ -1717,16 +1717,7 @@ ${renderTemplate({
 			baseDelayMs: retryBaseDelayMs,
 			maxDelayMs: maxRetryDelayMs
 		}), reason = isTransport ? "transport error" : `status ${retryInfo?.status}`;
-		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || validateBeforeRetry && (await validateBeforeRetry(attempt), signal.aborted)) return;
-		if (onRetry) {
-			try {
-				await onRetry(attempt);
-			} catch (cleanupError) {
-				if (signal.aborted) return;
-				logger.warning(`${description} retry cleanup failed; continuing with next attempt: ${formatErrorMessage(cleanupError)}`);
-			}
-			if (signal.aborted) return;
-		}
+		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
 	}
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = 5, signal, worker } = params;
@@ -1818,11 +1809,8 @@ ${renderTemplate({
 					});
 					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
 				},
-				validateBeforeRetry: async () => {
-					size = await getReadableFileSize(file);
-				},
 				onRetry: async () => {
-					await deleteAssetsByName(name, context.signal);
+					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
 				}
 			}));
 		}

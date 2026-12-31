@@ -1,7 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { requestUrl, requestBody } from '../../../src/tests/fetch.ts'
+import { requestBody, requestUrl } from '../../../src/tests/fetch.ts'
 import type { FindChangesRequest, Repository } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { GitLabAdapter } from './index.ts'
@@ -1567,64 +1564,7 @@ describe('GitLabAdapter', () => {
     expect(warning).not.toHaveBeenCalled()
   })
 
-  it('overlaps changed-file diff and new-contributor MR lookups in findChanges', async () => {
-    let inFlight = 0
-    let releaseBarrier!: () => void
-    const bothStarted = new Promise<void>((resolve) => {
-      releaseBarrier = resolve
-    })
-
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const path = pathOf(input)
-      if (path.includes('/repository/compare')) {
-        return json({
-          compare_timeout: false,
-          commits: [commit('a', '2026-01-01')],
-        })
-      }
-      if (path.includes('/commits/a/merge_requests')) {
-        return json([mergeRequest(1, { changes_count: '1' })])
-      }
-      if (path.includes('/merge_requests/1/diffs')) {
-        inFlight += 1
-        if (inFlight >= 2) releaseBarrier()
-        await Promise.race([
-          bothStarted,
-          new Promise<never>((_, reject) => {
-            setTimeout(
-              () => reject(new Error('diffs and contributor did not overlap')),
-              1_000,
-            )
-          }),
-        ])
-        return json([{ new_path: 'src/a.ts' }], {}, { 'x-total': '1' })
-      }
-      if (path.endsWith('/merge_requests/1')) {
-        inFlight += 1
-        if (inFlight >= 2) releaseBarrier()
-        await Promise.race([
-          bothStarted,
-          new Promise<never>((_, reject) => {
-            setTimeout(
-              () => reject(new Error('diffs and contributor did not overlap')),
-              1_000,
-            )
-          }),
-        ])
-        return json(mergeRequest(1, { first_contribution: true }))
-      }
-      throw new Error(`Unexpected ${path}`)
-    })
-
-    const result = await adapter(fetch).findChanges(
-      request({ includeChangedFiles: true, includeNewContributors: true }),
-    )
-
-    expect(result.pullRequests[0]?.changedFiles).toEqual(['src/a.ts'])
-    expect(result.newContributorLogins).toEqual(new Set(['user1']))
-  })
-
-  it('enforces the shared concurrency limit across overlapped diff and contributor lookups', async () => {
+  it('enforces the shared concurrency limit across diff and contributor lookups', async () => {
     let active = 0
     let peakActive = 0
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
@@ -1785,109 +1725,6 @@ describe('GitLabAdapter', () => {
 
     expect(contributorCalls).toEqual([])
     expect(warning).not.toHaveBeenCalled()
-  })
-
-  it('caches project details across getDefaultBranch and getRepositoryConfig on one adapter instance', async () => {
-    let projectDetailCalls = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const path = pathOf(input)
-      if (path === '/api/v4/projects/group%2Fsubgroup%2Fproject') {
-        projectDetailCalls += 1
-        return json({ id: 42, default_branch: 'trunk' })
-      }
-      if (
-        path ===
-        '/api/v4/projects/group%2Fsubgroup%2Fproject/repository/files/.github%2Frelease-drafter.yml?ref=trunk'
-      ) {
-        return json({
-          encoding: 'base64',
-          content: Buffer.from('template: "$CHANGES"\n').toString('base64'),
-        })
-      }
-      throw new Error(`Unexpected ${path}`)
-    })
-
-    const gitlab = adapter(fetch)
-    await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('trunk')
-    await expect(
-      gitlab.getRepositoryConfig({
-        repository,
-        path: '.github/release-drafter.yml',
-      }),
-    ).resolves.toBe('template: "$CHANGES"\n')
-    await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('trunk')
-
-    expect(projectDetailCalls).toBe(1)
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not cache failed project details lookups on GitLabAdapter', async () => {
-    let attempts = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
-      attempts += 1
-      if (attempts === 1) {
-        return json({ message: 'Service Unavailable' }, { status: 503 })
-      }
-      return json({ id: 42, default_branch: 'main' })
-    })
-
-    const gitlab = adapter(fetch, { retries: 0 })
-    await expect(gitlab.getDefaultBranch(repository)).rejects.toThrow(
-      'GitLab GET request failed with 503',
-    )
-    await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('main')
-    expect(attempts).toBe(2)
-  })
-
-  it('reuses cached numeric project id across getDefaultBranch and uploadReleaseAssets', async () => {
-    let projectDetailCalls = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-      const url = new URL(requestUrl(input))
-      const method = init?.method ?? 'GET'
-      if (
-        method === 'GET' &&
-        url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
-      ) {
-        projectDetailCalls += 1
-        return json({ id: 42, default_branch: 'main' })
-      }
-      if (method === 'GET' && url.pathname.endsWith('/packages')) {
-        return json([])
-      }
-      if (
-        method === 'PUT' &&
-        url.pathname ===
-          '/api/v4/projects/42/packages/generic/release-assets/v1.0.0/notes.txt'
-      ) {
-        return json({ message: '201 Created' }, { status: 201 })
-      }
-      if (method === 'POST' && url.pathname.endsWith('/assets/links')) {
-        return json({ id: 1 }, { status: 201 })
-      }
-      throw new Error(`Unexpected ${method} ${url.pathname}`)
-    })
-
-    const dir = await mkdtemp(path.join(tmpdir(), 'gitlab-cache-test-'))
-    try {
-      const file = path.join(dir, 'notes.txt')
-      await writeFile(file, 'hello')
-      const gitlab = adapter(fetch)
-      await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('main')
-      await gitlab.uploadReleaseAssets({
-        repository,
-        release: {
-          id: 'v1.0.0',
-          tagName: 'v1.0.0',
-          draft: false,
-          prerelease: false,
-        },
-        assets: new Map([['notes.txt', file]]),
-        isNewRelease: true,
-      })
-      expect(projectDetailCalls).toBe(1)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
   })
 
   it('prioritizes mandatory multi-page diff lookups ahead of best-effort contributor lookups under a tight request budget', async () => {

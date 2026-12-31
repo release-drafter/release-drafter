@@ -10,11 +10,11 @@ import {
   getGitHubGraphql,
   getGitHubOctokit,
 } from './github.ts'
-import { resetEnvProxyWarning } from './env-proxy.ts'
+import { resetEnvProxy } from './env-proxy.ts'
 
 describe('Action GitHub adapter composition', () => {
   beforeEach(() => {
-    resetEnvProxyWarning()
+    resetEnvProxy()
     vi.mocked(core.warning).mockClear()
   })
 

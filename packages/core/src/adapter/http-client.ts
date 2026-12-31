@@ -44,10 +44,6 @@ export class RequestBudget {
     ) => string,
   ) {}
 
-  remaining(): number {
-    return Math.max(0, this.maximum - this.used)
-  }
-
   take() {
     this.ensureAvailable(1)
     this.used += 1
@@ -91,12 +87,6 @@ export const executeBoundedHttpRequest = async (params: {
   notFound?: 'return-undefined' | 'throw'
   signal?: AbortSignal
   formatErrorMetadata?: (headers: Record<string, string>) => string
-  createHttpError?: (
-    message: string,
-    status: number,
-    headers: Record<string, string>,
-  ) => ForgeHttpError
-  createTransportError?: (message: string, timedOut: boolean) => Error
 }): Promise<BoundedHttpResult> => {
   const {
     label,
@@ -113,10 +103,6 @@ export const executeBoundedHttpRequest = async (params: {
     notFound,
     signal,
     formatErrorMetadata,
-    createHttpError = (message, status, responseHeaders) =>
-      new ForgeHttpError(message, status, responseHeaders),
-    createTransportError = (message, timedOut) =>
-      new ForgeTransportError(message, timedOut),
   } = params
 
   if (signal?.aborted) {
@@ -157,7 +143,7 @@ export const executeBoundedHttpRequest = async (params: {
         token,
       )
       const detail = [safeBody, metadata].filter(Boolean).join(' | ')
-      throw createHttpError(
+      throw new ForgeHttpError(
         `${label} ${method} request failed with ${response.status}${detail ? `: ${detail}` : ''}`,
         response.status,
         headersRecord,
@@ -177,7 +163,7 @@ export const executeBoundedHttpRequest = async (params: {
     const detail = redactToken(formatErrorMessage(error), token)
     if (detail.startsWith(`${label} `)) throw new Error(detail)
     const timedOut = timeoutController.signal.aborted
-    throw createTransportError(
+    throw new ForgeTransportError(
       timedOut
         ? `${label} ${method} request timed out after ${timeoutMs}ms`
         : `${label} ${method} request failed: ${detail}`,
