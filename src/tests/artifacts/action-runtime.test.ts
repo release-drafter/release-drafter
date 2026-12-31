@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { connect as netConnect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -61,6 +62,7 @@ describe('bundled Action runtime smoke tests (precompiled @ark/aot)', () => {
       eventName?: string
       eventPayload?: Record<string, unknown>
       ref?: string
+      env?: Record<string, string>
     },
   ): Promise<BundleRunResult> => {
     const runDir = mkdtempSync(join(workspace, `${action}-`))
@@ -81,9 +83,19 @@ describe('bundled Action runtime smoke tests (precompiled @ark/aot)', () => {
       GITHUB_OUTPUT: outputFile,
       GITHUB_WORKSPACE: workspace,
       INPUT_TOKEN: 'test-token',
+      ...options.env,
     }
     delete env.VITEST
     delete env.GITHUB_TOKEN
+    if (!options.env) {
+      delete env.HTTP_PROXY
+      delete env.http_proxy
+      delete env.HTTPS_PROXY
+      delete env.https_proxy
+      delete env.NO_PROXY
+      delete env.no_proxy
+      delete env.NODE_USE_ENV_PROXY
+    }
     for (const [name, value] of Object.entries(options.inputs)) {
       env[`INPUT_${name.replace(/ /gu, '_').toUpperCase()}`] = value
     }
@@ -552,5 +564,84 @@ describe('bundled Action runtime smoke tests (precompiled @ark/aot)', () => {
     expect(result.stdout).toContain(
       '[dry-run] Would comment on issue #42 for v1.1.0.',
     )
+  })
+
+  it('routes bundled Action fetch requests through HTTP_PROXY automatically and respects NODE_USE_ENV_PROXY=0', async () => {
+    const serverAddress = server.address()
+    if (!serverAddress || typeof serverAddress === 'string') {
+      throw new Error('Expected local upstream server port')
+    }
+    const proxiedTargets: string[] = []
+    const proxyServer = createServer((_req, res) => {
+      res.writeHead(405)
+      res.end()
+    })
+    proxyServer.on('connect', (req, clientSocket, head) => {
+      proxiedTargets.push(req.url ?? '')
+      const upstreamSocket = netConnect(serverAddress.port, '127.0.0.1', () => {
+        clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+        if (head.length > 0) upstreamSocket.write(head)
+        upstreamSocket.pipe(clientSocket)
+        clientSocket.pipe(upstreamSocket)
+      })
+      upstreamSocket.on('error', () => clientSocket.destroy())
+      clientSocket.on('error', () => upstreamSocket.destroy())
+    })
+    await new Promise<void>((resolveListen) =>
+      proxyServer.listen(0, '127.0.0.1', resolveListen),
+    )
+    const proxyAddress = proxyServer.address()
+    if (!proxyAddress || typeof proxyAddress === 'string') {
+      throw new Error('Failed to bind local proxy server')
+    }
+    const proxyUrl = `http://127.0.0.1:${proxyAddress.port}`
+    const proxyEnv = {
+      GITHUB_API_URL: 'http://github.invalid',
+      GITHUB_GRAPHQL_URL: 'http://github.invalid/graphql',
+      GITHUB_SERVER_URL: 'http://github.invalid',
+      HTTP_PROXY: proxyUrl,
+      NO_PROXY: '',
+    }
+    const eventPayload = {
+      action: 'opened',
+      number: 21,
+      pull_request: {
+        title: 'feat: verify real HTTP proxy routing',
+        base: { ref: 'main' },
+        labels: [{ name: 'type/feat' }],
+      },
+    }
+
+    try {
+      const proxied = await runBundle('check-pr', {
+        eventName: 'pull_request',
+        eventPayload,
+        inputs: { 'config-name': 'release-drafter.yml' },
+        env: proxyEnv,
+      })
+
+      expect(proxied.exitCode, proxied.stdout + proxied.stderr).toBe(0)
+      expect(proxied.outputs.labels).toBe('["type/feat"]')
+      expect(proxiedTargets.length).toBeGreaterThan(0)
+      expect(
+        proxiedTargets.every((target) => target === 'github.invalid:80'),
+      ).toBe(true)
+
+      const countBeforeOptOut = proxiedTargets.length
+      const optedOut = await runBundle('check-pr', {
+        eventName: 'pull_request',
+        eventPayload,
+        inputs: { 'config-name': 'release-drafter.yml' },
+        env: { ...proxyEnv, NODE_USE_ENV_PROXY: '0' },
+      })
+
+      expect(optedOut.exitCode).toBe(1)
+      expect(proxiedTargets).toHaveLength(countBeforeOptOut)
+    } finally {
+      proxyServer.closeAllConnections()
+      await new Promise<void>((resolveClose) =>
+        proxyServer.close(() => resolveClose()),
+      )
+    }
   })
 })
