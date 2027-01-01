@@ -8,7 +8,10 @@ export type ChangeGroup = {
   pullRequests: PullRequest[]
   /** The newest member, used for every single-valued change template variable. */
   representative: PullRequest
-  /** The unescaped title: built from `title-template` for several members, the original one otherwise. */
+  /**
+   * The unescaped title: built from `title-template` for several members, the
+   * original one otherwise.
+   */
   title: string
 }
 

@@ -283,6 +283,7 @@ export const applyConfigDefaults = (raw: RawConfig) => {
 /**
  * Full config params (from the config-file)
  *
- * For the config params that can be overwritten by the action's input, see `CommonConfig`
+ * For the config params that can be overwritten by the action's input, see
+ * `CommonConfig`
  */
 export type Config = ReturnType<typeof applyConfigDefaults>

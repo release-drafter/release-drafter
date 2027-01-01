@@ -29,22 +29,22 @@
     "#tests/*": "./src/tests/*"
   },
   "scripts": {
-    "test": "vp test",
-    "test:conformance:gitea": "FORGE_CONFORMANCE_TARGET=gitea vp test run --config vitest.forge.config.ts",
-    "test:conformance:forgejo": "FORGE_CONFORMANCE_TARGET=forgejo vp test run --config vitest.forge.config.ts",
-    "test:conformance:gitea-forgejo": "vp test run --config vitest.forge.config.ts",
-    "test:conformance:gitlab": "vp test run --config vitest.gitlab.config.ts",
+    "check:clean": "node src/scripts/check-clean.ts",
+    "check:package-readiness": "node src/scripts/check-package-readiness.ts",
+    "ci": "node src/scripts/run-ci.ts",
     "coverage": "node src/scripts/coverage-summary.ts",
+    "fix": "vp check --fix",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
-    "check:package-readiness": "node src/scripts/check-package-readiness.ts",
-    "ci": "node src/scripts/run-ci.ts",
-    "check:clean": "node src/scripts/check-clean.ts",
-    "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json",
     "prepare": "vp config",
-    "fix": "vp check --fix"
+    "test": "vp test",
+    "test:conformance:forgejo": "FORGE_CONFORMANCE_TARGET=forgejo vp test run --config vitest.forge.config.ts",
+    "test:conformance:gitea": "FORGE_CONFORMANCE_TARGET=gitea vp test run --config vitest.forge.config.ts",
+    "test:conformance:gitea-forgejo": "vp test run --config vitest.forge.config.ts",
+    "test:conformance:gitlab": "vp test run --config vitest.gitlab.config.ts",
+    "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json"
   },
   "dependencies": {
     "@actions/core": "^3.0.1",

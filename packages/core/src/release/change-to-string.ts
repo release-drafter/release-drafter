@@ -40,7 +40,10 @@ const createEscapeRegex = (escapes: string | undefined, multiline?: boolean) =>
     ? new RegExp(`[${RegExp.escape(escapes)}]|\`.*?\``, multiline ? 'gs' : 'g')
     : undefined
 
-/** Escapes selected characters, skipping backtick-delimited text unless backticks are selected. */
+/**
+ * Escapes selected characters, skipping backtick-delimited text unless
+ * backticks are selected.
+ */
 const escapeChangeText = (params: {
   text: string | null | undefined
   escapes: string | undefined

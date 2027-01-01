@@ -264,6 +264,7 @@ export type DiscoverPullRequestStacksResult = {
 
 /**
  * Discovers merged sibling pull requests in GitHub stacks in two stages:
+ *
  * 1. Lightweight `stack { id }` probes batched up to 100 PRs per query.
  * 2. Full `entries` hydration once per unique stack ID via `findPullRequestStack`.
  *

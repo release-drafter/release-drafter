@@ -40,9 +40,10 @@ const MAX_EXTENDS_DEPTH = 33
 export interface LoadConfigChainOptions {
   /**
    * Config target using `[github:][[owner/]repo:]filepath[@ref]`,
-   * `file:relative/path`, or a matching GitHub/GHES `/blob/<ref>/<path>` URL.
-   * A repository target without an explicit repository uses `repository`, and a
-   * repository-relative path outside an inheritance chain defaults to `.github/`.
+   * `file:relative/path`, or a matching GitHub/GHES `/blob/<ref>/<path>` URL. A
+   * repository target without an explicit repository uses `repository`, and a
+   * repository-relative path outside an inheritance chain defaults to
+   * `.github/`.
    */
   target: string
   repository: Repository
@@ -53,7 +54,9 @@ export interface LoadConfigChainOptions {
   readLocalFile?: LocalConfigFileReader
   /**
    * How `file:` targets resolve paths.
-   * - `'cwd'` (default): relative to `cwd`; rejects leading `/` and escaping `..`.
+   *
+   * - `'cwd'` (default): relative to `cwd`; rejects leading `/` and escaping
+   *   `..`.
    * - `'repository'`: relative to `.github/` with leading `/` at repository root.
    */
   localPathMode?: 'cwd' | 'repository'
@@ -294,8 +297,8 @@ const localFileAlreadyLoaded = (
 
 /**
  * Loads and composes a raw configuration chain without running a specific
- * action schema validator. Used by GitHub Actions (Drafter, Autolabeler,
- * Check PR) and by `loadConfig`.
+ * action schema validator. Used by GitHub Actions (Drafter, Autolabeler, Check
+ * PR) and by `loadConfig`.
  */
 export async function loadConfigChain(
   options: LoadConfigChainOptions,

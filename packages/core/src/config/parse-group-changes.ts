@@ -3,10 +3,16 @@ import { stringToStatelessRegex } from '../string-to-regex.ts'
 import type { ParsedGroupChange } from '../types.ts'
 import type { Config } from './config-defaults.ts'
 
-/** Capture group names that `renderTemplate` can expand as `$FIRST_<NAME>`/`$LAST_<NAME>`. */
+/**
+ * Capture group names that `renderTemplate` can expand as
+ * `$FIRST_<NAME>`/`$LAST_<NAME>`.
+ */
 const templatableName = /^[A-Za-z_]+$/
 
-/** Capture group names that build the grouping key: `group` and every `group_<name>`. */
+/**
+ * Capture group names that build the grouping key: `group` and every
+ * `group_<name>`.
+ */
 const isGroupName = (name: string) => /^group(_|$)/i.test(name)
 
 /**

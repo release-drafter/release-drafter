@@ -140,9 +140,15 @@ export type FindChangesRequest = {
   includeCommits?: boolean
   includeLinkedIssues?: boolean
   includeIssues?: boolean
-  /** Exclusive lower ISO-8601 timestamp bound for timestamp-scoped changes such as closed issues. */
+  /**
+   * Exclusive lower ISO-8601 timestamp bound for timestamp-scoped changes such
+   * as closed issues.
+   */
   since?: string
-  /** Inclusive upper ISO-8601 timestamp bound for timestamp-scoped changes such as closed issues. */
+  /**
+   * Inclusive upper ISO-8601 timestamp bound for timestamp-scoped changes such
+   * as closed issues.
+   */
   until?: string
 }
 
@@ -240,27 +246,45 @@ export type ParsedReplacer =
       search: RegExp
       replace: string
       section?: never
-      /** Defaults to `global`, the generated release body. Change title/body targets run before escaping. */
+      /**
+       * Defaults to `global`, the generated release body. Change title/body
+       * targets run before escaping.
+       */
       target?: 'global' | 'change-body' | 'change-title'
-      /** Retain the current input (`full`, the default) or clear it when search does not match. */
+      /**
+       * Retain the current input (`full`, the default) or clear it when search
+       * does not match.
+       */
       'not-found'?: 'empty' | 'full'
     }
   | {
-      /** Select the section under an ATX heading, such as `## Release information`. */
+      /**
+       * Select the section under an ATX heading, such as `## Release
+       * information`.
+       */
       section: string
       target: 'change-body'
       search?: never
       replace?: never
-      /** Retain the current body (`full`, the default) or clear it when the heading is absent. */
+      /**
+       * Retain the current body (`full`, the default) or clear it when the
+       * heading is absent.
+       */
       'not-found'?: 'empty' | 'full'
     }
 
 export type ParsedGroupChange = {
   pattern: RegExp
   'title-template': string
-  /** Names of the capture groups that build the grouping key: `group` and every `group_<name>`. */
+  /**
+   * Names of the capture groups that build the grouping key: `group` and every
+   * `group_<name>`.
+   */
   groupNames: string[]
-  /** Names of the capture groups exposed as `$FIRST_<NAME>` and `$LAST_<NAME>`, without the grouping ones. */
+  /**
+   * Names of the capture groups exposed as `$FIRST_<NAME>` and `$LAST_<NAME>`,
+   * without the grouping ones.
+   */
   captureNames: string[]
 }
 
@@ -311,7 +335,10 @@ export type DraftReleaseResult = {
   plan: ReleasePlan
   release?: Release
   releasePayload: ReleasePayload
-  /** Unique, sorted labels matched by configuration conditions on included pull requests and issues. */
+  /**
+   * Unique, sorted labels matched by configuration conditions on included pull
+   * requests and issues.
+   */
   labels: string[]
   /** Unique, sorted numbers of included merged pull requests. */
   pullRequests: number[]

@@ -79,9 +79,7 @@ export const mockContext = async (desiredPayload: AllowedPayload) => {
     throw new Error('Event payload path does not exist')
   }
 
-  /**
-   * Some environment variables are related to the payload's content.
-   */
+  /** Some environment variables are related to the payload's content. */
   const envFromPayload: Record<string, string | undefined> = {
     GITHUB_ACTION_REPOSITORY: payload.repository?.full_name,
     GITHUB_ACTOR: payload.pusher?.login,

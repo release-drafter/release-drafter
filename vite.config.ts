@@ -30,7 +30,7 @@ const repositoryInputs = [
 export default defineConfig({
   run: {
     tasks: {
-      'build:actions': { command: 'vp build' },
+      'build:actions': 'vp build',
       'build:actions:report': {
         command: 'RELEASE_DRAFTER_BUILD_REPORT=1 vp build',
         // Reports describe this build, not a replay of a previous result.
@@ -120,8 +120,10 @@ export default defineConfig({
         cache: false,
       },
       'test:package-readiness': {
-        command:
-          'vp test run --config vitest.artifacts.config.ts src/tests/artifacts/release-drafter && vp run check:package-readiness',
+        command: [
+          'vp test run --config vitest.artifacts.config.ts src/tests/artifacts/release-drafter',
+          'vp run check:package-readiness',
+        ],
         dependsOn: ['release-drafter#build'],
         cache: false,
       },
@@ -227,14 +229,16 @@ export default defineConfig({
       typeCheck: true,
       denyWarnings: true,
       reportUnusedDisableDirectives: 'error',
+      respectEslintDisableDirectives: false,
     },
   },
   fmt: {
     printWidth: 80,
     singleQuote: true,
     semi: false,
+    jsdoc: {},
     sortImports: { newlinesBetween: false },
-    sortPackageJson: true,
+    sortPackageJson: { sortScripts: true },
     overrides: [
       {
         files: ['**/*.json5'],
@@ -344,6 +348,8 @@ export default defineConfig({
   },
   test: {
     isolate: false,
+    restoreMocks: true,
+    unstubEnvs: true,
     testTimeout: 60000,
     projects: [
       {

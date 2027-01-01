@@ -7,7 +7,10 @@ import type { RepositoryConfigRequest } from './types/github.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
 import { getErrorStatus } from './utils/retry.ts'
 
-/** Fetches a repository configuration file using REST raw mode with base64 fallback. */
+/**
+ * Fetches a repository configuration file using REST raw mode with base64
+ * fallback.
+ */
 export const fetchGitHubRepositoryConfig = async (
   octokit: GitHubOctokit,
   { repository, path, ref }: RepositoryConfigRequest,

@@ -48,10 +48,11 @@ const normalizeConventional = (
 }
 
 /**
- * Parses all categories from the config, normalizing conditions and
- * handling backward compatibility with deprecated fields.
+ * Parses all categories from the config, normalizing conditions and handling
+ * backward compatibility with deprecated fields.
  *
  * This function:
+ *
  * - Normalizes a missing `type` to `changelog` to match schema defaults
  * - Normalizes the `when` field to always be an array of conditions
  * - Applies deprecated category-level `label`/`labels` shorthands to every

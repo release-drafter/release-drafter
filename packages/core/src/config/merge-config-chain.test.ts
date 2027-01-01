@@ -15,7 +15,10 @@ const target = (path: string): ConfigTarget => ({
   path,
 })
 
-/** builds a chain entry; pass entries leaf-first, like loadConfigChain collects them */
+/**
+ * Builds a chain entry; pass entries leaf-first, like loadConfigChain collects
+ * them
+ */
 const entry = (path: string, config: Record<string, unknown>) => ({
   config: configFileSchema.assert(config),
   target: target(path),

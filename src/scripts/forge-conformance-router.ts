@@ -109,7 +109,10 @@ const forgeManifest = (path: string, manifest: Manifest) => {
   }
 }
 
-/** Follow npm's installed dependency graph, including nested and workspace links. */
+/**
+ * Follow npm's installed dependency graph, including nested and workspace
+ * links.
+ */
 const forgeLockPackages = (source: string) => {
   const lock = JSON.parse(source) as {
     lockfileVersion?: number

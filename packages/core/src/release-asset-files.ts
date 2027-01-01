@@ -48,8 +48,8 @@ export const sanitizeAssetFilename = (
 }
 
 /**
- * Mimic GitHub's server-side release asset filename sanitization (matching
- * `gh release upload --clobber`) so pre-write collision detection and existing
+ * Mimic GitHub's server-side release asset filename sanitization (matching `gh
+ * release upload --clobber`) so pre-write collision detection and existing
  * asset replacement work for files with spaces, diacritics, or special chars.
  */
 export const sanitizeReleaseAssetName = (name: string): string =>

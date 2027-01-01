@@ -3,21 +3,27 @@ import { vi } from 'vite-plus/test'
 
 const mocks = vi.hoisted(() => ({
   /**
-   * Use this mock as a nock().post() body matcher, such as expectations
-   * can be defined as :
-   * @example expect(mocks.postReleaseBody.mock.lastCall).toMatchInlineSnapshot('...')
+   * Use this mock as a nock().post() body matcher, such as expectations can be
+   * defined as :
+   *
+   * @example
+   *   expect(mocks.postReleaseBody.mock.lastCall).toMatchInlineSnapshot('...')
    */
   postReleaseBody: vi.fn<() => boolean>(() => true),
   /**
-   * Use this mock as a nock().patch() body matcher, such as expectations
-   * can be defined as :
-   * @example expect(mocks.patchReleaseBody.mock.lastCall).toMatchInlineSnapshot('...')
+   * Use this mock as a nock().patch() body matcher, such as expectations can be
+   * defined as :
+   *
+   * @example
+   *   expect(mocks.patchReleaseBody.mock.lastCall).toMatchInlineSnapshot('...')
    */
   patchReleaseBody: vi.fn<() => boolean>(() => true),
   /**
-   * Use this mock as a nock().patch() body matcher, such as expectations
-   * can be defined as :
-   * @example expect(mocks.postPrLabelsBody.mock.lastCall).toMatchInlineSnapshot('...')
+   * Use this mock as a nock().patch() body matcher, such as expectations can be
+   * defined as :
+   *
+   * @example
+   *   expect(mocks.postPrLabelsBody.mock.lastCall).toMatchInlineSnapshot('...')
    */
   postPrLabelsBody: vi.fn<() => boolean>(() => true),
   core: {

@@ -70,7 +70,10 @@ const hasLocalPrAssociation = (
 
 const associationRank = { unresolved: 0, unassociated: 1, associated: 2 }
 
-/** Selects the deduplicated release entries, omitting commits represented by PRs. */
+/**
+ * Selects the deduplicated release entries, omitting commits represented by
+ * PRs.
+ */
 export const selectChanges = (params: {
   commits: Commit[]
   pullRequests: PullRequest[]

@@ -101,7 +101,10 @@ const splitTopLevel = (
   return parts
 }
 
-/** Check whether an SPDX license identifier or compound OR/AND expression is allowed. */
+/**
+ * Check whether an SPDX license identifier or compound OR/AND expression is
+ * allowed.
+ */
 export const isAllowedLicense = (license: unknown): boolean => {
   if (typeof license !== 'string') return false
   const expression = stripOuterParens(license)
@@ -119,7 +122,10 @@ export const isAllowedLicense = (license: unknown): boolean => {
   return ALLOWED_LICENSES.has(expression.toLowerCase())
 }
 
-/** Resolve the nearest third-party package directory inside node_modules for a module ID. */
+/**
+ * Resolve the nearest third-party package directory inside node_modules for a
+ * module ID.
+ */
 export const resolveBundledPackageDirectory = (
   moduleId: string,
 ): string | undefined => {
@@ -182,7 +188,10 @@ const readPackageNotices = (pkg: BundledPackage): string => {
   ].join('\n')
 }
 
-/** Validate licenses and render deterministic third-party notices for bundled packages. */
+/**
+ * Validate licenses and render deterministic third-party notices for bundled
+ * packages.
+ */
 export const renderThirdPartyNotices = (
   moduleIds: Iterable<string>,
 ): string => {
@@ -236,7 +245,10 @@ export const renderThirdPartyNotices = (
   ].join('\n')
 }
 
-/** Vite/Rolldown plugin that validates bundled third-party licenses and emits THIRD_PARTY_NOTICES. */
+/**
+ * Vite/Rolldown plugin that validates bundled third-party licenses and emits
+ * THIRD_PARTY_NOTICES.
+ */
 export const thirdPartyNoticesPlugin = (
   options: ThirdPartyNoticesPluginOptions,
 ) => {

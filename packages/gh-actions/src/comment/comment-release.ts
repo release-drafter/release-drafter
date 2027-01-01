@@ -163,11 +163,17 @@ const parsePositiveIntegerArray = (
   return normalizePositiveIntegers(parsed, itemLabel)
 }
 
-/** Parse Release Drafter's `pull_requests` JSON array output into unique, sorted PR numbers. */
+/**
+ * Parse Release Drafter's `pull_requests` JSON array output into unique, sorted
+ * PR numbers.
+ */
 export const parsePullRequestNumbers = (raw: string): number[] =>
   parsePositiveIntegerArray(raw, 'pull_requests', 'pull request')
 
-/** Parse Release Drafter's `issues` JSON array output into unique, sorted issue numbers. */
+/**
+ * Parse Release Drafter's `issues` JSON array output into unique, sorted issue
+ * numbers.
+ */
 export const parseIssueNumbers = (raw: string): number[] =>
   parsePositiveIntegerArray(raw, 'issues', 'issue')
 

@@ -363,9 +363,7 @@ const evaluatePartitionedCategories = (
   }
 }
 
-/**
- * Evaluates every category concern for one change in one deterministic pass.
- */
+/** Evaluates every category concern for one change in one deterministic pass. */
 export const evaluateCategories = (
   pullRequest: PullRequestLike,
   categories: ParsedConfig['categories'],

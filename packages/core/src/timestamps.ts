@@ -35,7 +35,8 @@ export const compareOptionalTimestamps = (
 
 /**
  * Checks whether an ISO-8601 timestamp falls strictly after `since` (when set)
- * and at or before `until` (when set). Fails closed on missing or invalid dates.
+ * and at or before `until` (when set). Fails closed on missing or invalid
+ * dates.
  */
 export const isTimestampInWindow = (
   timestamp: string | null | undefined,
