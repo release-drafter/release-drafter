@@ -491,7 +491,7 @@ var TypedDocumentString = class extends String {
 		throw wrapPullRequestResourceError("changed files", failedNumbers.length > 0 ? failedNumbers : numbers, error);
 	}
 	return numbers.map((number, index) => {
-		let files = data.repository?.[`pr${index}`]?.files;
+		let files = data?.repository?.[`pr${index}`]?.files;
 		if (!files) throw wrapPullRequestResourceError("changed files", [number], Error("Query returned no pull request file connection"));
 		let items = (files.nodes ?? []).flatMap((file) => file?.path ? [file.path] : []);
 		if (files.pageInfo.hasNextPage) {
@@ -580,7 +580,7 @@ var TypedDocumentString = class extends String {
 		}
 	}
 	return numbers.map((number, index) => {
-		let closingIssues = data.repository?.[`pr${index}`]?.closingIssuesReferences;
+		let closingIssues = data?.repository?.[`pr${index}`]?.closingIssuesReferences;
 		if (!closingIssues) throw wrapPullRequestResourceError("linked issues", [number], Error("Query returned no pull request closing issues connection"));
 		let { issues: items, skippedCount } = extractNormalizedIssues(closingIssues.nodes);
 		if (skippedCount > 0 && logger.warning(`Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? "" : "s"} for pull request #${number}.`), closingIssues.pageInfo.hasNextPage) {
@@ -642,7 +642,7 @@ var TypedDocumentString = class extends String {
 		selection: "stack { id }"
 	}), repositoryData;
 	try {
-		repositoryData = (await graphql(query, variables)).repository;
+		repositoryData = (await graphql(query, variables))?.repository;
 	} catch (error) {
 		let partialRepository = recoverPartialStackProbeRepository(error);
 		if (partialRepository !== void 0) repositoryData = partialRepository;
@@ -661,7 +661,7 @@ var TypedDocumentString = class extends String {
 			number,
 			cursor,
 			...toPullRequestFieldVariables(request.pullRequestFields)
-		})).repository?.pullRequest?.stack;
+		}))?.repository?.pullRequest?.stack;
 		stack?.id && !stackId && (stackId = stack.id);
 		let connection = stack?.entries;
 		if (!connection) break;
@@ -1200,7 +1200,7 @@ var TypedDocumentString = class extends String {
 			label: `Pull request #${number}`,
 			number,
 			title: response.data.title,
-			baseRefName: response.data.base.ref,
+			baseRefName: response.data.base?.ref,
 			baseFieldLabel: "base branch",
 			labels: response.data.labels
 		});

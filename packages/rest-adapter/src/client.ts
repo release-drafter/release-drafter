@@ -83,7 +83,10 @@ export class RestClient {
     timeoutMs: number
     notFound?: 'return-undefined' | 'throw'
     signal?: AbortSignal
-  }): Promise<{ data: T; headers: HeadersRecord; status: number } | undefined> {
+  }): Promise<
+    | { data: T | null | undefined; headers: HeadersRecord; status: number }
+    | undefined
+  > {
     const url = new URL(this.url(params.repository, params.path))
     for (const [name, value] of Object.entries(params.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value))
@@ -107,14 +110,14 @@ export class RestClient {
     if (result.notFound) return undefined
     if (!result.text) {
       return {
-        data: undefined as T,
+        data: undefined,
         headers: result.headers,
         status: result.status,
       }
     }
     try {
       return {
-        data: JSON.parse(result.text) as T,
+        data: JSON.parse(result.text) as T | null | undefined,
         headers: result.headers,
         status: result.status,
       }
@@ -125,13 +128,15 @@ export class RestClient {
 
   requestJson<T>(
     params: RequestJsonParams & { notFound: 'return-undefined' },
-  ): Promise<{ data: T; headers: HeadersRecord } | undefined>
+  ): Promise<{ data: T | null | undefined; headers: HeadersRecord } | undefined>
   requestJson<T>(
     params: RequestJsonParams & { notFound?: 'throw' },
-  ): Promise<{ data: T; headers: HeadersRecord }>
+  ): Promise<{ data: T | null | undefined; headers: HeadersRecord }>
   async requestJson<T>(
     params: RequestJsonParams,
-  ): Promise<{ data: T; headers: HeadersRecord } | undefined> {
+  ): Promise<
+    { data: T | null | undefined; headers: HeadersRecord } | undefined
+  > {
     const result = await this.executeRequest<T>({
       repository: params.repository,
       path: params.path,
@@ -155,7 +160,11 @@ export class RestClient {
     query?: Record<string, string | number | boolean | undefined>
     formData: FormData
     signal?: AbortSignal
-  }): Promise<{ data: T; headers: HeadersRecord; status: number }> {
+  }): Promise<{
+    data: T | null | undefined
+    headers: HeadersRecord
+    status: number
+  }> {
     return (await this.executeRequest<T>({
       repository: params.repository,
       path: params.path,
@@ -164,7 +173,11 @@ export class RestClient {
       body: params.formData,
       timeoutMs: this.limits.uploadTimeoutMs,
       signal: params.signal,
-    })) as { data: T; headers: HeadersRecord; status: number }
+    })) as {
+      data: T | null | undefined
+      headers: HeadersRecord
+      status: number
+    }
   }
 
   paginate<T>(params: {

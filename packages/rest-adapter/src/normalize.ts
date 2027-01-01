@@ -31,7 +31,7 @@ const normalizeRestAuthor = (user: RestUser | null | undefined) => {
   }
 }
 
-export const commitTimestamp = (commit: RestCommit | undefined) =>
+export const commitTimestamp = (commit: RestCommit | null | undefined) =>
   commit?.commit?.committer?.date ??
   commit?.commit?.author?.date ??
   commit?.created ??

@@ -544,7 +544,8 @@ export class GitHubAdapter
       label: `Pull request #${number}`,
       number,
       title: response.data.title,
-      baseRefName: response.data.base.ref,
+      baseRefName: (response.data.base as { ref?: string } | null | undefined)
+        ?.ref,
       baseFieldLabel: 'base branch',
       labels: response.data.labels,
     })

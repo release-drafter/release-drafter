@@ -214,7 +214,7 @@ const fetchLinkedIssuesBatch = async (params: {
     extraVariables: { withIssueBody },
     selection: `closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } }`,
   })
-  let data: BatchedLinkedIssuesData
+  let data: BatchedLinkedIssuesData | null | undefined
   try {
     data = await graphql(query, variables)
   } catch (error) {
@@ -235,7 +235,7 @@ const fetchLinkedIssuesBatch = async (params: {
   }
   return numbers.map((number, index) => {
     const closingIssues =
-      data.repository?.[`pr${index}`]?.closingIssuesReferences
+      data?.repository?.[`pr${index}`]?.closingIssuesReferences
     if (!closingIssues) {
       throw wrapPullRequestResourceError(
         'linked issues',

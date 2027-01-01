@@ -177,8 +177,11 @@ const probePullRequestStacksBatch = async (
 
   let repositoryData: StackProbeResponse['repository']
   try {
-    const data = await graphql<StackProbeResponse>(query, variables)
-    repositoryData = data.repository
+    const data = await graphql<StackProbeResponse | null | undefined>(
+      query,
+      variables,
+    )
+    repositoryData = data?.repository
   } catch (error) {
     const partialRepository = recoverPartialStackProbeRepository(error)
     if (partialRepository !== undefined) {
@@ -207,7 +210,7 @@ const fetchPullRequestStackEntries = async (
   let cursor: string | null = null
   let shouldContinue = true
   while (shouldContinue) {
-    const data: StackPageResponse = await graphql(
+    const data: StackPageResponse | null | undefined = await graphql(
       FindPullRequestStackDocument.toString(),
       {
         owner: request.repository.owner,
@@ -217,11 +220,13 @@ const fetchPullRequestStackEntries = async (
         ...toPullRequestFieldVariables(request.pullRequestFields),
       },
     )
-    const stack = data.repository?.pullRequest?.stack
+    const stack: PullRequestStackNode | null | undefined =
+      data?.repository?.pullRequest?.stack
     if (stack?.id && !stackId) {
       stackId = stack.id
     }
-    const connection = stack?.entries
+    const connection: PullRequestStackConnection | null | undefined =
+      stack?.entries
     if (!connection) break
     for (const node of connection.nodes ?? []) {
       if (node) entries.push(node)

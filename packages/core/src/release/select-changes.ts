@@ -40,7 +40,8 @@ const mergeReleaseAuthor = (
 }
 
 const mergeIssueMetadata = (primary: Issue, fallback: Issue): Issue => {
-  const body = primary.body ?? fallback.body ?? primary.body
+  const body =
+    primary.body ?? (fallback.body !== undefined ? fallback.body : primary.body)
   const url = primary.url || fallback.url
   const createdAt = primary.createdAt ?? fallback.createdAt
   const closedAt = primary.closedAt ?? fallback.closedAt

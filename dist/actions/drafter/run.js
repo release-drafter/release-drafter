@@ -829,7 +829,7 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
 	...primary.type ? { type: primary.type } : fallback.type ? { type: fallback.type } : {}
 } : fallback, mergeIssueMetadata = (primary, fallback) => {
-	let body = primary.body ?? fallback.body ?? primary.body, url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt;
+	let body = primary.body ?? (fallback.body === void 0 ? primary.body : fallback.body), url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt;
 	return {
 		number: primary.number,
 		title: primary.title || fallback.title,

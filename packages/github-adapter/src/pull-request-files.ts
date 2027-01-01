@@ -71,12 +71,15 @@ const fetchChangedFilesBatch = async (
     selection:
       'files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } }',
   })
-  let data: {
-    repository?: Record<
-      string,
-      { files?: PullRequestFilesConnection | null } | null
-    > | null
-  }
+  let data:
+    | {
+        repository?: Record<
+          string,
+          { files?: PullRequestFilesConnection | null } | null
+        > | null
+      }
+    | null
+    | undefined
   try {
     data = await graphql(query, variables)
   } catch (error) {
@@ -88,7 +91,7 @@ const fetchChangedFilesBatch = async (
     )
   }
   return numbers.map((number, index) => {
-    const files = data.repository?.[`pr${index}`]?.files
+    const files = data?.repository?.[`pr${index}`]?.files
     if (!files) {
       throw wrapPullRequestResourceError(
         'changed files',
