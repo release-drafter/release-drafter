@@ -80,25 +80,6 @@ describe('config loader security', () => {
     expect(readLocalFile).toHaveBeenCalledTimes(1)
   })
 
-  it('reports a local path replacement detected by the atomic reader', async () => {
-    const readLocalFile = vi.fn<() => Promise<never>>(async () => {
-      throw new LocalConfigFileBoundaryError(
-        'Local config path changed while it was being opened.',
-        'changed',
-      )
-    })
-
-    await expect(
-      loadConfig(
-        options({
-          target: 'file:configs/release.yml',
-          readLocalFile,
-        }),
-      ),
-    ).rejects.toThrow('Local config path changed while it was being opened')
-    expect(readLocalFile).toHaveBeenCalledTimes(1)
-  })
-
   it.each([
     {
       name: 'JSON __proto__ key',

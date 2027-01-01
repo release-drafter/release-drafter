@@ -342,32 +342,31 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       await mapConcurrent(
         pendingContributorLookups,
         client.limits.concurrency,
-        ([login, number]) =>
-          limit(async () => {
-            try {
-              const expanded = (
-                await client.mergeRequest(project, number, budget)
-              ).data
-              if (expanded.first_contribution === true) {
-                newContributorLogins.add(login)
-              } else if (
-                expanded.first_contribution === undefined &&
-                !contributorWarnings.has(login)
-              ) {
-                contributorWarnings.set(
-                  login,
-                  `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
-                )
-              }
-            } catch (error) {
-              if (!contributorWarnings.has(login)) {
-                contributorWarnings.set(
-                  login,
-                  `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
-                )
-              }
+        async ([login, number]) => {
+          try {
+            const expanded = (
+              await client.mergeRequest(project, number, budget)
+            ).data
+            if (expanded.first_contribution === true) {
+              newContributorLogins.add(login)
+            } else if (
+              expanded.first_contribution === undefined &&
+              !contributorWarnings.has(login)
+            ) {
+              contributorWarnings.set(
+                login,
+                `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
+              )
             }
-          }),
+          } catch (error) {
+            if (!contributorWarnings.has(login)) {
+              contributorWarnings.set(
+                login,
+                `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
+              )
+            }
+          }
+        },
       )
     }
 

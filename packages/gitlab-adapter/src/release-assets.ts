@@ -4,6 +4,7 @@ import {
   type UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
 import {
+  createAbortError,
   normalizeDelayMs,
   normalizeRetries,
   retryAssetOperation,
@@ -184,57 +185,58 @@ export const uploadGitLabReleaseAssets = async (
   )
   const maxRetryDelayMs = client.limits.maxRetryDelayMs
 
+  // Validate all local files and abort status before any network call.
+  if (signal?.aborted) throw createAbortError(signal)
+  await Promise.all(entries.map(([, file]) => getReadableFileSize(file)))
+  if (signal?.aborted) throw createAbortError(signal)
+
   // GitLab Workhorse only intercepts Generic Package PUT uploads reliably
   // when the route uses the numeric project ID (URL-encoded slashes in
-  // namespace paths can bypass Workhorse). Resolve lazily inside workers so
-  // unreadable local files or pre-aborted signals fail before any network call
-  // and sibling failures abort in-flight lookups immediately.
-  let packageProjectPromise: Promise<string> | undefined
-  const getPackageProject = (abortSignal: AbortSignal) => {
-    packageProjectPromise ??= client
-      .projectDetails(project, budget, abortSignal)
-      .then((response) => {
-        const projectId = response.data.id
-        if (!Number.isSafeInteger(projectId) || (projectId ?? 0) <= 0) {
-          throw new Error('GitLab project response omitted a valid numeric id')
-        }
-        return String(projectId)
-      })
-    return packageProjectPromise
-  }
-
-  // Generic Package files live at project scope and survive release deletion,
-  // so check for existing package files even when isNewRelease is true.
-  let existingPackageFilesPromise:
-    | Promise<Map<string, PackageFileRef[]>>
-    | undefined
-  const getExistingPackageFiles = (abortSignal: AbortSignal) => {
-    existingPackageFilesPromise ??= getPackageProject(abortSignal).then(
-      (packageProject) =>
-        listExistingPackageFilesByName({
-          client,
-          project: packageProject,
-          packageName,
-          packageVersion,
-          budget,
-          signal: abortSignal,
-        }),
-    )
-    return existingPackageFilesPromise
-  }
-
-  let existingLinksPromise: Promise<GitLabReleaseAssetLink[]> | undefined
-  const getExistingLinks = (abortSignal: AbortSignal) => {
-    if (isNewRelease) return Promise.resolve<GitLabReleaseAssetLink[]>([])
-    if (!existingLinksPromise) {
-      existingLinksPromise = client.releaseAssetLinks(
-        project,
-        release.tagName,
-        budget,
-        abortSignal,
-      )
-    }
-    return existingLinksPromise
+  // namespace paths can bypass Workhorse). Generic Package files live at
+  // project scope and survive release deletion, so always check for existing
+  // package files alongside release links.
+  const startupController = new AbortController()
+  const startupSignal = signal
+    ? AbortSignal.any([signal, startupController.signal])
+    : startupController.signal
+  let packageProject: string
+  let existingPackageFiles: Map<string, PackageFileRef[]>
+  let existingLinks: GitLabReleaseAssetLink[]
+  try {
+    ;[[packageProject, existingPackageFiles], existingLinks] =
+      await Promise.all([
+        client
+          .projectDetails(project, budget, startupSignal)
+          .then(async (response) => {
+            const projectId = response.data.id
+            if (!Number.isSafeInteger(projectId) || (projectId ?? 0) <= 0) {
+              throw new Error(
+                'GitLab project response omitted a valid numeric id',
+              )
+            }
+            const numericProject = String(projectId)
+            const files = await listExistingPackageFilesByName({
+              client,
+              project: numericProject,
+              packageName,
+              packageVersion,
+              budget,
+              signal: startupSignal,
+            })
+            return [numericProject, files] as const
+          }),
+        isNewRelease
+          ? Promise.resolve<GitLabReleaseAssetLink[]>([])
+          : client.releaseAssetLinks(
+              project,
+              release.tagName,
+              budget,
+              startupSignal,
+            ),
+      ])
+  } catch (error) {
+    startupController.abort(error)
+    throw error
   }
 
   await runConcurrentAssetUploads({
@@ -242,15 +244,6 @@ export const uploadGitLabReleaseAssets = async (
     concurrency,
     signal,
     worker: async ([name, file], _index, context) => {
-      await getReadableFileSize(file)
-      if (context.isFailed()) return
-
-      const [packageProject, existingPackageFiles, existingLinks] =
-        await Promise.all([
-          getPackageProject(context.signal),
-          getExistingPackageFiles(context.signal),
-          getExistingLinks(context.signal),
-        ])
       if (context.isFailed()) return
 
       const fileName = sanitizeGitLabPackageFileName(name)

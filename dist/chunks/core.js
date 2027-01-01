@@ -1,7 +1,6 @@
 import { $ as describePredicate, A as failsBranches, B as unreadErrors, F as freeze, H as ThrownIssues, J as allowsUntracked, K as addMorphErrs, L as siteOf, M as failsKeyWith, N as failsListed, P as failsWith, Q as copyOf, R as type, S as checkDigest, U as TransformErrors, V as Issues, W as Traversal, Y as arrayPathKeyOf, a as normalizeRange, at as pipeChecked, b as applyErrors, ct as runtimeScope, dt as silentCtx, et as failsVal, ft as throwOnDefault, gt as CommitParser, ht as $, i as load, j as failsIn, k as failsAt, lt as setOwnValue, mt as transformsValid, nt as listedIssue, pt as transformedInApply, q as allowsInContext, r as YAMLException, st as runtimeConfig, w as checkHeld, x as applyNodeErrors } from "./vendor.js";
-import { open, realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
-import { constants } from "node:fs";
 // packages/core/src/timestamps.ts
 var subMillisecondRemainder = (timestamp) => {
 	let match = /:\d{2}\.(\d+)/.exec(timestamp);
@@ -759,9 +758,9 @@ var subMillisecondRemainder = (timestamp) => {
 	};
 }), plainObject, mergeStrategiesSchema, extendsObjectSchema), function() {
 	return hole7c4hlz094a3hv = arguments[0], !0;
-}((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LOCAL_CONFIG_OPEN_FLAGS = constants.O_RDONLY | (typeof constants.O_NOFOLLOW == "number" ? constants.O_NOFOLLOW : 0), LocalConfigFileBoundaryError = class extends Error {
+}((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LocalConfigFileBoundaryError = class extends Error {
 	reason;
-	constructor(message, reason) {
+	constructor(message, reason = "outside-cwd") {
 		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
 	}
 }, isPathWithinBase = (parent, candidate) => {
@@ -770,19 +769,14 @@ var subMillisecondRemainder = (timestamp) => {
 }, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
 	let [canonicalCwd, canonicalPath] = await Promise.all([fileSystem.realpath(cwd), fileSystem.realpath(path)]);
 	if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
-	let handle = await fileSystem.open(canonicalPath, LOCAL_CONFIG_OPEN_FLAGS);
-	try {
-		return {
-			contents: await handle.readFile({ encoding: "utf8" }),
-			canonicalCwd,
-			canonicalPath
-		};
-	} finally {
-		await handle.close();
-	}
+	return {
+		contents: await fileSystem.readFile(canonicalPath, { encoding: "utf8" }),
+		canonicalCwd,
+		canonicalPath
+	};
 }, createNodeLocalConfigFileReader = () => createLocalConfigFileReader({
-	open,
-	realpath
+	realpath,
+	readFile
 }), sameRepository = (left, right) => left.owner === right.owner && left.name === right.name && trimTrailingSlashes(left.serverUrl) === trimTrailingSlashes(right.serverUrl), describeTarget = (target) => {
 	let repository = `${target.repository.owner}/${target.repository.name}`, ref = target.ref ? `@${target.ref}` : "";
 	return `${target.scheme}:${repository}:${target.path}${ref}`;
@@ -1227,10 +1221,7 @@ ${summary}`, "schema", targets, void 0, summary);
 			let localFile = await options.readLocalFile(normalizedPath.absolutePath ?? normalizedPath.relativePath, options.cwd);
 			fetchedTarget.path = relative(localFile.canonicalCwd, localFile.canonicalPath).split(sep).join("/"), contents = localFile.contents;
 		} catch (error) {
-			if (error instanceof LocalConfigFileBoundaryError) {
-				let detail = error.reason === "outside-cwd" ? "Local config path must remain within cwd" : "Local config path changed while it was being opened";
-				throw Error(`${detail} for ${describeTarget(fetchedTarget)}.`);
-			}
+			if (error instanceof LocalConfigFileBoundaryError) throw Error(`Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`);
 			let detail = formatErrorMessage(error);
 			throw new ConfigLoadError(`Could not read local config ${describeTarget(fetchedTarget)}.`, "read-local", [fetchedTarget], void 0, detail, { cause: error });
 		}

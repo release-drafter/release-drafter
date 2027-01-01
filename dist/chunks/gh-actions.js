@@ -3,8 +3,8 @@ import { I as unionmzsp1a11bklzeAllows, O as intersectionjwoce80uu70f1Node, T as
 import { i as fetchGitHubRepositoryConfig, n as createGitHubOctokit, r as deriveEndpoints, t as createGitHubGraphql } from "./github-adapter.js";
 import http from "node:http";
 import path from "node:path";
-import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
+import { existsSync, readFileSync } from "node:fs";
 // \0~arktype/union1qaerco1phixtq
 var union1qaerco1phixtqAllows = (data, ctx) => {
 	switch (data) {

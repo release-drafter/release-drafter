@@ -201,11 +201,9 @@ const loadSingleConfigFile = async (
       contents = localFile.contents
     } catch (error) {
       if (error instanceof LocalConfigFileBoundaryError) {
-        const detail =
-          error.reason === 'outside-cwd'
-            ? 'Local config path must remain within cwd'
-            : 'Local config path changed while it was being opened'
-        throw new Error(`${detail} for ${describeTarget(fetchedTarget)}.`)
+        throw new Error(
+          `Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`,
+        )
       }
       const detail = formatErrorMessage(error)
       throw new ConfigLoadError(

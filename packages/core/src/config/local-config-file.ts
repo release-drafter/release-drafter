@@ -1,22 +1,15 @@
-import { constants } from 'node:fs'
-import { open as nodeOpen, realpath as nodeRealpath } from 'node:fs/promises'
+import {
+  readFile as nodeReadFile,
+  realpath as nodeRealpath,
+} from 'node:fs/promises'
 import { isAbsolute, relative, sep } from 'node:path'
 
-const LOCAL_CONFIG_OPEN_FLAGS =
-  constants.O_RDONLY |
-  (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0)
-
-export interface LocalConfigFileHandle {
-  readFile(options: { encoding: 'utf8' }): string | Promise<string>
-  close(): void | Promise<void>
-}
-
 export interface LocalConfigFileSystem {
-  open(
-    path: string,
-    flags: number,
-  ): LocalConfigFileHandle | Promise<LocalConfigFileHandle>
   realpath(path: string): string | Promise<string>
+  readFile(
+    path: string,
+    options: { encoding: 'utf8' },
+  ): string | Promise<string>
 }
 
 export type LocalConfigFile = {
@@ -33,7 +26,7 @@ export type LocalConfigFileReader = (
 export class LocalConfigFileBoundaryError extends Error {
   constructor(
     message: string,
-    readonly reason: 'outside-cwd' | 'changed',
+    readonly reason: 'outside-cwd' = 'outside-cwd',
   ) {
     super(message)
     this.name = 'LocalConfigFileBoundaryError'
@@ -54,8 +47,8 @@ export const isPathWithinBase = (
 }
 
 /**
- * Creates a local config reader that verifies the canonical target remains
- * inside `cwd`, then opens the resolved path once with `O_NOFOLLOW` to read it.
+ * Creates a local config reader that resolves canonical paths and verifies the
+ * target remains inside `cwd` before reading it.
  */
 export const createLocalConfigFileReader =
   (fileSystem: LocalConfigFileSystem): LocalConfigFileReader =>
@@ -71,18 +64,15 @@ export const createLocalConfigFileReader =
       )
     }
 
-    const handle = await fileSystem.open(canonicalPath, LOCAL_CONFIG_OPEN_FLAGS)
-    try {
-      const contents = await handle.readFile({ encoding: 'utf8' })
-      return { contents, canonicalCwd, canonicalPath }
-    } finally {
-      await handle.close()
-    }
+    const contents = await fileSystem.readFile(canonicalPath, {
+      encoding: 'utf8',
+    })
+    return { contents, canonicalCwd, canonicalPath }
   }
 
 /** Creates a local config reader backed by Node's `node:fs/promises`. */
 export const createNodeLocalConfigFileReader = (): LocalConfigFileReader =>
   createLocalConfigFileReader({
-    open: nodeOpen,
     realpath: nodeRealpath,
+    readFile: nodeReadFile,
   })

@@ -32,20 +32,6 @@ describe('Action GitHub adapter composition', () => {
     expect(core.warning).not.toHaveBeenCalled()
   })
 
-  it('reuses the adapter for one action token', () => {
-    const first = getGitHubAdapter('shared-action-token')
-    const second = getGitHubAdapter('shared-action-token')
-
-    expect(second).toBe(first)
-  })
-
-  it('creates a new adapter when the action token changes', () => {
-    const first = getGitHubAdapter('first-action-token')
-    const second = getGitHubAdapter('second-action-token')
-
-    expect(second).not.toBe(first)
-  })
-
   it('passes the explicit token and GHES endpoints to createGitHubAdapter', () => {
     vi.stubEnv('GITHUB_SERVER_URL', 'https://github.example.test')
     vi.stubEnv('GITHUB_API_URL', 'https://github.example.test/api/v3')

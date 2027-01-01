@@ -1,6 +1,5 @@
 import { openAsBlob } from 'node:fs'
 import {
-  formatErrorMessage,
   type Logger,
   noopLogger,
   type Repository,
@@ -286,17 +285,7 @@ export class GitLabClient {
             this.limits.maxRetryDelayMs,
           )
         } else {
-          const detail = redactToken(formatErrorMessage(error), this.token)
-          if (detail.startsWith('GitLab ')) throw new Error(detail)
-          const failure = new Error(
-            `GitLab ${method} request failed: ${detail}`,
-          )
-          if (attempt >= retries) throw failure
-          attemptError = failure
-          retryWaitMs = Math.min(
-            this.limits.retryBaseDelayMs * 2 ** attempt,
-            this.limits.maxRetryDelayMs,
-          )
+          throw error
         }
       }
       lastError = attemptError

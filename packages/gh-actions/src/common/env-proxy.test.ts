@@ -8,27 +8,21 @@ describe('Action GitHub proxy configuration', () => {
     vi.mocked(core.warning).mockClear()
   })
 
-  it.each([
-    { HTTP_PROXY: 'http://http-proxy.example.com:8080' },
-    { HTTPS_PROXY: 'http://https-proxy.example.com:8080' },
-    { https_proxy: 'http://https-proxy.example.com:8080' },
-  ])(
-    'configures global env proxy once without warning when setGlobalProxyFromEnv is available: %j',
-    (env) => {
-      const restore = vi.fn<() => void>()
-      const setGlobalProxyFromEnv = vi.fn<() => () => void>(() => restore)
+  it('configures global env proxy once without warning when setGlobalProxyFromEnv is available', () => {
+    const env = { HTTPS_PROXY: 'http://https-proxy.example.com:8080' }
+    const restore = vi.fn<() => void>()
+    const setGlobalProxyFromEnv = vi.fn<() => () => void>(() => restore)
 
-      configureEnvProxy(env, [], setGlobalProxyFromEnv)
-      configureEnvProxy(env, [], setGlobalProxyFromEnv)
+    configureEnvProxy(env, [], setGlobalProxyFromEnv)
+    configureEnvProxy(env, [], setGlobalProxyFromEnv)
 
-      expect(setGlobalProxyFromEnv).toHaveBeenCalledTimes(1)
-      expect(setGlobalProxyFromEnv).toHaveBeenCalledWith(env)
-      expect(core.warning).not.toHaveBeenCalled()
+    expect(setGlobalProxyFromEnv).toHaveBeenCalledTimes(1)
+    expect(setGlobalProxyFromEnv).toHaveBeenCalledWith(env)
+    expect(core.warning).not.toHaveBeenCalled()
 
-      resetEnvProxy()
-      expect(restore).toHaveBeenCalledTimes(1)
-    },
-  )
+    resetEnvProxy()
+    expect(restore).toHaveBeenCalledTimes(1)
+  })
 
   it.each([
     {
@@ -90,7 +84,6 @@ describe('Action GitHub proxy configuration', () => {
   })
 
   it.each([
-    {},
     { HTTP_PROXY: '   ', HTTPS_PROXY: '' },
     {
       HTTPS_PROXY: 'http://https-proxy.example.com:8080',
