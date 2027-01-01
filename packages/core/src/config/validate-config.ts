@@ -1,5 +1,5 @@
 import { TraversalError, type } from 'arktype'
-import { validateConfigLabelPatterns } from '../label-matcher.ts'
+import { validateConfigLabelPatterns } from '#/label-matcher.ts'
 import { applyConfigDefaults, type Config } from './config-defaults.ts'
 import { configSchema } from './config.schema.ts'
 import { ConfigLoadError } from './parse-config-document.ts'

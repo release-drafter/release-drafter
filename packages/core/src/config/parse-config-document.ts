@@ -1,6 +1,6 @@
 import { TraversalError, type } from 'arktype'
 import { load as loadYaml, YAMLException } from 'js-yaml'
-import { formatErrorMessage } from '../errors.ts'
+import { formatErrorMessage } from '#/errors.ts'
 import { type ConfigFile, configFileSchema } from './extends.schema.ts'
 import { type ConfigTarget, describeTarget } from './parse-config-target.ts'
 

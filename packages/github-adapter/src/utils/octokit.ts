@@ -1,7 +1,7 @@
 import { Octokit as OctokitCore } from '@octokit/core'
 import { paginateRest } from '@octokit/plugin-paginate-rest'
 import { noopLogger, trimTrailingSlashes } from '@release-drafter/core'
-import type { GitHubAdapterOptions } from '../types/github.ts'
+import type { GitHubAdapterOptions } from '#/types/github.ts'
 import { retryPlugin } from './retry.ts'
 
 const GitHubOctokitClient = OctokitCore.plugin(paginateRest, retryPlugin)

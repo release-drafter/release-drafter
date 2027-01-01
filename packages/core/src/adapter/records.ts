@@ -1,17 +1,17 @@
-import type { Logger } from '../ports.ts'
+import type { Logger } from '#/ports.ts'
 import {
   compareOptionalTimestamps,
   isEmptyTimestampWindow,
   isTimestampInWindow,
   parseTimestampMs,
-} from '../timestamps.ts'
+} from '#/timestamps.ts'
 import type {
   ChangeSet,
   Commit,
   Issue,
   PullRequest,
   PullRequestValidationData,
-} from '../types.ts'
+} from '#/types.ts'
 
 export const extractLabelNames = (
   labels:

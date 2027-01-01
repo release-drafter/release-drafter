@@ -12,7 +12,7 @@ import {
   fetchGitHubRepositoryConfig,
   type GitHubOctokit,
 } from '@release-drafter/github-adapter'
-import { actionLogger, createActionGitHubClient } from '../github.ts'
+import { actionLogger, createActionGitHubClient } from '#/common/github.ts'
 import { ConfigError, describeConfigTarget } from './config-error.ts'
 
 const nodeLocalConfigReader = createNodeLocalConfigFileReader()

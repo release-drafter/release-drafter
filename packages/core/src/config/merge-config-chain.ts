@@ -1,4 +1,4 @@
-import type { Logger } from '../ports.ts'
+import type { Logger } from '#/ports.ts'
 import type { ConfigFile, MergeStrategy } from './extends.schema.ts'
 import { type ConfigTarget, describeTarget } from './parse-config-target.ts'
 

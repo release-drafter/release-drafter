@@ -1,6 +1,6 @@
-import { comparePullRequestsByMergeOrder } from '../change.ts'
-import type { Logger } from '../ports.ts'
-import type { ParsedGroupChange, PullRequest } from '../types.ts'
+import { comparePullRequestsByMergeOrder } from '#/change.ts'
+import type { Logger } from '#/ports.ts'
+import type { ParsedGroupChange, PullRequest } from '#/types.ts'
 import { renderTemplate } from './render-template/index.ts'
 
 export type ChangeGroup = {

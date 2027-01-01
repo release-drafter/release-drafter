@@ -12,7 +12,7 @@ import type {
   GraphIssue,
   GraphLinkedIssue,
   GraphPullRequest,
-} from '../types/github.ts'
+} from '#/types/github.ts'
 
 const normalizeGraphAuthor = (
   author:

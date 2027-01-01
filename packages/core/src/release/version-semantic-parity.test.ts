@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { configSchema } from '../config/config.schema.ts'
-import { mergeInputAndConfig } from '../config/merge-input-and-config.ts'
-import { noopLogger } from '../ports.ts'
+import { configSchema } from '#/config/config.schema.ts'
+import { mergeInputAndConfig } from '#/config/merge-input-and-config.ts'
+import { noopLogger } from '#/ports.ts'
 import { getVersionInfo } from './get-version-info.ts'
 import {
   incrementVersion,

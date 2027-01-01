@@ -1,4 +1,4 @@
-import type { ParsedConfig } from '../../types.ts'
+import type { ParsedConfig } from '#/types.ts'
 import { applyReplacers } from './apply-replacers.ts'
 
 export type Template = {

@@ -9,7 +9,7 @@ import {
   type ForgeConformanceEnvironment,
   type GitRunner,
   routeForgeConformance,
-} from '../../scripts/forge-conformance-router.ts'
+} from '#src/scripts/forge-conformance-router.ts'
 
 const baseEnvironment: ForgeConformanceEnvironment = {
   EVENT_NAME: 'pull_request',

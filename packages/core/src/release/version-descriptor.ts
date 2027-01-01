@@ -10,9 +10,9 @@ import {
   type SemVer,
   tryParse,
 } from 'verkit'
-import type { Config } from '../config/config-defaults.ts'
-import type { Logger } from '../ports.ts'
-import type { Release } from '../types.ts'
+import type { Config } from '#/config/config-defaults.ts'
+import type { Logger } from '#/ports.ts'
+import type { Release } from '#/types.ts'
 import { renderTemplate } from './render-template/index.ts'
 
 export const stripTagPrefix = (value: string, tagPrefix?: string): string =>

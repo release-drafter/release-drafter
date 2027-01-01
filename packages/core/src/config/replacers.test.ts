@@ -1,6 +1,6 @@
 import { TraversalError } from 'arktype'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { noopLogger } from '../ports.ts'
+import { noopLogger } from '#/ports.ts'
 import { configSchema } from './config.schema.ts'
 import { mergeInputAndConfig } from './merge-input-and-config.ts'
 

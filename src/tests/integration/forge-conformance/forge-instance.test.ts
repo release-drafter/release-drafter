@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   buildGitLabReadyCommand,
   waitForGitLabReady,
-} from '../gitlab/gitlab-fixture.ts'
+} from '#tests/integration/gitlab/gitlab-fixture.ts'
 import { dockerRunArguments, FORGE_CONTAINERS } from './containers.ts'
 import { type ForgeInstance, waitForForgeInstance } from './forge-instance.ts'
 

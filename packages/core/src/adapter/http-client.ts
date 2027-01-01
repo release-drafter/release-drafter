@@ -1,4 +1,4 @@
-import { formatErrorMessage } from '../errors.ts'
+import { formatErrorMessage } from '#/errors.ts'
 import { redactToken } from './encoding.ts'
 import { createAbortError } from './retry.ts'
 

@@ -1,12 +1,12 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Repository } from '@release-drafter/core'
-import type { ForgeConformanceFixture } from '../forge-conformance/contract.ts'
+import type { ForgeConformanceFixture } from '#tests/integration/forge-conformance/contract.ts'
 import {
   type ForgeInstance,
   startForgeInstance,
-} from '../forge-conformance/forge-instance.ts'
-import { FORGE_IMAGES } from '../forge-conformance/images.ts'
+} from '#tests/integration/forge-conformance/forge-instance.ts'
+import { FORGE_IMAGES } from '#tests/integration/forge-conformance/images.ts'
 
 // The image's documented root token for disposable test instances.
 const GITLAB_TOKEN = 'glpat-gitlab-ce-warm-root-token'

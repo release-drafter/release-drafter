@@ -2,7 +2,7 @@ import type {
   PullRequestFieldSelection,
   Repository,
 } from '@release-drafter/core'
-import type { GraphPullRequest } from '../types/github.ts'
+import type { GraphPullRequest } from '#/types/github.ts'
 
 export const GRAPHQL_NODE_LIMIT_BUDGET = 450_000
 

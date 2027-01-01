@@ -1,4 +1,4 @@
-import type { Logger } from '../ports.ts'
+import type { Logger } from '#/ports.ts'
 
 export const MANUAL_CONTENT_START_MARKER = '<!-- release-drafter:start -->'
 export const MANUAL_CONTENT_END_MARKER = '<!-- release-drafter:end -->'

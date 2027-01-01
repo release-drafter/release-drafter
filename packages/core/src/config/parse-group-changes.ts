@@ -1,6 +1,6 @@
-import type { Logger } from '../ports.ts'
-import { stringToStatelessRegex } from '../string-to-regex.ts'
-import type { ParsedGroupChange } from '../types.ts'
+import type { Logger } from '#/ports.ts'
+import { stringToStatelessRegex } from '#/string-to-regex.ts'
+import type { ParsedGroupChange } from '#/types.ts'
 import type { Config } from './config-defaults.ts'
 
 /** Capture group names that `renderTemplate` can expand as `$FIRST_<NAME>`/`$LAST_<NAME>`. */

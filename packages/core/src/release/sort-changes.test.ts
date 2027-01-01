@@ -1,6 +1,6 @@
 import { assert, describe, expect, it, vi } from 'vite-plus/test'
-import { type Logger, noopLogger } from '../ports.ts'
-import type { Change, PullRequest } from '../types.ts'
+import { type Logger, noopLogger } from '#/ports.ts'
+import type { Change, PullRequest } from '#/types.ts'
 import { sortChanges } from './sort-changes.ts'
 
 const pullRequests: PullRequest[] = [

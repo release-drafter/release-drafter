@@ -3,9 +3,9 @@ import {
   commonConfigSchema,
   configSchema,
   mergeInputAndConfig,
-} from '../config/index.ts'
-import type { Logger } from '../ports.ts'
-import type { PullRequest } from '../types.ts'
+} from '#/config/index.ts'
+import type { Logger } from '#/ports.ts'
+import type { PullRequest } from '#/types.ts'
 import { generateChangeLog } from './generate-changelog.ts'
 
 const logger = {

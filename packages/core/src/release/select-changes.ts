@@ -2,8 +2,8 @@ import {
   comparePullRequestsByMergeOrder,
   issueKey,
   pullRequestKey,
-} from '../change.ts'
-import type { Logger } from '../ports.ts'
+} from '#/change.ts'
+import type { Logger } from '#/ports.ts'
 import type {
   Change,
   Commit,
@@ -11,7 +11,7 @@ import type {
   ParsedConfig,
   PullRequest,
   Repository,
-} from '../types.ts'
+} from '#/types.ts'
 
 const mergeReleaseAuthor = (
   primary: Issue['author'],

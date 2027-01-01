@@ -8,9 +8,9 @@ import {
 import {
   parseActionInputs,
   writeActionOutputs,
-} from '../common/action-contract.ts'
-import { context } from '../common/context.ts'
-import { createActionGitHubClient, getRepository } from '../common/github.ts'
+} from '#/common/action-contract.ts'
+import { context } from '#/common/context.ts'
+import { createActionGitHubClient, getRepository } from '#/common/github.ts'
 import { actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import {

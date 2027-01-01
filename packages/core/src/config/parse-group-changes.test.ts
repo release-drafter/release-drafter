@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import type { Logger } from '../ports.ts'
+import type { Logger } from '#/ports.ts'
 import {
   commonConfigSchema,
   configSchema,

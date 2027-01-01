@@ -7,14 +7,14 @@ import {
   type ReleaseInput,
   resolveReleaseAssets,
 } from '@release-drafter/core'
-import { parseActionInputs } from '../common/action-contract.ts'
-import { getReleaseDrafterConfig } from '../common/config/get-release-drafter-config.ts'
-import { context } from '../common/context.ts'
+import { parseActionInputs } from '#/common/action-contract.ts'
+import { getReleaseDrafterConfig } from '#/common/config/get-release-drafter-config.ts'
+import { context } from '#/common/context.ts'
 import {
   actionLogger,
   createActionGitHubAdapter,
   getRepository,
-} from '../common/github.ts'
+} from '#/common/github.ts'
 import { type ActionInput, actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames } from './action-metadata.ts'
 import { setActionOutput } from './set-action-output.ts'

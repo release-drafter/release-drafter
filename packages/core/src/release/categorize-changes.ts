@@ -3,8 +3,8 @@ import {
   type ChangelogCategory,
   evaluateChanges,
   getChangelogCategories,
-} from '../category-matching.ts'
-import type { Change, ParsedConfig } from '../types.ts'
+} from '#/category-matching.ts'
+import type { Change, ParsedConfig } from '#/types.ts'
 
 export const categorizeChanges = (params: {
   changes: Change[]

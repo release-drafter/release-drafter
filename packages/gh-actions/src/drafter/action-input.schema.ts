@@ -4,7 +4,7 @@ import {
   actionBooleanSchema,
   actionLatestSchema,
   sharedActionInputDefinition,
-} from '../common/shared-input.schema.ts'
+} from '#/common/shared-input.schema.ts'
 
 const ifNoFilesFoundSchema = type('string.lower').to(
   "'warn' | 'error' | 'ignore'",

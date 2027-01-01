@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { formatErrorMessage } from '../errors.ts'
-import { noopLogger } from '../ports.ts'
-import { stripBranchRefPrefix, trimTrailingSlashes } from '../refs.ts'
-import { stripTagPrefix } from '../release/version-descriptor.ts'
+import { formatErrorMessage } from '#/errors.ts'
+import { noopLogger } from '#/ports.ts'
+import { stripBranchRefPrefix, trimTrailingSlashes } from '#/refs.ts'
+import { stripTagPrefix } from '#/release/version-descriptor.ts'
 import {
   compareCommitsStably,
   comparePullRequestsStably,

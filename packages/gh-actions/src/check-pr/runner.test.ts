@@ -2,8 +2,8 @@ import * as core from '@actions/core'
 import { applyConfigDefaults, configSchema } from '@release-drafter/core'
 import nock from 'nock'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { ConfigError } from '../common/config/config-error.ts'
-import { context } from '../common/context.ts'
+import { ConfigError } from '#/common/config/config-error.ts'
+import { context } from '#/common/context.ts'
 import { checkPullRequest, run, type RunnerDependencies } from './runner.ts'
 
 const parseConfig = (value: unknown) =>

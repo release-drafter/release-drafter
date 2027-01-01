@@ -1,4 +1,4 @@
-export type { ParsedConfig } from '../types.ts'
+export type { ParsedConfig } from '#/types.ts'
 export {
   type CommonConfig,
   commonConfigDefinition,

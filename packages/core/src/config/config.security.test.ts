@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import type { Logger } from '../ports.ts'
+import type { Logger } from '#/ports.ts'
 import { type LoadConfigOptions, loadConfig } from './load-config.ts'
 import { LocalConfigFileBoundaryError } from './local-config-file.ts'
 
