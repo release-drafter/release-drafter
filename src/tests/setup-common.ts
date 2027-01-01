@@ -7,7 +7,6 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
-  vi.clearAllMocks()
   vi.unstubAllEnvs()
 })
 

@@ -347,7 +347,6 @@ export default defineConfig({
     testTimeout: 60000,
     projects: [
       {
-        extends: true,
         test: {
           name: 'unit',
           include: ['src/tests/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
@@ -364,7 +363,6 @@ export default defineConfig({
         },
       },
       {
-        extends: true,
         test: {
           name: 'actions',
           include: actionTestFiles,

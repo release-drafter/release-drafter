@@ -4,7 +4,6 @@
     "declaration": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
-    "forceConsistentCasingInFileNames": true,
     "lib": ["ES2025"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",

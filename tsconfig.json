@@ -1,8 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
     "lib": ["ES2025"],
     "types": ["node", "vite-plus/client"],
     "noUnusedLocals": true,
@@ -16,7 +14,6 @@
     "erasableSyntaxOnly": true,
     "noImplicitOverride": true,
     "verbatimModuleSyntax": true,
-    "resolveJsonModule": true,
     "noEmit": true,
     "noFallthroughCasesInSwitch": true,
     "paths": { "#src/*": ["./src/*"] },

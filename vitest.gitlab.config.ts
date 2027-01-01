@@ -8,7 +8,6 @@ export default defineConfig({
     exclude: ['**/node_modules/**', '**/dist/**'],
     globalSetup: ['src/tests/integration/gitlab/gitlab-global-setup.ts'],
     coverage: { enabled: false },
-    pool: 'forks',
     maxWorkers: 1,
     fileParallelism: false,
     sequence: { concurrent: false },
