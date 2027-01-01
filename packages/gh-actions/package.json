@@ -1,22 +1,13 @@
 {
   "name": "@release-drafter/gh-actions",
   "version": "8.1.0",
+  "private": true,
   "description": "Private runtime composition for Release Drafter GitHub Actions.",
-  "type": "module",
-  "ark": {
-    "aot": true,
-    "precompile": {
-      "conditions": [
-        "release-drafter-source"
-      ]
-    }
-  },
-  "engines": {
-    "node": ">=24.16.0"
-  },
+  "license": "ISC",
   "files": [
     "dist"
   ],
+  "type": "module",
   "exports": {
     "./drafter": {
       "types": {
@@ -45,6 +36,15 @@
   "devDependencies": {
     "vite-plus": "1.12.0"
   },
-  "license": "ISC",
-  "private": true
+  "engines": {
+    "node": ">=24.16.0"
+  },
+  "ark": {
+    "aot": true,
+    "precompile": {
+      "conditions": [
+        "release-drafter-source"
+      ]
+    }
+  }
 }

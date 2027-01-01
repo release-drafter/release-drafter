@@ -1,6 +1,6 @@
 import type { ParsedReplacer } from '../../types.ts'
-import { selectSection } from './select-section.ts'
 import { parseReplaceString } from './replace-pattern.ts'
+import { selectSection } from './select-section.ts'
 
 const getReplaceMatches = (args: unknown[]): string[] => {
   const lastArg = args[args.length - 1]

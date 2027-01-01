@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vite-plus/test'
 import { load as parseYaml } from 'js-yaml'
+import { describe, expect, it } from 'vite-plus/test'
 
 describe('forge conformance workflow policy', () => {
   it('runs on pull requests without credentials or suppressed failures', () => {

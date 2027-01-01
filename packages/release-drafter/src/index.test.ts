@@ -1,4 +1,3 @@
-import { requestUrl } from '../../../src/tests/fetch.ts'
 import {
   beforeEach,
   describe,
@@ -7,6 +6,7 @@ import {
   it,
   vi,
 } from 'vite-plus/test'
+import { requestUrl } from '../../../src/tests/fetch.ts'
 
 const { coreDraftRelease } = vi.hoisted(() => ({
   coreDraftRelease:

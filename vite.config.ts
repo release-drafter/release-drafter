@@ -224,7 +224,8 @@ export default defineConfig({
     printWidth: 80,
     singleQuote: true,
     semi: false,
-    sortPackageJson: false,
+    sortImports: { newlinesBetween: false },
+    sortPackageJson: true,
     overrides: [
       {
         files: ['**/*.json5'],
