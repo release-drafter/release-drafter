@@ -76,8 +76,8 @@ export class GitLabClient {
   readonly effectivePageSize: number
   readonly logger: Logger
   private readonly fetch: typeof globalThis.fetch
-  private readonly configuredApiUrl?: string | undefined
-  private readonly configuredServerUrl?: string | undefined
+  private readonly configuredApiUrl: string | undefined
+  private readonly configuredServerUrl: string | undefined
   private readonly token: string
 
   constructor(options: GitLabAdapterOptions) {
@@ -346,7 +346,7 @@ export class GitLabClient {
 export class GitLabProjectClient {
   private readonly client: GitLabClient
   private readonly project: string
-  private readonly serverUrl?: string | undefined
+  private readonly serverUrl: string | undefined
   private readonly basePath: string
 
   constructor(client: GitLabClient, project: string, serverUrl?: string) {

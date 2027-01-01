@@ -16,16 +16,16 @@ export type CommentResolvedIssuesOptions = {
   repo: string
   tagName: string
   releaseUrl?: string | undefined
-  pullRequests?: readonly number[] | undefined
+  pullRequests?: readonly number[]
   /**
    * Optional pre-computed same-repository issue numbers (for example from
    * Release Drafter's `issues` output). When provided, skips querying
    * `closingIssuesReferences` via GraphQL and validates each issue via REST.
    */
-  issues?: readonly number[] | undefined
+  issues?: readonly number[]
   commentTemplate?: string | undefined
-  dryRun?: boolean | undefined
-  logger?: ReleaseCommentLogger | undefined
+  dryRun?: boolean
+  logger?: ReleaseCommentLogger
 }
 
 export type CommentResolvedIssuesResult = {

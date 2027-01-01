@@ -651,11 +651,7 @@ describe('forge and endpoint selection', () => {
     for (const { argv, expected } of [
       {
         argv: ['acme/widgets', '--to', 'main'],
-        expected: {
-          serverUrl: 'https://github.com',
-          apiUrl: undefined,
-          graphqlUrl: undefined,
-        },
+        expected: { serverUrl: 'https://github.com' },
       },
       {
         argv: ['acme/widgets', '--to', 'main', '--forge', 'github'],
@@ -726,6 +722,14 @@ describe('forge and endpoint selection', () => {
       expect(result.code).toBe(0)
       expect(result.adapterFactory).toHaveBeenCalledWith(
         expect.objectContaining(expected),
+      )
+      const adapterOptions = result.adapterFactory.mock.calls[0][0] as Record<
+        string,
+        unknown
+      >
+      expect(Object.hasOwn(adapterOptions, 'apiUrl')).toBe('apiUrl' in expected)
+      expect(Object.hasOwn(adapterOptions, 'graphqlUrl')).toBe(
+        'graphqlUrl' in expected,
       )
     }
   })

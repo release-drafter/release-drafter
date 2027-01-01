@@ -200,7 +200,7 @@ export async function runCli(
     const baseAdapterOptions = {
       token,
       serverUrl: options.serverUrl,
-      apiUrl: options.apiUrl,
+      ...(options.apiUrl !== undefined ? { apiUrl: options.apiUrl } : {}),
       logger,
     }
     const adapter =
@@ -208,7 +208,9 @@ export async function runCli(
         ? adapterFactory({
             forge: 'github',
             ...baseAdapterOptions,
-            graphqlUrl: options.graphqlUrl,
+            ...(options.graphqlUrl !== undefined
+              ? { graphqlUrl: options.graphqlUrl }
+              : {}),
           })
         : adapterFactory({
             forge: options.forge,
@@ -256,7 +258,7 @@ export async function runCli(
       adapter,
       repository: runOptions.repository,
       target: runOptions.config,
-      ref: runOptions.to,
+      ...(runOptions.to !== undefined ? { ref: runOptions.to } : {}),
       cwd,
       overrides: inputOverrides,
       logger,

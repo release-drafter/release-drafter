@@ -259,8 +259,6 @@ describe('CLI runtime security', () => {
         expected: {
           token: 'github-hosted-primary',
           serverUrl: 'https://octocorp.ghe.com',
-          apiUrl: undefined,
-          graphqlUrl: undefined,
         },
       },
       {
@@ -427,6 +425,16 @@ describe('CLI runtime security', () => {
       expect(result.code, label).toBe(0)
       expect(result.adapterFactory, label).toHaveBeenCalledWith(
         expect.objectContaining(expected),
+      )
+      const adapterOptions = result.adapterFactory.mock.calls[0][0] as Record<
+        string,
+        unknown
+      >
+      expect(Object.hasOwn(adapterOptions, 'apiUrl'), label).toBe(
+        'apiUrl' in expected,
+      )
+      expect(Object.hasOwn(adapterOptions, 'graphqlUrl'), label).toBe(
+        'graphqlUrl' in expected,
       )
     }
 

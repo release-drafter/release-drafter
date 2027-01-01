@@ -879,10 +879,13 @@ var TypedDocumentString = class extends String {
 				fileStream.destroyed || fileStream.destroy();
 			}
 		},
-		getRetryInfo: (error) => ({
-			status: getErrorStatus(error),
-			headers: getErrorHeaders(error)
-		})
+		getRetryInfo: (error) => {
+			let status = getErrorStatus(error), headers = getErrorHeaders(error);
+			return {
+				...status === void 0 ? {} : { status },
+				...headers === void 0 ? {} : { headers }
+			};
+		}
 	});
 }, fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
 	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref ? stripBranchRefPrefix(ref) : void 0, fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {

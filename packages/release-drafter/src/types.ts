@@ -24,7 +24,7 @@ export interface RepositoryConfigReader {
   getRepositoryConfig(options: {
     repository: Repository
     path: string
-    ref?: string | undefined
+    ref?: string
   }): Promise<string>
 }
 
@@ -274,10 +274,10 @@ export type ForgeFetch = typeof globalThis.fetch
 
 interface CommonForgeAdapterOptions {
   token: string
-  serverUrl?: string | undefined
-  apiUrl?: string | undefined
-  logger?: Logger | undefined
-  fetch?: ForgeFetch | undefined
+  serverUrl?: string
+  apiUrl?: string
+  logger?: Logger
+  fetch?: ForgeFetch
 }
 
 export interface RestForgeAdapterLimits {
@@ -300,26 +300,26 @@ export interface GitLabForgeAdapterLimits extends RestForgeAdapterLimits {
 
 export interface GitHubForgeAdapterOptions extends CommonForgeAdapterOptions {
   forge: 'github'
-  graphqlUrl?: string | undefined
-  requestAgent?: object | undefined
-  requestRetries?: number | undefined
-  changedFilesConcurrency?: number | undefined
-  contributorConcurrency?: number | undefined
+  graphqlUrl?: string
+  requestAgent?: object
+  requestRetries?: number
+  changedFilesConcurrency?: number
+  contributorConcurrency?: number
 }
 
 export interface GiteaForgeAdapterOptions extends CommonForgeAdapterOptions {
   forge: 'gitea'
-  limits?: Partial<RestForgeAdapterLimits> | undefined
+  limits?: Partial<RestForgeAdapterLimits>
 }
 
 export interface ForgejoForgeAdapterOptions extends CommonForgeAdapterOptions {
   forge: 'forgejo'
-  limits?: Partial<RestForgeAdapterLimits> | undefined
+  limits?: Partial<RestForgeAdapterLimits>
 }
 
 export interface GitLabForgeAdapterOptions extends CommonForgeAdapterOptions {
   forge: 'gitlab'
-  limits?: Partial<GitLabForgeAdapterLimits> | undefined
+  limits?: Partial<GitLabForgeAdapterLimits>
 }
 
 export type CreateForgeAdapterOptions =

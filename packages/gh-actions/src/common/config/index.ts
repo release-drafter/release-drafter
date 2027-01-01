@@ -96,7 +96,7 @@ export async function composeConfigGet(
         name: currentContext.repo.repo,
         serverUrl,
       },
-      ref: currentContext.ref,
+      ...(currentContext.ref !== undefined ? { ref: currentContext.ref } : {}),
       cwd: process.env.GITHUB_WORKSPACE ?? '',
       localPathMode: 'repository',
       logger: actionLogger,

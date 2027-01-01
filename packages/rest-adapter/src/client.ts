@@ -33,10 +33,10 @@ type HeadersRecord = Record<string, string>
 type RequestJsonParams = {
   repository: Repository
   path: string
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE' | undefined
-  query?: Record<string, string | number | boolean | undefined> | undefined
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  query?: Record<string, string | number | boolean | undefined>
   body?: unknown
-  notFound?: 'return-undefined' | 'throw' | undefined
+  notFound?: 'return-undefined' | 'throw'
   signal?: AbortSignal | undefined
 }
 
@@ -45,8 +45,8 @@ export class RestClient {
   readonly logger: Logger
   private readonly fetch: Fetch
   private readonly token: string
-  private readonly configuredApiUrl?: string | undefined
-  private readonly configuredServerUrl?: string | undefined
+  private readonly configuredApiUrl: string | undefined
+  private readonly configuredServerUrl: string | undefined
 
   constructor(options: RestAdapterOptions) {
     if (!options.token.trim())
@@ -157,7 +157,7 @@ export class RestClient {
   async uploadFormData<T>(params: {
     repository: Repository
     path: string
-    query?: Record<string, string | number | boolean | undefined> | undefined
+    query?: Record<string, string | number | boolean | undefined>
     formData: FormData
     signal?: AbortSignal | undefined
   }): Promise<{
@@ -183,16 +183,14 @@ export class RestClient {
   paginate<T>(params: {
     repository: Repository
     path: string
-    query?: Record<string, string | number | boolean | undefined> | undefined
-    maxItems?: number | undefined
+    query?: Record<string, string | number | boolean | undefined>
+    maxItems?: number
     signal?: AbortSignal | undefined
-    shouldStop?:
-      | ((
-          items: readonly T[],
-          allItems: readonly T[],
-          pageInfo: BoundedPageInfo,
-        ) => boolean)
-      | undefined
+    shouldStop?: (
+      items: readonly T[],
+      allItems: readonly T[],
+      pageInfo: BoundedPageInfo,
+    ) => boolean
   }): Promise<T[]> {
     const pageSize = this.limits.pageSize
     return paginateBounded({

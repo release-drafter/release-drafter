@@ -98,11 +98,9 @@ const createAdapter = (
   } = {},
 ) =>
   new GiteaAdapter({
+    ...options,
     token: options.token ?? 'secret-token',
     fetch,
-    apiUrl: options.apiUrl,
-    logger: options.logger,
-    limits: options.limits,
   })
 
 describe('REST response fallbacks', () => {

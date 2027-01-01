@@ -255,7 +255,7 @@ export class GiteaRestAdapter
     const response = await this.client.requestJson<RestRepositoryContents>({
       repository,
       path: `${repoPath(repository)}/contents/${encodedPath}`,
-      query: ref ? { ref } : undefined,
+      ...(ref ? { query: { ref } } : {}),
     })
     if (response.data?.encoding !== 'base64' || !response.data.content) {
       throw new Error('Forge repository config response was not base64 content')

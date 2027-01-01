@@ -8,12 +8,12 @@ export type ConfigTarget = {
   scheme: ConfigScheme
   repository: Repository
   path: string
-  ref?: string | undefined
+  ref?: string
 }
 
 export type ParsedTarget = ConfigTarget & {
   hasExplicitRepository: boolean
-  alternatives?: ConfigTarget[] | undefined
+  alternatives?: ConfigTarget[]
 }
 
 export const sameRepository = (left: Repository, right: Repository): boolean =>
@@ -127,7 +127,7 @@ export const parseConfigTarget = (
       scheme,
       repository: context.repository,
       path: body,
-      ref: inheritedRef,
+      ...(inheritedRef !== undefined ? { ref: inheritedRef } : {}),
       hasExplicitRepository: false,
     }
   }
@@ -189,17 +189,19 @@ export const parseConfigTarget = (
     throw targetError(target, 'The ref specifier is empty.')
   }
 
+  const resolvedRef =
+    (explicitRef !== undefined
+      ? stripBranchRefPrefix(explicitRef)
+      : undefined) ??
+    (sameRepository(targetRepository, context.repository)
+      ? inheritedRef
+      : undefined)
+
   return {
     scheme,
     repository: targetRepository,
     path,
-    ref:
-      (explicitRef !== undefined
-        ? stripBranchRefPrefix(explicitRef)
-        : undefined) ??
-      (sameRepository(targetRepository, context.repository)
-        ? inheritedRef
-        : undefined),
+    ...(resolvedRef !== undefined ? { ref: resolvedRef } : {}),
     hasExplicitRepository: repositorySpecifier !== undefined,
   }
 }

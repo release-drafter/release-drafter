@@ -221,9 +221,9 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	serverUrl: process.env.GITHUB_SERVER_URL ?? "https://github.com"
 }), getGitHubAdapterOptions = (token) => (configureEnvProxy(process.env), {
 	token,
-	serverUrl: process.env.GITHUB_SERVER_URL,
-	apiUrl: process.env.GITHUB_API_URL,
-	graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
+	...process.env.GITHUB_SERVER_URL === void 0 ? {} : { serverUrl: process.env.GITHUB_SERVER_URL },
+	...process.env.GITHUB_API_URL === void 0 ? {} : { apiUrl: process.env.GITHUB_API_URL },
+	...process.env.GITHUB_GRAPHQL_URL === void 0 ? {} : { graphqlUrl: process.env.GITHUB_GRAPHQL_URL },
 	logger: actionLogger
 }), createActionGitHubClient = (token) => {
 	let options = getGitHubAdapterOptions(token), octokit = createGitHubOctokit(options), { graphqlUrl } = deriveEndpoints(options);
@@ -262,7 +262,7 @@ async function composeConfigGet(configFilename, currentContext, auth) {
 				name: currentContext.repo.repo,
 				serverUrl
 			},
-			ref: currentContext.ref,
+			...currentContext.ref === void 0 ? {} : { ref: currentContext.ref },
 			cwd: process.env.GITHUB_WORKSPACE ?? "",
 			localPathMode: "repository",
 			logger: actionLogger,

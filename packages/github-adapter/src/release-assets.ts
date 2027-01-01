@@ -139,9 +139,13 @@ export const uploadGitHubReleaseAssets = async (
         if (!fileStream.destroyed) fileStream.destroy()
       }
     },
-    getRetryInfo: (error) => ({
-      status: getErrorStatus(error),
-      headers: getErrorHeaders(error),
-    }),
+    getRetryInfo: (error) => {
+      const status = getErrorStatus(error)
+      const headers = getErrorHeaders(error)
+      return {
+        ...(status !== undefined ? { status } : {}),
+        ...(headers !== undefined ? { headers } : {}),
+      }
+    },
   })
 }

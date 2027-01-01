@@ -32,9 +32,15 @@ export const getGitHubAdapterOptions = (
   configureEnvProxy(process.env)
   return {
     token,
-    serverUrl: process.env.GITHUB_SERVER_URL,
-    apiUrl: process.env.GITHUB_API_URL,
-    graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
+    ...(process.env.GITHUB_SERVER_URL !== undefined
+      ? { serverUrl: process.env.GITHUB_SERVER_URL }
+      : {}),
+    ...(process.env.GITHUB_API_URL !== undefined
+      ? { apiUrl: process.env.GITHUB_API_URL }
+      : {}),
+    ...(process.env.GITHUB_GRAPHQL_URL !== undefined
+      ? { graphqlUrl: process.env.GITHUB_GRAPHQL_URL }
+      : {}),
     logger: actionLogger,
   }
 }

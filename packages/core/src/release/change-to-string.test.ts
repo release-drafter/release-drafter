@@ -23,19 +23,16 @@ const config = (overrides: Record<string, unknown> = {}) =>
 
 const pullRequest = (
   number: number,
-  overrides: { [K in keyof PullRequest]?: PullRequest[K] | undefined } = {},
-): PullRequest =>
-  Object.fromEntries(
-    Object.entries({
-      number,
-      title: `Change ${number}`,
-      author: {
-        login: `author-${number}`,
-        url: `https://github.com/author-${number}`,
-      },
-      ...overrides,
-    }).filter(([, value]) => value !== undefined),
-  ) as PullRequest
+  overrides: Partial<PullRequest> = {},
+): PullRequest => ({
+  number,
+  title: `Change ${number}`,
+  author: {
+    login: `author-${number}`,
+    url: `https://github.com/author-${number}`,
+  },
+  ...overrides,
+})
 
 const change = (
   pullRequests: PullRequest[],
@@ -565,12 +562,15 @@ describe('changeToString', () => {
         for (const body of [undefined, null, '']) {
           for (const notFound of ['empty', 'full'] as const) {
             expect(
-              render([change([pullRequest(1, { body })])], {
-                'change-template': '$CHANGE_BODY',
-                replacers: [
-                  { target: 'change-body', section, 'not-found': notFound },
-                ],
-              }),
+              render(
+                [change([pullRequest(1, body !== undefined ? { body } : {})])],
+                {
+                  'change-template': '$CHANGE_BODY',
+                  replacers: [
+                    { target: 'change-body', section, 'not-found': notFound },
+                  ],
+                },
+              ),
             ).toBe('')
           }
         }
@@ -690,20 +690,21 @@ describe('changeToString', () => {
         replace: 'No release notes',
       }
       for (const body of [undefined, null, '']) {
+        const pr = pullRequest(1, body !== undefined ? { body } : {})
         expect(
-          render([change([pullRequest(1, { body })])], {
+          render([change([pr])], {
             'change-template': '$CHANGE_BODY',
             replacers,
           }),
         ).toBe('')
         expect(
-          render([change([pullRequest(1, { body })])], {
+          render([change([pr])], {
             'change-template': '$CHANGE_BODY',
             replacers: [fallback],
           }),
         ).toBe(body == null ? '' : 'No release notes')
         expect(
-          render([change([pullRequest(1, { body })])], {
+          render([change([pr])], {
             'change-template': '$CHANGE_BODY',
             replacers: [
               { target: 'change-body', section: '## Release information' },
@@ -717,7 +718,7 @@ describe('changeToString', () => {
 
   describe('body escaping', () => {
     const renderBody = (body: string | null | undefined, escapes?: string) =>
-      render([change([pullRequest(1, { body })])], {
+      render([change([pullRequest(1, body !== undefined ? { body } : {})])], {
         'change-template': '$CHANGE_BODY',
         'change-body-escapes': escapes,
       })
@@ -791,10 +792,9 @@ describe('changeToString', () => {
   })
 
   it('preserves commits array order for last-writer-wins author metadata in single and grouped PRs', () => {
-    const singlePr = pullRequest(10, {
+    const { author: _singleAuthor, ...singlePr } = pullRequest(10, {
       baseRepository: 'acme/widgets',
       mergeCommitOid: 'merge-10',
-      author: undefined,
     })
     expect(
       changeToString({
@@ -819,13 +819,11 @@ describe('changeToString', () => {
       }),
     ).toBe('Later Name')
 
-    const pr1 = pullRequest(1, {
+    const { author: _pr1Author, ...pr1 } = pullRequest(1, {
       baseRepository: 'acme/widgets',
-      author: undefined,
     })
-    const pr2 = pullRequest(2, {
+    const { author: _pr2Author, ...pr2 } = pullRequest(2, {
       baseRepository: 'acme/widgets',
-      author: undefined,
     })
     expect(
       changeToString({

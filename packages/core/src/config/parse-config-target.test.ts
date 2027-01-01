@@ -51,7 +51,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: 'release-drafter.yml',
-      ref: undefined,
       repository: repo('cchanche', 'bye-world'),
     },
   },
@@ -67,7 +66,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: 'release-drafter.yml',
-      ref: undefined,
       repository: repo('cchanche', 'bye-world'),
     },
   },
@@ -116,7 +114,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: 'release-drafter.yml',
-      ref: undefined,
       repository: repo('worlds', 'bye-world'),
     },
   },
@@ -177,7 +174,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('ansible', 'team-devtools'),
     },
   },
@@ -190,7 +186,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('cchanche', 'team-devtools'),
     },
   },
@@ -216,7 +211,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('ansible', 'team-devtools'),
     },
   },
@@ -229,7 +223,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('ansible', 'team-devtools'),
     },
   },
@@ -258,7 +251,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('jenkinsci', '.github'),
     },
   },
@@ -271,7 +263,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('jenkinsci', '.github'),
     },
   },
@@ -297,7 +288,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: '',
-      ref: undefined,
       repository: repo('ansible', 'team-devtools'),
     },
   },
@@ -313,7 +303,6 @@ const testSuites: Array<{
     expected: {
       scheme: 'github',
       path: 'world',
-      ref: undefined,
       repository: repo('does', 'hello'),
     },
   },

@@ -57,20 +57,15 @@ export type RetryAssetOperationParams = {
   description: string
   maxRetries: number
   retryBaseDelayMs: number
-  maxRetryDelayMs?: number | undefined
+  maxRetryDelayMs?: number
   signal: AbortSignal
   logger: Logger
-  getRetryInfo?:
-    | ((error: unknown) =>
-        | {
-            status?: number | undefined
-            headers?: Record<string, unknown> | undefined
-          }
-        | undefined)
-    | undefined
+  getRetryInfo?: (
+    error: unknown,
+  ) => { status?: number; headers?: Record<string, unknown> } | undefined
   operation: (attempt: number) => Promise<void>
-  onRetry?: ((attempt: number) => Promise<void>) | undefined
-  transformFinalError?: ((error: unknown) => unknown) | undefined
+  onRetry?: (attempt: number) => Promise<void>
+  transformFinalError?: (error: unknown) => unknown
 }
 
 export const retryAssetOperation = async (
@@ -251,8 +246,8 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
   retryBaseDelayMs?: number | undefined
   signal?: AbortSignal | undefined
   logger: Logger
-  sanitizeName?: ((name: string) => string) | undefined
-  getMatchingKeys?: ((name: string) => ReadonlySet<string>) | undefined
+  sanitizeName?: (name: string) => string
+  getMatchingKeys?: (name: string) => ReadonlySet<string>
   listAssets: (options: {
     signal?: AbortSignal | undefined
   }) => Promise<Array<SinglePhaseReleaseAsset<Id>>>
@@ -263,14 +258,9 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
     size: number
     signal?: AbortSignal | undefined
   }) => Promise<{ status: number }>
-  getRetryInfo?:
-    | ((error: unknown) =>
-        | {
-            status?: number | undefined
-            headers?: Record<string, unknown> | undefined
-          }
-        | undefined)
-    | undefined
+  getRetryInfo?: (
+    error: unknown,
+  ) => { status?: number; headers?: Record<string, unknown> } | undefined
 }): Promise<void> => {
   const {
     assets,
@@ -356,7 +346,7 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
         retryBaseDelayMs,
         signal: context.signal,
         logger,
-        getRetryInfo,
+        ...(getRetryInfo !== undefined ? { getRetryInfo } : {}),
         operation: async () => {
           const response = await uploadAsset({ name, file, size, signal })
           if (response.status !== 201) {

@@ -820,7 +820,7 @@ var subMillisecondRemainder = (timestamp) => {
 			scheme,
 			repository: context.repository,
 			path: body,
-			ref: inheritedRef,
+			...inheritedRef === void 0 ? {} : { ref: inheritedRef },
 			hasExplicitRepository: !1
 		};
 	}
@@ -847,11 +847,12 @@ var subMillisecondRemainder = (timestamp) => {
 	if (atIndex !== pathAndRef.indexOf("@")) throw targetError(target, "\"@\" may be specified at most once.");
 	let path = atIndex >= 0 ? pathAndRef.slice(0, atIndex) : pathAndRef, explicitRef = atIndex >= 0 ? pathAndRef.slice(atIndex + 1) : void 0;
 	if (atIndex >= 0 && !explicitRef) throw targetError(target, "The ref specifier is empty.");
+	let resolvedRef = (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0);
 	return {
 		scheme,
 		repository: targetRepository,
 		path,
-		ref: (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
+		...resolvedRef === void 0 ? {} : { ref: resolvedRef },
 		hasExplicitRepository: repositorySpecifier !== void 0
 	};
 }, normalizeRepositoryPath = (target, parent) => {
@@ -1235,7 +1236,7 @@ ${summary}`, "schema", targets, void 0, summary);
 		contents = await options.reader.getRepositoryConfig({
 			repository: fetchedTarget.repository,
 			path: fetchedTarget.path,
-			ref: fetchedTarget.ref
+			...fetchedTarget.ref === void 0 ? {} : { ref: fetchedTarget.ref }
 		});
 	} catch (error) {
 		let detail = formatErrorMessage(error);
@@ -1268,20 +1269,19 @@ ${summary}`, "schema", targets, void 0, summary);
 async function loadConfigChain(options) {
 	let initialTarget = parseConfigTarget(options.target, {
 		repository: options.repository,
-		ref: options.ref
+		...options.ref === void 0 ? {} : { ref: options.ref }
 	}), canUseOrgFallback = initialTarget.scheme === "github" && !initialTarget.hasExplicitRepository && sameRepository(initialTarget.repository, options.repository) && options.repository.name !== ".github", initial;
 	options.logger.debug(`Loading config ${describeTarget(initialTarget)}.`);
 	try {
 		initial = await loadConfigFile(initialTarget, options);
 	} catch (error) {
 		if (!canUseOrgFallback || !(error instanceof ConfigLoadError && error.configNotFound)) throw error;
-		let fallbackTarget = {
-			...initialTarget,
+		let { ref: _ref, ...initialWithoutRef } = initialTarget, fallbackTarget = {
+			...initialWithoutRef,
 			repository: {
 				...options.repository,
 				name: ".github"
-			},
-			ref: void 0
+			}
 		};
 		options.logger.info(`Config not found in ${options.repository.owner}/${options.repository.name}; falling back to ${options.repository.owner}/.github.`), initial = await loadConfigFile(fallbackTarget, options);
 	}
@@ -1580,7 +1580,7 @@ var noopLogger = {
 				retryBaseDelayMs,
 				signal: context.signal,
 				logger,
-				getRetryInfo,
+				...getRetryInfo === void 0 ? {} : { getRetryInfo },
 				operation: async () => {
 					let response = await uploadAsset({
 						name,
