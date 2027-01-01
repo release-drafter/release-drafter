@@ -1,5 +1,5 @@
 import { C as checkFacts, F as freeze, G as addErrors, K as addMorphErrs, L as siteOf, O as describeShape, P as failsWith, Q as copyOf, R as type, S as checkDigest, T as checkInput, W as Traversal, Z as computeDefaultValueMorph, _ as lowercaseString, a as normalizeRange, bt as info, c as COERCE_FULL, d as compareIdentifiers, et as failsVal, f as formatComparableVersion, g as tryParse$1, h as safeRegex, it as pipeApplied, j as failsIn, l as PRERELEASE, lt as setOwnValue, m as parse, mt as transformsValid, o as satisfies, p as formatFullVersion, pt as transformedInApply, rt as missingTextOf, s as COERCE, st as runtimeConfig, tt as keepOwn, u as PRERELEASE_LOOSE, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { A as create1qlp00v14uo0jp, D as stripBranchRefPrefix, G as filterChangesByPreCategories, J as highestSemverIncrement, K as getChangelogCategories, L as commonConfigDefinition, O as stripTagRefPrefix, Q as semverIncrementPriority, U as evaluateCategories, W as evaluateChanges, Y as isIncludedByPreCategories, Z as needsPullRequestChangedFiles, at as changeTitle, b as noopLogger, ct as commitAuthors, dt as pullRequestKey, ft as pullRequestsForChange, ht as parseTimestampMs, it as changeReference, j as domainahiy0c0rn7cmrAllows, k as trimTrailingSlashes, lt as comparePullRequestsByMergeOrder, mt as compareOptionalTimestamps, nt as changeDate, ot as changeUrl, pt as splitCommitMessage, q as getVersionResolverCategories, rt as changeForCategory, st as commitAuthorKey, tt as formatErrorMessage, ut as issueKey, v as registerUniqueAssetName, w as mergeInputAndConfig, y as sanitizeReleaseAssetName } from "../../chunks/core.js";
+import { A as create1qlp00v14uo0jp, D as stripBranchRefPrefix, G as filterChangesByPreCategories, J as highestSemverIncrement, K as getChangelogCategories, L as commonConfigDefinition, O as stripTagRefPrefix, U as evaluateCategories, W as evaluateChanges, X as needsPullRequestChangedFiles, Z as semverIncrementPriority, at as changeUrl, b as noopLogger, ct as comparePullRequestsByMergeOrder, dt as pullRequestsForChange, et as formatErrorMessage, ft as splitCommitMessage, it as changeTitle, j as domainahiy0c0rn7cmrAllows, k as trimTrailingSlashes, lt as issueKey, mt as parseTimestampMs, nt as changeForCategory, ot as commitAuthorKey, pt as compareOptionalTimestamps, q as getVersionResolverCategories, rt as changeReference, st as commitAuthors, tt as changeDate, ut as pullRequestKey, v as registerUniqueAssetName, w as mergeInputAndConfig, y as sanitizeReleaseAssetName } from "../../chunks/core.js";
 import { glob, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, S as union1k1fv9g0ordwelTransform, T as union70lvwf156dqqyNode, a as createActionGitHubAdapter, b as union1k1fv9g0ordwelAllows, c as context, d as writeActionOutputs, f as actionBooleanSchema, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, p as actionLatestSchema, s as getRepository, t as getReleaseDrafterConfig, u as parseActionInputs, w as union70lvwf156dqqyApply, x as union1k1fv9g0ordwelApply } from "../../chunks/gh-actions.js";
@@ -299,7 +299,13 @@ var getErrorCode = (error) => {
 		let value = object[key];
 		return value == null ? key : `${value}`;
 	}), replacers);
-}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => evaluations ? changes.filter((change) => evaluations.get(change)?.included ?? isIncludedByPreCategories(changeForCategory(change), categories)) : filterChangesByPreCategories(changes, categories), formatBotLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
+}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => {
+	if (!evaluations) return filterChangesByPreCategories(changes, categories);
+	let unevaluated = changes.filter((change) => !evaluations.has(change));
+	if (unevaluated.length === 0) return changes.filter((change) => evaluations.get(change)?.included);
+	let includedUnevaluated = new Set(filterChangesByPreCategories(unevaluated, categories));
+	return changes.filter((change) => evaluations.get(change)?.included ?? includedUnevaluated.has(change));
+}, formatBotLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
 	if ("name" in contributor) return contributor.name;
 	let botUrl = contributor.login.endsWith(botSuffix) ? contributor.url ?? `${trimTrailingSlashes(serverUrl)}/apps/${contributor.login.slice(0, -5)}` : void 0;
 	return botUrl ? `[@${contributor.login}](${botUrl})` : `@${contributor.login}`;
@@ -701,59 +707,38 @@ var getErrorCode = (error) => {
 		category["collapse-after"] !== -1 && groupedChanges.length > category["collapse-after"] ? changeLog.push("<details>", "\n", `<summary>${groupedChanges.length} change${groupedChanges.length > 1 ? "s" : ""}</summary>`, "\n\n", changeString, "\n", "</details>") : changeLog.push(changeString), index + 1 !== nonEmptyCategories.length && changeLog.push("\n\n");
 	}
 	return changeLog.join("").trim();
-}, stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, VersionDescriptor = class VersionDescriptor {
-	version = null;
-	major = null;
-	minor = null;
-	patch = null;
-	prerelease = null;
-	preReleaseIdentifier;
-	tagPrefix;
-	logger;
-	constructor(from, opt) {
-		this.logger = opt.logger, this.preReleaseIdentifier = opt.preReleaseIdentifier, this.tagPrefix = opt.tagPrefix, this.version = this.coerce(from), this.major = this.version ? getMajor(this.version).toString() : null, this.minor = this.version ? getMinor(this.version).toString() : null, this.patch = this.version ? getPatch(this.version).toString() : null;
-		let prerelease = this.version ? getPrerelease(this.version) : null;
-		this.prerelease = this.version ? prerelease?.length ? `-${prerelease.join(".")}` : "" : null;
+}, stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, toSemver = (version) => version ? tryParse$1(version) ?? coerce(version) : null, toParsedVersion = (version) => {
+	let prerelease = version ? getPrerelease(version) : null;
+	return {
+		version,
+		major: version ? getMajor(version).toString() : null,
+		minor: version ? getMinor(version).toString() : null,
+		patch: version ? getPatch(version).toString() : null,
+		prerelease: version ? prerelease?.length ? `-${prerelease.join(".")}` : "" : null
+	};
+}, parseVersion = (from, options) => {
+	if (!from) return options.logger.debug("Building version descriptor without version input. Defaulting coerced version to null."), toParsedVersion(null);
+	let stripTag = (input) => input && stripTagPrefix(input, options.tagPrefix), version = typeof from == "string" ? toSemver(stripTag(from)) : typeof from.tagName == "string" || typeof from.name == "string" ? toSemver(stripTag(from.tagName)) || toSemver(stripTag(from.name)) : toSemver(from);
+	return version || options.logger.warning(`Failed to parse version from input ${typeof from == "string" ? from : JSON.stringify(from)}. Defaulting coerced version to null.`), toParsedVersion(version);
+}, incrementVersion = (parsed, incrementType, preReleaseIdentifier) => {
+	if (!parsed.version || incrementType === "no_increment") return parsed;
+	let incrementedVersion = increment(parsed.version, incrementType, {
+		loose: !0,
+		identifier: preReleaseIdentifier
+	});
+	if (!incrementedVersion) throw Error(`Failed to increment version ${normalize(parsed.version)} with increment ${incrementType}`);
+	let incrementedSemver = toSemver(incrementedVersion);
+	if (!incrementedSemver) throw Error(`Failed to parse version ${incrementedVersion} after incrementing ${normalize(parsed.version)} with increment ${incrementType}`);
+	return toParsedVersion(incrementedSemver);
+}, renderVersion = (parsed, template) => renderTemplate({
+	template,
+	object: {
+		$MAJOR: parsed.major ?? void 0,
+		$MINOR: parsed.minor ?? void 0,
+		$PATCH: parsed.patch ?? void 0,
+		$PRERELEASE: parsed.prerelease ?? void 0
 	}
-	coerce(from) {
-		return from ? (typeof from == "object" ? this.isRelease(from) ? this.toSemver(this.stripTag(from.tagName)) || this.toSemver(this.stripTag(from.name)) : this.toSemver(from) : this.toSemver(this.stripTag(from))) || (this.logger.warning(`Failed to parse version from input ${typeof from == "string" ? from : JSON.stringify(from)}. Defaulting coerced version to null.`), null) : (this.logger.debug("Building version descriptor without version input. Defaulting coerced version to null."), null);
-	}
-	isRelease(input) {
-		return typeof input == "object" && !!input && (typeof input.tagName == "string" || typeof input.name == "string");
-	}
-	stripTag(input) {
-		return input && stripTagPrefix(input, this.tagPrefix);
-	}
-	toSemver(version) {
-		return version ? tryParse$1(version) ?? coerce(version) : null;
-	}
-	incremented(incrementType) {
-		if (!this.version || incrementType === "no_increment") return this;
-		let incrementedVersion = increment(this.version, incrementType, {
-			loose: !0,
-			identifier: this.preReleaseIdentifier
-		});
-		if (!incrementedVersion) throw Error(`Failed to increment version ${normalize(this.version)} with increment ${incrementType}`);
-		let incrementedSemver = this.toSemver(incrementedVersion);
-		if (!incrementedSemver) throw Error(`Failed to parse version ${incrementedVersion} after incrementing ${normalize(this.version)} with increment ${incrementType}`);
-		return new VersionDescriptor(incrementedSemver, {
-			logger: this.logger,
-			tagPrefix: this.tagPrefix,
-			preReleaseIdentifier: this.preReleaseIdentifier
-		});
-	}
-	rendered(template) {
-		return renderTemplate({
-			template,
-			object: {
-				$MAJOR: this.major ?? void 0,
-				$MINOR: this.minor ?? void 0,
-				$PATCH: this.patch ?? void 0,
-				$PRERELEASE: this.prerelease ?? void 0
-			}
-		});
-	}
-}, VERSION_TEMPLATE_VARIABLE_KEYS = {
+}), VERSION_TEMPLATE_VARIABLE_KEYS = {
 	$NEXT_MAJOR_VERSION: !0,
 	$NEXT_MAJOR_VERSION_MAJOR: !0,
 	$NEXT_MAJOR_VERSION_MINOR: !0,
@@ -776,46 +761,37 @@ var getErrorCode = (error) => {
 }, getVersionInfo = (params) => {
 	let { lastRelease, config, input, logger, versionKeyIncrement: _versionKeyIncrement } = params, tagVersionInput = input.tag && !hasTemplateVariable(input.tag, VERSION_TEMPLATE_VARIABLE_KEYS) ? input.tag : void 0, versionInput = input.version || tagVersionInput;
 	!input.version && input.tag && !tagVersionInput && logger.debug(`Ignoring tag input "${input.tag}" for version resolution because it contains version template variables.`), logger.info("Resolving version info based on:"), logger.info(`   - last release: ${lastRelease?.tagName || "none"}`), logger.info(`   - version input: ${versionInput || "none"}`), logger.info(`   - version key increment: ${_versionKeyIncrement}`);
-	let localIncrement = _versionKeyIncrement;
+	let localIncrement = _versionKeyIncrement, parseOptions = {
+		logger,
+		tagPrefix: config["tag-prefix"]
+	};
 	logger.info("Coerce and parse versions from last release...");
-	let versionFromLastRelease = new VersionDescriptor(lastRelease, {
-		logger,
-		tagPrefix: config["tag-prefix"],
-		preReleaseIdentifier: config["prerelease-identifier"]
-	});
+	let versionFromLastRelease = parseVersion(lastRelease, parseOptions);
 	logger.info(`Parsed version from last release: ${normalize(versionFromLastRelease.version ?? "") || "none"}.`), logger.info("Coerce and parse versions from input...");
-	let versionFromInput = new VersionDescriptor(versionInput, {
-		logger,
-		tagPrefix: config["tag-prefix"],
-		preReleaseIdentifier: config["prerelease-identifier"]
-	}), referenceVersion;
+	let versionFromInput = parseVersion(versionInput, parseOptions), referenceVersion;
 	if (logger.info(`Parsed version from input: ${normalize(versionFromInput.version ?? "") || "none"}.`), versionFromInput.version) localIncrement = "no_increment", referenceVersion = versionFromInput;
 	else if (versionFromLastRelease.version) {
 		referenceVersion = versionFromLastRelease;
 		let incrementsToPrerelease = localIncrement.startsWith("pre"), lastReleaseIsPrerelease = referenceVersion.prerelease?.length;
 		incrementsToPrerelease && lastReleaseIsPrerelease && localIncrement !== "prerelease" && (logger.info(`versionKeyIncrement is set to "${localIncrement}", but the last release is already a prerelease (${normalize(referenceVersion.version ?? "") || "none"}). The version will be incremented as a prerelease instead.`), localIncrement = "prerelease");
-	} else referenceVersion = new VersionDescriptor("0.0.0", {
-		logger,
-		preReleaseIdentifier: config["prerelease-identifier"],
-		tagPrefix: config["tag-prefix"]
-	});
-	let versionTemplate = config["version-template"], nextMajor = referenceVersion.incremented("major"), nextMinor = referenceVersion.incremented("minor"), nextPatch = referenceVersion.incremented("patch"), nextPrerelease = referenceVersion.incremented("prerelease"), resolved = referenceVersion.incremented(localIncrement);
+	} else referenceVersion = parseVersion("0.0.0", parseOptions);
+	let versionTemplate = config["version-template"], preReleaseIdentifier = config["prerelease-identifier"], nextMajor = incrementVersion(referenceVersion, "major", preReleaseIdentifier), nextMinor = incrementVersion(referenceVersion, "minor", preReleaseIdentifier), nextPatch = incrementVersion(referenceVersion, "patch", preReleaseIdentifier), nextPrerelease = incrementVersion(referenceVersion, "prerelease", preReleaseIdentifier), resolved = incrementVersion(referenceVersion, localIncrement, preReleaseIdentifier);
 	return {
-		$NEXT_MAJOR_VERSION: nextMajor.rendered(versionTemplate),
+		$NEXT_MAJOR_VERSION: renderVersion(nextMajor, versionTemplate),
 		$NEXT_MAJOR_VERSION_MAJOR: nextMajor.major,
 		$NEXT_MAJOR_VERSION_MINOR: nextMajor.minor,
 		$NEXT_MAJOR_VERSION_PATCH: nextMajor.patch,
-		$NEXT_MINOR_VERSION: nextMinor.rendered(versionTemplate),
+		$NEXT_MINOR_VERSION: renderVersion(nextMinor, versionTemplate),
 		$NEXT_MINOR_VERSION_MAJOR: nextMinor.major,
 		$NEXT_MINOR_VERSION_MINOR: nextMinor.minor,
 		$NEXT_MINOR_VERSION_PATCH: nextMinor.patch,
-		$NEXT_PATCH_VERSION: nextPatch.rendered(versionTemplate),
+		$NEXT_PATCH_VERSION: renderVersion(nextPatch, versionTemplate),
 		$NEXT_PATCH_VERSION_MAJOR: nextPatch.major,
 		$NEXT_PATCH_VERSION_MINOR: nextPatch.minor,
 		$NEXT_PATCH_VERSION_PATCH: nextPatch.patch,
-		$NEXT_PRERELEASE_VERSION: nextPrerelease.rendered(versionTemplate),
+		$NEXT_PRERELEASE_VERSION: renderVersion(nextPrerelease, versionTemplate),
 		$NEXT_PRERELEASE_VERSION_PRERELEASE: nextPrerelease.prerelease,
-		$RESOLVED_VERSION: resolved.rendered(versionTemplate),
+		$RESOLVED_VERSION: renderVersion(resolved, versionTemplate),
 		$RESOLVED_VERSION_MAJOR: resolved.major,
 		$RESOLVED_VERSION_MINOR: resolved.minor,
 		$RESOLVED_VERSION_PATCH: resolved.patch,

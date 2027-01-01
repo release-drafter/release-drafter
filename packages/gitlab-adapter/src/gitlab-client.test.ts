@@ -1,13 +1,8 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { requestUrl } from '../../../src/tests/fetch.ts'
 import { GitLabClient } from './gitlab-client.ts'
-import { defaultGitLabAdapterLimits } from './types.ts'
 
-const repository = {
-  owner: 'owner',
-  name: 'repo',
-  serverUrl: 'https://gitlab.example',
-}
+const serverUrl = 'https://gitlab.example'
 
 describe('GitLab query parameter serialization', () => {
   it('preserves a string ref in repository file requests', async () => {
@@ -15,15 +10,12 @@ describe('GitLab query parameter serialization', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       Response.json(file),
     )
-    const client = new GitLabClient(
-      { token: 'token', fetch, defaults: defaultGitLabAdapterLimits },
-      repository,
-    )
+    const client = new GitLabClient({ token: 'token', fetch, serverUrl })
 
-    const result = await client.repositoryFile(
-      'owner/repo',
-      '.github/release.yml',
-      'stable',
+    const result = await client.request<{ encoding: string; content: string }>(
+      'GET',
+      `${client.projectPath('owner/repo')}/repository/files/${encodeURIComponent('.github/release.yml')}`,
+      { searchParams: { ref: 'stable' } },
     )
     expect(result.data).toEqual(file)
     expect(result.status).toBe(200)
@@ -36,15 +28,14 @@ describe('GitLab query parameter serialization', () => {
 
   it('rejects an object ref before sending a request', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
-    const client = new GitLabClient(
-      { token: 'token', fetch, defaults: defaultGitLabAdapterLimits },
-      repository,
-    )
+    const client = new GitLabClient({ token: 'token', fetch, serverUrl })
 
     await expect(
-      client.repositoryFile('owner/repo', '.github/release.yml', {
-        nested: 'stable',
-      } as unknown as string),
+      client.request(
+        'GET',
+        `${client.projectPath('owner/repo')}/repository/files/${encodeURIComponent('.github/release.yml')}`,
+        { searchParams: { ref: { nested: 'stable' } } },
+      ),
     ).rejects.toThrow(
       'GitLab query parameter "ref" must be a primitive value or array',
     )
@@ -58,15 +49,12 @@ describe('GitLabClient response handling and retries', () => {
     const htmlFetch = vi.fn<typeof globalThis.fetch>(
       async () => new Response(`${longToken} html`, { status: 200 }),
     )
-    const htmlClient = new GitLabClient(
-      {
-        token: longToken,
-        fetch: htmlFetch,
-        defaults: defaultGitLabAdapterLimits,
-        limits: { retries: 3, retryBaseDelayMs: 1 },
-      },
-      repository,
-    )
+    const htmlClient = new GitLabClient({
+      token: longToken,
+      fetch: htmlFetch,
+      serverUrl,
+      limits: { retries: 3, retryBaseDelayMs: 1 },
+    })
     const htmlError = await htmlClient
       .projectDetails('owner/repo')
       .catch((error: unknown) => error)
@@ -95,15 +83,12 @@ describe('GitLabClient response handling and retries', () => {
         .mockResolvedValueOnce(
           Response.json({ id: 42, default_branch: 'main' }),
         )
-      const ordinaryClient = new GitLabClient(
-        {
-          token: 'secret-gl-token',
-          fetch: ordinaryFetch,
-          defaults: defaultGitLabAdapterLimits,
-          logger: { debug, info() {}, warning() {}, error() {} },
-        },
-        repository,
-      )
+      const ordinaryClient = new GitLabClient({
+        token: 'secret-gl-token',
+        fetch: ordinaryFetch,
+        serverUrl,
+        logger: { debug, info() {}, warning() {}, error() {} },
+      })
       const promise = ordinaryClient.projectDetails('owner/repo')
       await vi.advanceTimersByTimeAsync(5_999)
       expect(ordinaryFetch).toHaveBeenCalledTimes(1)
@@ -121,14 +106,11 @@ describe('GitLabClient response handling and retries', () => {
             headers: { 'retry-after': '61' },
           }),
       )
-      const excessiveClient = new GitLabClient(
-        {
-          token: 'secret-gl-token',
-          fetch: excessiveFetch,
-          defaults: defaultGitLabAdapterLimits,
-        },
-        repository,
-      )
+      const excessiveClient = new GitLabClient({
+        token: 'secret-gl-token',
+        fetch: excessiveFetch,
+        serverUrl,
+      })
       await expect(
         excessiveClient.projectDetails('owner/repo'),
       ).rejects.toThrow('429')

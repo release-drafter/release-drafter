@@ -233,7 +233,7 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 		octokit,
 		graphql: createGitHubGraphql(octokit, graphqlUrl)
 	};
-}, createActionGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => factory(getGitHubAdapterOptions(token, octokit)), nodeLocalConfigReader = createNodeLocalConfigFileReader(), readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
+}, createActionGitHubAdapter = (token) => createGitHubAdapter(getGitHubAdapterOptions(token)), nodeLocalConfigReader = createNodeLocalConfigFileReader(), readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
 	if (!workspaceRoot) throw Error("env GITHUB_WORKSPACE is not set. Cannot resolve local repo path.");
 	info(`Looking for config locally at ${configPath}...`);
 	try {

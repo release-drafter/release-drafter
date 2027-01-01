@@ -22,13 +22,27 @@ export const listExistingPackageFilesByName = async (params: {
   signal?: AbortSignal
 }): Promise<Map<string, PackageFileRef[]>> => {
   const byName = new Map<string, PackageFileRef[]>()
+  const projectPath = params.client.projectPath(params.project)
   let packages: GitLabPackage[]
   try {
-    packages = await params.client.genericPackages(
-      params.project,
-      params.packageName,
-      params.packageVersion,
-      { serverUrl: params.serverUrl, signal: params.signal },
+    const rawPackages = await params.client.paginated<GitLabPackage>(
+      `${projectPath}/packages`,
+      {
+        serverUrl: params.serverUrl,
+        signal: params.signal,
+        searchParams: {
+          package_type: 'generic',
+          package_name: params.packageName,
+          package_version: params.packageVersion,
+        },
+      },
+    )
+    packages = rawPackages.filter(
+      (pkg) =>
+        pkg.id !== undefined &&
+        (pkg.package_type === undefined || pkg.package_type === 'generic') &&
+        pkg.name === params.packageName &&
+        pkg.version === params.packageVersion,
     )
   } catch (error) {
     if (error instanceof ForgeHttpError && error.status === 404) {
@@ -47,10 +61,13 @@ export const listExistingPackageFilesByName = async (params: {
     if (pkg.id === undefined) continue
     let files: GitLabPackageFile[]
     try {
-      files = await params.client.packageFiles(params.project, pkg.id, {
-        serverUrl: params.serverUrl,
-        signal: params.signal,
-      })
+      files = await params.client.paginated<GitLabPackageFile>(
+        `${projectPath}/packages/${encodeURIComponent(String(pkg.id))}/package_files`,
+        {
+          serverUrl: params.serverUrl,
+          signal: params.signal,
+        },
+      )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 404) {
         continue
@@ -86,14 +103,18 @@ const deletePackageFilesIgnoring403And404 = async (params: {
   serverUrl?: string
   signal?: AbortSignal
 }): Promise<void> => {
+  const projectPath = params.client.projectPath(params.project)
   for (const entry of params.entries) {
     if (params.signal?.aborted) return
     try {
-      await params.client.deletePackageFile(
-        params.project,
-        entry.packageId,
-        entry.fileId,
-        { serverUrl: params.serverUrl, signal: params.signal },
+      await params.client.request<void>(
+        'DELETE',
+        `${projectPath}/packages/${encodeURIComponent(String(entry.packageId))}/package_files/${encodeURIComponent(String(entry.fileId))}`,
+        {
+          serverUrl: params.serverUrl,
+          signal: params.signal,
+          notFound: 'return-undefined',
+        },
       )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 403) {

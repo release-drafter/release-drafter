@@ -117,18 +117,21 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
     logger: params.client.logger,
     getRetryInfo: getGitLabRetryInfo,
     operation: async () => {
-      const response = await params.client.createReleaseAssetLink(
-        params.project,
-        params.tagName,
+      const response = await params.client.request<GitLabReleaseAssetLink>(
+        'POST',
+        `${params.client.projectPath(params.project)}/releases/${encodeURIComponent(params.tagName)}/assets/links`,
         {
-          name: params.name,
-          url: params.packageUrl,
-          link_type: 'package',
-          ...(params.directAssetPath === undefined
-            ? {}
-            : { direct_asset_path: params.directAssetPath }),
+          serverUrl: params.serverUrl,
+          signal: params.externalSignal,
+          body: {
+            name: params.name,
+            url: params.packageUrl,
+            link_type: 'package',
+            ...(params.directAssetPath === undefined
+              ? {}
+              : { direct_asset_path: params.directAssetPath }),
+          },
         },
-        { serverUrl: params.serverUrl, signal: params.externalSignal },
       )
       if (response.status !== 201) {
         throw new Error(

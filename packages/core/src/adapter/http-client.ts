@@ -141,7 +141,6 @@ export const executeBoundedHttpRequest = async (params: {
       throw createAbortError(signal)
     }
     const detail = redactToken(formatErrorMessage(error), token)
-    if (detail.startsWith(`${label} `)) throw new Error(detail)
     const timedOut = timeoutController.signal.aborted
     throw new ForgeTransportError(
       timedOut

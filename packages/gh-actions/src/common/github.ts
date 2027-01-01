@@ -56,10 +56,5 @@ export const createActionGitHubClient = (
   }
 }
 
-export const createActionGitHubAdapter = (
-  token: string,
-  octokit?: GitHubOctokit,
-  factory: (
-    options: GitHubAdapterOptions,
-  ) => GitHubAdapter = createGitHubAdapter,
-): GitHubAdapter => factory(getGitHubAdapterOptions(token, octokit))
+export const createActionGitHubAdapter = (token: string): GitHubAdapter =>
+  createGitHubAdapter(getGitHubAdapterOptions(token))

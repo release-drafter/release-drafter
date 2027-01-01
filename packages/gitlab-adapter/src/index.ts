@@ -35,10 +35,12 @@ import {
   repositoryKey,
 } from './normalize.ts'
 import { uploadGitLabReleaseAssets } from './release-assets.ts'
-import {
-  defaultGitLabAdapterLimits,
-  type GitLabAdapterOptions,
-  type GitLabMergeRequest,
+import type {
+  GitLabAdapterOptions,
+  GitLabComparison,
+  GitLabDiff,
+  GitLabMergeRequest,
+  GitLabRelease,
 } from './types.ts'
 
 export {
@@ -58,10 +60,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   private readonly client: GitLabClient
 
   constructor(options: GitLabAdapterOptions) {
-    this.client = new GitLabClient({
-      ...options,
-      defaults: defaultGitLabAdapterLimits,
-    })
+    this.client = new GitLabClient(options)
   }
 
   async getDefaultBranch(repository: FindChangesRequest['repository']) {
@@ -91,11 +90,13 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       targetRef = response.data.default_branch?.trim()
       if (!targetRef) throw new Error('GitLab returned a blank default branch')
     }
-    const response = await this.client.repositoryFile(
-      project,
-      path,
-      targetRef,
-      { serverUrl },
+    const response = await this.client.request<{
+      content?: string
+      encoding?: string
+    }>(
+      'GET',
+      `${this.client.projectPath(project)}/repository/files/${encodeURIComponent(path)}`,
+      { serverUrl, searchParams: { ref: targetRef } },
     )
     if (response.data.encoding !== 'base64' || !response.data.content) {
       throw new Error(
@@ -108,12 +109,18 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   async findChanges(request: FindChangesRequest): Promise<ChangeSet> {
     const project = this.client.project(request.repository)
     const serverUrl = request.repository.serverUrl
+    const projectPath = this.client.projectPath(project)
     const comparison = (
-      await this.client.compare(
-        project,
-        request.comparison.baseRef,
-        request.comparison.headRef,
-        { serverUrl },
+      await this.client.request<GitLabComparison>(
+        'GET',
+        `${projectPath}/repository/compare`,
+        {
+          serverUrl,
+          searchParams: {
+            from: request.comparison.baseRef,
+            to: request.comparison.headRef,
+          },
+        },
       )
     ).data
     if (comparison.compare_timeout) {
@@ -145,18 +152,26 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       })
     }
 
+    const associatedLimit = Math.min(
+      Math.max(1, request.pullRequestLimit),
+      this.client.limits.maxAssociatedMergeRequests,
+    )
+    const associatedPageSize = Math.min(
+      this.client.effectivePageSize,
+      associatedLimit,
+    )
     const associated = await mapConcurrent(
       commits,
       this.client.limits.concurrency,
       (commit) =>
-        this.client.associatedMergeRequests(
-          project,
-          commit.oid,
-          Math.min(
-            Math.max(1, request.pullRequestLimit),
-            this.client.limits.maxAssociatedMergeRequests,
-          ),
-          { serverUrl },
+        this.client.paginated<GitLabMergeRequest>(
+          `${projectPath}/repository/commits/${encodeURIComponent(commit.oid)}/merge_requests`,
+          {
+            serverUrl,
+            maxItems: associatedLimit,
+            pageSize: associatedPageSize,
+            overflowMessage: `GitLab commit ${commit.oid} has more than the ${associatedLimit} associated merge-request limit`,
+          },
         ),
     )
     const mergeRequests = new Map<string, GitLabMergeRequest>()
@@ -287,10 +302,14 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       ...diffLookups.map(({ mergeRequest, advertised }) => async () => {
         if (abortController.signal.aborted) return
         try {
-          const diffs = await this.client.diffs(project, mergeRequest.number, {
-            serverUrl,
-            signal: abortController.signal,
-          })
+          const diffs = await this.client.paginated<GitLabDiff>(
+            `${projectPath}/merge_requests/${encodeURIComponent(String(mergeRequest.number))}/diffs`,
+            {
+              serverUrl,
+              signal: abortController.signal,
+              maxItems: this.client.limits.maxChangedFiles,
+            },
+          )
           const files = [
             ...new Set(
               diffs.flatMap((diff) =>
@@ -386,8 +405,8 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
-    const releases = await this.client.releases(
-      this.client.project(repository),
+    const releases = await this.client.paginated<GitLabRelease>(
+      `${this.client.projectPath(this.client.project(repository))}/releases`,
       { serverUrl: repository.serverUrl },
     )
     return releases
@@ -483,15 +502,18 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (payload.prerelease)
       throw new Error('GitLab does not support prerelease releases')
     if (payload.draft) throw new Error('GitLab does not support draft releases')
-    const response = await this.client.createRelease(
-      this.client.project(repository),
+    const response = await this.client.request<GitLabRelease>(
+      'POST',
+      `${this.client.projectPath(this.client.project(repository))}/releases`,
       {
-        name: payload.name,
-        tag_name: payload.tag,
-        description: payload.body,
-        ref: payload.targetCommitish,
+        serverUrl: repository.serverUrl,
+        body: {
+          name: payload.name,
+          tag_name: payload.tag,
+          description: payload.body,
+          ref: payload.targetCommitish,
+        },
       },
-      { serverUrl: repository.serverUrl },
     )
     return normalizeRelease(response.data)
   }
@@ -500,11 +522,13 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (payload.prerelease)
       throw new Error('GitLab does not support prerelease releases')
     if (payload.draft) throw new Error('GitLab does not support draft releases')
-    const response = await this.client.updateRelease(
-      this.client.project(repository),
-      release.tagName,
-      { name: payload.name, description: payload.body },
-      { serverUrl: repository.serverUrl },
+    const response = await this.client.request<GitLabRelease>(
+      'PUT',
+      `${this.client.projectPath(this.client.project(repository))}/releases/${encodeURIComponent(release.tagName)}`,
+      {
+        serverUrl: repository.serverUrl,
+        body: { name: payload.name, description: payload.body },
+      },
     )
     return normalizeRelease(response.data)
   }

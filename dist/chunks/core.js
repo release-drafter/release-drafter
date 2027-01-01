@@ -269,16 +269,9 @@ var subMillisecondRemainder = (timestamp) => {
 		matchedConditions,
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
-}, partitionPreCategories = (categories) => {
-	let preIncludes = [], preExcludes = [];
-	for (let category of categories) category.type === "pre-include" ? preIncludes.push(prepareCategory(category)) : category.type === "pre-exclude" && preExcludes.push(prepareCategory(category));
-	return {
-		preIncludes,
-		preExcludes
-	};
-}, partitionCategories = (categories) => {
+}, partitionCategories = (categories, preOnly = !1) => {
 	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
-	for (let category of categories) category.type === "pre-include" ? preIncludes.push(prepareCategory(category)) : category.type === "pre-exclude" ? preExcludes.push(prepareCategory(category)) : category.type === "changelog" ? changelogCategories.push(prepareCategory(category)) : category.type === "version-resolver" && versionResolverCategories.push(prepareCategory(category));
+	for (let category of categories) category.type === "pre-include" ? preIncludes.push(prepareCategory(category)) : category.type === "pre-exclude" ? preExcludes.push(prepareCategory(category)) : !preOnly && category.type === "changelog" ? changelogCategories.push(prepareCategory(category)) : !preOnly && category.type === "version-resolver" && versionResolverCategories.push(prepareCategory(category));
 	return {
 		preIncludes,
 		preExcludes,
@@ -327,11 +320,8 @@ var subMillisecondRemainder = (timestamp) => {
 }, evaluateCategories = (pullRequest, categories) => evaluatePartitionedCategories(pullRequest, partitionCategories(categories)), evaluateChanges = (changes, categories) => {
 	let partitioned = partitionCategories(categories);
 	return new Map(changes.map((change) => [change, evaluatePartitionedCategories(changeForCategory(change), partitioned)]));
-}, isIncludedByPreCategories = (pullRequest, categories) => {
-	let { preIncludes, preExcludes } = partitionPreCategories(categories);
-	return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included;
 }, filterChangesByPreCategories = (changes, categories) => {
-	let { preIncludes, preExcludes } = partitionPreCategories(categories);
+	let { preIncludes, preExcludes } = partitionCategories(categories, !0);
 	return changes.filter((change) => evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes).included);
 }, needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), hole1rmk9hu1qbyv9h, unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
@@ -1051,7 +1041,13 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	} catch {
 		return [];
 	}
-}, mergeInputAndConfig = (params) => {
+}, SHARED_STRING_KEYS = [
+	"commitish",
+	"header",
+	"footer",
+	"prerelease-identifier",
+	"filter-by-range"
+], SHARED_BOOLEAN_KEYS = ["prerelease", "include-pre-releases"], mergeInputAndConfig = (params) => {
 	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = applyConfigDefaults(originalConfig), deprecatedCategoryConfig = {
 		"exclude-labels": excludeLabels,
 		"include-labels": includeLabels,
@@ -1083,29 +1079,23 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		"group-changes": groupChanges
 	};
 	return validateParsedConfig(parsedConfig), parsedConfig;
+}, logOverride = (key, configValue, inputValue, logger) => {
+	configValue !== void 0 && configValue !== inputValue && logger.info(`Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`);
 }, applyOverrides = (config, input, logger) => {
-	applyStringOverride(config, input, "commitish", logger), applyStringOverride(config, input, "header", logger), applyStringOverride(config, input, "footer", logger), applyStringOverride(config, input, "prerelease-identifier", logger), applyBooleanOverride(config, input, "prerelease", logger), applyBooleanOverride(config, input, "include-pre-releases", logger), applyLatestOverride(config, input, logger), applyDiscussionCategoryNameOverride(config, input, logger), applyStringOverride(config, input, "filter-by-range", logger), applyReleaseModeOverrides(config, input, logger);
-}, applyLatestOverride = (config, input, logger) => {
-	let inputValue = input.latest;
-	if (inputValue === void 0) return;
-	let configValue = config.latest;
-	configValue !== void 0 && configValue !== inputValue && logger.info(`Input's latest "${inputValue}" overrides config's latest "${configValue}"`), config.latest = inputValue;
-}, applyDiscussionCategoryNameOverride = (config, input, logger) => {
-	let configValue = config["discussion-category-name"]?.trim() || void 0, inputValue = input["discussion-category-name"]?.trim() || void 0, resolved = inputValue ?? configValue;
-	inputValue && configValue && configValue !== inputValue && logger.info(`Input's discussion-category-name "${inputValue}" overrides config's discussion-category-name "${configValue}"`), resolved ? config["discussion-category-name"] = resolved : delete config["discussion-category-name"];
+	for (let key of SHARED_STRING_KEYS) {
+		let inputValue = input[key];
+		inputValue && (config[key] && logOverride(key, config[key], inputValue, logger), config[key] = inputValue);
+	}
+	for (let key of SHARED_BOOLEAN_KEYS) {
+		let inputValue = input[key];
+		typeof inputValue == "boolean" && (typeof config[key] == "boolean" && logOverride(key, config[key], inputValue, logger), config[key] = inputValue);
+	}
+	input.latest !== void 0 && (logOverride("latest", config.latest, input.latest, logger), config.latest = input.latest);
+	let configCategory = config["discussion-category-name"]?.trim() || void 0, inputCategory = input["discussion-category-name"]?.trim() || void 0, resolvedCategory = inputCategory ?? configCategory;
+	inputCategory && logOverride("discussion-category-name", configCategory, inputCategory, logger), resolvedCategory ? config["discussion-category-name"] = resolvedCategory : delete config["discussion-category-name"], applyReleaseModeOverrides(config, input, logger);
 }, applyReleaseModeOverrides = (config, input, logger) => {
 	let hasInputPrerelease = typeof input.prerelease == "boolean", hasInputPrereleaseIdentifier = !!input["prerelease-identifier"];
 	config["prerelease-identifier"] && !config.prerelease && (!hasInputPrerelease || hasInputPrereleaseIdentifier) && (logger.warning(`You specified a 'prerelease-identifier' (${config["prerelease-identifier"]}), but 'prerelease' is set to false. Switching to true.`), config.prerelease = !0), config.prerelease && (config.latest === !0 ? logger.warning("'prerelease' and 'latest' cannot be both true. Switch 'latest' to false - release will be a pre-release.") : config.latest === "legacy" && logger.warning("'latest' cannot be 'legacy' when 'prerelease' is true. Switch 'latest' to false - release will be a pre-release."), config.latest = !1);
-}, applyBooleanOverride = (config, input, key, logger) => {
-	let inputValue = input[key];
-	if (typeof inputValue != "boolean") return;
-	let configValue = config[key];
-	typeof configValue == "boolean" && configValue !== inputValue && logger.info(`Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`), config[key] = inputValue;
-}, applyStringOverride = (config, input, key, logger) => {
-	let inputValue = input[key];
-	if (!inputValue) return;
-	let configValue = config[key];
-	configValue && configValue !== inputValue && logger.info(`Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`), config[key] = inputValue;
 }, validateParsedConfig = (parsedConfig) => {
 	if (!parsedConfig.commitish) throw Error("'commitish' is required. Please set 'commitish' to a valid value. (defaults to the current ref, but it seems to be undefined in this context)");
 	if (parsedConfig.categories.some((category) => category.type === "changelog" && !category.title)) throw Error("Every 'type: \"changelog\"' category must define a non-empty 'title'.");
@@ -1397,7 +1387,7 @@ var noopLogger = {
 		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - now);
 	}
 }, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, computeRetryDelayMs = (params) => {
-	let rawDelay = params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs;
+	let backoffDelay = params.backoff === "exponential" ? params.baseDelayMs * 2 ** params.attempt : (params.attempt + 1) ** 2 * params.baseDelayMs, rawDelay = params.retryAfterMs ?? backoffDelay;
 	return Math.min(Math.max(0, rawDelay), params.maxDelayMs);
 }, isAbortError = (error) => error instanceof Error && error.name === "AbortError", createAbortError = (signal) => {
 	if (signal.reason != null) return signal.reason;
@@ -1598,4 +1588,4 @@ var noopLogger = {
 		}
 	});
 };
-export { createPathMatcher as $, create1qlp00v14uo0jp as A, create1vh395w0jelxgl as B, ConfigLoadError as C, stripBranchRefPrefix as D, createNodeLocalConfigFileReader as E, intersectionovbqhc0t5nbksAllows as F, filterChangesByPreCategories as G, hole1rmk9hu1qbyv9h as H, intersection5et56k08qt8isAllows as I, highestSemverIncrement as J, getChangelogCategories as K, commonConfigDefinition as L, intersectionjwoce80uu70f1Allows as M, intersectionjwoce80uu70f1Node as N, stripTagRefPrefix as O, create1u4lwxh08sz9pd as P, semverIncrementPriority as Q, plainObject as R, validateDrafterConfig as S, mergeSingularAndPlural as T, evaluateCategories as U, unionmzsp1a11bklzeAllows as V, evaluateChanges as W, matchesCategoryCondition as X, isIncludedByPreCategories as Y, needsPullRequestChangedFiles as Z, decodeBase64Content as _, validatePullRequestMetadata as a, changeTitle as at, noopLogger as b, computeRetryDelayMs as c, commitAuthors as ct, normalizeRetries as d, pullRequestKey as dt, stringToRegex as et, parseRateLimitDelayMs as f, pullRequestsForChange as ft, getNextLinkUrl as g, getHeaderValue as h, parseTimestampMs as ht, extractLabelNames as i, changeReference as it, domainahiy0c0rn7cmrAllows as j, trimTrailingSlashes as k, isAbortError as l, comparePullRequestsByMergeOrder as lt, waitWithAbort as m, compareOptionalTimestamps as mt, collectClosedIssuesInWindow as n, changeDate as nt, mapConcurrent as o, changeUrl as ot, parseRetryAfterMs as p, splitCommitMessage as pt, getVersionResolverCategories as q, createEmptyChangeSet as r, changeForCategory as rt, ForgeHttpError as s, commitAuthorKey as st, uploadSinglePhaseReleaseAssets as t, formatErrorMessage as tt, normalizeDelayMs as u, issueKey as ut, registerUniqueAssetName as v, mergeInputAndConfig as w, loadConfigChain as x, sanitizeReleaseAssetName as y, held as z };
+export { stringToRegex as $, create1qlp00v14uo0jp as A, create1vh395w0jelxgl as B, ConfigLoadError as C, stripBranchRefPrefix as D, createNodeLocalConfigFileReader as E, intersectionovbqhc0t5nbksAllows as F, filterChangesByPreCategories as G, hole1rmk9hu1qbyv9h as H, intersection5et56k08qt8isAllows as I, highestSemverIncrement as J, getChangelogCategories as K, commonConfigDefinition as L, intersectionjwoce80uu70f1Allows as M, intersectionjwoce80uu70f1Node as N, stripTagRefPrefix as O, create1u4lwxh08sz9pd as P, createPathMatcher as Q, plainObject as R, validateDrafterConfig as S, mergeSingularAndPlural as T, evaluateCategories as U, unionmzsp1a11bklzeAllows as V, evaluateChanges as W, needsPullRequestChangedFiles as X, matchesCategoryCondition as Y, semverIncrementPriority as Z, decodeBase64Content as _, validatePullRequestMetadata as a, changeUrl as at, noopLogger as b, computeRetryDelayMs as c, comparePullRequestsByMergeOrder as ct, normalizeRetries as d, pullRequestsForChange as dt, formatErrorMessage as et, parseRateLimitDelayMs as f, splitCommitMessage as ft, getNextLinkUrl as g, getHeaderValue as h, extractLabelNames as i, changeTitle as it, domainahiy0c0rn7cmrAllows as j, trimTrailingSlashes as k, isAbortError as l, issueKey as lt, waitWithAbort as m, parseTimestampMs as mt, collectClosedIssuesInWindow as n, changeForCategory as nt, mapConcurrent as o, commitAuthorKey as ot, parseRetryAfterMs as p, compareOptionalTimestamps as pt, getVersionResolverCategories as q, createEmptyChangeSet as r, changeReference as rt, ForgeHttpError as s, commitAuthors as st, uploadSinglePhaseReleaseAssets as t, changeDate as tt, normalizeDelayMs as u, pullRequestKey as ut, registerUniqueAssetName as v, mergeInputAndConfig as w, loadConfigChain as x, sanitizeReleaseAssetName as y, held as z };

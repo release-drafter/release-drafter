@@ -2,11 +2,9 @@ import { trimTrailingSlashes } from '../refs.ts'
 import {
   type CategoryEvaluation,
   filterChangesByPreCategories,
-  isIncludedByPreCategories,
 } from '../category-matching.ts'
 import {
   changeDate,
-  changeForCategory,
   changeReference,
   changeTitle,
   changeUrl,
@@ -37,14 +35,20 @@ const getIncludedChanges = (
   changes: Change[],
   categories: ParsedConfig['categories'],
   evaluations?: ReadonlyMap<Change, CategoryEvaluation>,
-) =>
-  evaluations
-    ? changes.filter(
-        (change) =>
-          evaluations.get(change)?.included ??
-          isIncludedByPreCategories(changeForCategory(change), categories),
-      )
-    : filterChangesByPreCategories(changes, categories)
+) => {
+  if (!evaluations) return filterChangesByPreCategories(changes, categories)
+  const unevaluated = changes.filter((change) => !evaluations.has(change))
+  if (unevaluated.length === 0) {
+    return changes.filter((change) => evaluations.get(change)?.included)
+  }
+  const includedUnevaluated = new Set(
+    filterChangesByPreCategories(unevaluated, categories),
+  )
+  return changes.filter(
+    (change) =>
+      evaluations.get(change)?.included ?? includedUnevaluated.has(change),
+  )
+}
 export const formatBotLogin = (login: string, isBot = false) =>
   isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login
 

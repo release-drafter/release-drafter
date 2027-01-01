@@ -68,9 +68,13 @@ export const computeRetryDelayMs = (params: {
   retryAfterMs: number | undefined
   baseDelayMs: number
   maxDelayMs: number
+  backoff?: 'quadratic' | 'exponential'
 }): number => {
-  const rawDelay =
-    params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs
+  const backoffDelay =
+    params.backoff === 'exponential'
+      ? params.baseDelayMs * 2 ** params.attempt
+      : (params.attempt + 1) ** 2 * params.baseDelayMs
+  const rawDelay = params.retryAfterMs ?? backoffDelay
   return Math.min(Math.max(0, rawDelay), params.maxDelayMs)
 }
 

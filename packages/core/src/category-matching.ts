@@ -241,20 +241,9 @@ type PartitionedCategories = {
   versionResolverCategories: PreparedCategory<VersionResolverCategory>[]
 }
 
-const partitionPreCategories = (categories: ParsedConfig['categories']) => {
-  const preIncludes: PreparedCategory[] = []
-  const preExcludes: PreparedCategory[] = []
-  for (const category of categories) {
-    if (category.type === 'pre-include')
-      preIncludes.push(prepareCategory(category))
-    else if (category.type === 'pre-exclude')
-      preExcludes.push(prepareCategory(category))
-  }
-  return { preIncludes, preExcludes }
-}
-
 const partitionCategories = (
   categories: ParsedConfig['categories'],
+  preOnly = false,
 ): PartitionedCategories => {
   const preIncludes: PreparedCategory[] = []
   const preExcludes: PreparedCategory[] = []
@@ -267,9 +256,9 @@ const partitionCategories = (
       preIncludes.push(prepareCategory(category))
     else if (category.type === 'pre-exclude')
       preExcludes.push(prepareCategory(category))
-    else if (category.type === 'changelog')
+    else if (!preOnly && category.type === 'changelog')
       changelogCategories.push(prepareCategory(category))
-    else if (category.type === 'version-resolver')
+    else if (!preOnly && category.type === 'version-resolver')
       versionResolverCategories.push(prepareCategory(category))
   }
 
@@ -402,19 +391,11 @@ export const evaluateChanges = (
   )
 }
 
-export const isIncludedByPreCategories = (
-  pullRequest: PullRequestLike,
-  categories: ParsedConfig['categories'],
-): boolean => {
-  const { preIncludes, preExcludes } = partitionPreCategories(categories)
-  return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included
-}
-
 export const filterChangesByPreCategories = (
   changes: Change[],
   categories: ParsedConfig['categories'],
 ) => {
-  const { preIncludes, preExcludes } = partitionPreCategories(categories)
+  const { preIncludes, preExcludes } = partitionCategories(categories, true)
   return changes.filter(
     (change) =>
       evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes)

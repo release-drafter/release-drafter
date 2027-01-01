@@ -11,6 +11,7 @@ import {
 } from '@release-drafter/core/adapter'
 import type { GitLabClient } from './gitlab-client.ts'
 import { commitTimestamp, normalizeIssue } from './normalize.ts'
+import type { GitLabIssue } from './types.ts'
 
 const resolveGitLabBaseTimestamp = async (
   client: GitLabClient,
@@ -69,11 +70,20 @@ export const findGitLabClosedIssues = async (
     baseRef: request.comparison.baseRef,
     logger: client.logger,
     loadIssues: async (window) => {
-      const rawIssues = await client.issues(project, {
-        updatedAfter: window.since,
-        serverUrl,
-        signal,
-      })
+      const rawIssues = await client.paginated<GitLabIssue>(
+        `${client.projectPath(project)}/issues`,
+        {
+          serverUrl,
+          signal,
+          searchParams: {
+            state: 'closed',
+            confidential: false,
+            order_by: 'updated_at',
+            sort: 'desc',
+            ...(window.since ? { updated_after: window.since } : {}),
+          },
+        },
+      )
       return rawIssues.filter(
         (issue) =>
           issue.confidential !== true &&
