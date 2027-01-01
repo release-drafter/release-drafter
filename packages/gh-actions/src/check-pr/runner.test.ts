@@ -1,15 +1,10 @@
 import * as core from '@actions/core'
 import { applyConfigDefaults, configSchema } from '@release-drafter/core'
+import nock from 'nock'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from '../common/config/config-error.ts'
-import { composeConfigGet } from '../common/config/index.ts'
 import { context } from '../common/context.ts'
 import { checkPullRequest, run, type RunnerDependencies } from './runner.ts'
-
-vi.mock(import('../common/config/index.ts'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  composeConfigGet: vi.fn<typeof composeConfigGet>(),
-}))
 
 const parseConfig = (value: unknown) =>
   applyConfigDefaults(configSchema.assert(value))
@@ -520,24 +515,16 @@ describe('check PR runner', () => {
   it('wires default action entrypoint run() to load config and report failures via core.setFailed', async () => {
     const previousEventName = context.eventName
     const previousPayload = context.payload
-    vi.mocked(composeConfigGet).mockResolvedValue({
-      config: {
-        template: '$CHANGES',
-        categories: [{ title: 'Features', when: { label: 'feature' } }],
-      },
-      contexts: [
-        {
-          path: '.github/release-drafter.yml',
-          scheme: 'github',
-          ref: 'main',
-          repository: {
-            owner: 'owner',
-            name: 'repo',
-            serverUrl: 'https://github.com',
-          },
-        },
-      ],
-    })
+    const configYaml =
+      'template: "$CHANGES"\ncategories:\n  - title: Features\n    when:\n      label: feature\n'
+    const baseScope = nock('https://api.github.com')
+      .get('/repos/owner/repo/contents/.github%2Frelease-drafter.yml')
+      .query({ ref: 'main' })
+      .reply(200, configYaml, { 'content-type': 'text/plain' })
+    const proposedScope = nock('https://api.github.com')
+      .get('/repos/owner/repo/contents/.github%2Frelease-drafter.yml')
+      .query({ ref: 'refs/pull/42/head' })
+      .reply(200, configYaml, { 'content-type': 'text/plain' })
 
     vi.stubEnv('GITHUB_REPOSITORY', 'owner/repo')
     context.eventName = 'pull_request'
@@ -551,16 +538,8 @@ describe('check PR runner', () => {
       vi.unstubAllEnvs()
     }
 
-    expect(composeConfigGet).toHaveBeenCalledWith(
-      'release-drafter.yml',
-      { ref: 'main', repo: { owner: 'owner', repo: 'repo' } },
-      expect.any(Object),
-    )
-    expect(composeConfigGet).toHaveBeenCalledWith(
-      'release-drafter.yml',
-      { ref: 'refs/pull/42/head', repo: { owner: 'owner', repo: 'repo' } },
-      expect.any(Object),
-    )
+    expect(baseScope.isDone()).toBe(true)
+    expect(proposedScope.isDone()).toBe(true)
     expect(core.setFailed).toHaveBeenCalledWith(
       expect.stringContaining('pull request #42'),
     )

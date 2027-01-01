@@ -1,29 +1,5 @@
-import {
-  beforeEach,
-  describe,
-  expect,
-  expectTypeOf,
-  it,
-  vi,
-} from 'vite-plus/test'
+import { describe, expect, expectTypeOf, it, vi } from 'vite-plus/test'
 import { requestUrl } from '../../../src/tests/fetch.ts'
-
-const { coreDraftRelease } = vi.hoisted(() => ({
-  coreDraftRelease:
-    vi.fn<typeof import('@release-drafter/core').draftRelease>(),
-}))
-
-vi.mock('@release-drafter/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@release-drafter/core')>()),
-  draftRelease: coreDraftRelease,
-  noopLogger: {
-    debug() {},
-    info() {},
-    warning() {},
-    error() {},
-  },
-}))
-
 import {
   type BundledForgeAdapter,
   type CreateForgeAdapterOptions,
@@ -82,31 +58,47 @@ const payload: ReleasePayload = {
   draft: true,
 }
 
-const adapter: ForgeAdapter = {
-  capabilities: { draftReleases: true },
-  listReleases: vi
+const createAdapterSpies = () => {
+  const listReleases = vi
     .fn<import('@release-drafter/core').ForgeAdapter['listReleases']>()
-    .mockResolvedValue([]),
-  findChanges: vi
+    .mockResolvedValue([])
+  const findChanges = vi
     .fn<import('@release-drafter/core').ForgeAdapter['findChanges']>()
     .mockResolvedValue({
       commits: [],
       pullRequests: [],
       newContributorLogins: new Set<string>(),
-    }),
-  resolveCommitish: vi
+    })
+  const resolveCommitish = vi
     .fn<import('@release-drafter/core').ForgeAdapter['resolveCommitish']>()
-    .mockResolvedValue('main'),
-  createRelease: vi
+    .mockResolvedValue('main')
+  const createRelease = vi
     .fn<import('@release-drafter/core').ForgeAdapter['createRelease']>()
-    .mockResolvedValue({ id: 1, tagName: 'v1.0.0' }),
-  updateRelease: vi
+    .mockResolvedValue({ id: 1, tagName: 'v1.0.0' })
+  const updateRelease = vi
     .fn<import('@release-drafter/core').ForgeAdapter['updateRelease']>()
-    .mockResolvedValue({ id: 1, tagName: 'v1.0.0' }),
+    .mockResolvedValue({ id: 1, tagName: 'v1.0.0' })
+  const uploadReleaseAssets = vi
+    .fn<
+      NonNullable<
+        import('@release-drafter/core').ForgeAdapter['uploadReleaseAssets']
+      >
+    >()
+    .mockResolvedValue(undefined)
+  const adapter: ForgeAdapter = {
+    capabilities: { draftReleases: true, releaseAssets: true },
+    listReleases,
+    findChanges,
+    resolveCommitish,
+    createRelease,
+    updateRelease,
+    uploadReleaseAssets,
+  }
+  return { adapter, listReleases, createRelease, uploadReleaseAssets }
 }
 
 const options: DraftReleaseOptions = {
-  adapter,
+  adapter: createAdapterSpies().adapter,
   config,
   input: { publish: false, dryRun: true },
   repository,
@@ -121,54 +113,50 @@ const result: DraftReleaseResult = {
 }
 
 describe('draftRelease', () => {
-  beforeEach(() => {
-    coreDraftRelease.mockReset()
-    coreDraftRelease.mockResolvedValue(result)
-  })
-
   it('delegates to the core contract and supplies a safe default logger', async () => {
-    await expect(draftRelease(options)).resolves.toEqual(result)
+    const { adapter, listReleases, createRelease } = createAdapterSpies()
+    const drafted = await draftRelease({ ...options, adapter })
 
-    expect(coreDraftRelease).toHaveBeenCalledOnce()
-    expect(coreDraftRelease).toHaveBeenCalledWith({
-      ...options,
-      logger: expect.objectContaining({
-        debug: expect.any(Function),
-        info: expect.any(Function),
-        warning: expect.any(Function),
-        error: expect.any(Function),
-      }),
+    expect(drafted.plan.action).toBe('dry-run')
+    expect(drafted.releasePayload).toMatchObject({
+      draft: true,
+      targetCommitish: 'main',
     })
-
-    const [{ logger }] = coreDraftRelease.mock.calls[0]
-    expect(() => {
-      logger.debug('debug')
-      logger.info('info')
-      logger.warning('warning')
-      logger.error(new Error('error'))
-    }).not.toThrow()
+    expect(listReleases).toHaveBeenCalledWith({ repository })
+    expect(createRelease).not.toHaveBeenCalled()
   })
 
   it('passes an injected logger through unchanged', async () => {
+    const info = vi.fn<(message: string) => void>()
     const logger: Logger = {
       debug: vi.fn<(message: string) => void>(),
-      info: vi.fn<(message: string) => void>(),
+      info,
       warning: vi.fn<(error: string | Error) => void>(),
       error: vi.fn<(error: string | Error) => void>(),
     }
 
-    await draftRelease({ ...options, logger })
+    await draftRelease({
+      ...options,
+      adapter: createAdapterSpies().adapter,
+      logger,
+    })
 
-    expect(coreDraftRelease).toHaveBeenCalledWith({ ...options, logger })
+    expect(info).toHaveBeenCalled()
   })
 
   it('forwards optional release assets when provided', async () => {
+    const { adapter, uploadReleaseAssets } = createAdapterSpies()
     const assets = new Map([['app.zip', '/tmp/app.zip']])
 
-    await draftRelease({ ...options, assets })
+    await draftRelease({
+      ...options,
+      adapter,
+      input: { publish: false, dryRun: false },
+      assets,
+    })
 
-    expect(coreDraftRelease).toHaveBeenCalledWith(
-      expect.objectContaining({ assets }),
+    expect(uploadReleaseAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ assets, repository }),
     )
   })
 

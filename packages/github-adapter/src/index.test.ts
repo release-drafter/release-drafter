@@ -3,20 +3,28 @@ import type {
   Logger,
   Repository,
 } from '@release-drafter/core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from 'vite-plus/test'
 import {
   findGitHubPullRequestChangedFiles,
   GitHubAdapter,
   type GitHubOctokit,
 } from './index.ts'
-import { sleep } from './utils/sleep.ts'
+import { timers } from './utils/sleep.ts'
 
-vi.mock('./utils/sleep.ts', () => ({
-  sleep: vi.fn<typeof sleep>().mockResolvedValue(undefined),
-}))
+let sleep: MockInstance<(milliseconds: number) => Promise<void>>
 
 afterEach(() => vi.restoreAllMocks())
-beforeEach(() => vi.mocked(sleep).mockClear())
+beforeEach(() => {
+  sleep = vi.spyOn(timers, 'sleep').mockResolvedValue(undefined)
+})
 
 const repository: Repository = {
   owner: 'release-drafter',

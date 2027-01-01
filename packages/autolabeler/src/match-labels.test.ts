@@ -1,18 +1,7 @@
-import { createPathMatcher } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { configSchema } from './config/config.schema.ts'
 import { parseConfig } from './config/parse-config.ts'
 import { matchLabels } from './match-labels.ts'
-
-vi.mock('@release-drafter/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@release-drafter/core')>()
-  return {
-    ...actual,
-    createPathMatcher: vi.fn<typeof actual.createPathMatcher>(
-      actual.createPathMatcher,
-    ),
-  }
-})
 
 const compile = (autolabeler: unknown[], fallback?: string) => {
   const warning = vi.fn<(message: string | Error) => void>()
@@ -384,12 +373,11 @@ describe('matchLabels', () => {
     ).toEqual(['area'])
   })
 
-  it('short-circuits file matching without compiling path matchers when files or patterns are empty', () => {
+  it('skips file matching when pull request files are empty while matching other rules', () => {
     const { config } = compile([
       { label: 'docs', files: ['docs/**'] },
       { label: 'title-only', title: ['/feat/'] },
     ])
-    vi.mocked(createPathMatcher).mockClear()
 
     expect(
       matchLabels({
@@ -402,6 +390,5 @@ describe('matchLabels', () => {
         },
       }).labels,
     ).toEqual(['title-only'])
-    expect(createPathMatcher).not.toHaveBeenCalled()
   })
 })

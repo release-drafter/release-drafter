@@ -4,9 +4,6 @@ import { context } from '#gh-actions/common/context.ts'
 import { runAutolabeler } from '#tests/helpers/index.ts'
 import { mockContext, mockInput, mocks } from '#tests/mocks/index.ts'
 
-// Exercise real config loading and ref selection rather than fixture mocks.
-vi.unmock(import('#gh-actions/common/config/index.ts'))
-
 const autolabelerConfig = `autolabeler:
   - label: 'bug'
     title:

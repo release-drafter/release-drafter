@@ -6,6 +6,7 @@ import {
   mockContext,
   mockInput,
   mocks,
+  nockConfig,
   nockGetPrFiles,
 } from '#tests/mocks/index.ts'
 import { nockPostPrLabels } from '#tests/mocks/pull_requests.ts'
@@ -27,7 +28,7 @@ const nockRemoveLabel = (name: string) =>
 describe('autolabeler e2e', () => {
   it('labels a pull request from matched files and sets number and labels outputs', async () => {
     await mockContext('pull_request-synchronize')
-    mocks.config.mockReturnValue('config-autolabeler')
+    nockConfig('config-autolabeler')
 
     const getScope = nockGetPrFiles({ filenames: ['README.md'] })
     const postScope = nockPostPrLabels({})
@@ -47,7 +48,7 @@ describe('autolabeler e2e', () => {
   it('reports fallback labels in dry runs without fetching files or writing labels', async () => {
     await mockContext('pull_request-synchronize')
     await mockInput('dry-run', 'true')
-    mocks.config.mockReturnValue('config-autolabeler-fallback-only')
+    nockConfig('config-autolabeler-fallback-only')
     const getScope = nockGetPrFiles({ filenames: [] })
 
     await runAutolabeler()
@@ -67,7 +68,7 @@ describe('autolabeler e2e', () => {
 
   it('sets the pull request number and performs no write when no rule matches', async () => {
     await mockContext('pull_request-synchronize')
-    mocks.config.mockReturnValue('config-autolabeler-no-match')
+    nockConfig('config-autolabeler-no-match')
     const getScope = nockGetPrFiles({ filenames: ['src/index.ts'] })
 
     await runAutolabeler()
@@ -88,7 +89,7 @@ describe('autolabeler e2e', () => {
       const pullRequest = context.payload.pull_request
       if (!pullRequest) throw new Error('Missing pull request in fixture')
       pullRequest.labels = [{ name: 'patch' }]
-      mocks.config.mockReturnValue('config-autolabeler-sync-disabled')
+      nockConfig('config-autolabeler-sync-disabled')
       const filesScope = nockGetPrFiles({ filenames: [] })
 
       await runAutolabeler()
@@ -106,7 +107,7 @@ describe('autolabeler e2e', () => {
       pullRequest.title = 'feat: new feature'
       // The live API, rather than this stale webhook snapshot, determines removals.
       pullRequest.labels = [{ name: 'snapshot-only' }]
-      mocks.config.mockReturnValue('config-autolabeler-sync-labels')
+      nockConfig('config-autolabeler-sync-labels')
       const current = [
         'PATCH',
         'needs-triage',
@@ -149,7 +150,7 @@ describe('autolabeler e2e', () => {
 
     it('fetches changed files and current labels concurrently and removes stale labels in order', async () => {
       await mockContext('pull_request-synchronize')
-      mocks.config.mockReturnValue('config-autolabeler-sync-files')
+      nockConfig('config-autolabeler-sync-files')
 
       let markFilesStarted!: () => void
       let markLabelsStarted!: () => void
@@ -240,7 +241,7 @@ describe('autolabeler e2e', () => {
 
     it('paginates current labels and removes stale managed labels when no rule matches', async () => {
       await mockContext('pull_request-synchronize')
-      mocks.config.mockReturnValue('config-autolabeler-sync-no-match')
+      nockConfig('config-autolabeler-sync-no-match')
       const labelsScope = nock('https://api.github.com')
         .get(labelsPath)
         .query({ per_page: 100 })
@@ -284,7 +285,7 @@ describe('autolabeler e2e', () => {
         vi.clearAllMocks()
         await mockContext('pull_request-synchronize')
         await mockInput('dry-run', 'true')
-        mocks.config.mockReturnValue(config)
+        nockConfig(config)
         const labelsScope = nockCurrentLabels(['patch', 'external'])
 
         await runAutolabeler()
@@ -314,7 +315,7 @@ describe('autolabeler e2e', () => {
     it('reports read, add, and remove API failures without partial side effects', async () => {
       // Cannot read current labels
       await mockContext('pull_request-synchronize')
-      mocks.config.mockReturnValue('config-autolabeler-sync-labels')
+      nockConfig('config-autolabeler-sync-labels')
       const readFailScope = nock('https://api.github.com')
         .get(labelsPath)
         .query({ per_page: 100 })
@@ -330,7 +331,7 @@ describe('autolabeler e2e', () => {
       // Cannot add selected labels -> does not remove existing labels
       vi.clearAllMocks()
       await mockContext('pull_request-synchronize')
-      mocks.config.mockReturnValue('config-autolabeler-sync-labels')
+      nockConfig('config-autolabeler-sync-labels')
       const addLabelsScope = nockCurrentLabels(['patch'])
       const addFailScope = nock('https://api.github.com')
         .post(labelsPath, { labels: ['needs-triage', 'uncategorized'] })
@@ -347,7 +348,7 @@ describe('autolabeler e2e', () => {
       // Cannot remove stale label
       vi.clearAllMocks()
       await mockContext('pull_request-synchronize')
-      mocks.config.mockReturnValue('config-autolabeler-sync-no-match')
+      nockConfig('config-autolabeler-sync-no-match')
       const removeLabelsScope = nockCurrentLabels(['patch'])
       const removeFailScope = nock('https://api.github.com')
         .delete(`${labelsPath}/patch`)
@@ -365,7 +366,7 @@ describe('autolabeler e2e', () => {
 
   it('rejects unsupported events (including blank pr-number) without loading config', async () => {
     await mockContext('push')
-    mocks.config.mockReturnValue('config-autolabeler')
+    const pushConfigScope = nockConfig('config-autolabeler')
 
     await runAutolabeler()
 
@@ -375,24 +376,26 @@ describe('autolabeler e2e', () => {
     expect(mocks.core.setFailed).toHaveBeenCalledWith(
       "Event type is wrong. Expected 'pull_request' or 'pull_request_target', received 'push'",
     )
-    expect(mocks.config).not.toHaveBeenCalled()
+    expect(pushConfigScope.isDone()).toBe(false)
     expect(mocks.postPrLabelsBody).not.toHaveBeenCalled()
     expect(mocks.core.setOutput).not.toHaveBeenCalled()
 
     vi.clearAllMocks()
+    nock.cleanAll()
     vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_run')
     vi.stubEnv('GITHUB_REPOSITORY', 'release-drafter/release-drafter')
     vi.stubEnv('GITHUB_REF', 'refs/heads/main')
     vi.stubEnv('GITHUB_EVENT_PATH', '')
     vi.stubEnv('INPUT_PR-NUMBER', '   ')
     context.hydrate(process.env)
+    const workflowConfigScope = nockConfig('config-autolabeler')
 
     await runAutolabeler()
 
     expect(mocks.core.setFailed).toHaveBeenCalledWith(
       "Event type is wrong. Expected 'pull_request' or 'pull_request_target', received 'workflow_run'",
     )
-    expect(mocks.config).not.toHaveBeenCalled()
+    expect(workflowConfigScope.isDone()).toBe(false)
   })
 
   describe('pr-number', () => {
@@ -407,7 +410,7 @@ describe('autolabeler e2e', () => {
     it('labels a pull request on workflow_run using fetched metadata, files, and label sync', async () => {
       setEventContext('workflow_run')
       await mockInput('pr-number', '42')
-      mocks.config.mockReturnValue('config-autolabeler-sync-files')
+      nockConfig('config-autolabeler-sync-files')
 
       const prScope = nock('https://api.github.com')
         .get('/repos/release-drafter/release-drafter/pulls/42')
@@ -453,7 +456,7 @@ describe('autolabeler e2e', () => {
     it('fails cleanly when the specified pull request is not found (404)', async () => {
       setEventContext('workflow_run')
       await mockInput('pr-number', '99999')
-      mocks.config.mockReturnValue('config-autolabeler')
+      nockConfig('config-autolabeler')
 
       const prScope = nock('https://api.github.com')
         .get('/repos/release-drafter/release-drafter/pulls/99999')

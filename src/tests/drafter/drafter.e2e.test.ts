@@ -9,9 +9,11 @@ import {
   mockGraphqlQuery,
   mockInput,
   mocks,
+  nockConfig,
   nockGetAndPatchReleases,
   nockGetAndPostReleases,
   nockGetReleases,
+  readFixtureConfig,
 } from '#tests/mocks/index.ts'
 
 const repoPath = '/repos/toolmantim/release-drafter-test-project'
@@ -20,29 +22,16 @@ const releaseId = 11691725
 describe('drafter e2e', () => {
   it('creates a draft release on push, logs fetched configs, and sets action outputs', async () => {
     await mockContext('push')
-    mocks.config.mockReturnValue('config')
-    mocks.getContextsConfigWasFetchedFrom.mockReturnValue([
-      {
-        path: '.github/release-drafter.yml',
-        scheme: 'github',
-        ref: 'master',
-        repository: {
-          owner: 'toolmantim',
-          name: 'release-drafter',
-          serverUrl: 'https://github.com',
-        },
-      },
-      {
-        path: '.github/release-drafter-base.yml',
-        scheme: 'github',
-        ref: undefined,
-        repository: {
-          owner: 'toolmantim',
-          name: '.github',
-          serverUrl: 'https://github.com',
-        },
-      },
-    ])
+    const configScope = nock('https://api.github.com')
+      .get(`${repoPath}/contents/.github%2Frelease-drafter.yml`)
+      .query({ ref: 'master' })
+      .reply(200, '_extends: toolmantim/.github:release-drafter-base.yml\n', {
+        'content-type': 'text/plain',
+      })
+      .get(
+        '/repos/toolmantim/.github/contents/.github%2Frelease-drafter-base.yml',
+      )
+      .reply(200, readFixtureConfig('config'), { 'content-type': 'text/plain' })
 
     const gqlScope = mockGraphqlQuery({
       payload: 'graphql-comparison-no-prs',
@@ -72,9 +61,10 @@ describe('drafter e2e', () => {
         .flat()
         .filter((message) => message.startsWith('Config fetched')),
     ).toEqual([
-      'Config fetched from "toolmantim/release-drafter/.github/release-drafter.yml@master".',
+      'Config fetched from "toolmantim/release-drafter-test-project/.github/release-drafter.yml@master".',
       'Config fetched from "toolmantim/.github/.github/release-drafter-base.yml" on the default branch.',
     ])
+    expect(configScope.isDone()).toBe(true)
     expect(mocks.core.setOutput).toHaveBeenCalledWith('id', String(releaseId))
     expect(mocks.core.setOutput).toHaveBeenCalledWith(
       'html_url',
@@ -96,7 +86,7 @@ describe('drafter e2e', () => {
 
   it('updates an existing draft release on push', async () => {
     await mockContext('push')
-    mocks.config.mockReturnValue('config')
+    nockConfig('config')
 
     const scope = nockGetAndPatchReleases({
       fetchedReleases: ['release', 'release-draft'],
@@ -141,7 +131,7 @@ describe('drafter e2e', () => {
       await mockContext('push')
       await mockInput('files', path.join(dir, 'dist', 'app.zip'))
       await mockInput('publish', 'true')
-      mocks.config.mockReturnValue('config')
+      nockConfig('config')
 
       const gqlScope = mockGraphqlQuery({
         payload: 'graphql-comparison-no-prs',
@@ -203,7 +193,7 @@ describe('drafter e2e', () => {
     await mockContext('push')
     await mockInput('commitish', 'refs/pull/42/merge')
     await mockInput('publish', 'true')
-    mocks.config.mockReturnValue('config')
+    nockConfig('config')
 
     const gqlScope = mockGraphqlQuery({
       payload: 'graphql-comparison-no-prs',
@@ -229,7 +219,7 @@ describe('drafter e2e', () => {
 
   it('fails the action when config validation fails', async () => {
     await mockContext('push')
-    mocks.config.mockReturnValue('config-with-schema-error')
+    nockConfig('config-with-schema-error')
 
     await runDrafter()
 
