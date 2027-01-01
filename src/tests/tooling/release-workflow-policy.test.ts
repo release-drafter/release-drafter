@@ -129,14 +129,13 @@ describe('release workflow policy', () => {
     )
   })
 
-  it.each([
-    ['push', 'success', true],
-    ['push', 'skipped', true],
-    ['push', 'failure', false],
-    ['workflow_dispatch', 'skipped', false],
-  ])(
-    'updates drafts for %s after publication is %s',
-    (event, result, expected) => {
+  it('gates release draft updates by event, repository, and upstream job results', () => {
+    for (const [event, result, expected] of [
+      ['push', 'success', true],
+      ['push', 'skipped', true],
+      ['push', 'failure', false],
+      ['workflow_dispatch', 'skipped', false],
+    ] as const) {
       expect(
         runInNewContext(workflow.jobs.update_release_draft.if ?? '', {
           cancelled: () => false,
@@ -147,18 +146,15 @@ describe('release workflow policy', () => {
           needs: { discover: { result: 'success' }, publish: { result } },
         }),
       ).toBe(expected)
-    },
-  )
+    }
 
-  it.each([
-    ['release-drafter/release-drafter', 'skipped', false],
-    ['release-drafter/release-drafter', 'failure', false],
-    ['contributor/release-drafter', 'skipped', false],
-    ['contributor/release-drafter', 'success', false],
-    ['contributor/release-drafter', 'failure', false],
-  ])(
-    'handles draft discovery in %s when %s',
-    (repository, result, expected) => {
+    for (const [repository, result, expected] of [
+      ['release-drafter/release-drafter', 'skipped', false],
+      ['release-drafter/release-drafter', 'failure', false],
+      ['contributor/release-drafter', 'skipped', false],
+      ['contributor/release-drafter', 'success', false],
+      ['contributor/release-drafter', 'failure', false],
+    ] as const) {
       expect(
         runInNewContext(workflow.jobs.update_release_draft.if ?? '', {
           cancelled: () => false,
@@ -166,8 +162,8 @@ describe('release workflow policy', () => {
           needs: { discover: { result }, publish: { result: 'skipped' } },
         }),
       ).toBe(expected)
-    },
-  )
+    }
+  })
 
   it('serializes publication and draft updates', () => {
     expect(workflow.jobs.publish.concurrency).toEqual({
@@ -232,32 +228,31 @@ describe('release workflow policy', () => {
     })
   })
 
-  it.each([
-    [
-      false,
-      'v8.0.0',
-      'https://github.com/release-drafter/release-drafter/releases/tag/v8.0.0',
-      '[2031]',
-      true,
-    ],
-    [
-      true,
-      'v8.0.0',
-      'https://github.com/release-drafter/release-drafter/releases/tag/v8.0.0',
-      '[2031]',
-      false,
-    ],
-    [false, '', 'https://example.com/r', '[2031]', false],
-    [false, 'v8.0.0', '', '[2031]', false],
-    [false, 'v8.0.0', 'https://example.com/r', '', false],
-    [false, 'v8.0.0', 'https://example.com/r', '[]', false],
-  ])(
-    'gates release commenting for cancelled=%s tag=%j url=%j pull_requests=%j',
-    (isCancelled, tagName, htmlUrl, pullRequests, expected) => {
-      const condition = workflow.jobs.comment_resolved_issues.if ?? ''
-      // Explicit !cancelled() allows notifications to run when publication
-      // succeeded and populated outputs even if a later maintenance step failed.
-      expect(condition).toContain('!cancelled()')
+  it('gates release commenting on cancellation and required publish outputs', () => {
+    const condition = workflow.jobs.comment_resolved_issues.if ?? ''
+    // Explicit !cancelled() allows notifications to run when publication
+    // succeeded and populated outputs even if a later maintenance step failed.
+    expect(condition).toContain('!cancelled()')
+    for (const [isCancelled, tagName, htmlUrl, pullRequests, expected] of [
+      [
+        false,
+        'v8.0.0',
+        'https://github.com/release-drafter/release-drafter/releases/tag/v8.0.0',
+        '[2031]',
+        true,
+      ],
+      [
+        true,
+        'v8.0.0',
+        'https://github.com/release-drafter/release-drafter/releases/tag/v8.0.0',
+        '[2031]',
+        false,
+      ],
+      [false, '', 'https://example.com/r', '[2031]', false],
+      [false, 'v8.0.0', '', '[2031]', false],
+      [false, 'v8.0.0', 'https://example.com/r', '', false],
+      [false, 'v8.0.0', 'https://example.com/r', '[]', false],
+    ] as const) {
       expect(
         runInNewContext(condition, {
           cancelled: () => isCancelled,
@@ -272,6 +267,6 @@ describe('release workflow policy', () => {
           },
         }),
       ).toBe(expected)
-    },
-  )
+    }
+  })
 })

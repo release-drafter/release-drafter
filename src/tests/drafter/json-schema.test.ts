@@ -128,9 +128,13 @@ describe('JSON schema', () => {
       categoryItems,
       'Expected categories.categories.items to exist in schema',
     ).toBeDefined()
-    const required = categoryItems?.required
+    const required = categoryItems?.required ?? []
     const properties = categoryItems?.properties
-    if (!required || !properties) return
+    expect(
+      properties,
+      'Expected categories.categories.items.properties to exist in schema',
+    ).toBeDefined()
+    if (!properties) return
 
     const requiredWithDefaults = required.filter(
       (key) => properties[key] && 'default' in properties[key],

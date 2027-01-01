@@ -1,3 +1,0 @@
-template: '$CHANGES'
-no-changes-template: '* No changes mmkay'
-change-template: "* Change: $CHANGE_REFERENCE '$CHANGE_TITLE' @$CHANGE_AUTHOR"

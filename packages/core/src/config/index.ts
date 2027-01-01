@@ -14,30 +14,19 @@ export {
   versionResolverDefaults,
 } from './config-defaults.ts'
 export {
-  type CategoryConfig,
-  type ChangeConditionConfig,
   changeConditionSchema,
   configSchema,
   type RawConfig,
 } from './config.schema.ts'
 export {
-  type ConfigFile,
   configFileSchema,
-  type ExtendsDeclaration,
   extendsDeclarationInputSchema,
-  extendsDeclarationSchema,
-  type MergeStrategy,
 } from './extends.schema.ts'
 export {
   ConfigLoadError,
   type ConfigTarget,
-  type LoadAndMergeConfigOptions,
-  type LoadConfigChainOptions,
-  type LoadConfigOptions,
   loadAndMergeConfig,
-  loadConfig,
   loadConfigChain,
-  parseYaml,
 } from './load-config.ts'
 export * from './local-config-file.ts'
 export { mergeInputAndConfig } from './merge-input-and-config.ts'

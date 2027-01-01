@@ -1,15 +1,16 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
-  "include": [
-    "files",
-    "dependencies",
-    "devDependencies",
-    "unlisted",
-    "exports",
-    "types",
-    "enumMembers",
-    "duplicates",
-  ],
+  "treatConfigHintsAsErrors": true,
+  // TypeScript declaration emit requires base classes and helper types used in
+  // exported signatures in the same file to stay exported.
+  "ignoreExportsUsedInFile": {
+    "class": true,
+    "interface": true,
+    "type": true,
+  },
+  "rules": {
+    "cycles": "error",
+  },
   "ignoreIssues": {
     "**/*.generated.ts": ["exports", "types"],
   },
@@ -22,14 +23,20 @@
     "packages/*": {
       // Keep all private workspace source in scope for the strict dependency check.
       "project": ["src/**/*.{ts,tsx}!"],
+      "includeEntryExports": true,
+      "includeSubpathExports": true,
     },
     "packages/gh-actions": {
       // Root `vite.config.ts` bundles each Action entrypoint directly from source.
       "entry": ["src/*/run.ts!"],
       "project": ["src/**/*.{ts,tsx}!"],
+      "includeEntryExports": true,
+      "includeSubpathExports": true,
     },
     "packages/release-drafter": {
       "project": ["src/**/*.{ts,tsx}"],
+      "includeEntryExports": false,
+      "includeSubpathExports": false,
       // External runtime imports come from bundled private adapters. The isolated
       // package consumer tests verify these dependencies in the published bundle.
       "ignoreDependencies": ["@octokit/core", "@octokit/plugin-paginate-rest"],

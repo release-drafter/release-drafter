@@ -111,7 +111,9 @@ categories:
       ],
     })
     expect(config).not.toHaveProperty('_extends')
-    expect(config['change-template']).toBeTruthy()
+    expect(config['change-template']).toBe(
+      '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS',
+    )
     expect(adapter.getDefaultBranch).toHaveBeenCalledWith(repository)
     expect(adapter.getRepositoryConfig).toHaveBeenCalledWith({
       repository,

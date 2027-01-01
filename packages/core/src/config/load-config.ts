@@ -32,7 +32,7 @@ import {
 import { validateDrafterConfig } from './validate-config.ts'
 
 export { mergeConfigChain } from './merge-config-chain.ts'
-export { ConfigLoadError, parseYaml } from './parse-config-document.ts'
+export { ConfigLoadError } from './parse-config-document.ts'
 export {
   type ConfigTarget,
   normalizeRepositoryPath,

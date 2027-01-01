@@ -43,18 +43,10 @@ import {
 } from './types.ts'
 
 export {
-  GITLAB_RELEASE_ASSETS_PACKAGE_NAME,
   sanitizeGitLabPackageFileName,
   sanitizeGitLabPackageVersion,
 } from './release-assets.ts'
-export {
-  defaultGitLabAdapterLimits,
-  type GitLabAdapterLimits,
-  type GitLabAdapterOptions,
-  type GitLabFetch,
-} from './types.ts'
-export const GITLAB_ADAPTER_PACKAGE_NAME =
-  '@release-drafter/gitlab-adapter' as const
+export type { GitLabAdapterLimits, GitLabAdapterOptions } from './types.ts'
 
 export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   readonly capabilities = {

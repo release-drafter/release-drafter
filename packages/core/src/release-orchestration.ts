@@ -18,7 +18,7 @@ import type {
 
 export { selectPreviousReleases } from './release/select-previous-releases.ts'
 
-export const isPullRequestMergeRef = (commitish: string): boolean =>
+const isPullRequestMergeRef = (commitish: string): boolean =>
   /^refs\/(?:pull|merge-requests)\/\d+\/merge$/.test(commitish)
 
 export const protectReleaseInput = (params: {

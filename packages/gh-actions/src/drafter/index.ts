@@ -1,2 +1,2 @@
-export { type ActionInput, actionInputSchema } from './action-input.schema.ts'
-export { run, toReleaseInput } from './runner.ts'
+export { actionInputSchema } from './action-input.schema.ts'
+export { run } from './runner.ts'

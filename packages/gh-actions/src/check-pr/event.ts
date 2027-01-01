@@ -1,6 +1,6 @@
 import { TraversalError, type } from 'arktype'
 
-export const supportedPullRequestActions = [
+const supportedPullRequestActions = [
   'opened',
   'edited',
   'synchronize',

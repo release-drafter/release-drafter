@@ -18,7 +18,7 @@ import type {
   RestForgeProfile,
 } from './types.ts'
 
-export { mapConcurrent, RequestBudget }
+export { mapConcurrent }
 
 export const defaultRestAdapterLimits: RestAdapterLimits = {
   timeoutMs: 10_000,

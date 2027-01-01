@@ -77,7 +77,7 @@ const rejectDangerousConfigKeys = (
 }
 
 /** Parses a YAML document with Release Drafter's alias expansion limit. */
-export const parseYaml = (contents: string): unknown =>
+const parseYaml = (contents: string): unknown =>
   loadYaml(contents, { maxAliases: 25 })
 
 /**

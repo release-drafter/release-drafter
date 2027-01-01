@@ -404,4 +404,75 @@ describe('configuration parsing and inheritance', () => {
       'categories[0].when.label: Invalid label regular expression "/[unclosed/"',
     )
   })
+
+  it('rejects a remote github config extending a local file target', async () => {
+    const readLocalFile =
+      vi.fn<NonNullable<LoadConfigOptions['readLocalFile']>>()
+    const params = options({
+      target: 'leaf.yml',
+      readLocalFile,
+      reader: {
+        getRepositoryConfig: vi.fn<
+          LoadConfigOptions['reader']['getRepositoryConfig']
+        >(async () => 'template: leaf\n_extends: file:base.yml\n'),
+      },
+    })
+
+    await expect(loadConfig(params)).rejects.toThrow(
+      /cannot transition from github to file/i,
+    )
+    expect(readLocalFile).not.toHaveBeenCalled()
+  })
+
+  it('skips org .github fallback when already running in .github and stops cross-scheme local cycles pre-fetch', async () => {
+    const getRepositoryConfig = vi.fn<
+      LoadConfigOptions['reader']['getRepositoryConfig']
+    >(async () => {
+      throw Object.assign(new Error('Not Found'), { status: 404 })
+    })
+    await expect(
+      loadConfig(
+        options({
+          repository: {
+            owner: 'acme',
+            name: '.github',
+            serverUrl: 'https://github.com',
+          },
+          reader: { getRepositoryConfig },
+        }),
+      ),
+    ).rejects.toThrow(ConfigLoadError)
+    expect(getRepositoryConfig).toHaveBeenCalledTimes(1)
+
+    const readLocalFile = vi.fn<
+      NonNullable<LoadConfigOptions['readLocalFile']>
+    >(async () => ({
+      contents: 'template: local\n_extends: shared:base.yml\n',
+      canonicalCwd: '/checkout',
+      canonicalPath: '/checkout/.github/release-drafter.yml',
+    }))
+    const cycleRemote = vi.fn<
+      LoadConfigOptions['reader']['getRepositoryConfig']
+    >(async ({ repository }) => {
+      if (repository.name === 'shared') {
+        return 'template: shared\n_extends: acme/widgets:.github/release-drafter.yml@other-ref\n'
+      }
+      throw new Error(
+        'Should not fetch remote copy of already-loaded local file',
+      )
+    })
+    const cycleParams = options({
+      target: 'file:release-drafter.yml',
+      localPathMode: 'repository',
+      readLocalFile,
+      reader: { getRepositoryConfig: cycleRemote },
+    })
+    await expect(loadConfig(cycleParams)).resolves.toMatchObject({
+      template: 'local',
+    })
+    expect(cycleRemote).toHaveBeenCalledTimes(1)
+    expect(cycleParams.logger.warning).toHaveBeenCalledWith(
+      expect.stringContaining('Recursion detected'),
+    )
+  })
 })

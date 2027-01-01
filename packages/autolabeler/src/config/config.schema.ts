@@ -36,9 +36,9 @@ type RawAutolabelerRule = typeof autolabelerRuleSchema.infer
 
 /**
  * Pure input schema for autolabeler configs. Callers should pair it with
- * `applyAutolabelerDefaults` + `validateConfig` (or use `parseConfig` /
- * `parseConfigFile`) to populate defaults and enforce semantic invariants such
- * as requiring `labels` or `label` on every rule.
+ * `applyAutolabelerDefaults` + `validateConfig` (or use `parseConfig`) to
+ * populate defaults and enforce semantic invariants such as requiring `labels`
+ * or `label` on every rule.
  */
 export const configSchema = plainObject.and(
   type({

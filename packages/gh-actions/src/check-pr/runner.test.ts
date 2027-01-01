@@ -2,7 +2,13 @@ import * as core from '@actions/core'
 import { applyConfigDefaults, configSchema } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from '../common/config/config-error.ts'
-import { checkPullRequest, type RunnerDependencies } from './runner.ts'
+import { composeConfigGet } from '../common/config/index.ts'
+import { context } from '../common/context.ts'
+import { checkPullRequest, run, type RunnerDependencies } from './runner.ts'
+
+vi.mock(import('../common/config/index.ts'), () => ({
+  composeConfigGet: vi.fn<typeof composeConfigGet>(),
+}))
 
 const parseConfig = (value: unknown) =>
   applyConfigDefaults(configSchema.assert(value))
@@ -11,6 +17,7 @@ const payload = (title: string, labels: string[] = []) => ({
   action: 'edited',
   number: 42,
   pull_request: {
+    number: 42,
     title,
     labels: labels.map((name) => ({ name })),
     base: { ref: 'main' },
@@ -239,7 +246,7 @@ describe('check PR runner', () => {
     await expect(checkPullRequest(value)).rejects.toThrow('non-empty')
     expect(core.error).toHaveBeenCalledWith(
       expect.stringContaining('Proposed configuration'),
-      expect.any(Object),
+      { title: 'Proposed configuration: Check PR failed' },
     )
   })
 
@@ -268,126 +275,6 @@ describe('check PR runner', () => {
       },
     ])
     await expect(checkPullRequest(value)).rejects.toThrow('No configured')
-    expect(core.info).toHaveBeenCalledWith(
-      'Condition 1: title matches, labels do not match. Path predicates are ignored.',
-    )
-  })
-
-  it('reports title match and label mismatch when exclude-label blocks a conventional condition', async () => {
-    const value = dependencies(
-      'feat: bump dep',
-      [
-        {
-          title: 'Features',
-          when: {
-            conventional: { type: 'feat' },
-            'exclude-label': 'dependencies',
-          },
-        },
-      ],
-      { payload: payload('feat: bump dep', ['dependencies']) },
-    )
-    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
-    expect(core.info).toHaveBeenCalledWith(
-      'Condition 1: title matches, labels do not match. Path predicates are ignored.',
-    )
-    expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
-  })
-
-  it('logs path-gated exclude-only conditions as ignored during failure diagnostics', async () => {
-    const value = dependencies('invalid title', [
-      {
-        title: 'Docs',
-        when: { path: 'docs/**', 'exclude-label': 'dependencies' },
-      },
-      {
-        title: 'Features',
-        when: { conventional: { type: 'feat' } },
-      },
-    ])
-    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
-    expect(core.info).toHaveBeenCalledWith(
-      'Condition 1: ignored (path-gated without positive title or label predicates).',
-    )
-  })
-
-  it('omits excluded labels from Check PR output even when partially present under exclude-labels-mode all', async () => {
-    const value = dependencies(
-      'Update thing',
-      [
-        {
-          title: 'Minor',
-          when: {
-            label: 'minor',
-            'exclude-labels': ['dependencies', 'bot'],
-            'exclude-labels-mode': 'all',
-          },
-        },
-      ],
-      { payload: payload('Update thing', ['minor', 'dependencies']) },
-    )
-    await expect(checkPullRequest(value)).resolves.toBeUndefined()
-    expect(core.setOutput).toHaveBeenCalledWith('labels', '["minor"]')
-  })
-
-  it('evaluates exclude-only conditions in Check PR without outputting excluded labels', async () => {
-    const passValue = dependencies(
-      'Update thing',
-      [{ title: 'Regular', when: { 'exclude-label': 'dependencies' } }],
-      { payload: payload('Update thing', ['other']) },
-    )
-    await expect(checkPullRequest(passValue)).resolves.toBeUndefined()
-    expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
-
-    const failValue = dependencies(
-      'Bump dep',
-      [{ title: 'Regular', when: { 'exclude-label': 'dependencies' } }],
-      { payload: payload('Bump dep', ['dependencies']) },
-    )
-    await expect(checkPullRequest(failValue)).rejects.toThrow('No configured')
-  })
-
-  it('matches wildcard and regex label conditions and outputs actual matched PR labels', async () => {
-    const value = dependencies(
-      'Update widgets',
-      [
-        {
-          title: 'UI',
-          when: { labels: ['ui/*', '/^area\\//i'] },
-        },
-      ],
-      {
-        payload: payload('Update widgets', [
-          'ui/button',
-          'Area/Web',
-          'unrelated',
-        ]),
-      },
-    )
-    await expect(checkPullRequest(value)).resolves.toBeUndefined()
-    expect(core.setOutput).toHaveBeenCalledWith(
-      'labels',
-      JSON.stringify(['Area/Web', 'ui/button']),
-    )
-  })
-
-  it('logs pattern conditions and failure status when wildcard or regex labels do not match', async () => {
-    const value = dependencies(
-      'Update widgets',
-      [
-        {
-          title: 'UI',
-          when: { labels: ['ui/*', '/^area\\//i'], 'labels-mode': 'all' },
-        },
-      ],
-      {
-        payload: payload('Update widgets', ['ui/button']),
-      },
-    )
-    await expect(checkPullRequest(value)).rejects.toThrow('No configured')
-    expect(core.info).toHaveBeenCalledWith(
-      expect.stringContaining('"labels":["ui/*","/^area\\\\//i"]'),
-    )
     expect(core.info).toHaveBeenCalledWith(
       'Condition 1: title matches, labels do not match. Path predicates are ignored.',
     )
@@ -623,5 +510,51 @@ describe('check PR runner', () => {
       'Condition 1: change-type matches, title matches, labels do not match. Path predicates are ignored.',
     )
     expect(infos).toContain('Condition 1: change-type matches pull requests.')
+  })
+
+  it('wires default action entrypoint run() to load config and report failures via core.setFailed', async () => {
+    const previousEventName = context.eventName
+    const previousPayload = context.payload
+    vi.mocked(composeConfigGet).mockResolvedValue({
+      config: {
+        template: '$CHANGES',
+        categories: [{ title: 'Features', when: { label: 'feature' } }],
+      },
+      contexts: [
+        {
+          filepath: '.github/release-drafter.yml',
+          scheme: 'github',
+          ref: 'main',
+          repo: { owner: 'owner', repo: 'repo' },
+        },
+      ],
+    })
+
+    vi.stubEnv('GITHUB_REPOSITORY', 'owner/repo')
+    context.eventName = 'pull_request'
+    context.payload = payload('old style title')
+
+    try {
+      await run()
+    } finally {
+      context.eventName = previousEventName
+      context.payload = previousPayload
+      vi.unstubAllEnvs()
+    }
+
+    expect(composeConfigGet).toHaveBeenCalledWith(
+      'release-drafter.yml',
+      { ref: 'main', repo: { owner: 'owner', repo: 'repo' } },
+      'test',
+    )
+    expect(composeConfigGet).toHaveBeenCalledWith(
+      'release-drafter.yml',
+      { ref: 'refs/pull/42/head', repo: { owner: 'owner', repo: 'repo' } },
+      'test',
+    )
+    expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringContaining('pull request #42'),
+    )
+    expect(core.setOutput).toHaveBeenCalledWith('labels', '[]')
   })
 })

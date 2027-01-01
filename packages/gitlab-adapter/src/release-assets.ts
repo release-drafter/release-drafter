@@ -28,7 +28,6 @@ import {
 import type { GitLabReleaseAssetLink } from './types.ts'
 
 export {
-  GITLAB_RELEASE_ASSETS_PACKAGE_NAME,
   sanitizeGitLabPackageFileName,
   sanitizeGitLabPackageVersion,
 } from './package-naming.ts'

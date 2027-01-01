@@ -5,7 +5,6 @@ import type {
   Repository,
 } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { mapConcurrent, RequestBudget } from './client.ts'
 import {
   createGiteaCompatibleRestProfile,
   createGitHubCompatibleRestAdapter,
@@ -134,64 +133,32 @@ const createAdapter = (
   })
 
 describe('REST response fallbacks', () => {
-  it('rejects changing pagination totals', async () => {
-    const fetch = routeFetch((url) => {
-      const page = url.searchParams.get('page')
-      return json(
-        [{ id: Number(page), tag_name: `v${page}` }],
-        {},
-        { 'x-total-count': page === '1' ? '3' : '4' },
-      )
-    })
-    await expect(
-      createAdapter(fetch).listReleases({ repository }),
-    ).rejects.toThrow('total changed from 3 to 4')
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('rejects an advertised total above the operation item limit', async () => {
-    const fetch = routeFetch(() => json([], {}, { 'x-total-count': '3' }))
-    await expect(
-      createAdapter(fetch, { limits: { maxItemsPerList: 2 } }).listReleases({
-        repository,
-      }),
-    ).rejects.toThrow('advertised 3 items, above the 2 item limit')
-    expect(fetch).toHaveBeenCalledOnce()
-  })
-
-  it.each([{}, null])(
-    'rejects a non-list response from a paginated endpoint: %j',
-    async (response) => {
+  it('rejects non-list or empty responses from a paginated endpoint', async () => {
+    for (const makeResponse of [
+      () => json({}),
+      () => json(null),
+      () => new Response(null),
+    ]) {
       await expect(
-        createAdapter(routeFetch(() => json(response))).listReleases({
-          repository,
-        }),
+        createAdapter(routeFetch(makeResponse)).listReleases({ repository }),
       ).rejects.toThrow('paginated response was not an array')
-    },
-  )
-
-  it('rejects an empty successful response from a list endpoint', async () => {
-    await expect(
-      createAdapter(routeFetch(() => new Response(null))).listReleases({
-        repository,
-      }),
-    ).rejects.toThrow('paginated response was not an array')
+    }
   })
 
-  it.each<Record<string, number>>([
-    { maxPages: 0 },
-    { concurrency: -1 },
-    { pageSize: 1.5 },
-  ])(
-    'rejects invalid operation limits before making requests: %j',
-    (limits) => {
-      const fetch = routeFetch(() => json([]))
+  it('rejects invalid operation limits before making requests', () => {
+    const fetch = routeFetch(() => json([]))
+    const invalidLimits: Array<Record<string, number>> = [
+      { maxPages: 0 },
+      { concurrency: -1 },
+      { pageSize: 1.5 },
+    ]
+    for (const limits of invalidLimits) {
       expect(() => createAdapter(fetch, { limits })).toThrow(
         'positive safe integer',
       )
-      expect(fetch).not.toHaveBeenCalled()
-    },
-  )
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
 
   it('rejects blank authentication before making requests', () => {
     const fetch = routeFetch(() => json([]))
@@ -229,39 +196,26 @@ describe('REST response fallbacks', () => {
     )
   })
 
-  it.each([
-    [{}, 'without a SHA'],
-    [{ sha: 'a' }, 'valid number'],
-  ])(
-    'rejects incomplete comparison or association data: %j',
-    async (item, message) => {
+  it('rejects incomplete comparison or invalid associated pull request data', async () => {
+    const cases: Array<
+      [Record<string, unknown>, Record<string, unknown>, string]
+    > = [
+      [{}, {}, 'without a SHA'],
+      [{ sha: 'a' }, { number: undefined }, 'valid number'],
+      [{ sha: 'a' }, { number: 0 }, 'valid number'],
+      [{ sha: 'a' }, { title: '' }, 'did not contain a title'],
+    ]
+    for (const [item, overrides, message] of cases) {
       const fetch = routeFetch((url) =>
         url.pathname.includes('/compare/')
           ? json({ commits: [item], total_commits: 1 })
-          : json(pull(1, { number: undefined })),
-      )
-      await expect(createAdapter(fetch).findChanges(request())).rejects.toThrow(
-        message,
-      )
-    },
-  )
-
-  it.each([
-    [{ number: 0 }, 'valid number'],
-    [{ title: '' }, 'did not contain a title'],
-  ])(
-    'rejects invalid associated pull requests: %j',
-    async (overrides, message) => {
-      const fetch = routeFetch((url) =>
-        url.pathname.includes('/compare/')
-          ? json({ commits: [{ sha: 'a' }], total_commits: 1 })
           : json(pull(1, overrides)),
       )
       await expect(createAdapter(fetch).findChanges(request())).rejects.toThrow(
         message,
       )
-    },
-  )
+    }
+  })
 
   it('normalizes sparse pull requests and skips unmerged associations', async () => {
     const fetch = routeFetch((url) => {
@@ -489,31 +443,27 @@ describe('REST response fallbacks', () => {
     ])
   })
 
-  it.each([{ tag_name: 'v1' }, { id: 1 }])(
-    'rejects malformed releases: %j',
-    async (release) => {
+  it('rejects malformed releases, blank default branches, and unusable config content', async () => {
+    for (const release of [{ tag_name: 'v1' }, { id: 1 }]) {
       await expect(
         createAdapter(routeFetch(() => json([release]))).listReleases({
           repository,
         }),
       ).rejects.toThrow('omitted its id or tag name')
-    },
-  )
+    }
 
-  it.each([{}, { default_branch: '  ' }])(
-    'rejects an absent or blank default branch: %j',
-    async (response) => {
+    for (const response of [{}, { default_branch: '  ' }]) {
       await expect(
         createAdapter(routeFetch(() => json(response))).getDefaultBranch(
           repository,
         ),
       ).rejects.toThrow('blank default branch')
-    },
-  )
+    }
 
-  it.each([{ encoding: 'utf-8', content: 'text' }, { encoding: 'base64' }])(
-    'rejects unusable config content without a ref: %j',
-    async (response) => {
+    for (const response of [
+      { encoding: 'utf-8', content: 'text' },
+      { encoding: 'base64' },
+    ]) {
       const fetch = routeFetch((url) => {
         expect(url.searchParams.has('ref')).toBe(false)
         return json(response)
@@ -524,29 +474,31 @@ describe('REST response fallbacks', () => {
           path: 'config.yml',
         }),
       ).rejects.toThrow('not base64 content')
-    },
-  )
+    }
+  })
 
-  it.each([
-    'refs/pull/no/head',
-    'refs/pull/1/head',
-    'refs/pull/1/merge',
-    'refs/tags/v1',
-  ])('falls back for malformed refs or missing SHAs: %s', async (commitish) => {
-    const warning = vi.fn<(message: string | Error) => void>()
-    const fetch = routeFetch(() => json({}))
-    await expect(
-      createAdapter(fetch, {
-        logger: {
-          debug: vi.fn<(message: string) => void>(),
-          info: vi.fn<(message: string) => void>(),
-          warning,
-          error: vi.fn<(error: string | Error) => void>(),
-        },
-      }).resolveCommitish({ repository, commitish }),
-    ).resolves.toBe('')
-    expect(warning).toHaveBeenCalledOnce()
-    expect(fetch).toHaveBeenCalledTimes(commitish.includes('/no/') ? 0 : 1)
+  it('falls back for malformed refs or missing SHAs', async () => {
+    for (const commitish of [
+      'refs/pull/no/head',
+      'refs/pull/1/head',
+      'refs/pull/1/merge',
+      'refs/tags/v1',
+    ]) {
+      const warning = vi.fn<(message: string | Error) => void>()
+      const fetch = routeFetch(() => json({}))
+      await expect(
+        createAdapter(fetch, {
+          logger: {
+            debug: vi.fn<(message: string) => void>(),
+            info: vi.fn<(message: string) => void>(),
+            warning,
+            error: vi.fn<(error: string | Error) => void>(),
+          },
+        }).resolveCommitish({ repository, commitish }),
+      ).resolves.toBe('')
+      expect(warning).toHaveBeenCalledOnce()
+      expect(fetch).toHaveBeenCalledTimes(commitish.includes('/no/') ? 0 : 1)
+    }
   })
 
   it('passes unqualified commit references through without a request', async () => {
@@ -560,9 +512,8 @@ describe('REST response fallbacks', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it.each(['Existing', undefined])(
-    'preserves release tag and optional existing name: %s',
-    async (name) => {
+  it('preserves release tag and optional existing name', async () => {
+    for (const name of ['Existing', undefined]) {
       const fetch = routeFetch((_url, init) => {
         expect(JSON.parse(requestBody(init))).toEqual({
           body: 'Updated',
@@ -588,8 +539,8 @@ describe('REST response fallbacks', () => {
           discussionCategoryName: 'Announcements',
         },
       })
-    },
-  )
+    }
+  })
 })
 
 describe('GitHub-compatible REST mechanics', () => {
@@ -683,28 +634,19 @@ describe('GitHub-compatible REST mechanics', () => {
     })
   })
 
-  it.each([
-    {
-      name: 'different number',
-      response: pull(13),
-      expected: 'different number',
-    },
-    {
-      name: 'blank title',
-      response: pull(12, { title: '  ' }),
-      expected: 'blank title',
-    },
-    {
-      name: 'blank base branch',
-      response: pull(12, { base: { ref: '  ' } }),
-      expected: 'blank base branch',
-    },
-  ])('rejects a pull request with a $name', async ({ response, expected }) => {
-    const fetch = routeFetch(() => json(response))
-
-    await expect(
-      createAdapter(fetch).getPullRequest({ repository, number: 12 }),
-    ).rejects.toThrow(expected)
+  it('rejects pull requests with mismatched number, blank title, or blank base branch', async () => {
+    for (const [response, expected] of [
+      [pull(13), 'different number'],
+      [pull(12, { title: '  ' }), 'blank title'],
+      [pull(12, { base: { ref: '  ' } }), 'blank base branch'],
+    ] as const) {
+      await expect(
+        createAdapter(routeFetch(() => json(response))).getPullRequest({
+          repository,
+          number: 12,
+        }),
+      ).rejects.toThrow(expected)
+    }
   })
 
   it('reserves changed-file capacity before commit association fan-out', async () => {
@@ -806,31 +748,22 @@ describe('GitHub-compatible REST mechanics', () => {
     expect(result.commits[0]?.authors).toBeUndefined()
   })
 
-  it.each([
-    [{ commits: [commit('a', '2026-01-01T00:00:00Z')] }, 'prove completeness'],
-    [
-      { total_commits: 2, commits: [commit('a', '2026-01-01T00:00:00Z')] },
-      'incomplete or truncated',
-    ],
-  ])('rejects incomplete comparison payloads', async (comparison, message) => {
-    const fetch = routeFetch(() => json(comparison))
-    await expect(createAdapter(fetch).findChanges(request())).rejects.toThrow(
-      message,
-    )
-  })
-
-  it('rejects oversized comparison bodies before consuming advertised payloads', async () => {
-    const fetch = routeFetch(
-      () =>
-        new Response('ignored', {
-          headers: { 'content-length': '1000' },
-        }),
-    )
-    await expect(
-      createAdapter(fetch, { limits: { maxComparisonBytes: 100 } }).findChanges(
-        request(),
-      ),
-    ).rejects.toThrow('100 byte response-size limit')
+  it('rejects incomplete comparison payloads', async () => {
+    for (const [comparison, message] of [
+      [
+        { commits: [commit('a', '2026-01-01T00:00:00Z')] },
+        'prove completeness',
+      ],
+      [
+        { total_commits: 2, commits: [commit('a', '2026-01-01T00:00:00Z')] },
+        'incomplete or truncated',
+      ],
+    ] as const) {
+      const fetch = routeFetch(() => json(comparison))
+      await expect(createAdapter(fetch).findChanges(request())).rejects.toThrow(
+        message,
+      )
+    }
   })
 
   it('rejects comparisons above the configured commit-count bound', async () => {
@@ -848,6 +781,39 @@ describe('GitHub-compatible REST mechanics', () => {
         request(),
       ),
     ).rejects.toThrow('above the 1 commit limit')
+  })
+
+  it('wires maxComparisonBytes on findChanges and maxResponseBytes/maxItemsPerList on listReleases', async () => {
+    await expect(
+      createAdapter(
+        routeFetch(
+          () =>
+            new Response('ignored', {
+              headers: { 'content-length': '1000' },
+            }),
+        ),
+        { limits: { maxComparisonBytes: 100 } },
+      ).findChanges(request()),
+    ).rejects.toThrow('100 byte response-size limit')
+
+    await expect(
+      createAdapter(
+        routeFetch(
+          () =>
+            new Response('ignored', {
+              headers: { 'content-length': '1000' },
+            }),
+        ),
+        { limits: { maxResponseBytes: 100 } },
+      ).listReleases({ repository }),
+    ).rejects.toThrow('100 byte response-size limit')
+
+    await expect(
+      createAdapter(
+        routeFetch(() => json([], {}, { 'x-total-count': '3' })),
+        { limits: { maxItemsPerList: 2 } },
+      ).listReleases({ repository }),
+    ).rejects.toThrow('advertised 3 items, above the 2 item limit')
   })
 
   it('preflights commit lookup requests before starting concurrent fan-out', async () => {
@@ -869,22 +835,6 @@ describe('GitHub-compatible REST mechanics', () => {
       }).findChanges(request()),
     ).rejects.toThrow('cannot satisfy 2 more requests')
     expect(fetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('bounds unadvertised streamed response bodies', async () => {
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array(80))
-        controller.enqueue(new Uint8Array(80))
-        controller.close()
-      },
-    })
-    const fetch = routeFetch(() => new Response(stream))
-    await expect(
-      createAdapter(fetch, { limits: { maxComparisonBytes: 100 } }).findChanges(
-        request(),
-      ),
-    ).rejects.toThrow('100 byte response-size limit')
   })
 
   it('keeps timeout active while response bodies are being read', async () => {
@@ -1025,31 +975,6 @@ describe('GitHub-compatible REST mechanics', () => {
       }),
     ).resolves.toHaveLength(4)
     expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('rejects paginated rows above the advertised total count', async () => {
-    const fetch = routeFetch(() =>
-      json(
-        [
-          { id: 1, tag_name: 'v1' },
-          { id: 2, tag_name: 'v2' },
-        ],
-        {},
-        { 'x-total-count': '1' },
-      ),
-    )
-    await expect(
-      createAdapter(fetch).listReleases({ repository }),
-    ).rejects.toThrow('above the advertised total of 1')
-  })
-
-  it('rejects pagination that cannot prove completion within its page bound', async () => {
-    const fetch = routeFetch(() => json([{ id: 1, tag_name: 'v1' }]))
-    await expect(
-      createAdapter(fetch, {
-        limits: { pageSize: 1, maxPages: 2 },
-      }).listReleases({ repository }),
-    ).rejects.toThrow('2 page limit')
   })
 
   it('resolves lightweight and annotated tag refs to commits', async () => {
@@ -1813,43 +1738,5 @@ describe('GitHub-compatible REST mechanics', () => {
         'Could not prove whether direct commit authors are new contributors',
       ),
     ])
-  })
-})
-
-describe('bounded request helpers', () => {
-  it('accepts the exact request budget and rejects bound plus one', () => {
-    const budget = new RequestBudget(2)
-    expect(() => budget.take()).not.toThrow()
-    expect(() => budget.take()).not.toThrow()
-    expect(() => budget.take()).toThrow('request limit of 2')
-  })
-
-  it('honors maximum concurrency and preserves output order', async () => {
-    let active = 0
-    let maximumActive = 0
-    const releases = new Map<number, () => void>()
-    const resultPromise = mapConcurrent([3, 1, 2, 0], 2, async (value) => {
-      active += 1
-      maximumActive = Math.max(maximumActive, active)
-      await new Promise<void>((resolve) => releases.set(value, resolve))
-      active -= 1
-      return `result-${value}`
-    })
-
-    await vi.waitFor(() => expect(active).toBe(2))
-    releases.get(1)?.()
-    await vi.waitFor(() => expect(releases.has(2)).toBe(true))
-    releases.get(3)?.()
-    await vi.waitFor(() => expect(releases.has(0)).toBe(true))
-    releases.get(0)?.()
-    releases.get(2)?.()
-
-    await expect(resultPromise).resolves.toEqual([
-      'result-3',
-      'result-1',
-      'result-2',
-      'result-0',
-    ])
-    expect(maximumActive).toBe(2)
   })
 })

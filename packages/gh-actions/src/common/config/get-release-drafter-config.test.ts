@@ -1,6 +1,10 @@
+import * as core from '@actions/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from './config-error.ts'
-import { getReleaseDrafterConfig } from './get-release-drafter-config.ts'
+import {
+  getReleaseDrafterConfig,
+  logFetchedConfigs,
+} from './get-release-drafter-config.ts'
 import { composeConfigGet } from './index.ts'
 
 vi.mock(import('./index.ts'), () => ({
@@ -59,5 +63,38 @@ describe('composed config diagnostics', () => {
     expect(
       (error as ConfigError).annotation(currentContext.repo, 'main').file,
     ).toBe('.github/release-drafter.yml')
+  })
+
+  it('logs local, ref-pinned remote, and default-branch remote config sources', () => {
+    logFetchedConfigs([
+      {
+        filepath: 'config/release-drafter.yml',
+        scheme: 'file',
+        ref: 'main',
+        repo: { owner: 'octocat', repo: 'hello-world' },
+      },
+      {
+        filepath: '.github/release-drafter.yml',
+        scheme: 'github',
+        ref: 'main',
+        repo: { owner: 'octocat', repo: 'hello-world' },
+      },
+      {
+        filepath: '.github/base.yml',
+        scheme: 'github',
+        ref: undefined,
+        repo: { owner: 'octocat', repo: '.github' },
+      },
+    ])
+
+    expect(core.info).toHaveBeenCalledWith(
+      'Config fetched locally from "config/release-drafter.yml".',
+    )
+    expect(core.info).toHaveBeenCalledWith(
+      'Config fetched from "octocat/hello-world/.github/release-drafter.yml@main".',
+    )
+    expect(core.info).toHaveBeenCalledWith(
+      'Config fetched from "octocat/.github/.github/base.yml" on the default branch.',
+    )
   })
 })

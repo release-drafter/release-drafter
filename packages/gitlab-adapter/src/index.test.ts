@@ -80,16 +80,21 @@ const mergeRequest = (
 })
 
 describe('GitLab response fallbacks', () => {
-  it.each([{ maxPages: 0 }, { retries: -1 }])(
-    'rejects invalid operation limits before making requests: %j',
-    async (limits) => {
-      const fetch = vi.fn<typeof globalThis.fetch>()
+  it('rejects invalid operation limits before making requests', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    for (const limits of [
+      { maxPages: 0 },
+      { concurrency: -1 },
+      { pageSize: 1.5 },
+      { retries: -1 },
+      { retries: Number.NaN },
+    ]) {
       await expect(
         adapter(fetch, limits).listReleases({ repository }),
       ).rejects.toThrow('safe integer')
-      expect(fetch).not.toHaveBeenCalled()
-    },
-  )
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
 
   it('rejects blank authentication before making requests', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
@@ -234,12 +239,11 @@ describe('GitLab response fallbacks', () => {
     ])
   })
 
-  it.each([
-    ['9007199254740992', 'invalid or capped'],
-    ['3', 'above the 2 file limit'],
-  ])(
-    'rejects unsafe or excessive changed-file counts: %s',
-    async (changes_count, message) => {
+  it('rejects unsafe or excessive changed-file counts', async () => {
+    for (const [changes_count, message] of [
+      ['9007199254740992', 'invalid or capped'],
+      ['3', 'above the 2 file limit'],
+    ] as const) {
       const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
         pathOf(input).includes('/compare?')
           ? json({ commits: [{ id: 'a' }] })
@@ -251,12 +255,11 @@ describe('GitLab response fallbacks', () => {
         ),
       ).rejects.toThrow(message)
       expect(fetch).toHaveBeenCalledTimes(2)
-    },
-  )
+    }
+  })
 
-  it.each(['existing', 'unknown', 'failed'])(
-    'keeps contributors conservative when first contribution is %s',
-    async (state) => {
+  it('keeps contributors conservative when first contribution is existing, unknown, or failed', async () => {
+    for (const state of ['existing', 'unknown', 'failed'] as const) {
       const warning = vi.fn<(message: string | Error) => void>()
       const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
         const path = pathOf(input)
@@ -288,8 +291,8 @@ describe('GitLab response fallbacks', () => {
       expect(warning.mock.calls).toEqual(
         state === 'existing' ? [] : [[warningMessage]],
       )
-    },
-  )
+    }
+  })
 
   it('retains minimal release data and created-date and tag-URL fallbacks', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
@@ -353,9 +356,8 @@ describe('GitLab response fallbacks', () => {
     ])
   })
 
-  it.each([{}, { default_branch: '  ' }])(
-    'rejects absent or blank default branches: %j',
-    async (response) => {
+  it('rejects absent or blank default branches', async () => {
+    for (const response of [{}, { default_branch: '  ' }]) {
       const fetch = vi.fn<typeof globalThis.fetch>(async () => json(response))
       await expect(adapter(fetch).getDefaultBranch(repository)).rejects.toThrow(
         'blank default branch',
@@ -363,8 +365,8 @@ describe('GitLab response fallbacks', () => {
       await expect(
         adapter(fetch).getRepositoryConfig({ repository, path: 'config.yml' }),
       ).rejects.toThrow('blank default branch')
-    },
-  )
+    }
+  })
 
   it('uses an explicit config ref without loading the default branch', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
@@ -386,16 +388,15 @@ describe('GitLab response fallbacks', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
-  it.each([{ content: 'text' }, { encoding: 'base64' }])(
-    'rejects invalid config content: %j',
-    async (response) => {
+  it('rejects invalid config content', async () => {
+    for (const response of [{ content: 'text' }, { encoding: 'base64' }]) {
       await expect(
         adapter(
           vi.fn<typeof globalThis.fetch>(async () => json(response)),
         ).getRepositoryConfig({ repository, path: 'config.yml', ref: 'main' }),
       ).rejects.toThrow('not base64 content')
-    },
-  )
+    }
+  })
 
   it('defaults validation labels to an empty list', async () => {
     await expect(
@@ -412,14 +413,13 @@ describe('GitLab response fallbacks', () => {
     })
   })
 
-  it.each([
-    'refs/merge-requests/no/head',
-    'refs/merge-requests/1/head',
-    'refs/merge-requests/1/merge',
-    'refs/tags/v1',
-  ])(
-    'falls back when a ref is malformed or its commit is absent: %s',
-    async (commitish) => {
+  it('falls back when a ref is malformed or its commit is absent', async () => {
+    for (const commitish of [
+      'refs/merge-requests/no/head',
+      'refs/merge-requests/1/head',
+      'refs/merge-requests/1/merge',
+      'refs/tags/v1',
+    ]) {
       const warning = vi.fn<(message: string | Error) => void>()
       const fetch = vi.fn<typeof globalThis.fetch>(async () => json({}))
       const gitlab = new GitLabAdapter({
@@ -439,8 +439,8 @@ describe('GitLab response fallbacks', () => {
       expect(fetch).toHaveBeenCalledTimes(
         commitish.includes('/no/') ? 0 : commitish.endsWith('/merge') ? 2 : 1,
       )
-    },
-  )
+    }
+  })
 
   it('uses a squash SHA for a merge ref', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
@@ -547,28 +547,17 @@ describe('GitLabAdapter', () => {
     })
   })
 
-  it.each([
-    {
-      name: 'different iid',
-      response: mergeRequest(13),
-      expected: 'different iid',
-    },
-    {
-      name: 'blank title',
-      response: mergeRequest(12, { title: '  ' }),
-      expected: 'blank title',
-    },
-    {
-      name: 'blank target branch',
-      response: mergeRequest(12, { target_branch: '  ' }),
-      expected: 'blank target branch',
-    },
-  ])('rejects a merge request with a $name', async ({ response, expected }) => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => json(response))
-
-    await expect(
-      adapter(fetch).getPullRequest({ repository, number: 12 }),
-    ).rejects.toThrow(expected)
+  it('rejects a merge request with mismatched iid, blank title, or blank target branch', async () => {
+    for (const [response, expected] of [
+      [mergeRequest(13), 'different iid'],
+      [mergeRequest(12, { title: '  ' }), 'blank title'],
+      [mergeRequest(12, { target_branch: '  ' }), 'blank target branch'],
+    ] as const) {
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => json(response))
+      await expect(
+        adapter(fetch).getPullRequest({ repository, number: 12 }),
+      ).rejects.toThrow(expected)
+    }
   })
 
   it('rejects comparison request timeouts using only the transport deadline', async () => {
@@ -613,41 +602,44 @@ describe('GitLabAdapter', () => {
     ).rejects.toThrow('above the 1 commit limit')
   })
 
-  it('rejects comparisons above the configured byte limit', async () => {
+  it('wires maxComparisonBytes on findChanges and maxResponseBytes/maxItemsPerList on listReleases', async () => {
     await expect(
       adapter(
         vi.fn(async () => json({ compare_timeout: false, commits: [] })),
-        {
-          maxComparisonBytes: 10,
-        },
+        { maxComparisonBytes: 10 },
       ).findChanges(request()),
     ).rejects.toThrow('10 byte response-size limit')
+
+    await expect(
+      adapter(
+        vi.fn(async () => json([], {}, { 'content-length': '1000' })),
+        { maxResponseBytes: 100 },
+      ).listReleases({ repository }),
+    ).rejects.toThrow('100 byte response-size limit')
+
+    await expect(
+      adapter(
+        vi.fn(async () => json([], {}, { 'x-total': '3' })),
+        { maxItemsPerList: 2 },
+      ).listReleases({ repository }),
+    ).rejects.toThrow('advertised 3 items, above the 2 item limit')
   })
 
-  it('rejects comparison commits without an id', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+  it('rejects comparison commits without an id and invalid associated merge requests', async () => {
+    const missingIdFetch = vi.fn<typeof globalThis.fetch>(async () =>
       json({ compare_timeout: false, commits: [{ message: 'missing id' }] }),
     )
+    await expect(
+      adapter(missingIdFetch).findChanges(request()),
+    ).rejects.toThrow('GitLab comparison contained a commit without an id')
 
-    await expect(adapter(fetch).findChanges(request())).rejects.toThrow(
-      'GitLab comparison contained a commit without an id',
-    )
-  })
-
-  it.each([
-    {
-      name: 'invalid iid',
-      mergeRequest: mergeRequest(-1),
-      error: 'Associated GitLab merge request omitted a valid iid',
-    },
-    {
-      name: 'missing title',
-      mergeRequest: mergeRequest(1, { title: undefined }),
-      error: 'Associated GitLab merge request !1 omitted its title',
-    },
-  ])(
-    'rejects an associated merge request with $name',
-    async ({ mergeRequest: malformedMergeRequest, error }) => {
+    for (const [malformedMergeRequest, error] of [
+      [mergeRequest(-1), 'Associated GitLab merge request omitted a valid iid'],
+      [
+        mergeRequest(1, { title: undefined }),
+        'Associated GitLab merge request !1 omitted its title',
+      ],
+    ] as const) {
       const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
         const path = pathOf(input)
         if (path.includes('/repository/compare')) {
@@ -663,8 +655,8 @@ describe('GitLabAdapter', () => {
       })
 
       await expect(adapter(fetch).findChanges(request())).rejects.toThrow(error)
-    },
-  )
+    }
+  })
 
   it('continues merge-request discovery when only comparison diffs timed out', async () => {
     const debug = vi.fn<(message: string) => void>()
@@ -862,9 +854,8 @@ describe('GitLabAdapter', () => {
     ).rejects.toThrow('incomplete: expected 2 files but received 1')
   })
 
-  it.each(['1000+', 'unknown'])(
-    'rejects invalid or capped changed-file count %s before loading diffs',
-    async (changesCount) => {
+  it('rejects invalid or capped changed-file counts before loading diffs', async () => {
+    for (const changesCount of ['1000+', 'unknown']) {
       const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
         const path = pathOf(input)
         if (path.includes('/repository/compare')) {
@@ -886,8 +877,8 @@ describe('GitLabAdapter', () => {
           pathOf(input).includes('/merge_requests/1/diffs'),
         ),
       ).toBe(false)
-    },
-  )
+    }
+  })
 
   it('uses GitLab first_contribution without confusing display names for usernames', async () => {
     const warning = vi.fn<(message: string | Error) => void>()
@@ -980,17 +971,12 @@ describe('GitLabAdapter', () => {
     ).rejects.toThrow('request limit of 1')
   })
 
-  it.each<{
-    name: string
-    headers: Record<string, string>
-    expectedWait: number
-  }>([
-    { name: 'absent', headers: {}, expectedWait: 2 },
-    { name: 'valid', headers: { 'retry-after': '0.001' }, expectedWait: 1 },
-    { name: 'malformed', headers: { 'retry-after': 'later' }, expectedWait: 2 },
-  ])(
-    'uses the correct retry delay for a $name Retry-After header',
-    async ({ headers, expectedWait }) => {
+  it('uses the correct retry delay for absent, valid, and malformed Retry-After headers', async () => {
+    for (const { headers, expectedWait } of [
+      { headers: {}, expectedWait: 2 },
+      { headers: { 'retry-after': '0.001' }, expectedWait: 1 },
+      { headers: { 'retry-after': 'later' }, expectedWait: 2 },
+    ]) {
       const debug = vi.fn<(message: string) => void>()
       const fetch = vi
         .fn<typeof globalThis.fetch>()
@@ -1014,8 +1000,8 @@ describe('GitLabAdapter', () => {
         expect.stringContaining(`after ${expectedWait}ms`),
       )
       expect(fetch).toHaveBeenCalledTimes(2)
-    },
-  )
+    }
+  })
 
   it('performs only one POST attempt for transient HTTP and network failures', async () => {
     const payload = {
@@ -1242,59 +1228,35 @@ describe('GitLabAdapter', () => {
     ])
   })
 
-  it.each(['creation', 'update'] as const)(
-    'rejects prerelease %s before constructing or sending a request',
-    async (operation) => {
-      const fetch = vi.fn<typeof globalThis.fetch>()
-      const instance = new GitLabAdapter({ token: '', fetch })
-      const payload = {
-        name: 'Two',
-        tag: 'v2',
-        body: 'notes',
-        targetCommitish: 'main',
-        prerelease: true,
-        makeLatest: true,
-        draft: false,
-      }
-      const result =
-        operation === 'creation'
-          ? instance.createRelease({ repository, payload })
-          : instance.updateRelease({
-              repository,
-              release: { id: 'v1', tagName: 'v1' },
-              payload,
-            })
-
-      await expect(result).rejects.toThrow(
-        'GitLab does not support prerelease releases',
-      )
-      expect(fetch).not.toHaveBeenCalled()
-    },
-  )
-
-  it('rejects draft creation and updates before constructing or sending a request', async () => {
+  it('rejects prerelease and draft creation or updates before constructing or sending a request', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
     const instance = new GitLabAdapter({ token: '', fetch })
-    const payload = {
+    const basePayload = {
       name: 'Two',
       tag: 'v2',
       body: 'notes',
       targetCommitish: 'main',
       prerelease: false,
       makeLatest: true,
-      draft: true,
+      draft: false,
     }
 
-    await expect(
-      instance.createRelease({ repository, payload }),
-    ).rejects.toThrow('GitLab does not support draft releases')
-    await expect(
-      instance.updateRelease({
-        repository,
-        release: { id: 'v1', tagName: 'v1' },
-        payload,
-      }),
-    ).rejects.toThrow('GitLab does not support draft releases')
+    for (const [override, message] of [
+      [{ prerelease: true }, 'GitLab does not support prerelease releases'],
+      [{ draft: true }, 'GitLab does not support draft releases'],
+    ] as const) {
+      const payload = { ...basePayload, ...override }
+      await expect(
+        instance.createRelease({ repository, payload }),
+      ).rejects.toThrow(message)
+      await expect(
+        instance.updateRelease({
+          repository,
+          release: { id: 'v1', tagName: 'v1' },
+          payload,
+        }),
+      ).rejects.toThrow(message)
+    }
     expect(fetch).not.toHaveBeenCalled()
   })
 

@@ -6,13 +6,9 @@ import { mocks } from './hoisted.ts'
 /**
  * Available files in fixtures/releases
  */
-type Release =
-  | 'release'
-  | 'release-2'
-  | 'release-3'
-  | 'release-draft'
-  | 'pre-release'
-  | 'release-shared-commit-date'
+type Release = 'release' | 'release-draft'
+
+const repoPath = '/repos/toolmantim/release-drafter-test-project/releases'
 
 const getReleasePayload = (f: Release) =>
   JSON.parse(
@@ -22,97 +18,53 @@ const getReleasePayload = (f: Release) =>
         '../fixtures/releases',
         `${f}.json`,
       ),
-      {
-        encoding: 'utf8',
-      },
+      { encoding: 'utf8' },
     ),
   )
 
-export const nockGetReleases = (params: {
+export const nockGetReleases = ({
+  releaseFiles,
+}: {
   releaseFiles: Release[]
-  repo?: { owner: string; repo: string }
-}) => {
-  const { repo, releaseFiles } = params || {}
-
-  return nock('https://api.github.com')
-    .get(
-      `/repos/${repo?.owner || 'toolmantim'}/${repo?.repo || 'release-drafter-test-project'}/releases`,
-    )
+}) =>
+  nock('https://api.github.com')
+    .get(repoPath)
     .query(true)
     .reply(
       200,
       releaseFiles.map((f) => getReleasePayload(f)),
     )
-}
 
-export const nockPostRelease = (params?: {
-  replyRelease?: Release
-  repo?: { owner: string; repo: string }
-}) => {
-  const { repo, replyRelease } = params || {}
-
-  const postScope = nock('https://api.github.com')
-    .post(
-      `/repos/${repo?.owner || 'toolmantim'}/${repo?.repo || 'release-drafter-test-project'}/releases`,
-      mocks.postReleaseBody,
-    )
-    .reply(200, getReleasePayload(replyRelease || 'release'))
-
-  return postScope
-}
-
-export const nockGetAndPostReleases = (params: {
+export const nockGetAndPostReleases = ({
+  fetchedReleases,
+  replyRelease,
+}: {
   fetchedReleases: Release[]
   replyRelease?: Release
-  repo?: { owner: string; repo: string }
-  fetchedReleasesOverrides?: object[]
-}) => {
-  const { repo, replyRelease, fetchedReleases } = params || {}
-
-  return nock('https://api.github.com')
-    .get(
-      `/repos/${repo?.owner || 'toolmantim'}/${repo?.repo || 'release-drafter-test-project'}/releases`,
-    )
+}) =>
+  nock('https://api.github.com')
+    .get(repoPath)
     .query(true)
     .reply(
       200,
-      fetchedReleases.map((f, i) => ({
-        ...getReleasePayload(f),
-        ...params.fetchedReleasesOverrides?.[i],
-      })),
+      fetchedReleases.map((f) => getReleasePayload(f)),
     )
-    .post(
-      `/repos/${repo?.owner || 'toolmantim'}/${repo?.repo || 'release-drafter-test-project'}/releases`,
-      mocks.postReleaseBody,
-    )
+    .post(repoPath, mocks.postReleaseBody)
     .reply(200, getReleasePayload(replyRelease || 'release'))
-}
 
-export const nockGetAndPatchReleases = (params: {
+export const nockGetAndPatchReleases = ({
+  fetchedReleases,
+  replyRelease,
+}: {
   fetchedReleases: Release[]
   replyRelease?: Release
-  repo?: { owner: string; repo: string }
-  fetchedReleasesOverrides?: object[]
-}) => {
-  const { repo, replyRelease, fetchedReleases } = params || {}
-
-  return nock('https://api.github.com')
-    .get(
-      `/repos/${repo?.owner || 'toolmantim'}/${repo?.repo || 'release-drafter-test-project'}/releases`,
-    )
+}) =>
+  nock('https://api.github.com')
+    .get(repoPath)
     .query(true)
     .reply(
       200,
-      fetchedReleases.map((f, i) => ({
-        ...getReleasePayload(f),
-        ...params.fetchedReleasesOverrides?.[i],
-      })),
+      fetchedReleases.map((f) => getReleasePayload(f)),
     )
-    .patch(
-      new RegExp(
-        `/repos/${repo?.owner || 'toolmantim'}/${repo?.repo || 'release-drafter-test-project'}/releases/\\d+`,
-      ),
-      mocks.patchReleaseBody,
-    )
+    .patch(new RegExp(`${repoPath}/\\d+`), mocks.patchReleaseBody)
     .reply(200, getReleasePayload(replyRelease || 'release'))
-}

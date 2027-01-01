@@ -118,8 +118,91 @@ function getPrerelease(version, options = {}) {
 	let parsed = tryParse$1(version, options);
 	return parsed ? [...parsed.prerelease || []] : null;
 }
-// packages/core/src/release/categorize-changes.ts
-var categorizeChanges = (params) => {
+// packages/core/src/release-asset-files.ts
+var getReadableFileSize = async (file) => {
+	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+	let handle = await open(file, "r");
+	try {
+		let fileStat = await handle.stat();
+		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+		return fileStat.size;
+	} finally {
+		await handle.close();
+	}
+}, sanitizeAssetFilename = (name, options) => {
+	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !options.allowedCharPattern.test(normalized.slice(0, firstDot)), value = normalized.replace(options.disallowedRunsPattern, ".");
+	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? (value = needsDefaultPrefix ? `default.${value}` : value, options.maxLength !== void 0 && value.length > options.maxLength && (value = value.slice(0, options.maxLength).replace(/\.+$/g, "")), value || "default") : "default";
+}, sanitizeReleaseAssetName = (name) => sanitizeAssetFilename(name, {
+	allowedCharPattern: /[a-zA-Z0-9\-_+@]/,
+	disallowedRunsPattern: /[^a-zA-Z0-9\-_+@]+/g
+}), formatAssetCollisionError = (params) => {
+	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
+	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
+}, registerUniqueAssetName = (seen, params) => {
+	let sanitizedName = params.sanitizeName(params.name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
+	if (existing) {
+		if (params.canonical !== void 0 && existing.canonical === params.canonical) return !1;
+		throw Error(formatAssetCollisionError({
+			existingFile: existing.file,
+			existingName: existing.name,
+			existingSanitizedName: existing.sanitizedName,
+			file: params.file,
+			name: params.name,
+			sanitizedName,
+			normalizedKey
+		}));
+	}
+	return seen.set(normalizedKey, {
+		name: params.name,
+		sanitizedName,
+		file: params.file,
+		canonical: params.canonical
+	}), !0;
+}, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
+	let seen = new Map();
+	for (let [name, file] of entries) registerUniqueAssetName(seen, {
+		name,
+		file,
+		sanitizeName
+	});
+}, getErrorCode = (error) => {
+	if (typeof error != "object" || !error) return;
+	let { code } = error;
+	return typeof code == "string" ? code : void 0;
+}, parseFilePatterns = (files) => (files === void 0 ? [] : typeof files == "string" ? [files] : files).flatMap((value) => value.split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean)), resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn", options) => {
+	let logger = options?.logger ?? noopLogger, sanitizeName = options?.sanitizeName ?? sanitizeReleaseAssetName, cwd = options?.cwd, assets = new Map(), seenByNormalizedName = new Map();
+	for (let pattern of patterns) {
+		let matches = [], matchedDirectory = !1, globMatches = cwd ? glob(pattern, { cwd }) : glob(pattern);
+		for await (let rawMatch of globMatches) {
+			let match = cwd && !path.isAbsolute(rawMatch) ? path.resolve(cwd, rawMatch) : rawMatch;
+			try {
+				let entryStat = await stat(match);
+				entryStat.isFile() ? matches.push(match) : entryStat.isDirectory() && (matchedDirectory = !0);
+			} catch (error) {
+				let code = getErrorCode(error);
+				if (code === "ENOENT" || code === "ELOOP") {
+					logger.warning(`Skipping "${match}": unable to stat target (${code}).`);
+					continue;
+				}
+				throw error;
+			}
+		}
+		if (matches.length === 0) {
+			let message = matchedDirectory ? `Pattern "${pattern}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${pattern.replace(/[/\\]+$/, "")}/**" or archive them first.` : `No files matched "${pattern}".`;
+			if (ifNoFilesFound === "error") throw Error(message);
+			ifNoFilesFound === "warn" && logger.warning(message);
+		} else for (let file of matches.sort()) {
+			let name = path.basename(file);
+			registerUniqueAssetName(seenByNormalizedName, {
+				name,
+				file,
+				sanitizeName,
+				canonical: await realpath(file)
+			}) && assets.set(name, file);
+		}
+	}
+	return assets;
+}, categorizeChanges = (params) => {
 	let { changes, config, evaluations } = params, changelogCategories = getChangelogCategories(config.categories), categorizedByCategory = new Map(changelogCategories.map((category) => [category, {
 		...category,
 		changes: []
@@ -1186,89 +1269,6 @@ ${renderTemplate({
 		pullRequests: [...includedPullRequestNumbers].sort((first, second) => first - second),
 		issues: [...includedIssueNumbers].sort((first, second) => first - second)
 	};
-}, getReadableFileSize = async (file) => {
-	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
-	let handle = await open(file, "r");
-	try {
-		let fileStat = await handle.stat();
-		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
-		return fileStat.size;
-	} finally {
-		await handle.close();
-	}
-}, sanitizeAssetFilename = (name, options) => {
-	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !options.allowedCharPattern.test(normalized.slice(0, firstDot)), value = normalized.replace(options.disallowedRunsPattern, ".");
-	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? (value = needsDefaultPrefix ? `default.${value}` : value, options.maxLength !== void 0 && value.length > options.maxLength && (value = value.slice(0, options.maxLength).replace(/\.+$/g, "")), value || "default") : "default";
-}, sanitizeReleaseAssetName = (name) => sanitizeAssetFilename(name, {
-	allowedCharPattern: /[a-zA-Z0-9\-_+@]/,
-	disallowedRunsPattern: /[^a-zA-Z0-9\-_+@]+/g
-}), formatAssetCollisionError = (params) => {
-	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
-	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
-}, registerUniqueAssetName = (seen, params) => {
-	let sanitizedName = params.sanitizeName(params.name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
-	if (existing) {
-		if (params.canonical !== void 0 && existing.canonical === params.canonical) return !1;
-		throw Error(formatAssetCollisionError({
-			existingFile: existing.file,
-			existingName: existing.name,
-			existingSanitizedName: existing.sanitizedName,
-			file: params.file,
-			name: params.name,
-			sanitizedName,
-			normalizedKey
-		}));
-	}
-	return seen.set(normalizedKey, {
-		name: params.name,
-		sanitizedName,
-		file: params.file,
-		canonical: params.canonical
-	}), !0;
-}, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
-	let seen = new Map();
-	for (let [name, file] of entries) registerUniqueAssetName(seen, {
-		name,
-		file,
-		sanitizeName
-	});
-}, getErrorCode = (error) => {
-	if (typeof error != "object" || !error) return;
-	let { code } = error;
-	return typeof code == "string" ? code : void 0;
-}, parseFilePatterns = (files) => (files === void 0 ? [] : typeof files == "string" ? [files] : files).flatMap((value) => value.split(/\r?\n/).map((pattern) => pattern.trim()).filter(Boolean)), resolveReleaseAssets = async (patterns, ifNoFilesFound = "warn", options) => {
-	let logger = options?.logger ?? noopLogger, sanitizeName = options?.sanitizeName ?? sanitizeReleaseAssetName, cwd = options?.cwd, assets = new Map(), seenByNormalizedName = new Map();
-	for (let pattern of patterns) {
-		let matches = [], matchedDirectory = !1, globMatches = cwd ? glob(pattern, { cwd }) : glob(pattern);
-		for await (let rawMatch of globMatches) {
-			let match = cwd && !path.isAbsolute(rawMatch) ? path.resolve(cwd, rawMatch) : rawMatch;
-			try {
-				let entryStat = await stat(match);
-				entryStat.isFile() ? matches.push(match) : entryStat.isDirectory() && (matchedDirectory = !0);
-			} catch (error) {
-				let code = getErrorCode(error);
-				if (code === "ENOENT" || code === "ELOOP") {
-					logger.warning(`Skipping "${match}": unable to stat target (${code}).`);
-					continue;
-				}
-				throw error;
-			}
-		}
-		if (matches.length === 0) {
-			let message = matchedDirectory ? `Pattern "${pattern}" matched only directories, which cannot be uploaded as release assets. Use a file glob such as "${pattern.replace(/[/\\]+$/, "")}/**" or archive them first.` : `No files matched "${pattern}".`;
-			if (ifNoFilesFound === "error") throw Error(message);
-			ifNoFilesFound === "warn" && logger.warning(message);
-		} else for (let file of matches.sort()) {
-			let name = path.basename(file);
-			registerUniqueAssetName(seenByNormalizedName, {
-				name,
-				file,
-				sanitizeName,
-				canonical: await realpath(file)
-			}) && assets.set(name, file);
-		}
-	}
-	return assets;
 }, semver = /^[v^~<>=]*?(\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+)(?:\.([x*]|\d+))?(?:-([\da-z\-]+(?:\.[\da-z\-]+)*))?(?:\+[\da-z\-]+(?:\.[\da-z\-]+)*)?)?)?$/i, validateAndParse = (version) => {
 	if (typeof version != "string") throw TypeError("Invalid argument expected string");
 	let match = version.match(semver);
@@ -1686,7 +1686,7 @@ ${renderTemplate({
 		baseRefName,
 		labels: extractLabelNames(params.labels)
 	};
-}, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
+}, DEFAULT_UPLOAD_CONCURRENCY = 5, DEFAULT_UPLOAD_RETRIES = 3, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
 	400,
 	401,
 	403,
@@ -1720,7 +1720,7 @@ ${renderTemplate({
 		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
 	}
 }, runConcurrentAssetUploads = async (params) => {
-	let { items, concurrency = 5, signal, worker } = params;
+	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
 	if (items.length === 0) return;
 	if (signal?.aborted) throw createAbortError(signal);
 	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
@@ -1752,7 +1752,7 @@ ${renderTemplate({
 	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
 	if (signal?.aborted) throw createAbortError(signal);
 }, uploadSinglePhaseReleaseAssets = async (params) => {
-	let { assets, isNewRelease = !1, concurrency = 5, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, 3), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
+	let { assets, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
 	if (entries.length === 0) return;
 	if (signal?.aborted) throw createAbortError(signal);
 	assertUniqueUploadAssetNames(entries, sanitizeName);

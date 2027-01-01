@@ -33,65 +33,62 @@ const gitRunner = (...statuses: Array<number | null>) => {
 }
 
 describe('forge conformance router', () => {
-  it.each([
-    ['pull request relevant diff', baseEnvironment, [0, 1], true],
-    ['pull request irrelevant diff', baseEnvironment, [0, 0, 0], false],
-    [
-      'push relevant diff',
-      {
-        ...baseEnvironment,
-        EVENT_NAME: 'push',
-        PR_BASE_SHA: '',
-        PUSH_BEFORE_SHA: 'def456',
-      },
-      [0, 1],
-      true,
-    ],
-    [
-      'push irrelevant diff',
-      {
-        ...baseEnvironment,
-        EVENT_NAME: 'push',
-        PR_BASE_SHA: '',
-        PUSH_BEFORE_SHA: 'def456',
-      },
-      [0, 0, 0],
-      false,
-    ],
-  ])('routes a %s', (_name, environment, statuses, shouldRun) => {
-    expect(
-      routeForgeConformance(environment, gitRunner(...statuses)),
-    ).toMatchObject({ shouldRun })
+  it('routes pull request and push diffs', () => {
+    const pushEnv: ForgeConformanceEnvironment = {
+      ...baseEnvironment,
+      EVENT_NAME: 'push',
+      PR_BASE_SHA: '',
+      PUSH_BEFORE_SHA: 'def456',
+    }
+    for (const [environment, statuses, shouldRun] of [
+      [baseEnvironment, [0, 1], true],
+      [baseEnvironment, [0, 0, 0], false],
+      [pushEnv, [0, 1], true],
+      [pushEnv, [0, 0, 0], false],
+    ] as const) {
+      expect(
+        routeForgeConformance(environment, gitRunner(...statuses)),
+      ).toMatchObject({ shouldRun })
+    }
   })
 
-  it.each([
-    ['ci/gitlab-warm-start', ['gitlab']],
-    ['ci/Gitea-Forgejo-merge-base', ['gitea', 'forgejo']],
-  ])('runs only the forges named by a %s push', (branch, forges) => {
-    const runGit = gitRunner()
+  it('routes targeted ci/* branch pushes and PR branches without weakening automatic or fail-open coverage', () => {
+    for (const [branch, forges] of [
+      ['ci/gitlab-warm-start', ['gitlab']],
+      ['ci/Gitea-Forgejo-merge-base', ['gitea', 'forgejo']],
+    ] as const) {
+      const pushGit = gitRunner()
+      expect(
+        routeForgeConformance(
+          {
+            ...baseEnvironment,
+            EVENT_NAME: 'push',
+            PR_BASE_SHA: '',
+            PUSH_BEFORE_SHA: 'def456',
+            REF_NAME: branch,
+          },
+          pushGit,
+        ),
+      ).toEqual({
+        shouldRun: true,
+        reason: `branch ${branch} targets ${forges.join(', ')}`,
+        forges: [...forges],
+      })
+      expect(pushGit).not.toHaveBeenCalled()
 
-    expect(
-      routeForgeConformance(
-        {
-          ...baseEnvironment,
-          EVENT_NAME: 'push',
-          PR_BASE_SHA: '',
-          PUSH_BEFORE_SHA: 'def456',
-          REF_NAME: branch,
-        },
-        runGit,
-      ),
-    ).toEqual({
-      shouldRun: true,
-      reason: `branch ${branch} targets ${forges.join(', ')}`,
-      forges,
-    })
-    expect(runGit).not.toHaveBeenCalled()
-  })
+      expect(
+        routeForgeConformance(
+          { ...baseEnvironment, HEAD_REF: branch, REF_NAME: '1/merge' },
+          gitRunner(0, 0, 0),
+        ),
+      ).toEqual({
+        shouldRun: true,
+        reason: `branch ${branch} targets ${forges.join(', ')}`,
+        forges: [...forges],
+      })
+    }
 
-  it('skips ci branch pushes that do not name a forge', () => {
-    const runGit = gitRunner()
-
+    const skipPushGit = gitRunner()
     expect(
       routeForgeConformance(
         {
@@ -101,50 +98,28 @@ describe('forge conformance router', () => {
           PUSH_BEFORE_SHA: 'def456',
           REF_NAME: 'ci/actionlint-annotations',
         },
-        runGit,
+        skipPushGit,
       ),
     ).toEqual({
       shouldRun: false,
       reason:
         'branch ci/actionlint-annotations does not name a conformance forge',
     })
-    expect(runGit).not.toHaveBeenCalled()
-  })
+    expect(skipPushGit).not.toHaveBeenCalled()
 
-  it.each([
-    ['ci/gitlab-warm-start', ['gitlab']],
-    ['ci/Gitea-Forgejo-merge-base', ['gitea', 'forgejo']],
-  ])(
-    'adds the forges named by PR branch %s for irrelevant changes',
-    (branch, forges) => {
-      expect(
-        routeForgeConformance(
-          { ...baseEnvironment, HEAD_REF: branch, REF_NAME: '1/merge' },
-          gitRunner(0, 0, 0),
-        ),
-      ).toEqual({
-        shouldRun: true,
-        reason: `branch ${branch} targets ${forges.join(', ')}`,
-        forges,
-      })
-    },
-  )
-
-  it.each(['ci/gitlab-warm-start', 'ci/actionlint-annotations'])(
-    'keeps automatic coverage for PR branch %s',
-    (branch) => {
+    for (const branch of [
+      'ci/gitlab-warm-start',
+      'ci/actionlint-annotations',
+    ]) {
       expect(
         routeForgeConformance(
           { ...baseEnvironment, HEAD_REF: branch },
           gitRunner(0, 1),
         ),
       ).toEqual({ shouldRun: true, reason: 'relevant files changed' })
-    },
-  )
+    }
 
-  it.each(['ci/actionlint-annotations', 'fix/gitlab-startup'])(
-    'does not force coverage for PR branch %s',
-    (branch) => {
+    for (const branch of ['ci/actionlint-annotations', 'fix/gitlab-startup']) {
       expect(
         routeForgeConformance(
           { ...baseEnvironment, HEAD_REF: branch },
@@ -154,64 +129,47 @@ describe('forge conformance router', () => {
         shouldRun: false,
         reason: 'no relevant files or dependencies changed',
       })
-    },
-  )
+    }
 
-  it('runs all forges on inspection failure even for a targeted PR branch', () => {
     expect(
       routeForgeConformance(
         { ...baseEnvironment, HEAD_REF: 'ci/gitlab-startup', PR_BASE_SHA: '' },
         gitRunner(),
       ),
-    ).toMatchObject({ shouldRun: true, warning: expect.any(String) })
+    ).toMatchObject({
+      shouldRun: true,
+      warning: expect.stringContaining('Base SHA is missing or zero'),
+    })
   })
 
-  it('emits selected forges for targeted branches', () => {
-    const appendFileSync = vi.fn<typeof import('node:fs').appendFileSync>()
-
-    emitForgeConformanceDecision(
-      { shouldRun: true, reason: 'targeted', forges: ['gitlab'] },
-      '/tmp/github-output',
-      {
-        appendFileSync,
-        log: vi.fn<(message: string) => void>(),
-        warn: vi.fn<(message: string) => void>(),
-      },
-    )
-
-    expect(appendFileSync).toHaveBeenCalledWith(
-      '/tmp/github-output',
-      'should-run=true\nforges=["gitlab"]\n',
-    )
-  })
-
-  it.each(['', '0'.repeat(40)])(
-    'fails open for a missing or zero base SHA (%s)',
-    (baseSha) => {
+  it('fails open for missing, zero, or errored git diff checks', () => {
+    for (const baseSha of ['', '0'.repeat(40)]) {
       const runGit = gitRunner()
-
       expect(
         routeForgeConformance(
           { ...baseEnvironment, PR_BASE_SHA: baseSha },
           runGit,
         ),
-      ).toMatchObject({ shouldRun: true, warning: expect.any(String) })
+      ).toMatchObject({
+        shouldRun: true,
+        warning: expect.stringContaining('Base SHA is missing or zero'),
+      })
       expect(runGit).not.toHaveBeenCalled()
-    },
-  )
+    }
 
-  it.each([
-    ['invalid base', [2]],
-    ['diff status greater than one', [0, 2]],
-    ['git process error', [0, null]],
-  ])('fails open for %s', (_name, statuses) => {
-    expect(
-      routeForgeConformance(baseEnvironment, gitRunner(...statuses)),
-    ).toMatchObject({
-      shouldRun: true,
-      reason: 'changed-file detection failed open',
-      warning: expect.any(String),
-    })
+    for (const [statuses, expectedWarning] of [
+      [[2], 'Base SHA is invalid'],
+      [[0, 2], 'git diff failed with status 2'],
+      [[0, null], 'git diff failed to execute'],
+    ] as const) {
+      expect(
+        routeForgeConformance(baseEnvironment, gitRunner(...statuses)),
+      ).toMatchObject({
+        shouldRun: true,
+        reason: 'changed-file detection failed open',
+        warning: expect.stringContaining(expectedWarning),
+      })
+    }
   })
 
   it('uses the exact fixed git pathspec arguments without a shell', () => {
@@ -300,144 +258,153 @@ describe('forge conformance router', () => {
       )
     }
 
-    it('skips a gh-actions webhook dependency replacement', () => {
-      const before = lockfile()
-      const after = lockfile()
-      delete after.packages['node_modules/webhooks']
-      after.packages['node_modules/openapi-webhooks'] = {
+    it('runs when direct, transitive, bundled, nested, optional, or peer forge dependencies change', () => {
+      for (const name of [
+        'shared',
+        'transitive',
+        'vite-plus',
+        'vitest',
+        'vite',
+        'testcontainers',
+      ]) {
+        const before = lockfile()
+        const after = lockfile()
+        after.packages[`node_modules/${name}`].version = '99.0.0'
+        expect(routeLocks(before, after)).toEqual({
+          shouldRun: true,
+          reason: 'forge dependencies changed',
+        })
+      }
+
+      // Follows bundled Vitest without a direct root dependency
+      const bundledBefore = lockfile()
+      const bundledAfter = lockfile()
+      delete (
+        bundledBefore.packages[''] as {
+          devDependencies: Record<string, string>
+        }
+      ).devDependencies.vitest
+      delete (
+        bundledAfter.packages[''] as { devDependencies: Record<string, string> }
+      ).devDependencies.vitest
+      bundledAfter.packages['node_modules/vitest'].version = '99.0.0'
+      expect(routeLocks(bundledBefore, bundledAfter)).toEqual({
+        shouldRun: true,
+        reason: 'forge dependencies changed',
+      })
+
+      // Does not narrow dependency-triggered coverage to the PR branch forge
+      const branchBefore = lockfile()
+      const branchAfter = lockfile()
+      branchAfter.packages['node_modules/shared'].version = '99.0.0'
+      expect(
+        routeLocks(branchBefore, branchAfter, 'ci/gitlab-startup'),
+      ).toEqual({
+        shouldRun: true,
+        reason: 'forge dependencies changed',
+      })
+
+      // Still runs when unrelated tooling updates a shared runtime dependency
+      const sharedBefore = lockfile()
+      sharedBefore.packages['node_modules/biome'].dependencies = {
+        shared: '^1',
+      }
+      const sharedAfter = structuredClone(sharedBefore)
+      sharedAfter.packages['node_modules/shared'].version = '2.0.0'
+      expect(routeLocks(sharedBefore, sharedAfter).shouldRun).toBe(true)
+
+      // Follows nested dependencies and workspace links
+      const nestedBefore = lockfile()
+      nestedBefore.packages['node_modules/shared'].dependencies = {
+        linked: '*',
+      }
+      nestedBefore.packages['node_modules/linked'] = {
+        link: true,
+        resolved: 'packages/linked',
+      }
+      nestedBefore.packages['packages/linked'] = {
+        dependencies: { nested: '^1' },
+      }
+      nestedBefore.packages['packages/linked/node_modules/nested'] = {
+        version: '1.0.0',
+      }
+      const nestedAfter = structuredClone(nestedBefore)
+      nestedAfter.packages['packages/linked/node_modules/nested'].version =
+        '2.0.0'
+      expect(routeLocks(nestedBefore, nestedAfter).shouldRun).toBe(true)
+
+      // Includes installed optional and peer dependencies
+      const optBefore = lockfile()
+      optBefore.packages['node_modules/shared'].optionalDependencies = {
+        optional: '^1',
+        missing: '^1',
+      }
+      optBefore.packages['node_modules/shared'].peerDependencies = {
+        peer: '^1',
+      }
+      optBefore.packages['node_modules/optional'] = { version: '1.0.0' }
+      optBefore.packages['node_modules/peer'] = { version: '1.0.0' }
+      for (const name of ['optional', 'peer']) {
+        const optAfter = structuredClone(optBefore)
+        optAfter.packages[`node_modules/${name}`].version = '2.0.0'
+        expect(routeLocks(optBefore, optAfter).shouldRun).toBe(true)
+      }
+    })
+
+    it('skips unrelated tooling, gh-actions webhook, dev-flag, and metadata lockfile changes', () => {
+      // gh-actions webhook dependency replacement
+      const webhookBefore = lockfile()
+      const webhookAfter = lockfile()
+      delete webhookAfter.packages['node_modules/webhooks']
+      webhookAfter.packages['node_modules/openapi-webhooks'] = {
         version: '12.1.0',
         dev: true,
       }
-      after.packages['packages/gh-actions'] = {
+      webhookAfter.packages['packages/gh-actions'] = {
         devDependencies: { 'openapi-webhooks': '^12' },
       }
-      expect(routeLocks(before, after)).toEqual({
+      expect(routeLocks(webhookBefore, webhookAfter)).toEqual({
         shouldRun: false,
         reason: 'no relevant files or dependencies changed',
       })
-    })
 
-    it.each([
-      'shared',
-      'transitive',
-      'vite-plus',
-      'vitest',
-      'vite',
-      'testcontainers',
-    ])('runs when the resolved %s dependency changes', (name) => {
-      const before = lockfile()
-      const after = lockfile()
-      after.packages[`node_modules/${name}`].version = '99.0.0'
-      expect(routeLocks(before, after)).toEqual({
-        shouldRun: true,
-        reason: 'forge dependencies changed',
-      })
-    })
-
-    it('follows bundled Vitest without a direct root dependency', () => {
-      const before = lockfile()
-      const after = lockfile()
-      delete (
-        before.packages[''] as { devDependencies: Record<string, string> }
-      ).devDependencies.vitest
-      delete (after.packages[''] as { devDependencies: Record<string, string> })
-        .devDependencies.vitest
-      after.packages['node_modules/vitest'].version = '99.0.0'
-      expect(routeLocks(before, after)).toEqual({
-        shouldRun: true,
-        reason: 'forge dependencies changed',
-      })
-    })
-
-    it('does not narrow dependency-triggered coverage to the PR branch forge', () => {
-      const before = lockfile()
-      const after = lockfile()
-      after.packages['node_modules/shared'].version = '99.0.0'
-      expect(routeLocks(before, after, 'ci/gitlab-startup')).toEqual({
-        shouldRun: true,
-        reason: 'forge dependencies changed',
-      })
-    })
-
-    it('skips unrelated root tooling and workspace development dependencies', () => {
-      const before = lockfile()
-      before.packages['packages/core'].devDependencies = { biome: '^2' }
-      before.packages['node_modules/vitest'].peerDependencies = { biome: '^2' }
-      before.packages['node_modules/vitest'].peerDependenciesMeta = {
+      // Unrelated root tooling and workspace dev dependencies
+      const toolingBefore = lockfile()
+      toolingBefore.packages['packages/core'].devDependencies = { biome: '^2' }
+      toolingBefore.packages['node_modules/vitest'].peerDependencies = {
+        biome: '^2',
+      }
+      toolingBefore.packages['node_modules/vitest'].peerDependenciesMeta = {
         biome: { optional: true },
       }
-      const after = structuredClone(before)
-      after.packages[''].devDependencies = {
+      const toolingAfter = structuredClone(toolingBefore)
+      toolingAfter.packages[''].devDependencies = {
         'vite-plus': '^1',
         vitest: '^4',
         vite: '^8',
         testcontainers: '^12',
         biome: '^3',
       }
-      after.packages['packages/core'].devDependencies = { biome: '^3' }
-      after.packages['node_modules/biome'].version = '3.0.0'
-      expect(routeLocks(before, after).shouldRun).toBe(false)
+      toolingAfter.packages['packages/core'].devDependencies = { biome: '^3' }
+      toolingAfter.packages['node_modules/biome'].version = '3.0.0'
+      expect(routeLocks(toolingBefore, toolingAfter).shouldRun).toBe(false)
+
+      // Workspace metadata / range normalization and dev classification
+      const metaBefore = lockfile()
+      const metaAfter = lockfile()
+      metaAfter.packages['packages/core'].version = '99.0.0'
+      metaAfter.packages['packages/core'].license = 'MIT'
+      metaAfter.packages['packages/core'].dependencies = { shared: '^1.0.1' }
+      metaAfter.packages['node_modules/shared'].dev = true
+      expect(routeLocks(metaBefore, metaAfter).shouldRun).toBe(false)
     })
 
-    it('skips workspace version, license, and range normalization with unchanged resolutions', () => {
-      const before = lockfile()
-      const after = lockfile()
-      after.packages['packages/core'].version = '99.0.0'
-      after.packages['packages/core'].license = 'MIT'
-      after.packages['packages/core'].dependencies = { shared: '^1.0.1' }
-      expect(routeLocks(before, after).shouldRun).toBe(false)
-    })
-
-    it('still runs when unrelated tooling updates a shared runtime dependency', () => {
-      const before = lockfile()
-      before.packages['node_modules/biome'].dependencies = { shared: '^1' }
-      const after = structuredClone(before)
-      after.packages['node_modules/shared'].version = '2.0.0'
-      expect(routeLocks(before, after).shouldRun).toBe(true)
-    })
-
-    it('ignores dev classification changes caused by unrelated workspaces', () => {
-      const before = lockfile()
-      const after = lockfile()
-      after.packages['node_modules/shared'].dev = true
-      expect(routeLocks(before, after).shouldRun).toBe(false)
-    })
-
-    it('follows nested dependencies and workspace links', () => {
-      const before = lockfile()
-      before.packages['node_modules/shared'].dependencies = { linked: '*' }
-      before.packages['node_modules/linked'] = {
-        link: true,
-        resolved: 'packages/linked',
-      }
-      before.packages['packages/linked'] = { dependencies: { nested: '^1' } }
-      before.packages['packages/linked/node_modules/nested'] = {
-        version: '1.0.0',
-      }
-      const after = structuredClone(before)
-      after.packages['packages/linked/node_modules/nested'].version = '2.0.0'
-      expect(routeLocks(before, after).shouldRun).toBe(true)
-    })
-
-    it('includes installed optional and peer dependencies', () => {
-      const before = lockfile()
-      before.packages['node_modules/shared'].optionalDependencies = {
-        optional: '^1',
-        missing: '^1',
-      }
-      before.packages['node_modules/shared'].peerDependencies = { peer: '^1' }
-      before.packages['node_modules/optional'] = { version: '1.0.0' }
-      before.packages['node_modules/peer'] = { version: '1.0.0' }
-      for (const name of ['optional', 'peer']) {
-        const after = structuredClone(before)
-        after.packages[`node_modules/${name}`].version = '2.0.0'
-        expect(routeLocks(before, after).shouldRun).toBe(true)
-      }
-    })
-
-    it.each(['missing dependency', 'unsupported format', 'missing workspace'])(
-      'fails open for %s',
-      (failure) => {
+    it('fails open when lockfile contents are invalid or unreadable', () => {
+      for (const failure of [
+        'missing dependency',
+        'unsupported format',
+        'missing workspace',
+      ] as const) {
         const before = lockfile()
         const after = lockfile()
         if (failure === 'missing dependency')
@@ -447,15 +414,18 @@ describe('forge conformance router', () => {
         if (failure === 'unsupported format') after.lockfileVersion = 1
         expect(routeLocks(before, after)).toMatchObject({
           shouldRun: true,
-          warning: expect.any(String),
+          warning: expect.stringContaining(
+            'Dependency input inspection failed',
+          ),
         })
-      },
-    )
+      }
 
-    it('fails open when git cannot inspect the lockfile', () => {
       expect(
         routeForgeConformance(baseEnvironment, gitRunner(0, 0, 2)),
-      ).toMatchObject({ shouldRun: true, warning: expect.any(String) })
+      ).toMatchObject({
+        shouldRun: true,
+        warning: expect.stringContaining('Dependency input diff failed'),
+      })
     })
   })
 
@@ -468,7 +438,7 @@ describe('forge conformance router', () => {
       return routeForgeConformance(baseEnvironment, runGit)
     }
 
-    it('skips root formatting, code generation, and type tooling changes', () => {
+    it('skips unrelated root and workspace tooling or publication metadata changes', () => {
       expect(
         routeManifest(
           'package.json',
@@ -493,9 +463,7 @@ describe('forge conformance router', () => {
           },
         ).shouldRun,
       ).toBe(false)
-    })
 
-    it('skips workspace development dependency and publication metadata changes', () => {
       expect(
         routeManifest(
           'packages/core/package.json',
@@ -515,33 +483,33 @@ describe('forge conformance router', () => {
       ).toBe(false)
     })
 
-    it.each([
-      ['package.json', { devDependencies: { vitest: '^5' } }],
-      ['package.json', { devDependencies: { 'vite-plus': '^2' } }],
-      [
-        'package.json',
-        { scripts: { 'test:conformance:gitlab': 'different-command' } },
-      ],
-      ['package.json', { overrides: { shared: '2' } }],
-      ['packages/core/package.json', { dependencies: { shared: '^2' } }],
-      [
-        'packages/release-drafter/package.json',
-        { exports: { '.': './different.ts' } },
-      ],
-    ])('runs for relevant settings in %s', (path, after) => {
-      expect(routeManifest(path, {}, after)).toEqual({
-        shouldRun: true,
-        reason: 'forge package settings changed',
-      })
-    })
+    it('runs for relevant manifest settings and fails open when manifests cannot be read', () => {
+      for (const [path, after] of [
+        ['package.json', { devDependencies: { vitest: '^5' } }],
+        ['package.json', { devDependencies: { 'vite-plus': '^2' } }],
+        [
+          'package.json',
+          { scripts: { 'test:conformance:gitlab': 'different-command' } },
+        ],
+        ['package.json', { overrides: { shared: '2' } }],
+        ['packages/core/package.json', { dependencies: { shared: '^2' } }],
+        [
+          'packages/release-drafter/package.json',
+          { exports: { '.': './different.ts' } },
+        ],
+      ] as const) {
+        expect(routeManifest(path, {}, after)).toEqual({
+          shouldRun: true,
+          reason: 'forge package settings changed',
+        })
+      }
 
-    it('fails open when changed manifests cannot be read', () => {
       const runGit = gitRunner(0, 0)
       runGit.mockReturnValueOnce({ status: 0, stdout: 'package.json\n' })
       runGit.mockReturnValueOnce({ status: 128 })
       expect(routeForgeConformance(baseEnvironment, runGit)).toMatchObject({
         shouldRun: true,
-        warning: expect.any(String),
+        warning: expect.stringContaining('Dependency input inspection failed'),
       })
     })
   })
@@ -627,10 +595,23 @@ describe('forge conformance router', () => {
     }
   })
 
-  it('appends the GitHub output and reports the decision and warning', () => {
+  it('appends GitHub outputs for targeted and fail-open decisions', () => {
     const appendFileSync = vi.fn<typeof import('node:fs').appendFileSync>()
     const log = vi.fn<(message: string) => void>()
     const warn = vi.fn<(message: string) => void>()
+
+    emitForgeConformanceDecision(
+      { shouldRun: true, reason: 'targeted', forges: ['gitlab'] },
+      '/tmp/github-output',
+      { appendFileSync, log, warn },
+    )
+    expect(appendFileSync).toHaveBeenCalledWith(
+      '/tmp/github-output',
+      'should-run=true\nforges=["gitlab"]\n',
+    )
+    appendFileSync.mockClear()
+    log.mockClear()
+    warn.mockClear()
 
     emitForgeConformanceDecision(
       {
@@ -641,7 +622,6 @@ describe('forge conformance router', () => {
       '/tmp/github-output',
       { appendFileSync, log, warn },
     )
-
     expect(appendFileSync).toHaveBeenCalledWith(
       '/tmp/github-output',
       'should-run=true\nforges=["gitea","forgejo","gitlab"]\n',

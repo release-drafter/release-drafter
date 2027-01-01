@@ -398,6 +398,7 @@ describe('release write protection', () => {
   it.each(['refs/pull/42/merge', 'refs/merge-requests/42/merge'])(
     'forces ephemeral merge ref %s into dry-run mode',
     (commitish) => {
+      logger.warning.mockClear()
       expect(
         protectReleaseInput({
           commitish,
@@ -405,7 +406,17 @@ describe('release write protection', () => {
           logger,
         }),
       ).toEqual({ publish: false, dryRun: true })
-      expect(logger.warning).toHaveBeenCalled()
+      expect(logger.warning).toHaveBeenCalledOnce()
+
+      logger.warning.mockClear()
+      expect(
+        protectReleaseInput({
+          commitish,
+          input: { publish: false, dryRun: true },
+          logger,
+        }),
+      ).toEqual({ publish: false, dryRun: true })
+      expect(logger.warning).not.toHaveBeenCalled()
     },
   )
 
@@ -965,6 +976,54 @@ describe('draftRelease', () => {
 
     expect(result.labels).toEqual([])
     expect(result.pullRequests).toEqual([2, 12, 20])
+  })
+
+  it('requests new contributors when referenced in header and logs plural direct commits', async () => {
+    const forge = adapter({ draftReleases: true, releases: [release()] })
+    vi.mocked(forge.findChanges).mockResolvedValue({
+      commits: [
+        {
+          oid: 'aaaaaaa1111111',
+          message: 'chore: first direct commit',
+          associationStatus: 'unassociated',
+        },
+        {
+          oid: 'bbbbbbb2222222',
+          message: 'chore: second direct commit',
+          associationStatus: 'unassociated',
+        },
+      ],
+      newContributorLogins: new Set<string>(),
+      pullRequests: [],
+    })
+    const config = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        header: 'Welcome $NEW_CONTRIBUTORS\n',
+        template: '$CHANGES',
+        'include-commits': true,
+      }),
+      input: {},
+      logger,
+    })
+
+    await draftRelease({
+      adapter: forge,
+      config,
+      input: { publish: false, dryRun: true },
+      logger,
+      repository,
+    })
+
+    expect(forge.findChanges).toHaveBeenCalledWith(
+      expect.objectContaining({
+        includeCommits: true,
+        includeNewContributors: true,
+      }),
+    )
+    expect(logger.info).toHaveBeenCalledWith(
+      'Found 2 commits without pull request associations.',
+    )
   })
 
   it.each([

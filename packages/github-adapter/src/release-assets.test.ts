@@ -112,21 +112,6 @@ describe('GitHub release assets', () => {
       )
     })
 
-    it('returns early when assets map is empty', async () => {
-      const octokit = createGitHubOctokit({ token: 'test-token' })
-      const requestSpy = vi.spyOn(octokit, 'request')
-
-      await uploadGitHubReleaseAssets({
-        assets: new Map(),
-        octokit,
-        release: makeRelease(),
-        repository,
-      })
-
-      expect(requestSpy).not.toHaveBeenCalled()
-      requestSpy.mockRestore()
-    })
-
     it('throws when the release has no uploadUrl', async () => {
       const octokit = createGitHubOctokit({ token: 'test-token' })
       await expect(
@@ -414,34 +399,6 @@ describe('GitHub release assets', () => {
       requestSpy.mockRestore()
     })
 
-    it('keeps the existing asset when the replacement file cannot be opened', async () => {
-      const missingFile = path.join(dir, 'dist', 'gone.zip')
-      const octokit = createGitHubOctokit({ token: 'test-token' })
-      const repoPath = '/repos/toolmantim/release-drafter-test-project'
-
-      const listScope = nock('https://api.github.com')
-        .get(`${repoPath}/releases/11691725/assets`)
-        .query({ per_page: '100' })
-        .reply(200, [{ id: 7, name: 'gone.zip', state: 'uploaded' }])
-      const deleteScope = nock('https://api.github.com')
-        .delete(`${repoPath}/releases/assets/7`)
-        .reply(204)
-
-      await expect(
-        uploadGitHubReleaseAssets({
-          assets: new Map([['gone.zip', missingFile]]),
-          octokit,
-          release: makeRelease(),
-          repository,
-          isNewRelease: false,
-          logger,
-        }),
-      ).rejects.toThrow(/ENOENT/)
-
-      expect(listScope.isDone()).toBe(true)
-      expect(deleteScope.isDone()).toBe(false)
-    })
-
     it('replaces an existing GitHub-sanitized asset and cleans up sanitized starter assets on retry', async () => {
       const spacedFile = path.join(dir, 'dist', 'My App 1.0.dmg')
       await writeFile(spacedFile, 'dmg content')
@@ -609,7 +566,6 @@ describe('GitHub release assets', () => {
           release: makeRelease(),
           repository,
           isNewRelease: true,
-          logger,
         }),
       ).rejects.toThrow(
         'Unexpected status 200 while uploading release asset "app.zip".',

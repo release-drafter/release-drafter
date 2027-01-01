@@ -400,6 +400,12 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         if (method === 'GET' && url.pathname.endsWith('/packages')) {
           return json([
             {
+              id: 78,
+              name: 'release-assets',
+              version: 'v1.2.3',
+              package_type: 'generic',
+            },
+            {
               id: 79,
               name: 'release-assets',
               version: 'v1.2.3',
@@ -413,13 +419,13 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
             },
           ])
         }
-        if (
-          method === 'GET' &&
-          url.pathname.endsWith('/packages/79/package_files')
-        ) {
-          return json({ message: '403 Forbidden' }, { status: 403 })
+        if (method === 'GET' && url.pathname.endsWith('/78/package_files')) {
+          return json({ message: 'Not Found' }, { status: 404 })
         }
-        if (method === 'GET' && url.pathname.endsWith('/package_files')) {
+        if (method === 'GET' && url.pathname.endsWith('/79/package_files')) {
+          return json({ message: 'Forbidden' }, { status: 403 })
+        }
+        if (method === 'GET' && url.pathname.endsWith('/80/package_files')) {
           return json([{ id: 801, file_name: 'app.zip' }])
         }
         if (method === 'DELETE' && url.pathname.includes('/package_files/')) {
