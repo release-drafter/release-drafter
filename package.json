@@ -69,7 +69,7 @@
     "nock": "^15.0.7",
     "testcontainers": "12.2.3",
     "typescript": "^7.1.2",
-    "vite-plus": "1.11.1",
+    "vite-plus": "1.12.0",
     "vitest": "5.1.2"
   },
   "workspaces": [

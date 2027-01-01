@@ -29,7 +29,7 @@
     "@release-drafter/rest-adapter": "*"
   },
   "devDependencies": {
-    "vite-plus": "1.11.1"
+    "vite-plus": "1.12.0"
   },
   "license": "ISC",
   "private": true
