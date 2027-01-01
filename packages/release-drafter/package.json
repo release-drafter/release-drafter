@@ -51,7 +51,7 @@
   "devDependencies": {
     "@release-drafter/cli": "*",
     "@release-drafter/core": "*",
-    "vite-plus": "1.11.1"
+    "vite-plus": "1.12.0"
   },
   "license": "ISC",
   "publishConfig": {
