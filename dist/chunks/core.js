@@ -216,7 +216,7 @@ var subMillisecondRemainder = (timestamp) => {
 		case "all": return matchers.every((matcher) => values.some(matcher));
 		case "only": return values.every((value) => matchers.some((matcher) => matcher(value)));
 		case "exactly": return matchers.every((matcher) => values.some(matcher)) && values.every((value) => matchers.some((matcher) => matcher(value)));
-		default: return values.some((value) => matchers.some((matcher) => matcher(value)));
+		case "any": return values.some((value) => matchers.some((matcher) => matcher(value)));
 	}
 }, matchesPullRequestLabels = (compiled, actualLabels) => compiled.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, compiled.labels, compiled.condition["labels-mode"]), matchesExcludedLabels = (compiled, actualLabels) => compiled.excludeLabels.length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, compiled.excludeLabels, compiled.condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (compiled, pullRequest) => {
 	if (compiled.paths.length === 0) return !0;
@@ -757,7 +757,7 @@ var subMillisecondRemainder = (timestamp) => {
 }((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LocalConfigFileBoundaryError = class extends Error {
 	reason;
 	constructor(message, reason = "outside-cwd") {
-		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
+		super(message), this.name = "LocalConfigFileBoundaryError", this.reason = reason;
 	}
 }, isPathWithinBase = (parent, candidate) => {
 	let relativePath = relative(parent, candidate);
@@ -1046,7 +1046,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	detail;
 	configNotFound;
 	constructor(message, kind, targets, position, detail, options) {
-		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError", this.configNotFound = options?.configNotFound;
+		super(message, options), this.name = "ConfigLoadError", this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.configNotFound = options?.configNotFound;
 	}
 }, getYamlErrorPosition = (error) => {
 	if (error instanceof YAMLException && error.mark) return {
@@ -1218,7 +1218,7 @@ ${summary}`, "schema", targets, void 0, summary);
 			let localFile = await options.readLocalFile(normalizedPath.absolutePath ?? normalizedPath.relativePath, options.cwd);
 			fetchedTarget.path = relative(localFile.canonicalCwd, localFile.canonicalPath).split(sep).join("/"), contents = localFile.contents;
 		} catch (error) {
-			if (error instanceof LocalConfigFileBoundaryError) throw Error(`Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`);
+			if (error instanceof LocalConfigFileBoundaryError) throw Error(`Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`, { cause: error });
 			let detail = formatErrorMessage(error);
 			throw new ConfigLoadError(`Could not read local config ${describeTarget(fetchedTarget)}.`, "read-local", [fetchedTarget], void 0, detail, { cause: error });
 		}

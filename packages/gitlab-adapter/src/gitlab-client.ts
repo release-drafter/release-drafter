@@ -344,13 +344,15 @@ export class GitLabClient {
 }
 
 export class GitLabProjectClient {
+  private readonly client: GitLabClient
+  private readonly project: string
+  private readonly serverUrl?: string
   private readonly basePath: string
 
-  constructor(
-    private readonly client: GitLabClient,
-    private readonly project: string,
-    private readonly serverUrl?: string,
-  ) {
+  constructor(client: GitLabClient, project: string, serverUrl?: string) {
+    this.client = client
+    this.project = project
+    this.serverUrl = serverUrl
     this.basePath = `projects/${encodeURIComponent(project)}`
   }
 

@@ -180,8 +180,9 @@ export const findReleaseCandidate = async (
         tagExists = true
       } catch (error) {
         if (!isNotFound(error)) throw error
-        if (published)
-          throw new Error(`Published release ${tag} has no version tag`)
+      }
+      if (!tagExists && published) {
+        throw new Error(`Published release ${tag} has no version tag`)
       }
 
       if (tagExists) {

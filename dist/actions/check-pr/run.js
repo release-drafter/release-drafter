@@ -130,7 +130,7 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	}, {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}], configResults = await Promise.allSettled(snapshots.map(async (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), await dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
+	}], configResults = await Promise.allSettled(snapshots.map((snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
 	for (let [index, snapshot] of snapshots.entries()) try {
 		let result = configResults[index];
 		if (result.status === "rejected") throw result.reason;

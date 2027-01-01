@@ -128,10 +128,10 @@ export async function composeConfigGet(
       const targets = error.targets
       const detail = error.detail ?? error.message
       if (error.kind === 'read-local') {
-        throw new Error(`Local load failed. ${detail}`, { cause: error.cause })
+        throw new Error(`Local load failed. ${detail}`, { cause: error })
       }
       if (error.kind === 'read-repo') {
-        throw new Error(`Repo load failed. ${detail}`, { cause: error.cause })
+        throw new Error(`Repo load failed. ${detail}`, { cause: error })
       }
       if (
         error.kind === 'syntax' ||

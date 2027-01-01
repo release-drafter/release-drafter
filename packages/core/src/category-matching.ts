@@ -89,7 +89,7 @@ const matchesMode = (
         matchers.every((matcher) => values.some(matcher)) &&
         values.every((value) => matchers.some((matcher) => matcher(value)))
       )
-    default:
+    case 'any':
       return values.some((value) => matchers.some((matcher) => matcher(value)))
   }
 }

@@ -6,14 +6,19 @@ export const describeConfigTarget = (target: ConfigTarget) =>
 
 /** Carries source locations without attaching external config to local files. */
 export class ConfigError extends Error {
+  readonly targets: ConfigTarget[]
+  readonly position?: { line: number; col: number }
+
   constructor(
     message: string,
-    readonly targets: ConfigTarget[],
-    readonly position?: { line: number; col: number },
+    targets: ConfigTarget[],
+    position?: { line: number; col: number },
     options?: ErrorOptions,
   ) {
     super(message, options)
     this.name = 'ConfigError'
+    this.targets = targets
+    this.position = position
   }
 
   /** Only annotate a single local source or one at the PR head being checked. */

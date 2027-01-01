@@ -152,7 +152,7 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	targets;
 	position;
 	constructor(message, targets, position, options) {
-		super(message, options), this.targets = targets, this.position = position, this.name = "ConfigError";
+		super(message, options), this.name = "ConfigError", this.targets = targets, this.position = position;
 	}
 	annotation(repo, headRef) {
 		let target = this.targets.length === 1 ? this.targets[0] : void 0, isLocal = target && (target.scheme === "file" || target.repository.owner === repo.owner && target.repository.name === repo.repo && target.ref === headRef);
@@ -278,8 +278,8 @@ async function composeConfigGet(configFilename, currentContext, auth) {
 	} catch (error) {
 		if (error instanceof ConfigLoadError) {
 			let targets = error.targets, detail = error.detail ?? error.message;
-			if (error.kind === "read-local") throw Error(`Local load failed. ${detail}`, { cause: error.cause });
-			if (error.kind === "read-repo") throw Error(`Repo load failed. ${detail}`, { cause: error.cause });
+			if (error.kind === "read-local") throw Error(`Local load failed. ${detail}`, { cause: error });
+			if (error.kind === "read-repo") throw Error(`Repo load failed. ${detail}`, { cause: error });
 			if (error.kind === "syntax" || error.kind === "envelope" || error.kind === "unsafe-key") throw new ConfigError(`Invalid config in ${targets.length > 0 ? targets.map(describeConfigTarget).join(", ") : configFilename}:
 ${detail}`, targets, error.position, { cause: error.cause ?? error });
 		}

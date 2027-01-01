@@ -81,6 +81,7 @@ export const waitForGitLabReady = async (
   } catch (error) {
     throw new Error(
       `Invalid JSON in ${SEED_PATH}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     )
   }
 }

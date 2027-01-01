@@ -521,7 +521,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
 
     const timeoutFetch = vi.fn<typeof globalThis.fetch>(
       async (_input, init) => {
-        return await new Promise<Response>((_resolve, reject) => {
+        return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
             () =>

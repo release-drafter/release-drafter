@@ -135,7 +135,9 @@ const dockerExec = async (
       stderr?: string
     }
     if (options?.timeoutMs !== undefined && failure.killed) {
-      throw new Error(`Command timed out after ${options.timeoutMs}ms`)
+      throw new Error(`Command timed out after ${options.timeoutMs}ms`, {
+        cause: error,
+      })
     }
     return {
       exitCode: typeof failure.code === 'number' ? failure.code : 1,

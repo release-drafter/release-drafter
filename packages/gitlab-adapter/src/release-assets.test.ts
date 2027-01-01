@@ -740,7 +740,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
             ? json([])
             : json({ id: 42 })
         }
-        return await new Promise<Response>((_resolve, reject) => {
+        return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
             () =>
@@ -1105,7 +1105,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         }
         if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
           notifyLinksStarted()
-          return await new Promise<Response>((_resolve, reject) => {
+          return new Promise<Response>((_resolve, reject) => {
             init?.signal?.addEventListener(
               'abort',
               () => {

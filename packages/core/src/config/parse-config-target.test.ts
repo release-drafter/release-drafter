@@ -385,20 +385,16 @@ const invalidCases: Array<{
 ]
 
 describe('parse a config target', () => {
-  testSuites.forEach(({ input, expected, suiteName }) => {
-    it(`${suiteName}`, () => {
-      expect(parseConfigTarget(...input)).toMatchObject(expected)
-    })
+  it.each(testSuites)('$suiteName', ({ input, expected }) => {
+    expect(parseConfigTarget(...input)).toMatchObject(expected)
   })
 
-  invalidCases.forEach(({ suiteName, target, message }) => {
-    it(`${suiteName}`, () => {
-      expect(() =>
-        parseConfigTarget(target, {
-          repository: repo('does', 'not'),
-          ref: 'matter',
-        }),
-      ).toThrow(message)
-    })
+  it.each(invalidCases)('$suiteName', ({ target, message }) => {
+    expect(() =>
+      parseConfigTarget(target, {
+        repository: repo('does', 'not'),
+        ref: 'matter',
+      }),
+    ).toThrow(message)
   })
 })

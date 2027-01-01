@@ -68,11 +68,11 @@ export async function checkPullRequest(
     },
   ] as const
   const configResults = await Promise.allSettled(
-    snapshots.map(async (snapshot) => {
+    snapshots.map((snapshot) => {
       core.info(
         `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
       )
-      return await dependencies.getConfig(
+      return dependencies.getConfig(
         input['config-name'],
         input.token,
         snapshot.ref,

@@ -198,6 +198,7 @@ const loadSingleConfigFile = async (
       if (error instanceof LocalConfigFileBoundaryError) {
         throw new Error(
           `Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`,
+          { cause: error },
         )
       }
       const detail = formatErrorMessage(error)
