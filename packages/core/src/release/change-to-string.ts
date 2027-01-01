@@ -122,38 +122,38 @@ const formatPullRequestNumbers = (pullRequests: readonly PullRequest[]) =>
   pullRequests.map(({ number }) => `#${number}`).join(', ')
 
 const indexCommitsForPullRequests = (commits: readonly Commit[]) => {
-  const byOid = new Map<string, number[]>()
-  const byPullRequest = new Map<string, number[]>()
+  const byOid = new Map<string, Array<[number, Commit]>>()
+  const byPullRequest = new Map<string, Array<[number, Commit]>>()
 
   for (const [index, commit] of commits.entries()) {
-    pushToMap(byOid, commit.oid, index)
+    const entry: [number, Commit] = [index, commit]
+    pushToMap(byOid, commit.oid, entry)
 
     for (const pr of commit.associatedPullRequests ?? []) {
       if (!pr) continue
-      pushToMap(byPullRequest, pullRequestKey(pr), index)
+      pushToMap(byPullRequest, pullRequestKey(pr), entry)
     }
   }
 
   return (pullRequests: readonly PullRequest[]): Commit[] => {
-    const matchedIndices = new Set<number>()
+    const matched = new Map<number, Commit>()
     for (const pullRequest of pullRequests) {
       if (pullRequest.mergeCommitOid) {
-        for (const index of byOid.get(pullRequest.mergeCommitOid) ?? []) {
-          matchedIndices.add(index)
+        for (const [index, commit] of byOid.get(pullRequest.mergeCommitOid) ??
+          []) {
+          matched.set(index, commit)
         }
       }
-      for (const index of byPullRequest.get(pullRequestKey(pullRequest)) ??
-        []) {
-        matchedIndices.add(index)
+      for (const [index, commit] of byPullRequest.get(
+        pullRequestKey(pullRequest),
+      ) ?? []) {
+        matched.set(index, commit)
       }
     }
-    if (matchedIndices.size <= 1) {
-      for (const index of matchedIndices) return [commits[index]]
-      return []
-    }
-    return [...matchedIndices]
-      .sort((a, b) => a - b)
-      .map((index) => commits[index])
+    if (matched.size <= 1) return [...matched.values()]
+    return [...matched.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, commit]) => commit)
   }
 }
 

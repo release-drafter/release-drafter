@@ -127,25 +127,25 @@ export const selectPreviousReleases = (params: {
         !release.prerelease),
   )
 
-  let draftRelease: Release | undefined
-  if (draftReleases.length > 1) {
-    const [selectedDraft, ...duplicateDrafts] = sortDraftReleases(draftReleases)
-    draftRelease = selectedDraft
+  const sortedDrafts =
+    draftReleases.length > 1 ? sortDraftReleases(draftReleases) : draftReleases
+  const draftRelease = sortedDrafts.at(0)
+  const duplicateDrafts = sortedDrafts.slice(1)
+  if (draftRelease && duplicateDrafts.length > 0) {
     const duplicateIds = duplicateDrafts
       .map((release) => String(release.id))
       .join(', ')
     logger.warning(
-      `Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? '' : 's'} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`,
+      `Found ${draftReleases.length} matching draft releases. Selecting release id ${draftRelease.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? '' : 's'} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`,
     )
-  } else {
-    draftRelease = draftReleases[0]
   }
 
+  const lastRelease = sortReleases({
+    releases: publishedReleases,
+    tagPrefix: config['tag-prefix'],
+  }).at(-1)
   return {
-    draftRelease,
-    lastRelease: sortReleases({
-      releases: publishedReleases,
-      tagPrefix: config['tag-prefix'],
-    }).at(-1),
+    ...(draftRelease !== undefined ? { draftRelease } : {}),
+    ...(lastRelease !== undefined ? { lastRelease } : {}),
   }
 }

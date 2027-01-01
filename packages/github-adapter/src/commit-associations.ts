@@ -84,12 +84,13 @@ export const mergeGraphPullRequest = (
     (!existing.merged && incoming.merged) ||
     (preferIncoming && incoming.merged)
   ) {
+    const mergeCommit = incoming.mergeCommit?.oid
+      ? incoming.mergeCommit
+      : existing.mergeCommit
     return {
       ...existing,
       ...incoming,
-      mergeCommit: incoming.mergeCommit?.oid
-        ? incoming.mergeCommit
-        : existing.mergeCommit,
+      ...(mergeCommit !== undefined ? { mergeCommit } : {}),
     }
   }
   if (!existing.mergeCommit?.oid && incoming.mergeCommit?.oid) {

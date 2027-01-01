@@ -230,7 +230,7 @@ const loadSingleConfigFile = async (
     contents = await options.reader.getRepositoryConfig({
       repository: fetchedTarget.repository,
       path: fetchedTarget.path,
-      ref: fetchedTarget.ref,
+      ...(fetchedTarget.ref !== undefined ? { ref: fetchedTarget.ref } : {}),
     })
   } catch (error) {
     const detail = formatErrorMessage(error)
@@ -305,7 +305,7 @@ export async function loadConfigChain(
 ): Promise<LoadedConfigChain> {
   const initialTarget = parseConfigTarget(options.target, {
     repository: options.repository,
-    ref: options.ref,
+    ...(options.ref !== undefined ? { ref: options.ref } : {}),
   })
   const canUseOrgFallback =
     initialTarget.scheme === 'github' &&
@@ -326,10 +326,10 @@ export async function loadConfigChain(
       throw error
     }
 
+    const { ref: _ref, ...initialWithoutRef } = initialTarget
     const fallbackTarget: ConfigTarget = {
-      ...initialTarget,
+      ...initialWithoutRef,
       repository: { ...options.repository, name: '.github' },
-      ref: undefined,
     }
     options.logger.info(
       `Config not found in ${options.repository.owner}/${options.repository.name}; falling back to ${options.repository.owner}/.github.`,
@@ -447,7 +447,9 @@ export async function loadAndMergeConfig(
     cwd: options.cwd,
     reader: options.adapter,
     logger: options.logger,
-    readLocalFile: options.readLocalFile,
+    ...(options.readLocalFile !== undefined
+      ? { readLocalFile: options.readLocalFile }
+      : {}),
   })
   return mergeInputAndConfig({
     config,

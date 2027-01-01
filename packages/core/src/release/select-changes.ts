@@ -45,6 +45,12 @@ const mergeIssueMetadata = (primary: Issue, fallback: Issue): Issue => {
   const url = primary.url || fallback.url
   const createdAt = primary.createdAt ?? fallback.createdAt
   const closedAt = primary.closedAt ?? fallback.closedAt
+  const repository = primary.repository ?? fallback.repository
+  const author = mergeReleaseAuthor(primary.author, fallback.author)
+  const labels =
+    primary.labels && primary.labels.length > 0
+      ? primary.labels
+      : (fallback.labels ?? primary.labels)
   return {
     number: primary.number,
     title: primary.title || fallback.title,
@@ -52,12 +58,9 @@ const mergeIssueMetadata = (primary: Issue, fallback: Issue): Issue => {
     ...(url ? { url } : {}),
     ...(createdAt !== undefined ? { createdAt } : {}),
     ...(closedAt !== undefined ? { closedAt } : {}),
-    repository: primary.repository ?? fallback.repository,
-    author: mergeReleaseAuthor(primary.author, fallback.author),
-    labels:
-      primary.labels && primary.labels.length > 0
-        ? primary.labels
-        : (fallback.labels ?? primary.labels),
+    ...(repository !== undefined ? { repository } : {}),
+    ...(author !== undefined ? { author } : {}),
+    ...(labels !== undefined ? { labels } : {}),
   }
 }
 

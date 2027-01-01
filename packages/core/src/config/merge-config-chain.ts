@@ -33,9 +33,9 @@ export const mergeConfigChain = (
   const merged: Record<string, unknown> = {}
   for (const { config, target } of [...files].reverse()) {
     const { _extends, ...ownConfig } = config
-    const strategies = _extends?.strategy ?? {}
+    const strategies = new Map(Object.entries(_extends?.strategy ?? {}))
 
-    for (const key of Object.keys(strategies)) {
+    for (const key of strategies.keys()) {
       if (!Object.hasOwn(ownConfig, key)) {
         logger.warning(
           `_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`,
@@ -44,9 +44,7 @@ export const mergeConfigChain = (
     }
 
     for (const [key, value] of Object.entries(ownConfig)) {
-      const strategy = Object.hasOwn(strategies, key)
-        ? strategies[key]
-        : 'override'
+      const strategy = strategies.get(key) ?? 'override'
       if (strategy === 'override') {
         Object.defineProperty(merged, key, {
           value,

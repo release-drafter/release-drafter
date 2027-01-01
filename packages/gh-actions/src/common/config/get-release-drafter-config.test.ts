@@ -113,7 +113,6 @@ describe('composed config diagnostics', () => {
       {
         path: '.github/base.yml',
         scheme: 'github',
-        ref: undefined,
         repository: {
           owner: 'octocat',
           name: '.github',

@@ -127,7 +127,7 @@ export const registerUniqueAssetName = (
     name: params.name,
     sanitizedName,
     file: params.file,
-    canonical: params.canonical,
+    ...(params.canonical !== undefined ? { canonical: params.canonical } : {}),
   })
   return true
 }

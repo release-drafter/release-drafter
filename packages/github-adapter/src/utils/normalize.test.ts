@@ -53,12 +53,10 @@ describe('incomplete GitHub GraphQL responses', () => {
         authors: connection,
         associatedPullRequests: connection,
       })
-      expect(result).toMatchObject({
-        oid: 'sha',
-        author: connection,
-        authors: connection,
-        associatedPullRequests: connection,
-      })
+      expect(result.oid).toBe('sha')
+      expect(result.author).toBe(connection)
+      expect(result.authors).toBe(connection)
+      expect(result.associatedPullRequests).toBe(connection)
     },
   )
 

@@ -440,20 +440,17 @@ var getErrorCode = (error) => {
 }, formatPullRequestNumbers = (pullRequests) => pullRequests.map(({ number }) => `#${number}`).join(", "), indexCommitsForPullRequests = (commits) => {
 	let byOid = new Map(), byPullRequest = new Map();
 	for (let [index, commit] of commits.entries()) {
-		pushToMap(byOid, commit.oid, index);
-		for (let pr of commit.associatedPullRequests ?? []) pr && pushToMap(byPullRequest, pullRequestKey(pr), index);
+		let entry = [index, commit];
+		pushToMap(byOid, commit.oid, entry);
+		for (let pr of commit.associatedPullRequests ?? []) pr && pushToMap(byPullRequest, pullRequestKey(pr), entry);
 	}
 	return (pullRequests) => {
-		let matchedIndices = new Set();
+		let matched = new Map();
 		for (let pullRequest of pullRequests) {
-			if (pullRequest.mergeCommitOid) for (let index of byOid.get(pullRequest.mergeCommitOid) ?? []) matchedIndices.add(index);
-			for (let index of byPullRequest.get(pullRequestKey(pullRequest)) ?? []) matchedIndices.add(index);
+			if (pullRequest.mergeCommitOid) for (let [index, commit] of byOid.get(pullRequest.mergeCommitOid) ?? []) matched.set(index, commit);
+			for (let [index, commit] of byPullRequest.get(pullRequestKey(pullRequest)) ?? []) matched.set(index, commit);
 		}
-		if (matchedIndices.size <= 1) {
-			for (let index of matchedIndices) return [commits[index]];
-			return [];
-		}
-		return [...matchedIndices].sort((a, b) => a - b).map((index) => commits[index]);
+		return matched.size <= 1 ? [...matched.values()] : [...matched.entries()].sort(([a], [b]) => a - b).map(([, commit]) => commit);
 	};
 }, changeToString = (params) => {
 	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), issueNeedsAuthors = issueTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors || issueNeedsAuthors ? renderTemplate({
@@ -589,33 +586,43 @@ var getErrorCode = (error) => {
 		representative: pullRequest,
 		title: pullRequest.title
 	}));
-	let members = new Map(), ruleOf = new Map(), keys = [];
+	let buckets = new Map();
 	for (let [index, pullRequest] of pullRequests.entries()) {
 		let match = matchRule(pullRequest, rules);
 		if (!match) {
-			let key = `ungrouped ${index}`;
-			keys.push(key), members.set(key, [{ pullRequest }]);
+			buckets.set(`ungrouped ${index}`, { entries: [{ pullRequest }] });
 			continue;
 		}
-		let key = `rule ${match.index} ${JSON.stringify(match.values)}`, existing = members.get(key);
-		existing ? existing.push({
+		let key = `rule ${match.index} ${JSON.stringify(match.values)}`, existing = buckets.get(key);
+		existing ? existing.entries.push({
 			pullRequest,
 			groups: match.groups
-		}) : (keys.push(key), members.set(key, [{
-			pullRequest,
-			groups: match.groups
-		}]), ruleOf.set(key, match.rule));
+		}) : buckets.set(key, {
+			entries: [{
+				pullRequest,
+				groups: match.groups
+			}],
+			rule: match.rule
+		});
 	}
 	let positions = new Map(pullRequests.map((pullRequest, index) => [pullRequest, index]));
-	return keys.map((key) => {
-		let grouped = [...members.get(key) ?? []].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
+	return [...buckets.values()].map(({ entries, rule }) => {
+		if (entries.length === 1) {
+			let { pullRequest } = entries[0];
+			return {
+				pullRequests: [pullRequest],
+				representative: pullRequest,
+				title: pullRequest.title
+			};
+		}
+		let grouped = [...entries].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), oldest = grouped.at(0) ?? entries[0], newest = grouped.at(-1) ?? oldest, representative = newest.pullRequest, groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
 		return {
 			pullRequests: groupedPullRequests,
 			representative,
-			title: grouped.length > 1 && rule ? groupTitle({
+			title: rule ? groupTitle({
 				pullRequests: groupedPullRequests,
-				oldestGroups: grouped[0].groups ?? {},
-				newestGroups: grouped[grouped.length - 1].groups ?? {},
+				oldestGroups: oldest.groups ?? {},
+				newestGroups: newest.groups ?? {},
 				rule,
 				logger
 			}) : representative.title
@@ -712,7 +719,7 @@ var getErrorCode = (error) => {
 	if (!parsed.version || incrementType === "no_increment") return parsed;
 	let incrementedVersion = increment(parsed.version, incrementType, {
 		loose: !0,
-		identifier: preReleaseIdentifier
+		...preReleaseIdentifier === void 0 ? {} : { identifier: preReleaseIdentifier }
 	});
 	if (!incrementedVersion) throw Error(`Failed to increment version ${normalize(parsed.version)} with increment ${incrementType}`);
 	let incrementedSemver = toSemver(incrementedVersion);
@@ -829,7 +836,7 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
 	...primary.type ? { type: primary.type } : fallback.type ? { type: fallback.type } : {}
 } : fallback, mergeIssueMetadata = (primary, fallback) => {
-	let body = primary.body ?? (fallback.body === void 0 ? primary.body : fallback.body), url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt;
+	let body = primary.body ?? (fallback.body === void 0 ? primary.body : fallback.body), url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt, repository = primary.repository ?? fallback.repository, author = mergeReleaseAuthor(primary.author, fallback.author), labels = primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels;
 	return {
 		number: primary.number,
 		title: primary.title || fallback.title,
@@ -837,9 +844,9 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 		...url ? { url } : {},
 		...createdAt === void 0 ? {} : { createdAt },
 		...closedAt === void 0 ? {} : { closedAt },
-		repository: primary.repository ?? fallback.repository,
-		author: mergeReleaseAuthor(primary.author, fallback.author),
-		labels: primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels
+		...repository === void 0 ? {} : { repository },
+		...author === void 0 ? {} : { author },
+		...labels === void 0 ? {} : { labels }
 	};
 }, hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), associationRank = {
 	unresolved: 0,
@@ -1101,19 +1108,18 @@ ${renderTemplate({
 			return coercedVersion ? satisfies(coercedVersion, parsedRange, { loose: !0 }) : (logger.warning(`Failed to coerce semver version for "${release.tagName}" : will be excluded from releases considered for drafting.`), !1);
 		}
 		return !0;
-	}), draftReleases = releases.filter((release) => release.draft && (config.prerelease ? release.prerelease : !release.prerelease)), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease)), draftRelease;
-	if (draftReleases.length > 1) {
-		let [selectedDraft, ...duplicateDrafts] = sortDraftReleases(draftReleases);
-		draftRelease = selectedDraft;
+	}), draftReleases = releases.filter((release) => release.draft && (config.prerelease ? release.prerelease : !release.prerelease)), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease)), sortedDrafts = draftReleases.length > 1 ? sortDraftReleases(draftReleases) : draftReleases, draftRelease = sortedDrafts.at(0), duplicateDrafts = sortedDrafts.slice(1);
+	if (draftRelease && duplicateDrafts.length > 0) {
 		let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
-		logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
-	} else draftRelease = draftReleases[0];
+		logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${draftRelease.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
+	}
+	let lastRelease = sortReleases({
+		releases: publishedReleases,
+		tagPrefix: config["tag-prefix"]
+	}).at(-1);
 	return {
-		draftRelease,
-		lastRelease: sortReleases({
-			releases: publishedReleases,
-			tagPrefix: config["tag-prefix"]
-		}).at(-1)
+		...draftRelease === void 0 ? {} : { draftRelease },
+		...lastRelease === void 0 ? {} : { lastRelease }
 	};
 }, isPullRequestMergeRef = (commitish) => /^refs\/(?:pull|merge-requests)\/\d+\/merge$/.test(commitish), protectReleaseInput = (params) => {
 	let { commitish, input, logger } = params;
@@ -1147,7 +1153,7 @@ ${renderTemplate({
 	let { draftRelease, input, releasePayload } = params;
 	return input.dryRun ? {
 		action: "dry-run",
-		draftRelease,
+		...draftRelease === void 0 ? {} : { draftRelease },
 		releasePayload
 	} : draftRelease ? {
 		action: "update",
@@ -1188,11 +1194,16 @@ ${renderTemplate({
 	config["use-linked-issues"] && !adapter.capabilities.linkedIssues && logger.warning("This forge adapter does not support linked issues. Falling back to listing pull requests instead.");
 	let configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, unsupportedDiscussionCategory = configuredDiscussionCategoryName !== void 0 && adapter.capabilities.releaseDiscussions === !1;
 	unsupportedDiscussionCategory && logger.warning(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`);
-	let activeDiscussionCategoryName = unsupportedDiscussionCategory ? void 0 : configuredDiscussionCategoryName, effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] && activeDiscussionCategoryName === config["discussion-category-name"] ? config : {
-		...config,
-		"use-linked-issues": useLinkedIssues,
-		"discussion-category-name": activeDiscussionCategoryName
-	};
+	let activeDiscussionCategoryName = unsupportedDiscussionCategory ? void 0 : configuredDiscussionCategoryName, effectiveConfig;
+	if (useLinkedIssues === !!config["use-linked-issues"] && activeDiscussionCategoryName === config["discussion-category-name"]) effectiveConfig = config;
+	else {
+		let { "discussion-category-name": _discussionCategoryName, ...rest } = config;
+		effectiveConfig = {
+			...rest,
+			"use-linked-issues": useLinkedIssues,
+			...activeDiscussionCategoryName === void 0 ? {} : { "discussion-category-name": activeDiscussionCategoryName }
+		};
+	}
 	return {
 		input,
 		draftInput: publishAfterUpload ? {
@@ -1387,12 +1398,14 @@ ${renderTemplate({
 		logger,
 		repository
 	});
-	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = buildReleasePayload({
+	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, draftConfig = effectiveConfig;
+	if (publishAfterUpload) {
+		let { "discussion-category-name": _discussionCategoryName, ...rest } = effectiveConfig;
+		draftConfig = rest;
+	}
+	let { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = buildReleasePayload({
 		commits,
-		config: publishAfterUpload ? {
-			...effectiveConfig,
-			"discussion-category-name": void 0
-		} : effectiveConfig,
+		config: draftConfig,
 		input: draftInput,
 		issues,
 		lastRelease,
@@ -1424,7 +1437,7 @@ ${renderTemplate({
 	});
 	return {
 		plan: finalPlan,
-		release,
+		...release === void 0 ? {} : { release },
 		releasePayload: finalReleasePayload,
 		labels,
 		pullRequests: includedPullRequests,

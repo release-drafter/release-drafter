@@ -150,6 +150,7 @@ export const normalizeRelease = (release: RestRelease): Release => {
   if (release.id === undefined || !release.tag_name) {
     throw new Error('Release response omitted its id or tag name')
   }
+  const url = release.html_url || release.url
   return {
     id: release.id,
     tagName: release.tag_name,
@@ -164,9 +165,7 @@ export const normalizeRelease = (release: RestRelease): Release => {
     ...(release.prerelease !== undefined
       ? { prerelease: release.prerelease }
       : {}),
-    ...(release.html_url || release.url
-      ? { url: release.html_url || release.url || undefined }
-      : {}),
+    ...(url ? { url } : {}),
     ...(release.upload_url ? { uploadUrl: release.upload_url } : {}),
   }
 }

@@ -34,9 +34,11 @@ export const loadConfig = (
     adapter: options.adapter,
     repository: options.repository,
     target: options.target ?? 'release-drafter.yml',
-    ref: options.ref,
+    ...(options.ref !== undefined ? { ref: options.ref } : {}),
     cwd: options.cwd ?? process.cwd(),
-    overrides: options.overrides,
+    ...(options.overrides !== undefined
+      ? { overrides: options.overrides }
+      : {}),
     logger: options.logger ?? releaseDrafterCore.noopLogger,
     readLocalFile: releaseDrafterCore.createNodeLocalConfigFileReader(),
   })

@@ -33,61 +33,67 @@ export const groupChanges = (params: {
       title: pullRequest.title,
     }))
 
-  const members = new Map<
+  type Member = {
+    pullRequest: PullRequest
+    groups?: Record<string, string | undefined>
+  }
+  const buckets = new Map<
     string,
-    Array<{
-      pullRequest: PullRequest
-      groups?: Record<string, string | undefined>
-    }>
+    { entries: [Member, ...Member[]]; rule?: ParsedGroupChange }
   >()
-  const ruleOf = new Map<string, ParsedGroupChange>()
-  const keys: string[] = []
 
   for (const [index, pullRequest] of pullRequests.entries()) {
     const match = matchRule(pullRequest, rules)
     if (!match) {
-      const key = `ungrouped ${index}`
-      keys.push(key)
-      members.set(key, [{ pullRequest }])
+      buckets.set(`ungrouped ${index}`, { entries: [{ pullRequest }] })
       continue
     }
     // The rule index keeps identical group values of different rules apart.
     const key = `rule ${match.index} ${JSON.stringify(match.values)}`
-    const existing = members.get(key)
+    const existing = buckets.get(key)
     if (existing) {
-      existing.push({ pullRequest, groups: match.groups })
+      existing.entries.push({ pullRequest, groups: match.groups })
       continue
     }
-    keys.push(key)
-    members.set(key, [{ pullRequest, groups: match.groups }])
-    ruleOf.set(key, match.rule)
+    buckets.set(key, {
+      entries: [{ pullRequest, groups: match.groups }],
+      rule: match.rule,
+    })
   }
 
   const positions = new Map(
     pullRequests.map((pullRequest, index) => [pullRequest, index]),
   )
 
-  return keys
-    .map((key) => {
-      const grouped = [...(members.get(key) ?? [])].sort((a, b) =>
+  return [...buckets.values()]
+    .map(({ entries, rule }) => {
+      if (entries.length === 1) {
+        const { pullRequest } = entries[0]
+        return {
+          pullRequests: [pullRequest],
+          representative: pullRequest,
+          title: pullRequest.title,
+        }
+      }
+      const grouped = [...entries].sort((a, b) =>
         comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest),
       )
-      const representative = grouped[grouped.length - 1].pullRequest
-      const rule = ruleOf.get(key)
+      const oldest = grouped.at(0) ?? entries[0]
+      const newest = grouped.at(-1) ?? oldest
+      const representative = newest.pullRequest
       const groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest)
       return {
         pullRequests: groupedPullRequests,
         representative,
-        title:
-          grouped.length > 1 && rule
-            ? groupTitle({
-                pullRequests: groupedPullRequests,
-                oldestGroups: grouped[0].groups ?? {},
-                newestGroups: grouped[grouped.length - 1].groups ?? {},
-                rule,
-                logger,
-              })
-            : representative.title,
+        title: rule
+          ? groupTitle({
+              pullRequests: groupedPullRequests,
+              oldestGroups: oldest.groups ?? {},
+              newestGroups: newest.groups ?? {},
+              rule,
+              logger,
+            })
+          : representative.title,
       }
     })
     .sort(

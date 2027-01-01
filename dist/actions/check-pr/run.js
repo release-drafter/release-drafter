@@ -13,27 +13,26 @@ var excludesPullRequests = (condition) => {
 	let disposition = classifyPullRequestValidationCondition(categoryType, condition);
 	if (disposition !== "evaluate") return { disposition };
 	let changeTypes = condition["change-types"], hasChangeTypes = (changeTypes?.length ?? 0) > 0, changeTypeMatches = !changeTypes?.length || changeTypes.includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
-	return !condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0 ? {
+	if (!condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0) return {
 		disposition: "evaluate",
 		changeTypeOnly: !0,
 		changeTypeMatches
-	} : {
+	};
+	let { "change-types": _changeTypes, ...conditionWithoutChangeTypes } = condition, titleMatches = matchesCategoryCondition({
+		...conditionWithoutChangeTypes,
+		paths: [],
+		labels: [],
+		"exclude-labels": []
+	}, pullRequest), { conventional: _conventional, ...conditionWithoutConventional } = conditionWithoutChangeTypes;
+	return {
 		disposition: "evaluate",
 		changeTypeOnly: !1,
 		hasChangeTypes,
 		changeTypeMatches,
-		titleMatches: matchesCategoryCondition({
-			...condition,
-			"change-types": void 0,
-			paths: [],
-			labels: [],
-			"exclude-labels": []
-		}, pullRequest),
+		titleMatches,
 		labelsMatch: matchesCategoryCondition({
-			...condition,
-			"change-types": void 0,
-			paths: [],
-			conventional: void 0
+			...conditionWithoutConventional,
+			paths: []
 		}, pullRequest)
 	};
 }, projectPullRequestValidationCategories = (categories) => {
@@ -124,15 +123,14 @@ var excludesPullRequests = (condition) => {
 	};
 };
 async function checkPullRequest(dependencies = defaultDependencies()) {
-	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), snapshots = [{
+	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), baseSnapshot = {
 		name: "Base configuration",
 		ref: pullRequest.baseRef
-	}, {
+	}, proposedSnapshot = {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}], configResults = await Promise.allSettled(snapshots.map((snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
-	for (let [index, snapshot] of snapshots.entries()) try {
-		let result = configResults[index];
+	}, loadSnapshotConfig = (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)), [baseResult, proposedResult] = await Promise.allSettled([loadSnapshotConfig(baseSnapshot), loadSnapshotConfig(proposedSnapshot)]), failures = [], evaluations = [];
+	for (let [snapshot, result] of [[baseSnapshot, baseResult], [proposedSnapshot, proposedResult]]) try {
 		if (result.status === "rejected") throw result.reason;
 		let config = mergeInputAndConfig({
 			config: result.value,
@@ -145,11 +143,12 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	} catch (error$1) {
 		let message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error$1)}`;
 		failures.push(message), error(message, {
-			...error$1 instanceof ConfigError ? error$1.annotation(context.repo, snapshots[1].ref) : {},
+			...error$1 instanceof ConfigError ? error$1.annotation(context.repo, proposedSnapshot.ref) : {},
 			title: `${snapshot.name}: Check PR failed`
 		});
 	}
-	if (evaluations.length === snapshots.length && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(evaluations[0].labels) }), failures.length > 0) throw Error(failures.join("\n"));
+	let baseEvaluation = evaluations.at(0);
+	if (evaluations.length === 2 && baseEvaluation && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(baseEvaluation.labels) }), failures.length > 0) throw Error(failures.join("\n"));
 }
 var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {

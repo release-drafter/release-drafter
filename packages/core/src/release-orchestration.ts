@@ -74,10 +74,14 @@ export const buildReleasePlan = (params: {
   draftRelease?: Release
   input: Pick<ReleaseInput, 'dryRun'>
   releasePayload: ReleasePayload
-}) => {
+}): ReleasePlan => {
   const { draftRelease, input, releasePayload } = params
   if (input.dryRun) {
-    return { action: 'dry-run' as const, draftRelease, releasePayload }
+    return {
+      action: 'dry-run' as const,
+      ...(draftRelease !== undefined ? { draftRelease } : {}),
+      releasePayload,
+    }
   }
   return draftRelease
     ? { action: 'update' as const, draftRelease, releasePayload }
@@ -194,15 +198,23 @@ const resolveEffectiveReleaseSettings = (params: {
   const activeDiscussionCategoryName = unsupportedDiscussionCategory
     ? undefined
     : configuredDiscussionCategoryName
-  const effectiveConfig =
+  let effectiveConfig: ParsedConfig
+  if (
     useLinkedIssues === Boolean(config['use-linked-issues']) &&
     activeDiscussionCategoryName === config['discussion-category-name']
-      ? config
-      : {
-          ...config,
-          'use-linked-issues': useLinkedIssues,
-          'discussion-category-name': activeDiscussionCategoryName,
-        }
+  ) {
+    effectiveConfig = config
+  } else {
+    const { 'discussion-category-name': _discussionCategoryName, ...rest } =
+      config
+    effectiveConfig = {
+      ...rest,
+      'use-linked-issues': useLinkedIssues,
+      ...(activeDiscussionCategoryName !== undefined
+        ? { 'discussion-category-name': activeDiscussionCategoryName }
+        : {}),
+    }
+  }
 
   return {
     input,
@@ -544,6 +556,12 @@ export const draftRelease = async (params: {
     newCommitContributors = [],
     pullRequests,
   } = changeSet
+  let draftConfig = effectiveConfig
+  if (publishAfterUpload) {
+    const { 'discussion-category-name': _discussionCategoryName, ...rest } =
+      effectiveConfig
+    draftConfig = rest
+  }
   const {
     releasePayload,
     labels,
@@ -551,9 +569,7 @@ export const draftRelease = async (params: {
     issues: includedIssues,
   } = buildReleasePayload({
     commits,
-    config: publishAfterUpload
-      ? { ...effectiveConfig, 'discussion-category-name': undefined }
-      : effectiveConfig,
+    config: draftConfig,
     input: draftInput,
     issues,
     lastRelease,
@@ -589,7 +605,7 @@ export const draftRelease = async (params: {
     })
   return {
     plan: finalPlan,
-    release,
+    ...(release !== undefined ? { release } : {}),
     releasePayload: finalReleasePayload,
     labels,
     pullRequests: includedPullRequests,

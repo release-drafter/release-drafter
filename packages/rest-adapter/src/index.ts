@@ -117,14 +117,13 @@ export class GiteaRestAdapter
           path: `${base}/commits/${encoded(commit.oid)}/pull`,
           notFound: 'return-undefined',
         })
-        return response?.data
+        return { commit, rawPullRequest: response?.data }
       },
     )
     const repoKey = repositoryKey(params.repository)
     const pullRequestsByNumber = new Map<number, PullRequest>()
     const advertisedChangedFiles = new Map<number, number | null | undefined>()
-    for (const [index, rawPullRequest] of associated.entries()) {
-      const commit = commits[index]
+    for (const { commit, rawPullRequest } of associated) {
       commit.associationStatus = rawPullRequest ? 'associated' : 'unassociated'
       if (!rawPullRequest) continue
       if (rawPullRequest.merged === false || !rawPullRequest.merged_at) continue
@@ -255,7 +254,7 @@ export class GiteaRestAdapter
     const response = await this.client.requestJson<RestRepositoryContents>({
       repository,
       path: `${repoPath(repository)}/contents/${encodedPath}`,
-      query: ref ? { ref } : undefined,
+      ...(ref ? { query: { ref } } : {}),
     })
     if (response.data?.encoding !== 'base64' || !response.data.content) {
       throw new Error('Forge repository config response was not base64 content')

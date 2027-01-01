@@ -664,6 +664,7 @@ export class GitHubAdapter
     payload,
   }: UpdateReleaseRequest): Promise<Release> {
     const discussionCategoryName = this.toDiscussionCategoryName(payload)
+    const releaseName = payload.name || release.name
     const response = await this.octokit.request(
       'PATCH /repos/{owner}/{repo}/releases/{release_id}',
       {
@@ -677,9 +678,7 @@ export class GitHubAdapter
         ...(discussionCategoryName
           ? { discussion_category_name: discussionCategoryName }
           : {}),
-        ...(payload.name || release.name
-          ? { name: payload.name || release.name || undefined }
-          : {}),
+        ...(releaseName ? { name: releaseName } : {}),
         ...(payload.tag || release.tagName
           ? { tag_name: payload.tag || release.tagName }
           : {}),

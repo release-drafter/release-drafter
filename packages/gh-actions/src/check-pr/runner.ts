@@ -60,30 +60,32 @@ export async function checkPullRequest(
     dependencies.payload,
   )
   const input = dependencies.getInput()
-  const snapshots = [
-    { name: 'Base configuration', ref: pullRequest.baseRef },
-    {
-      name: 'Proposed configuration',
-      ref: `refs/pull/${pullRequest.number}/head`,
-    },
-  ] as const
-  const configResults = await Promise.allSettled(
-    snapshots.map((snapshot) => {
-      core.info(
-        `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
-      )
-      return dependencies.getConfig(
-        input['config-name'],
-        input.token,
-        snapshot.ref,
-      )
-    }),
-  )
+  const baseSnapshot = { name: 'Base configuration', ref: pullRequest.baseRef }
+  const proposedSnapshot = {
+    name: 'Proposed configuration',
+    ref: `refs/pull/${pullRequest.number}/head`,
+  }
+  const loadSnapshotConfig = (snapshot: { name: string; ref: string }) => {
+    core.info(
+      `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
+    )
+    return dependencies.getConfig(
+      input['config-name'],
+      input.token,
+      snapshot.ref,
+    )
+  }
+  const [baseResult, proposedResult] = await Promise.allSettled([
+    loadSnapshotConfig(baseSnapshot),
+    loadSnapshotConfig(proposedSnapshot),
+  ])
   const failures: string[] = []
   const evaluations: PullRequestEvaluation[] = []
-  for (const [index, snapshot] of snapshots.entries()) {
+  for (const [snapshot, result] of [
+    [baseSnapshot, baseResult],
+    [proposedSnapshot, proposedResult],
+  ] as const) {
     try {
-      const result = configResults[index]
       if (result.status === 'rejected') throw result.reason
       const config = mergeInputAndConfig({
         config: result.value,
@@ -109,7 +111,7 @@ export async function checkPullRequest(
       failures.push(message)
       core.error(message, {
         ...(error instanceof ConfigError
-          ? error.annotation(context.repo, snapshots[1].ref)
+          ? error.annotation(context.repo, proposedSnapshot.ref)
           : {}),
         title: `${snapshot.name}: Check PR failed`,
       })
@@ -117,9 +119,10 @@ export async function checkPullRequest(
   }
 
   // Preserve the output's base-configuration meaning, even on a PR mismatch.
-  if (evaluations.length === snapshots.length) {
+  const baseEvaluation = evaluations.at(0)
+  if (evaluations.length === 2 && baseEvaluation) {
     writeActionOutputs(actionOutputNames, {
-      labels: JSON.stringify(evaluations[0].labels),
+      labels: JSON.stringify(baseEvaluation.labels),
     })
   }
   if (failures.length > 0) throw new Error(failures.join('\n'))

@@ -7,16 +7,17 @@ export const mapConcurrent = async <Input, Output>(
     throw new Error('Concurrency must be a positive safe integer')
   }
   const outputs: Output[] = []
-  let next = 0
+  const iterator = inputs.entries()
   let failed = false
   const workers = Array.from(
     { length: Math.min(concurrency, inputs.length) },
     async () => {
-      while (!failed && next < inputs.length) {
-        const index = next
-        next += 1
+      while (!failed) {
+        const next = iterator.next()
+        if (next.done) break
+        const [index, input] = next.value
         try {
-          outputs[index] = await callback(inputs[index], index)
+          outputs[index] = await callback(input, index)
         } catch (error) {
           failed = true
           throw error

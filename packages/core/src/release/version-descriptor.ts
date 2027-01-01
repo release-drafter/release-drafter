@@ -88,7 +88,9 @@ export const incrementVersion = (
   if (!parsed.version || incrementType === 'no_increment') return parsed
   const incrementedVersion = increment(parsed.version, incrementType, {
     loose: true,
-    identifier: preReleaseIdentifier,
+    ...(preReleaseIdentifier !== undefined
+      ? { identifier: preReleaseIdentifier }
+      : {}),
   })
   if (!incrementedVersion) {
     throw new Error(

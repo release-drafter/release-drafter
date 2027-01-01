@@ -3,8 +3,8 @@ import { open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 // packages/core/src/timestamps.ts
 var subMillisecondRemainder = (timestamp) => {
-	let match = /:\d{2}\.(\d+)/.exec(timestamp);
-	return !match || match[1].length <= 3 ? "" : match[1].slice(3).replace(/0+$/, "");
+	let fraction = /:\d{2}\.(\d+)/.exec(timestamp)?.[1];
+	return !fraction || fraction.length <= 3 ? "" : fraction.slice(3).replace(/0+$/, "");
 }, parseTimestampMs = (timestamp) => {
 	if (!timestamp) return;
 	let ms = Date.parse(timestamp);
@@ -820,7 +820,7 @@ var subMillisecondRemainder = (timestamp) => {
 			scheme,
 			repository: context.repository,
 			path: body,
-			ref: inheritedRef,
+			...inheritedRef === void 0 ? {} : { ref: inheritedRef },
 			hasExplicitRepository: !1
 		};
 	}
@@ -847,11 +847,12 @@ var subMillisecondRemainder = (timestamp) => {
 	if (atIndex !== pathAndRef.indexOf("@")) throw targetError(target, "\"@\" may be specified at most once.");
 	let path = atIndex >= 0 ? pathAndRef.slice(0, atIndex) : pathAndRef, explicitRef = atIndex >= 0 ? pathAndRef.slice(atIndex + 1) : void 0;
 	if (atIndex >= 0 && !explicitRef) throw targetError(target, "The ref specifier is empty.");
+	let resolvedRef = (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0);
 	return {
 		scheme,
 		repository: targetRepository,
 		path,
-		ref: (explicitRef === void 0 ? void 0 : stripBranchRefPrefix(explicitRef)) ?? (sameRepository(targetRepository, context.repository) ? inheritedRef : void 0),
+		...resolvedRef === void 0 ? {} : { ref: resolvedRef },
 		hasExplicitRepository: repositorySpecifier !== void 0
 	};
 }, normalizeRepositoryPath = (target, parent) => {
@@ -871,10 +872,10 @@ var subMillisecondRemainder = (timestamp) => {
 }, mergeConfigChain = (files, logger) => {
 	let merged = {};
 	for (let { config, target } of [...files].reverse()) {
-		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
-		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
+		let { _extends, ...ownConfig } = config, strategies = new Map(Object.entries(_extends?.strategy ?? {}));
+		for (let key of strategies.keys()) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
 		for (let [key, value] of Object.entries(ownConfig)) {
-			let strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
+			let strategy = strategies.get(key) ?? "override";
 			if (strategy === "override") {
 				Object.defineProperty(merged, key, {
 					value,
@@ -898,14 +899,13 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!conventional) return;
 	if (conventional === !0) return {
 		types: [],
-		scopes: [],
-		breaking: void 0
+		scopes: []
 	};
 	let types = mergeSingularAndPlural(conventional.types, conventional.type), scopes = mergeSingularAndPlural(conventional.scopes, conventional.scope), breaking = conventional.breaking;
 	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
 		types,
 		scopes,
-		breaking
+		...breaking === void 0 ? {} : { breaking }
 	};
 };
 function parseCategories(config, logger) {
@@ -933,7 +933,7 @@ function parseCategories(config, logger) {
 				"collapse-after": collapseAfter,
 				"semver-increment": semverIncrement,
 				exclusive,
-				title
+				...title === void 0 ? {} : { title }
 			};
 			case "version-resolver": return title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), {
 				type: "version-resolver",
@@ -1236,7 +1236,7 @@ ${summary}`, "schema", targets, void 0, summary);
 		contents = await options.reader.getRepositoryConfig({
 			repository: fetchedTarget.repository,
 			path: fetchedTarget.path,
-			ref: fetchedTarget.ref
+			...fetchedTarget.ref === void 0 ? {} : { ref: fetchedTarget.ref }
 		});
 	} catch (error) {
 		let detail = formatErrorMessage(error);
@@ -1269,20 +1269,19 @@ ${summary}`, "schema", targets, void 0, summary);
 async function loadConfigChain(options) {
 	let initialTarget = parseConfigTarget(options.target, {
 		repository: options.repository,
-		ref: options.ref
+		...options.ref === void 0 ? {} : { ref: options.ref }
 	}), canUseOrgFallback = initialTarget.scheme === "github" && !initialTarget.hasExplicitRepository && sameRepository(initialTarget.repository, options.repository) && options.repository.name !== ".github", initial;
 	options.logger.debug(`Loading config ${describeTarget(initialTarget)}.`);
 	try {
 		initial = await loadConfigFile(initialTarget, options);
 	} catch (error) {
 		if (!canUseOrgFallback || !(error instanceof ConfigLoadError && error.configNotFound)) throw error;
-		let fallbackTarget = {
-			...initialTarget,
+		let { ref: _ref, ...initialWithoutRef } = initialTarget, fallbackTarget = {
+			...initialWithoutRef,
 			repository: {
 				...options.repository,
 				name: ".github"
-			},
-			ref: void 0
+			}
 		};
 		options.logger.info(`Config not found in ${options.repository.owner}/${options.repository.name}; falling back to ${options.repository.owner}/.github.`), initial = await loadConfigFile(fallbackTarget, options);
 	}
@@ -1355,7 +1354,7 @@ var noopLogger = {
 		name: params.name,
 		sanitizedName,
 		file: params.file,
-		canonical: params.canonical
+		...params.canonical === void 0 ? {} : { canonical: params.canonical }
 	}), !0;
 }, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
 	let seen = new Map();
@@ -1419,12 +1418,13 @@ var noopLogger = {
 	}
 }, mapConcurrent = async (inputs, concurrency, callback) => {
 	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
-	let outputs = [], next = 0, failed = !1, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-		for (; !failed && next < inputs.length;) {
-			let index = next;
-			next += 1;
+	let outputs = [], iterator = inputs.entries(), failed = !1, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+		for (; !failed;) {
+			let next = iterator.next();
+			if (next.done) break;
+			let [index, input] = next.value;
 			try {
-				outputs[index] = await callback(inputs[index], index);
+				outputs[index] = await callback(input, index);
 			} catch (error) {
 				throw failed = !0, error;
 			}
@@ -1508,17 +1508,17 @@ var noopLogger = {
 	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
 	if (items.length === 0) return;
 	if (signal && isAborted(signal)) throw createAbortError(signal);
-	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), iterator = items.entries(), state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
 		state.failed = !0, retryController.abort(signal?.reason);
 	};
 	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
 	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), isFailed = () => state.failed || isAborted(retryController.signal), runWorker = async () => {
 		for (; !isFailed();) {
-			let index = nextIndex;
-			if (index >= items.length) return;
-			nextIndex += 1;
+			let next = iterator.next();
+			if (next.done) return;
+			let [index, item] = next.value;
 			try {
-				await worker(items[index], index, {
+				await worker(item, index, {
 					isFailed,
 					signal: retryController.signal
 				});

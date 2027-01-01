@@ -5,6 +5,18 @@ import { readCoverageThreshold } from './src/scripts/coverage-threshold.ts'
 import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
 import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
+const statementCoverageThreshold = readCoverageThreshold('COVERAGE_THRESHOLD')
+const branchCoverageThreshold = readCoverageThreshold(
+  'BRANCH_COVERAGE_THRESHOLD',
+)
+const coverageThresholds = {
+  ...(statementCoverageThreshold !== undefined
+    ? { statements: statementCoverageThreshold }
+    : {}),
+  ...(branchCoverageThreshold !== undefined
+    ? { branches: branchCoverageThreshold }
+    : {}),
+}
 const buildReport = process.env.RELEASE_DRAFTER_BUILD_REPORT === '1'
 const generatedIgnorePatterns = [
   '**/dist/**',
@@ -396,10 +408,7 @@ export default defineConfig({
       enabled: true,
       reporter: ['json-summary'],
       reportOnFailure: true,
-      thresholds: {
-        statements: readCoverageThreshold('COVERAGE_THRESHOLD'),
-        branches: readCoverageThreshold('BRANCH_COVERAGE_THRESHOLD'),
-      },
+      thresholds: coverageThresholds,
       include: ['packages/*/src/**/*.ts'],
       exclude: [
         'packages/*/src/**/*.test.ts',

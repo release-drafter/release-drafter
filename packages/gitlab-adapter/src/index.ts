@@ -147,8 +147,9 @@ export class GitLabAdapter
     const associated = await mapConcurrent(
       commits,
       this.client.limits.concurrency,
-      (commit) =>
-        project.paginated<GitLabMergeRequest>(
+      async (commit) => ({
+        commit,
+        candidates: await project.paginated<GitLabMergeRequest>(
           `repository/commits/${encodeURIComponent(commit.oid)}/merge_requests`,
           {
             maxItems: associatedLimit,
@@ -156,10 +157,10 @@ export class GitLabAdapter
             overflowMessage: `GitLab commit ${commit.oid} has more than the ${associatedLimit} associated merge-request limit`,
           },
         ),
+      }),
     )
     const mergeRequests = new Map<number, GitLabMergeRequest>()
-    for (const [index, candidates] of associated.entries()) {
-      const commit = commits[index]
+    for (const { commit, candidates } of associated) {
       commit.associationStatus =
         candidates.length > 0 ? 'associated' : 'unassociated'
       commit.associatedPullRequests = candidates

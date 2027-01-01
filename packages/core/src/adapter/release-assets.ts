@@ -174,7 +174,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
       : 1
   const workerCount = Math.min(normalizedConcurrency, items.length)
 
-  let nextIndex = 0
+  const iterator = items.entries()
   const state = { failed: false }
   const retryController = new AbortController()
   const onExternalAbort = () => {
@@ -189,11 +189,11 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   const isFailed = () => state.failed || isAborted(retryController.signal)
   const runWorker = async (): Promise<void> => {
     while (!isFailed()) {
-      const index = nextIndex
-      if (index >= items.length) return
-      nextIndex += 1
+      const next = iterator.next()
+      if (next.done) return
+      const [index, item] = next.value
       try {
-        await worker(items[index], index, {
+        await worker(item, index, {
           isFailed,
           signal: retryController.signal,
         })
