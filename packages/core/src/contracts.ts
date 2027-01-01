@@ -200,19 +200,6 @@ export type UploadReleaseAssetsRequest = {
 
 export type LatestReleaseSetting = boolean | 'legacy'
 
-/** Optional values applied after configuration inheritance and validation. */
-export interface ConfigOverrides {
-  commitish?: string
-  header?: string
-  footer?: string
-  latest?: LatestReleaseSetting
-  'discussion-category-name'?: string
-  prerelease?: boolean
-  'prerelease-identifier'?: string
-  'include-pre-releases'?: boolean
-  'filter-by-range'?: string
-}
-
 export type ParsedChangeCondition = {
   labels: string[]
   'exclude-labels'?: string[]

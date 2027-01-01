@@ -4,7 +4,11 @@ import type {
   Repository,
 } from '@release-drafter/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { GitHubAdapter, type GitHubOctokit } from './index.ts'
+import {
+  findGitHubPullRequestChangedFiles,
+  GitHubAdapter,
+  type GitHubOctokit,
+} from './index.ts'
 import { sleep } from './utils/sleep.ts'
 
 vi.mock('./utils/sleep.ts', () => ({
@@ -130,7 +134,10 @@ describe('GitHubAdapter', () => {
         },
       })
       await expect(
-        adapter(octokit).findPullRequestChangedFiles({ repository, number: 1 }),
+        findGitHubPullRequestChangedFiles(octokit.graphql, {
+          repository,
+          number: 1,
+        }),
       ).resolves.toEqual(nodes ? ['src/a.ts'] : [])
     },
   )
@@ -1291,7 +1298,7 @@ describe('GitHubAdapter', () => {
     })
 
     await expect(
-      adapter(octokit).findPullRequestChangedFiles({
+      findGitHubPullRequestChangedFiles(octokit.graphql, {
         repository,
         number: 7,
       }),

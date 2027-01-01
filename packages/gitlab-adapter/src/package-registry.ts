@@ -3,7 +3,8 @@ import {
   ForgeHttpError,
   retryAssetOperation,
 } from '@release-drafter/core/adapter'
-import type { GitLabClient } from './gitlab-client.ts'
+import type { GitLabProjectClient } from './gitlab-client.ts'
+import { GITLAB_RELEASE_ASSETS_PACKAGE_NAME } from './package-naming.ts'
 import type { GitLabPackage, GitLabPackageFile } from './types.ts'
 
 export type PackageFileRef = { packageId: number; fileId: number }
@@ -14,42 +15,35 @@ export const getGitLabRetryInfo = (error: unknown) =>
     : undefined
 
 export const listExistingPackageFilesByName = async (params: {
-  client: GitLabClient
-  project: string
-  packageName: string
+  project: GitLabProjectClient
   packageVersion: string
-  serverUrl?: string
   signal?: AbortSignal
 }): Promise<Map<string, PackageFileRef[]>> => {
+  const { project, packageVersion, signal } = params
   const byName = new Map<string, PackageFileRef[]>()
-  const projectPath = params.client.projectPath(params.project)
   let packages: GitLabPackage[]
   try {
-    const rawPackages = await params.client.paginated<GitLabPackage>(
-      `${projectPath}/packages`,
-      {
-        serverUrl: params.serverUrl,
-        signal: params.signal,
-        searchParams: {
-          package_type: 'generic',
-          package_name: params.packageName,
-          package_version: params.packageVersion,
-        },
+    const rawPackages = await project.paginated<GitLabPackage>('packages', {
+      signal,
+      searchParams: {
+        package_type: 'generic',
+        package_name: GITLAB_RELEASE_ASSETS_PACKAGE_NAME,
+        package_version: packageVersion,
       },
-    )
+    })
     packages = rawPackages.filter(
       (pkg) =>
         pkg.id !== undefined &&
         (pkg.package_type === undefined || pkg.package_type === 'generic') &&
-        pkg.name === params.packageName &&
-        pkg.version === params.packageVersion,
+        pkg.name === GITLAB_RELEASE_ASSETS_PACKAGE_NAME &&
+        pkg.version === packageVersion,
     )
   } catch (error) {
     if (error instanceof ForgeHttpError && error.status === 404) {
       return byName
     }
     if (error instanceof ForgeHttpError && error.status === 403) {
-      params.client.logger.warning(
+      project.logger.warning(
         `Could not list existing GitLab Generic Package files before upload (status 403); continuing with upload. ${error.message}`,
       )
       return byName
@@ -57,23 +51,20 @@ export const listExistingPackageFilesByName = async (params: {
     throw error
   }
   for (const pkg of packages) {
-    if (params.signal?.aborted) return byName
+    if (signal?.aborted) return byName
     if (pkg.id === undefined) continue
     let files: GitLabPackageFile[]
     try {
-      files = await params.client.paginated<GitLabPackageFile>(
-        `${projectPath}/packages/${encodeURIComponent(String(pkg.id))}/package_files`,
-        {
-          serverUrl: params.serverUrl,
-          signal: params.signal,
-        },
+      files = await project.paginated<GitLabPackageFile>(
+        `packages/${encodeURIComponent(String(pkg.id))}/package_files`,
+        { signal },
       )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 404) {
         continue
       }
       if (error instanceof ForgeHttpError && error.status === 403) {
-        params.client.logger.warning(
+        project.logger.warning(
           `Could not list files for GitLab Generic Package ${pkg.id} before upload (status 403); continuing with upload. ${error.message}`,
         )
         continue
@@ -96,30 +87,24 @@ export const listExistingPackageFilesByName = async (params: {
 }
 
 const deletePackageFilesIgnoring403And404 = async (params: {
-  client: GitLabClient
-  project: string
+  project: GitLabProjectClient
   name: string
   entries: readonly PackageFileRef[]
-  serverUrl?: string
   signal?: AbortSignal
 }): Promise<void> => {
-  const projectPath = params.client.projectPath(params.project)
-  for (const entry of params.entries) {
-    if (params.signal?.aborted) return
+  const { project, name, entries, signal } = params
+  for (const entry of entries) {
+    if (signal?.aborted) return
     try {
-      await params.client.request<void>(
+      await project.request<void>(
         'DELETE',
-        `${projectPath}/packages/${encodeURIComponent(String(entry.packageId))}/package_files/${encodeURIComponent(String(entry.fileId))}`,
-        {
-          serverUrl: params.serverUrl,
-          signal: params.signal,
-          notFound: 'return-undefined',
-        },
+        `packages/${encodeURIComponent(String(entry.packageId))}/package_files/${encodeURIComponent(String(entry.fileId))}`,
+        { signal, notFound: 'return-undefined' },
       )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 403) {
-        params.client.logger.warning(
-          `Could not delete existing GitLab Generic Package file for ${params.name} (status 403); continuing with upload. ${error.message}`,
+        project.logger.warning(
+          `Could not delete existing GitLab Generic Package file for ${name} (status 403); continuing with upload. ${error.message}`,
         )
         return
       }
@@ -148,57 +133,50 @@ const formatPackageRegistryUploadError = (
 }
 
 export const uploadPackageFileWithCleanup = async (params: {
-  client: GitLabClient
-  packageProject: string
-  packageName: string
+  project: GitLabProjectClient
   packageVersion: string
   name: string
   fileName: string
   file: string
   initialPackageFiles: readonly PackageFileRef[]
-  maxRetries: number
-  retryBaseDelayMs: number
-  maxRetryDelayMs: number
-  serverUrl?: string
+  retry: {
+    maxRetries: number
+    retryBaseDelayMs: number
+    maxRetryDelayMs: number
+  }
   externalSignal?: AbortSignal
   retrySignal: AbortSignal
   isFailed: () => boolean
 }): Promise<void> => {
+  const { project, retry } = params
   if (params.initialPackageFiles.length > 0) {
     await deletePackageFilesIgnoring403And404({
-      client: params.client,
-      project: params.packageProject,
+      project,
       name: params.name,
       entries: params.initialPackageFiles,
-      serverUrl: params.serverUrl,
       signal: params.retrySignal,
     })
   }
   if (params.isFailed()) return
 
-  params.client.logger.info(
+  project.logger.info(
     `Uploading ${params.file} as release asset ${params.name}...`,
   )
   await retryAssetOperation({
     description: `Uploading release asset ${params.name}`,
-    maxRetries: params.maxRetries,
-    retryBaseDelayMs: params.retryBaseDelayMs,
-    maxRetryDelayMs: params.maxRetryDelayMs,
+    ...retry,
     signal: params.retrySignal,
-    logger: params.client.logger,
+    logger: project.logger,
     getRetryInfo: getGitLabRetryInfo,
     transformFinalError: (error) =>
       error instanceof ForgeHttpError
         ? formatPackageRegistryUploadError(params.name, error)
         : error,
     operation: async () => {
-      const response = await params.client.uploadGenericPackageFile({
-        project: params.packageProject,
-        packageName: params.packageName,
+      const response = await project.uploadGenericPackageFile({
         packageVersion: params.packageVersion,
         fileName: params.fileName,
         file: params.file,
-        serverUrl: params.serverUrl,
         signal: params.externalSignal,
       })
       if (response.status !== 201) {
@@ -211,20 +189,15 @@ export const uploadPackageFileWithCleanup = async (params: {
       await getReadableFileSize(params.file)
       if (params.retrySignal.aborted) return
       const currentPackageFiles = await listExistingPackageFilesByName({
-        client: params.client,
-        project: params.packageProject,
-        packageName: params.packageName,
+        project,
         packageVersion: params.packageVersion,
-        serverUrl: params.serverUrl,
         signal: params.retrySignal,
       })
       if (params.retrySignal.aborted) return
       await deletePackageFilesIgnoring403And404({
-        client: params.client,
-        project: params.packageProject,
+        project,
         name: params.name,
         entries: currentPackageFiles.get(params.fileName.toLowerCase()) ?? [],
-        serverUrl: params.serverUrl,
         signal: params.retrySignal,
       })
     },

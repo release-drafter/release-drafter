@@ -3,6 +3,7 @@ import process from 'node:process'
 import * as core from '@actions/core'
 import {
   ConfigLoadError,
+  type ConfigTarget,
   createNodeLocalConfigFileReader,
   type LocalConfigFileReader,
   loadConfigChain,
@@ -47,6 +48,18 @@ const readWorkspaceConfigFile: LocalConfigFileReader = async (
       )
     }
     throw error
+  }
+}
+
+/** Log each resolved configuration source fetched for an action run. */
+export const logFetchedConfigs = (contexts: readonly ConfigTarget[]): void => {
+  for (const { path: filepath, ref, repository, scheme } of contexts) {
+    const remotePath = `${repository.owner}/${repository.name}/${filepath}${ref ? `@${ref}` : ''}`
+    const location =
+      scheme === 'file'
+        ? `locally from "${filepath}"`
+        : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
+    core.info(`Config fetched ${location}.`)
   }
 }
 

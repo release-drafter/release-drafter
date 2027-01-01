@@ -1,5 +1,5 @@
 import { C as checkFacts, F as freeze, G as addErrors, K as addMorphErrs, L as siteOf, O as describeShape, P as failsWith, Q as copyOf, R as type, S as checkDigest, T as checkInput, W as Traversal, Z as computeDefaultValueMorph, _ as lowercaseString, a as normalizeRange, bt as info, c as COERCE_FULL, d as compareIdentifiers, et as failsVal, f as formatComparableVersion, g as tryParse$1, h as safeRegex, it as pipeApplied, j as failsIn, l as PRERELEASE, lt as setOwnValue, m as parse, mt as transformsValid, o as satisfies, p as formatFullVersion, pt as transformedInApply, rt as missingTextOf, s as COERCE, st as runtimeConfig, tt as keepOwn, u as PRERELEASE_LOOSE, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { A as create1qlp00v14uo0jp, D as stripBranchRefPrefix, G as filterChangesByPreCategories, J as highestSemverIncrement, K as getChangelogCategories, L as commonConfigDefinition, O as stripTagRefPrefix, U as evaluateCategories, W as evaluateChanges, X as needsPullRequestChangedFiles, Z as semverIncrementPriority, at as changeUrl, b as noopLogger, ct as comparePullRequestsByMergeOrder, dt as pullRequestsForChange, et as formatErrorMessage, ft as splitCommitMessage, it as changeTitle, j as domainahiy0c0rn7cmrAllows, k as trimTrailingSlashes, lt as issueKey, mt as parseTimestampMs, nt as changeForCategory, ot as commitAuthorKey, pt as compareOptionalTimestamps, q as getVersionResolverCategories, rt as changeReference, st as commitAuthors, tt as changeDate, ut as pullRequestKey, v as registerUniqueAssetName, w as mergeInputAndConfig, y as sanitizeReleaseAssetName } from "../../chunks/core.js";
+import { $ as formatErrorMessage, A as domainahiy0c0rn7cmrAllows, C as mergeInputAndConfig, D as stripTagRefPrefix, E as stripBranchRefPrefix, G as getChangelogCategories, I as commonConfigDefinition, K as getVersionResolverCategories, O as trimTrailingSlashes, U as evaluateChanges, W as filterChangesByPreCategories, X as semverIncrementPriority, Y as needsPullRequestChangedFiles, _ as registerUniqueAssetName, at as commitAuthors, ct as pullRequestKey, dt as compareOptionalTimestamps, et as changeDate, ft as parseTimestampMs, it as commitAuthorKey, k as create1qlp00v14uo0jp, lt as pullRequestsForChange, nt as changeTitle, ot as comparePullRequestsByMergeOrder, q as highestSemverIncrement, rt as changeUrl, st as issueKey, tt as changeReference, ut as splitCommitMessage, v as sanitizeReleaseAssetName, y as noopLogger } from "../../chunks/core.js";
 import { glob, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, S as union1k1fv9g0ordwelTransform, T as union70lvwf156dqqyNode, a as createActionGitHubAdapter, b as union1k1fv9g0ordwelAllows, c as context, d as writeActionOutputs, f as actionBooleanSchema, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, p as actionLatestSchema, s as getRepository, t as getReleaseDrafterConfig, u as parseActionInputs, w as union70lvwf156dqqyApply, x as union1k1fv9g0ordwelApply } from "../../chunks/gh-actions.js";
@@ -153,13 +153,13 @@ var getErrorCode = (error) => {
 	}
 	return assets;
 }, categorizeChanges = (params) => {
-	let { changes, config, evaluations } = params, changelogCategories = getChangelogCategories(config.categories), categorizedByCategory = new Map(changelogCategories.map((category) => [category, {
+	let { changes, config, evaluations } = params, resolvedEvaluations = evaluations ?? evaluateChanges(changes, config.categories), changelogCategories = getChangelogCategories(config.categories), categorizedByCategory = new Map(changelogCategories.map((category) => [category, {
 		...category,
 		changes: []
 	}])), uncategorizedChanges = [];
 	for (let change of changes) {
-		let evaluation = evaluations?.get(change) ?? evaluateCategories(changeForCategory(change), config.categories);
-		if (evaluation.included) {
+		let evaluation = resolvedEvaluations.get(change);
+		if (evaluation?.included) {
 			if (evaluation.changelogCategories.length === 0) uncategorizedChanges.push(change);
 			else for (let matchedCategory of evaluation.changelogCategories) categorizedByCategory.get(matchedCategory)?.changes.push(change);
 		}
@@ -299,29 +299,23 @@ var getErrorCode = (error) => {
 		let value = object[key];
 		return value == null ? key : `${value}`;
 	}), replacers);
-}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => {
-	if (!evaluations) return filterChangesByPreCategories(changes, categories);
-	let unevaluated = changes.filter((change) => !evaluations.has(change));
-	if (unevaluated.length === 0) return changes.filter((change) => evaluations.get(change)?.included);
-	let includedUnevaluated = new Set(filterChangesByPreCategories(unevaluated, categories));
-	return changes.filter((change) => evaluations.get(change)?.included ?? includedUnevaluated.has(change));
-}, formatBotLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
+}, botSuffix = "[bot]", getIncludedChanges = (changes, categories, evaluations) => evaluations ? changes.filter((change) => evaluations.get(change)?.included) : filterChangesByPreCategories(changes, categories), formatBotLogin = (login, isBot = !1) => isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login, renderAuthorMention = (contributor, serverUrl) => {
 	if ("name" in contributor) return contributor.name;
 	let botUrl = contributor.login.endsWith(botSuffix) ? contributor.url ?? `${trimTrailingSlashes(serverUrl)}/apps/${contributor.login.slice(0, -5)}` : void 0;
 	return botUrl ? `[@${contributor.login}](${botUrl})` : `@${contributor.login}`;
 }, generateContributorsSentence = (params) => {
-	let { commits, changes, config, evaluations, serverUrl } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations);
-	return generateAuthorsSentence({
-		commits,
-		pullRequests: [...new Map(includedChanges.flatMap((change) => pullRequestsForChange(change).map((pullRequest) => [pullRequestKey(pullRequest), pullRequest]))).values()],
+	let { commits, changes, config, evaluations, serverUrl } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations), includedPullRequests = [...new Map(includedChanges.flatMap((change) => pullRequestsForChange(change).map((pullRequest) => [pullRequestKey(pullRequest), pullRequest]))).values()], includedPullRequestKeys = new Set(includedPullRequests.map(pullRequestKey)), includedMergeCommitOids = new Set(includedPullRequests.flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), contributors = collectAndSortAuthors({
+		commits: commits.filter((commit) => includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey(pullRequest)))),
+		pullRequests: includedPullRequests,
 		directCommits: includedChanges.flatMap((change) => change.type === "commit" ? [change.commit] : []),
 		issues: includedChanges.flatMap((change) => change.type === "issue" && change.pullRequests.length === 0 ? [change.issue] : []),
-		serverUrl,
-		excludeContributors: config["exclude-contributors"],
-		noAuthorsTemplate: config["no-contributors-template"]
+		excludeContributors: config["exclude-contributors"]
 	});
+	if (contributors.length === 0) return config["no-contributors-template"];
+	let mentions = contributors.map((contributor) => renderAuthorMention(contributor, serverUrl));
+	return mentions.length > 1 ? `${mentions.slice(0, -1).join(", ")} and ${mentions.at(-1)}` : mentions[0];
 }, collectAndSortAuthors = (params) => {
-	let { commits, pullRequests, directCommits = [], issues = [] } = params, includedPullRequestKeys = params.commitsPreFiltered ? void 0 : new Set(pullRequests.map(pullRequestKey)), includedMergeCommitOids = params.commitsPreFiltered ? void 0 : new Set(pullRequests.flatMap((pullRequest) => pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [])), contributors = new Map(), pullRequestAuthorLogins = new Set(), addAuthor = (author) => {
+	let { commits, pullRequests, directCommits = [], issues = [] } = params, contributors = new Map(), pullRequestAuthorLogins = new Set(), addAuthor = (author) => {
 		if (!params.excludeBots || author?.type !== "Bot" && !author?.login?.endsWith(botSuffix)) {
 			if (author?.login) {
 				let isBot = author.type === "Bot", login = formatBotLogin(author.login, isBot);
@@ -336,7 +330,7 @@ var getErrorCode = (error) => {
 			});
 		}
 	};
-	for (let commit of commits) if ((params.commitsPreFiltered || includedMergeCommitOids.has(commit.oid) || commit.associatedPullRequests?.some((pullRequest) => pullRequest && includedPullRequestKeys.has(pullRequestKey(pullRequest)))) && !(params.excludeMergeCommits && (commit.parentCount ?? 0) > 1)) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
+	for (let commit of commits) if (!(params.excludeMergeCommits && (commit.parentCount ?? 0) > 1)) for (let author of commit.authors ?? (commit.author ? [commit.author] : [])) addAuthor(author);
 	for (let commit of directCommits) for (let author of commitAuthors(commit)) addAuthor(author);
 	let addReleaseAuthor = (author, isPullRequestAuthor) => {
 		if (!author) return;
@@ -357,33 +351,22 @@ var getErrorCode = (error) => {
 		let aName = "name" in a ? a.name : a.login, bName = "name" in b ? b.name : b.login;
 		return aName.localeCompare(bName);
 	});
-}, formatAuthorsSentence = (params) => {
-	let { contributors } = params;
-	if (contributors.length === 0) return params.noAuthorsTemplate ?? "";
-	if (params.authorTemplate !== void 0) {
-		let authorTemplate = params.authorTemplate, authors = contributors.map((contributor) => {
-			let author = "name" in contributor ? contributor.name : contributor.login;
-			return renderTemplate({
-				template: authorTemplate,
-				object: {
-					$AUTHOR: author,
-					$AUTHOR_MENTION: renderAuthorMention(contributor, params.serverUrl),
-					$AUTHOR_URL: contributor.url ?? ""
-				}
-			});
-		}), separator = params.authorsSeparator ?? ", ";
-		return params.authorsFinalSeparator !== void 0 && authors.length > 1 ? `${authors.slice(0, -1).join(separator)}${params.authorsFinalSeparator}${authors.at(-1)}` : authors.join(separator);
-	}
-	let mentions = contributors.map((contributor) => renderAuthorMention(contributor, params.serverUrl));
-	return mentions.length > 1 ? `${mentions.slice(0, -1).join(", ")} and ${mentions.slice(-1).join("")}` : mentions[0];
-}, generateAuthorsSentence = (params) => formatAuthorsSentence({
-	contributors: collectAndSortAuthors(params),
-	serverUrl: params.serverUrl,
-	noAuthorsTemplate: params.noAuthorsTemplate,
-	authorTemplate: params.authorTemplate,
-	authorsSeparator: params.authorsSeparator,
-	authorsFinalSeparator: params.authorsFinalSeparator
-}), generateNewContributorsList = (params) => {
+}, formatChangeAuthors = (params) => {
+	let contributors = collectAndSortAuthors(params);
+	if (contributors.length === 0) return params.noAuthorsTemplate;
+	let authors = contributors.map((contributor) => {
+		let author = "name" in contributor ? contributor.name : contributor.login;
+		return renderTemplate({
+			template: params.authorTemplate,
+			object: {
+				$AUTHOR: author,
+				$AUTHOR_MENTION: renderAuthorMention(contributor, params.serverUrl),
+				$AUTHOR_URL: contributor.url ?? ""
+			}
+		});
+	}), separator = params.authorsSeparator ?? ", ";
+	return params.authorsFinalSeparator !== void 0 && authors.length > 1 ? `${authors.slice(0, -1).join(separator)}${params.authorsFinalSeparator}${authors.at(-1)}` : authors.join(separator);
+}, generateNewContributorsList = (params) => {
 	let { changes, evaluations, newContributorLogins, newCommitContributors = [], config } = params, includedChanges = getIncludedChanges(changes, config.categories, evaluations), firstChangeByContributor = new Map(), newCommitContributorKeys = new Set(newCommitContributors.flatMap((author) => {
 		let key = commitAuthorKey(author);
 		return key ? [key] : [];
@@ -495,10 +478,9 @@ var getErrorCode = (error) => {
 	};
 	return params.changes.map((change) => {
 		if (change.type === "pull-request") {
-			let { pullRequest } = change, groupPullRequests = change.group?.pullRequests ?? [pullRequest], authors = prNeedsAuthors ? generateAuthorsSentence({
+			let { pullRequest } = change, groupPullRequests = change.group?.pullRequests ?? [pullRequest], authors = prNeedsAuthors ? formatChangeAuthors({
 				...sharedAuthorsOptions,
 				commits: getPullRequestCommits?.(groupPullRequests) ?? [],
-				commitsPreFiltered: !0,
 				pullRequests: groupPullRequests,
 				excludeMergeCommits: config["change-authors-exclude-merge-commits"]
 			}) : "", author = formatReleaseAuthor(pullRequest.author), authorUrl = pullRequest.author?.url ?? "", title = renderText(change.group?.title ?? pullRequest.title, "change-title"), body = renderOptionalBody(pullRequest.body);
@@ -531,10 +513,9 @@ var getErrorCode = (error) => {
 			});
 		}
 		if (change.type === "issue") {
-			let { issue, pullRequests } = change, primaryPullRequest = pullRequests.at(-1), hasClosingPullRequests = pullRequests.length > 0, authors = issueNeedsAuthors ? generateAuthorsSentence({
+			let { issue, pullRequests } = change, primaryPullRequest = pullRequests.at(-1), hasClosingPullRequests = pullRequests.length > 0, authors = issueNeedsAuthors ? formatChangeAuthors({
 				...sharedAuthorsOptions,
 				commits: hasClosingPullRequests ? getPullRequestCommits?.(pullRequests) ?? [] : [],
-				commitsPreFiltered: !0,
 				pullRequests,
 				issues: hasClosingPullRequests ? [] : [issue],
 				excludeMergeCommits: config["change-authors-exclude-merge-commits"]
@@ -567,10 +548,9 @@ var getErrorCode = (error) => {
 				}
 			});
 		}
-		let { commit } = change, authors = commitNeedsAuthors ? generateAuthorsSentence({
+		let { commit } = change, authors = commitNeedsAuthors ? formatChangeAuthors({
 			...sharedAuthorsOptions,
 			commits: [],
-			commitsPreFiltered: !0,
 			pullRequests: [],
 			directCommits: [commit]
 		}) : "", message = splitCommitMessage(commit.message), author = commitAuthorName(commit.author), authorUrl = commit.author?.url ?? "", title = renderText(message.title || commit.oid, "change-title"), body = renderText(message.body, "change-body"), reference = changeReference(change);
@@ -670,6 +650,7 @@ var getErrorCode = (error) => {
 	});
 	if (uncategorizedChanges.length + categorizedChanges.reduce((sum, category) => sum + category.changes.length, 0) === 0) return config["no-changes-template"];
 	let changeLog = [], toGroupedChanges = (changes) => {
+		if (!config["group-changes"]?.length) return changes;
 		let groups = groupChanges({
 			pullRequests: changes.flatMap((change) => change.type === "pull-request" ? [change.pullRequest] : []),
 			rules: config["group-changes"],
@@ -718,7 +699,7 @@ var getErrorCode = (error) => {
 	};
 }, parseVersion = (from, options) => {
 	if (!from) return options.logger.debug("Building version descriptor without version input. Defaulting coerced version to null."), toParsedVersion(null);
-	let stripTag = (input) => input && stripTagPrefix(input, options.tagPrefix), version = typeof from == "string" ? toSemver(stripTag(from)) : typeof from.tagName == "string" || typeof from.name == "string" ? toSemver(stripTag(from.tagName)) || toSemver(stripTag(from.name)) : toSemver(from);
+	let stripTag = (input) => input && stripTagPrefix(input, options.tagPrefix), version = typeof from == "string" ? toSemver(stripTag(from)) : toSemver(stripTag(from.tagName)) || toSemver(stripTag(from.name));
 	return version || options.logger.warning(`Failed to parse version from input ${typeof from == "string" ? from : JSON.stringify(from)}. Defaulting coerced version to null.`), toParsedVersion(version);
 }, incrementVersion = (parsed, incrementType, preReleaseIdentifier) => {
 	if (!parsed.version || incrementType === "no_increment") return parsed;
@@ -824,10 +805,10 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	}
 	return startIndices.length === 1 && endIndices.length === 0 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_START_MARKER}" without a matching "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : startIndices.length === 0 && endIndices.length === 1 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" without a matching "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : (logger.warning(`Existing release body contains multiple preserve-manual-content markers (${startIndices.length} start, ${endIndices.length} end). Expected a single "${MANUAL_CONTENT_START_MARKER}" followed by "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
 }, resolveVersionKeyIncrement = (params) => {
-	let { changes, config, evaluations, logger } = params, changelogIncrements = [], explicitResolverIncrements = [];
+	let { changes, config, evaluations, logger } = params, resolvedEvaluations = evaluations ?? evaluateChanges(changes, config.categories), changelogIncrements = [], explicitResolverIncrements = [];
 	for (let change of changes) {
-		let evaluation = evaluations?.get(change) ?? evaluateCategories(changeForCategory(change), config.categories);
-		if (evaluation.included) {
+		let evaluation = resolvedEvaluations.get(change);
+		if (evaluation?.included) {
 			for (let category of evaluation.changelogCategories) category["semver-increment"] in semverIncrementPriority && changelogIncrements.push(category["semver-increment"]);
 			if (!evaluation.usedVersionFallback) for (let category of evaluation.versionResolverCategories) category["semver-increment"] in semverIncrementPriority && explicitResolverIncrements.push(category["semver-increment"]);
 		}
@@ -937,11 +918,11 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	let timestamp = parseTimestampMs(value);
 	if (timestamp === void 0) logger.warning(`Failed to parse change date "${value}". Sorting it last.`);
 	else return timestamp;
-}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, renderVersionedTemplate = (input, fallbackTemplate, versionInfo) => versionInfo ? renderTemplate({
+}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, renderVersionedTemplate = (input, fallbackTemplate, versionInfo) => renderTemplate({
 	template: input ?? (fallbackTemplate || ""),
 	object: versionInfo
-}) : input ?? "", buildReleasePayloadWithMetadata = async (params) => {
-	let { adapter, commits, config, input, issues = [], lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
+}), buildReleasePayload = (params) => {
+	let { commits, config, input, issues = [], lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
 	let changes = sortChanges({
 		changes: selectChanges({
@@ -1017,7 +998,7 @@ ${renderTemplate({
 			$RESOLVED_TAG: tag
 		}
 	}), config["preserve-manual-content"]) {
-		let existingBody = params.existingBody === void 0 ? params.resolveExistingBody?.(tag) : params.existingBody;
+		let existingBody = typeof params.existingBody == "function" ? params.existingBody(tag) : params.existingBody;
 		body = mergeManualContent({
 			generatedBody: body,
 			existingBody,
@@ -1032,19 +1013,16 @@ ${renderTemplate({
 		name,
 		tag,
 		body,
-		targetCommitish: params.targetCommitish ?? await adapter.resolveCommitish({
-			repository,
-			commitish: config.commitish
-		}),
+		targetCommitish: params.targetCommitish ?? config.commitish,
 		prerelease: config.prerelease,
 		makeLatest: config.latest,
 		draft,
 		...discussionCategoryName ? { discussionCategoryName } : {},
-		resolvedVersion: versionInfo?.$RESOLVED_VERSION,
-		majorVersion: versionInfo?.$RESOLVED_VERSION_MAJOR,
-		minorVersion: versionInfo?.$RESOLVED_VERSION_MINOR,
-		patchVersion: versionInfo?.$RESOLVED_VERSION_PATCH,
-		prereleaseVersion: versionInfo?.$RESOLVED_VERSION_PRERELEASE
+		resolvedVersion: versionInfo.$RESOLVED_VERSION,
+		majorVersion: versionInfo.$RESOLVED_VERSION_MAJOR,
+		minorVersion: versionInfo.$RESOLVED_VERSION_MINOR,
+		patchVersion: versionInfo.$RESOLVED_VERSION_PATCH,
+		prereleaseVersion: versionInfo.$RESOLVED_VERSION_PRERELEASE
 	};
 	logger.info("Release payload built successfully"), logger.info(`  name:                        ${releasePayload.name}`), logger.info(`  tag:                         ${releasePayload.tag}`), logger.info(`  body:                        ${releasePayload.body.length} characters long`), logger.info(`  targetCommitish:             ${releasePayload.targetCommitish}`), logger.info(`  prerelease:                  ${releasePayload.prerelease}`), logger.info(`  make_latest:                 ${releasePayload.makeLatest}`), releasePayload.discussionCategoryName && logger.info(`  discussion_category_name:    ${releasePayload.discussionCategoryName}`), logger.info(`  draft:                       ${releasePayload.draft}${releasePayload.draft ? "" : " (will be published !)"}`), logger.info(`  RESOLVED_VERSION:            ${releasePayload.resolvedVersion}`), logger.info(`  RESOLVED_VERSION_MAJOR:      ${releasePayload.majorVersion}`), logger.info(`  RESOLVED_VERSION_MINOR:      ${releasePayload.minorVersion}`), logger.info(`  RESOLVED_VERSION_PATCH:      ${releasePayload.patchVersion}`), logger.info(`  RESOLVED_VERSION_PRERELEASE: ${releasePayload.prereleaseVersion}`);
 	let expectedRepository = `${repository.owner}/${repository.name}`.toLowerCase(), matchedLabels = new Set(), includedPullRequestNumbers = new Set(), includedIssueNumbers = new Set();
@@ -1193,8 +1171,7 @@ ${renderTemplate({
 		...input,
 		dryRun: !0
 	}), hasAssets && !input.dryRun && (adapter.capabilities.releaseAssets === !1 || !adapter.uploadReleaseAssets)) throw Error("This forge adapter does not support uploading release assets.");
-	let includeIssues = !!config["include-issues"];
-	if (includeIssues && adapter.capabilities.issues !== !0) throw Error("This forge adapter does not support including closed issues.");
+	if (config["include-issues"] && adapter.capabilities.issues !== !0) throw Error("This forge adapter does not support including closed issues.");
 	let publishAfterUpload = hasAssets && adapter.capabilities.draftReleases && input.publish && !input.dryRun;
 	publishAfterUpload && logger.info("Drafting release before uploading assets and publishing...");
 	let useLinkedIssues = !!(config["use-linked-issues"] && adapter.capabilities.linkedIssues);
@@ -1213,12 +1190,10 @@ ${renderTemplate({
 			publish: !1
 		} : input,
 		effectiveConfig,
-		includeIssues,
-		useLinkedIssues,
 		publishAfterUpload
 	};
 }, buildFindChangesRequest = (params) => {
-	let { repository, baseRef, config, includeIssues, useLinkedIssues, window } = params, pullRequestTemplate = config["pr-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"];
+	let { repository, baseRef, config, window } = params, includeIssues = !!config["include-issues"], useLinkedIssues = !!config["use-linked-issues"], pullRequestTemplate = config["pr-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"];
 	return {
 		repository,
 		comparison: {
@@ -1264,12 +1239,10 @@ ${renderTemplate({
 		} } : {}
 	};
 }, fetchReleaseContext = async (params) => {
-	let { adapter, config, effectiveConfig, input, includeIssues, useLinkedIssues, logger, repository } = params, findChangesForBase = (baseRef, window) => adapter.findChanges(buildFindChangesRequest({
+	let { adapter, config, input, logger, repository } = params, includeIssues = !!config["include-issues"], findChangesForBase = (baseRef, window) => adapter.findChanges(buildFindChangesRequest({
 		repository,
 		baseRef,
-		config: effectiveConfig,
-		includeIssues,
-		useLinkedIssues,
+		config,
 		window
 	}));
 	if (input.from && !includeIssues) {
@@ -1298,19 +1271,26 @@ ${renderTemplate({
 		logger,
 		releases
 	}), comparisonBase = input.from || (lastRelease ? `refs/tags/${lastRelease.tagName}` : void 0);
-	if (!comparisonBase) return logger.warning("A previous (published) release is required to find changes"), {
-		releases,
-		draftRelease,
-		lastRelease,
-		changeSet: {
-			commits: [],
-			issues: [],
-			newContributorLogins: new Set(),
-			newCommitContributors: [],
-			pullRequests: []
-		},
-		targetCommitish: void 0
-	};
+	if (!comparisonBase) {
+		logger.warning("A previous (published) release is required to find changes");
+		let targetCommitish = await adapter.resolveCommitish({
+			repository,
+			commitish: config.commitish
+		});
+		return {
+			releases,
+			draftRelease,
+			lastRelease,
+			changeSet: {
+				commits: [],
+				issues: [],
+				newContributorLogins: new Set(),
+				newCommitContributors: [],
+				pullRequests: []
+			},
+			targetCommitish
+		};
+	}
 	let resolveTimestamp = (ref) => resolvePublishedReleaseTimestamp({
 		adapter,
 		repository,
@@ -1334,14 +1314,14 @@ ${renderTemplate({
 		targetCommitish
 	};
 }, logDiscoveredChanges = (params) => {
-	let { changeSet, config, includeIssues, logger, repository } = params, { commits, issues = [], pullRequests } = changeSet;
+	let { changeSet, config, logger, repository } = params, { commits, issues = [], pullRequests } = changeSet;
 	if (pullRequests.length > 0 && logger.info(`Found ${pullRequests.length} merged pull requests targeting ${repository.owner}/${repository.name}: ${pullRequests.map(({ number }) => `#${number}`).join(", ")}`), config["include-commits"]) {
 		let directCommitCount = commits.filter((commit) => commit.associationStatus === "unassociated").length;
 		directCommitCount > 0 && logger.info(`Found ${directCommitCount} commit${directCommitCount === 1 ? "" : "s"} without pull request associations.`);
 	}
-	includeIssues && issues.length > 0 && logger.info(`Found ${issues.length} closed issue${issues.length === 1 ? "" : "s"} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(", ")}`);
+	config["include-issues"] && issues.length > 0 && logger.info(`Found ${issues.length} closed issue${issues.length === 1 ? "" : "s"} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(", ")}`);
 }, uploadAndFinalizeRelease = async (params) => {
-	let { adapter, assets, effectiveConfig, logger, plan, publishAfterUpload, releasePayload, repository } = params, { release } = params, finalPlan = plan, finalReleasePayload = releasePayload;
+	let { adapter, assets, effectiveConfig, logger, plan, publishAfterUpload, repository } = params, { release } = params, finalPlan = plan, finalReleasePayload = plan.releasePayload;
 	if (!assets || assets.size === 0) return {
 		finalPlan,
 		finalReleasePayload,
@@ -1361,7 +1341,7 @@ ${renderTemplate({
 		logger.info("Publishing release...");
 		let discussionCategoryName = effectiveConfig["discussion-category-name"]?.trim() || void 0;
 		discussionCategoryName && logger.info(`  discussion_category_name:    ${discussionCategoryName}`), finalReleasePayload = {
-			...releasePayload,
+			...plan.releasePayload,
 			draft: !1,
 			...discussionCategoryName ? { discussionCategoryName } : {}
 		}, finalPlan = {
@@ -1379,7 +1359,7 @@ ${renderTemplate({
 		release
 	};
 }, draftRelease = async (params) => {
-	let { adapter, assets, config, logger, repository } = params, hasAssets = !!(assets && assets.size > 0), { input, draftInput, effectiveConfig, includeIssues, useLinkedIssues, publishAfterUpload } = resolveEffectiveReleaseSettings({
+	let { adapter, assets, config, logger, repository } = params, hasAssets = !!(assets && assets.size > 0), { input, draftInput, effectiveConfig, publishAfterUpload } = resolveEffectiveReleaseSettings({
 		adapter,
 		config,
 		input: params.input,
@@ -1387,23 +1367,18 @@ ${renderTemplate({
 		logger
 	}), { releases, draftRelease, lastRelease, changeSet, targetCommitish } = await fetchReleaseContext({
 		adapter,
-		config,
-		effectiveConfig,
+		config: effectiveConfig,
 		input,
-		includeIssues,
-		useLinkedIssues,
 		logger,
 		repository
 	});
 	logDiscoveredChanges({
 		changeSet,
-		config,
-		includeIssues,
+		config: effectiveConfig,
 		logger,
 		repository
 	});
-	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = await buildReleasePayloadWithMetadata({
-		adapter,
+	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = buildReleasePayload({
 		commits,
 		config: effectiveConfig,
 		input: draftInput,
@@ -1414,7 +1389,7 @@ ${renderTemplate({
 		newCommitContributors,
 		pullRequests,
 		repository,
-		resolveExistingBody: (tag) => resolveTargetRelease(tag)?.body,
+		existingBody: (tag) => resolveTargetRelease(tag)?.body,
 		targetCommitish,
 		suppressDraftDiscussionCategoryNotice: publishAfterUpload
 	}), plan = buildReleasePlan({
@@ -1434,7 +1409,6 @@ ${renderTemplate({
 			plan,
 			repository
 		}),
-		releasePayload,
 		repository
 	});
 	return {

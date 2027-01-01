@@ -8,7 +8,6 @@ import type {
 } from '@release-drafter/core'
 import { extractLabelNames } from '@release-drafter/core/adapter'
 import type {
-  PullRequestEntry,
   RestCommit,
   RestIssue,
   RestPullRequest,
@@ -18,9 +17,6 @@ import type {
 
 export const repositoryKey = (repository: Repository) =>
   `${repository.owner}/${repository.name}`
-
-export const pullRequestKey = (repository: Repository, number: number) =>
-  `${repositoryKey(repository)}#${number}`
 
 const loginOf = (user: RestUser | null | undefined) =>
   user?.login?.trim() || user?.username?.trim() || undefined
@@ -82,7 +78,7 @@ export const normalizePullRequest = (
   repository: Repository,
   pullRequest: RestPullRequest,
   selection: FindChangesRequest['pullRequestFields'],
-): PullRequestEntry => {
+): PullRequest => {
   if (
     !Number.isSafeInteger(pullRequest.number) ||
     (pullRequest.number ?? 0) <= 0
@@ -99,7 +95,7 @@ export const normalizePullRequest = (
   const baseRepository =
     pullRequest.base?.repo?.full_name ?? repositoryKey(repository)
   const headRepository = pullRequest.head?.repo?.full_name
-  const normalized: PullRequest = {
+  return {
     number,
     title: pullRequest.title,
     baseRepository,
@@ -119,11 +115,6 @@ export const normalizePullRequest = (
     ...(selection.headRefName && pullRequest.head?.ref
       ? { headRefName: pullRequest.head.ref }
       : {}),
-  }
-  return {
-    raw: pullRequest,
-    normalized,
-    key: `${baseRepository}#${number}`,
   }
 }
 

@@ -222,7 +222,6 @@ categories:
     expectTypeOf<PublicTypes.Repository>().toEqualTypeOf<CoreTypes.Repository>()
     expectTypeOf<PublicTypes.RepositoryConfigReader>().toEqualTypeOf<CoreTypes.RepositoryConfigReader>()
     expectTypeOf<PublicTypes.ConfigOverrides>().toEqualTypeOf<CoreTypes.CommonConfig>()
-    expectTypeOf<CoreTypes.ConfigOverrides>().toEqualTypeOf<CoreTypes.CommonConfig>()
     expectTypeOf<PublicTypes.ReleaseAuthor>().toEqualTypeOf<CoreTypes.ReleaseAuthor>()
     expectTypeOf<PublicTypes.Issue>().toEqualTypeOf<CoreTypes.Issue>()
     expectTypeOf<PublicTypes.PullRequest>().toEqualTypeOf<CoreTypes.PullRequest>()

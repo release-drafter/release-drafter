@@ -1,4 +1,4 @@
-import type { Logger, PullRequest } from '@release-drafter/core'
+import type { Logger } from '@release-drafter/core'
 
 export type Fetch = typeof globalThis.fetch
 
@@ -118,10 +118,4 @@ export type RestRepository = {
 export type RestRepositoryContents = {
   content?: string | null
   encoding?: string | null
-}
-
-export type PullRequestEntry = {
-  raw: RestPullRequest
-  normalized: PullRequest
-  key: string
 }

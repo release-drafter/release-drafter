@@ -60,15 +60,13 @@ export const compareIssuesStably = (
 export const createEmptyChangeSet = (options: {
   includeIssues?: boolean
   issues?: Issue[]
-  includeEmptyNewCommitContributors?: boolean
 }): ChangeSet => ({
   commits: [],
   pullRequests: [],
-  ...(options.includeIssues ? { issues: options.issues ?? [] } : {}),
-  newContributorLogins: new Set(),
-  ...(options.includeEmptyNewCommitContributors
-    ? { newCommitContributors: [] }
+  ...(options.includeIssues
+    ? { issues: options.issues ?? [], newCommitContributors: [] }
     : {}),
+  newContributorLogins: new Set(),
 })
 
 export const collectClosedIssuesInWindow = async <RawIssue>(params: {
@@ -109,17 +107,15 @@ export const collectClosedIssuesInWindow = async <RawIssue>(params: {
 export const validatePullRequestMetadata = (params: {
   label: string
   number: number
-  returnedNumber?: number | null
-  verifyNumber?: boolean
-  numberFieldLabel?: string
+  verifyNumber?: { actual: number | null | undefined; fieldLabel?: string }
   title: string | null | undefined
   baseRefName: string | null | undefined
   baseFieldLabel: string
   labels: Parameters<typeof extractLabelNames>[0]
 }): PullRequestValidationData => {
-  if (params.verifyNumber && params.returnedNumber !== params.number) {
+  if (params.verifyNumber && params.verifyNumber.actual !== params.number) {
     throw new Error(
-      `${params.label} returned a different ${params.numberFieldLabel ?? 'number'}`,
+      `${params.label} returned a different ${params.verifyNumber.fieldLabel ?? 'number'}`,
     )
   }
   const title = params.title?.trim()

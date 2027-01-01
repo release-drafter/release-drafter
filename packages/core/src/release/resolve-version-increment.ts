@@ -1,13 +1,12 @@
 import type { IncrementType } from 'verkit'
 import {
   type CategoryEvaluation,
-  evaluateCategories,
+  evaluateChanges,
   getVersionResolverCategories,
   highestSemverIncrement,
   type SemverIncrement,
   semverIncrementPriority,
 } from '../category-matching.ts'
-import { changeForCategory } from '../change.ts'
 import type { Logger } from '../ports.ts'
 import type { Change, ParsedConfig } from '../types.ts'
 
@@ -23,14 +22,14 @@ export const resolveVersionKeyIncrement = (params: {
   logger: Logger
 }): ReleaseType => {
   const { changes, config, evaluations, logger } = params
+  const resolvedEvaluations =
+    evaluations ?? evaluateChanges(changes, config.categories)
   const changelogIncrements: SemverIncrement[] = []
   const explicitResolverIncrements: SemverIncrement[] = []
 
   for (const change of changes) {
-    const evaluation =
-      evaluations?.get(change) ??
-      evaluateCategories(changeForCategory(change), config.categories)
-    if (!evaluation.included) continue
+    const evaluation = resolvedEvaluations.get(change)
+    if (!evaluation?.included) continue
     for (const category of evaluation.changelogCategories) {
       if (category['semver-increment'] in semverIncrementPriority) {
         changelogIncrements.push(category['semver-increment'])

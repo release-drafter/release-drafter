@@ -5,6 +5,7 @@ import type { GraphPullRequest } from './types/github.ts'
 import {
   buildBatchedPullRequestQuery,
   chunkItems,
+  pullRequestKey,
   recoverPartialGraphqlData,
   toPullRequestFieldVariables,
 } from './utils/graphql.ts'
@@ -53,9 +54,6 @@ type StackPageResponse = {
     } | null
   } | null
 }
-
-export const pullRequestKey = (pullRequest: GraphPullRequest) =>
-  `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`
 
 const isUnsupportedStackGraphqlErrorEntry = (entry: unknown): boolean => {
   if (typeof entry !== 'object' || entry === null) return false
@@ -246,7 +244,6 @@ export type DiscoverPullRequestStacksParams = {
   graphql: GitHubOctokit['graphql']
   logger: Logger
   request: FindChangesRequest
-  repositoryName: string
   comparisonOidSet: ReadonlySet<string>
   pullRequests: readonly GraphPullRequest[]
   checkedNumbers: Set<number>
@@ -272,13 +269,13 @@ export const discoverGitHubPullRequestStacks = async ({
   graphql,
   logger,
   request,
-  repositoryName,
   comparisonOidSet,
   pullRequests,
   checkedNumbers,
   concurrency,
   stackQuerySupported,
 }: DiscoverPullRequestStacksParams): Promise<DiscoverPullRequestStacksResult> => {
+  const repositoryName = `${request.repository.owner}/${request.repository.name}`
   if (stackQuerySupported === false) {
     return {
       pullRequests: [],

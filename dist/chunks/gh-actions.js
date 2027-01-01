@@ -1,5 +1,5 @@
 import { B as unreadErrors, Ct as warning, D as deepFreeze, F as freeze, G as addErrors, I as own, P as failsWith, R as type, St as setOutput, U as TransformErrors, W as Traversal, X as callMorph, _ as lowercaseString, _t as debug, bt as info, ft as throwOnDefault, it as pipeApplied, ot as pipeTransformed, st as runtimeConfig, v as parseBoolean, vt as error, x as applyNodeErrors, y as parseInteger, yt as getInput } from "./vendor.js";
-import { A as create1qlp00v14uo0jp, C as ConfigLoadError, E as createNodeLocalConfigFileReader, N as intersectionjwoce80uu70f1Node, S as validateDrafterConfig, V as unionmzsp1a11bklzeAllows, x as loadConfigChain } from "./core.js";
+import { B as unionmzsp1a11bklzeAllows, M as intersectionjwoce80uu70f1Node, S as ConfigLoadError, T as createNodeLocalConfigFileReader, b as loadConfigChain, k as create1qlp00v14uo0jp, x as validateDrafterConfig } from "./core.js";
 import { a as fetchGitHubRepositoryConfig, i as deriveEndpoints, n as createGitHubGraphql, r as createGitHubOctokit, t as createGitHubAdapter } from "./github-adapter.js";
 import http from "node:http";
 import path from "node:path";
@@ -219,14 +219,12 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	owner: context.repo.owner,
 	name: context.repo.repo,
 	serverUrl: process.env.GITHUB_SERVER_URL ?? "https://github.com"
-}), getGitHubAdapterOptions = (token, octokit, graphql) => (octokit || configureEnvProxy(process.env), {
+}), getGitHubAdapterOptions = (token) => (configureEnvProxy(process.env), {
 	token,
 	serverUrl: process.env.GITHUB_SERVER_URL,
 	apiUrl: process.env.GITHUB_API_URL,
 	graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
-	logger: actionLogger,
-	octokit,
-	...graphql ? { graphql } : {}
+	logger: actionLogger
 }), createActionGitHubClient = (token) => {
 	let options = getGitHubAdapterOptions(token), octokit = createGitHubOctokit(options), { graphqlUrl } = deriveEndpoints(options);
 	return {
@@ -245,6 +243,11 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 			throw failedPath && path.resolve(failedPath) === path.resolve(workspaceRoot) ? Error(`Root repo path does not exist: ${workspaceRoot}`, { cause: error }) : Error(`Config file not found: ${configPath}. Did you clone your sources ? (ex: using @actions/checkout)`, { cause: error });
 		}
 		throw error;
+	}
+}, logFetchedConfigs = (contexts) => {
+	for (let { path: filepath, ref, repository, scheme } of contexts) {
+		let remotePath = `${repository.owner}/${repository.name}/${filepath}${ref ? `@${ref}` : ""}`, location = scheme === "file" ? `locally from "${filepath}"` : `from "${remotePath}"${ref ? "" : " on the default branch"}`;
+		info(`Config fetched ${location}.`);
 	}
 };
 async function composeConfigGet(configFilename, currentContext, auth) {
@@ -283,12 +286,7 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 	}
 }
 // packages/gh-actions/src/common/config/get-release-drafter-config.ts
-var logFetchedConfigs = (contexts) => {
-	for (let { path: filepath, ref, repository, scheme } of contexts) {
-		let remotePath = `${repository.owner}/${repository.name}/${filepath}${ref ? `@${ref}` : ""}`, location = scheme === "file" ? `locally from "${filepath}"` : `from "${remotePath}"${ref ? "" : " on the default branch"}`;
-		info(`Config fetched ${location}.`);
-	}
-}, getReleaseDrafterConfig = async (configName, currentContext, auth) => {
+var getReleaseDrafterConfig = async (configName, currentContext, auth) => {
 	let { config, contexts } = await composeConfigGet(configName, currentContext, auth);
 	logFetchedConfigs(contexts);
 	try {
@@ -298,4 +296,4 @@ var logFetchedConfigs = (contexts) => {
 ${error.detail ?? error.message}`, contexts, void 0, error.cause === void 0 ? void 0 : { cause: error.cause }) : error;
 	}
 };
-export { union70lvwf156dqqyAllows as C, union70lvwf156dqqyTransform as E, union1k1fv9g0ordwelTransform as S, union70lvwf156dqqyNode as T, union1m1vc7z0yvd7npAllows as _, createActionGitHubAdapter as a, union1k1fv9g0ordwelAllows as b, context as c, writeActionOutputs as d, actionBooleanSchema as f, intersectionva77sf1b4nkweAllows as g, sharedActionInputDefinition as h, actionLogger as i, ConfigError as l, actionPositiveIntegerSchema as m, logFetchedConfigs as n, createActionGitHubClient as o, actionLatestSchema as p, composeConfigGet as r, getRepository as s, getReleaseDrafterConfig as t, parseActionInputs as u, union1m1vc7z0yvd7npApply as v, union70lvwf156dqqyApply as w, union1k1fv9g0ordwelApply as x, union1m1vc7z0yvd7npTransform as y };
+export { union70lvwf156dqqyAllows as C, union70lvwf156dqqyTransform as E, union1k1fv9g0ordwelTransform as S, union70lvwf156dqqyNode as T, union1m1vc7z0yvd7npAllows as _, createActionGitHubAdapter as a, union1k1fv9g0ordwelAllows as b, context as c, writeActionOutputs as d, actionBooleanSchema as f, intersectionva77sf1b4nkweAllows as g, sharedActionInputDefinition as h, actionLogger as i, ConfigError as l, actionPositiveIntegerSchema as m, composeConfigGet as n, createActionGitHubClient as o, actionLatestSchema as p, logFetchedConfigs as r, getRepository as s, getReleaseDrafterConfig as t, parseActionInputs as u, union1m1vc7z0yvd7npApply as v, union70lvwf156dqqyApply as w, union1k1fv9g0ordwelApply as x, union1m1vc7z0yvd7npTransform as y };

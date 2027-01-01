@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { Logger } from '../ports.ts'
-import { buildReleasePayloadWithMetadata } from '../release/build-release-payload.ts'
+import { buildReleasePayload } from '../release/build-release-payload.ts'
 import {
   applyConfigDefaults,
   commonConfigSchema,
   configSchema,
   mergeInputAndConfig,
   parseCategories,
-  versionResolverDefaults,
 } from './index.ts'
 
 const logger = {
@@ -50,7 +49,7 @@ describe('parseCategories', () => {
         categories: [{ type, when: { label: 'explicit' } }],
         ...deprecated,
       })
-      expect(() => parseCategories(config, config, logger)).toThrow(
+      expect(() => parseCategories(config, logger)).toThrow(
         `A '${type}' category already exists`,
       )
     },
@@ -66,7 +65,7 @@ describe('parseCategories', () => {
         { type: 'version-resolver', when: [] },
       ],
     })
-    expect(() => parseCategories(config, config, logger)).toThrow(
+    expect(() => parseCategories(config, logger)).toThrow(
       "A 'version-resolver' category with no 'when' condition already exists",
     )
   })
@@ -78,7 +77,7 @@ describe('parseCategories', () => {
         template: '$CHANGES',
         [`${kind}-paths`]: ['src/**'],
       })
-      const parsed = parseCategories(config, config, logger)
+      const parsed = parseCategories(config, logger)
       expect(parsed).toContainEqual({
         type: `pre-${kind}`,
         when: [
@@ -109,7 +108,7 @@ describe('parseCategories', () => {
           },
         ],
       })
-      const parsed = parseCategories(config, config, logger)
+      const parsed = parseCategories(config, logger)
       expect(parsed[0]).not.toHaveProperty('title')
       expect(logger.warning).toHaveBeenCalledWith(
         `Title "Ignored" ignored for category of type "${type}"`,
@@ -129,10 +128,8 @@ describe('parseCategories', () => {
   it.each([undefined, []])(
     'preserves deprecated category labels when when is absent or empty: %j',
     (when) => {
-      const config = configSchema.assert({ template: '$CHANGES' })
       const parsed = parseCategories(
         { categories: [{ labels: ['feature'], when }] },
-        config,
         logger,
       )
       expect(parsed[0]?.when).toEqual([
@@ -315,13 +312,6 @@ describe('parseCategories', () => {
           },
         ],
       },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
       logger,
     )
 
@@ -402,13 +392,6 @@ describe('parseCategories', () => {
           },
         ],
       },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
       logger,
     )
 
@@ -434,13 +417,6 @@ describe('parseCategories', () => {
   })
 
   it('normalizes single-field label, path, and conventional shorthands inside when conditions', () => {
-    const emptyDeprecated = {
-      'exclude-labels': [],
-      'exclude-paths': [],
-      'include-labels': [],
-      'include-paths': [],
-      'version-resolver': versionResolverDefaults,
-    }
     const baseWhen = {
       labels: [],
       'labels-mode': 'any',
@@ -518,7 +494,6 @@ describe('parseCategories', () => {
       logger.warning.mockClear()
       const parsed = parseCategories(
         { categories: [{ title: 'Category', when }] },
-        emptyDeprecated,
         logger,
       )
       expect(parsed[0]?.when).toEqual([expected])
@@ -534,7 +509,7 @@ describe('parseCategories', () => {
     }
   })
 
-  it('produces identical release payloads and versions for legacy and migrated category/version configs across every rule', async () => {
+  it('produces identical release payloads and versions for legacy and migrated category/version configs across every rule', () => {
     const shared = {
       commitish: 'main',
       'name-template': 'v$RESOLVED_VERSION',
@@ -619,10 +594,7 @@ describe('parseCategories', () => {
       })),
     ]
     const build = (config: typeof legacy) =>
-      buildReleasePayloadWithMetadata({
-        adapter: {
-          resolveCommitish: async ({ commitish }) => commitish,
-        },
+      buildReleasePayload({
         commits: [],
         config,
         input: { publish: false },
@@ -641,8 +613,8 @@ describe('parseCategories', () => {
         targetCommitish: 'main',
       })
 
-    const legacyResult = await build(legacy)
-    const migratedResult = await build(migrated)
+    const legacyResult = build(legacy)
+    const migratedResult = build(migrated)
 
     expect(migratedResult).toEqual(legacyResult)
     expect(migratedResult.releasePayload.resolvedVersion).toBe('3.0.0')
@@ -673,13 +645,6 @@ describe('parseCategories', () => {
           },
         ],
       },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
       logger,
     )
 
@@ -705,13 +670,6 @@ describe('parseCategories', () => {
             ],
           },
         ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
       },
       logger,
     )
@@ -748,13 +706,6 @@ describe('parseCategories', () => {
           },
         ],
       },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
       logger,
     )
 
@@ -773,13 +724,6 @@ describe('parseCategories', () => {
             },
           },
         ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
       },
       logger,
     )

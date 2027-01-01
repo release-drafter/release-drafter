@@ -910,8 +910,8 @@ var subMillisecondRemainder = (timestamp) => {
 		breaking
 	};
 };
-function parseCategories(categories, deprecatedConfig, logger) {
-	let parsedCategories = (categories.categories ?? []).map((cat) => {
+function parseCategories(config, logger) {
+	let parsedCategories = (config.categories ?? []).map((cat) => {
 		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = mergeSingularAndPlural(labels, label);
 		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
 		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
@@ -962,7 +962,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 		labelsKey: "include-labels",
 		pathsKey: "include-paths"
 	}]) {
-		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
+		let labels = config[labelsKey] ?? [], paths = config[pathsKey] ?? [];
 		if (labels.length !== 0 || paths.length !== 0) {
 			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
 			parsedCategories.push({
@@ -978,7 +978,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			});
 		}
 	}
-	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
+	let versionResolverDefault = config["version-resolver"]?.default ?? versionResolverDefaults.default;
 	if (versionResolverDefault !== versionResolverDefaults.default) {
 		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
 		parsedCategories.push({
@@ -993,7 +993,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 		"minor",
 		"patch"
 	]) {
-		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
+		let labels = config["version-resolver"]?.[increment]?.labels ?? [];
 		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
 			type: "version-resolver",
 			"semver-increment": increment,
@@ -1048,13 +1048,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	"prerelease-identifier",
 	"filter-by-range"
 ], SHARED_BOOLEAN_KEYS = ["prerelease", "include-pre-releases"], mergeInputAndConfig = (params) => {
-	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = applyConfigDefaults(originalConfig), deprecatedCategoryConfig = {
-		"exclude-labels": excludeLabels,
-		"include-labels": includeLabels,
-		"include-paths": includePaths,
-		"exclude-paths": excludePaths,
-		"version-resolver": versionResolver
-	};
+	let { config: originalConfig, input, defaultCommitish, logger } = params, defaulted = applyConfigDefaults(originalConfig), categories = parseCategories(defaulted, logger), { "exclude-labels": _excludeLabels, "include-labels": _includeLabels, "include-paths": _includePaths, "exclude-paths": _excludePaths, "version-resolver": _versionResolver, ...config } = defaulted;
 	applyOverrides(config, input, logger);
 	let commitish = config.commitish || defaultCommitish || "", latest = config.latest ?? !0, prerelease = typeof config.prerelease == "boolean" && config.prerelease, replacers = config.replacers.map((replacer) => {
 		if (replacer.section !== void 0) return replacer;
@@ -1066,7 +1060,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 		} catch {
 			return logger.warning(`Bad replacer regex: '${replacer.search}'`), !1;
 		}
-	}).filter((replacer) => !!replacer), categories = parseCategories(config, deprecatedCategoryConfig, logger), groupChanges = parseGroupChanges({
+	}).filter((replacer) => !!replacer), groupChanges = parseGroupChanges({
 		groupChanges: config["group-changes"],
 		logger
 	}), parsedConfig = {
@@ -1432,9 +1426,11 @@ var noopLogger = {
 }, createEmptyChangeSet = (options) => ({
 	commits: [],
 	pullRequests: [],
-	...options.includeIssues ? { issues: options.issues ?? [] } : {},
-	newContributorLogins: new Set(),
-	...options.includeEmptyNewCommitContributors ? { newCommitContributors: [] } : {}
+	...options.includeIssues ? {
+		issues: options.issues ?? [],
+		newCommitContributors: []
+	} : {},
+	newContributorLogins: new Set()
 }), collectClosedIssuesInWindow = async (params) => {
 	let { since, until, baseRef, logger, loadIssues, getClosedAt, normalize } = params;
 	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${baseRef}.`), [];
@@ -1451,7 +1447,7 @@ var noopLogger = {
 	}
 	return [...issuesByNumber.values()].sort(compareIssuesStably);
 }, validatePullRequestMetadata = (params) => {
-	if (params.verifyNumber && params.returnedNumber !== params.number) throw Error(`${params.label} returned a different ${params.numberFieldLabel ?? "number"}`);
+	if (params.verifyNumber && params.verifyNumber.actual !== params.number) throw Error(`${params.label} returned a different ${params.verifyNumber.fieldLabel ?? "number"}`);
 	let title = params.title?.trim(), baseRefName = params.baseRefName?.trim();
 	if (!title) throw Error(`${params.label} returned a blank title`);
 	if (!baseRefName) throw Error(`${params.label} returned a blank ${params.baseFieldLabel}`);
@@ -1588,4 +1584,4 @@ var noopLogger = {
 		}
 	});
 };
-export { stringToRegex as $, create1qlp00v14uo0jp as A, create1vh395w0jelxgl as B, ConfigLoadError as C, stripBranchRefPrefix as D, createNodeLocalConfigFileReader as E, intersectionovbqhc0t5nbksAllows as F, filterChangesByPreCategories as G, hole1rmk9hu1qbyv9h as H, intersection5et56k08qt8isAllows as I, highestSemverIncrement as J, getChangelogCategories as K, commonConfigDefinition as L, intersectionjwoce80uu70f1Allows as M, intersectionjwoce80uu70f1Node as N, stripTagRefPrefix as O, create1u4lwxh08sz9pd as P, createPathMatcher as Q, plainObject as R, validateDrafterConfig as S, mergeSingularAndPlural as T, evaluateCategories as U, unionmzsp1a11bklzeAllows as V, evaluateChanges as W, needsPullRequestChangedFiles as X, matchesCategoryCondition as Y, semverIncrementPriority as Z, decodeBase64Content as _, validatePullRequestMetadata as a, changeUrl as at, noopLogger as b, computeRetryDelayMs as c, comparePullRequestsByMergeOrder as ct, normalizeRetries as d, pullRequestsForChange as dt, formatErrorMessage as et, parseRateLimitDelayMs as f, splitCommitMessage as ft, getNextLinkUrl as g, getHeaderValue as h, extractLabelNames as i, changeTitle as it, domainahiy0c0rn7cmrAllows as j, trimTrailingSlashes as k, isAbortError as l, issueKey as lt, waitWithAbort as m, parseTimestampMs as mt, collectClosedIssuesInWindow as n, changeForCategory as nt, mapConcurrent as o, commitAuthorKey as ot, parseRetryAfterMs as p, compareOptionalTimestamps as pt, getVersionResolverCategories as q, createEmptyChangeSet as r, changeReference as rt, ForgeHttpError as s, commitAuthors as st, uploadSinglePhaseReleaseAssets as t, changeDate as tt, normalizeDelayMs as u, pullRequestKey as ut, registerUniqueAssetName as v, mergeInputAndConfig as w, loadConfigChain as x, sanitizeReleaseAssetName as y, held as z };
+export { formatErrorMessage as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, mergeInputAndConfig as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, stringToRegex as Q, held as R, ConfigLoadError as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, semverIncrementPriority as X, needsPullRequestChangedFiles as Y, createPathMatcher as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, commitAuthors as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestKey as ct, parseRateLimitDelayMs as d, compareOptionalTimestamps as dt, changeDate as et, parseRetryAfterMs as f, parseTimestampMs as ft, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthorKey as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, pullRequestsForChange as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeTitle as nt, mapConcurrent as o, comparePullRequestsByMergeOrder as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, changeUrl as rt, ForgeHttpError as s, issueKey as st, uploadSinglePhaseReleaseAssets as t, changeReference as tt, normalizeRetries as u, splitCommitMessage as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, validateDrafterConfig as x, noopLogger as y, create1vh395w0jelxgl as z };

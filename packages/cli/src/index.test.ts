@@ -154,10 +154,7 @@ const invoke = async (
     cwd: '/workspace',
     readLocalFile: localConfigReader(),
     adapterFactory: (params) => {
-      adapterFactory({
-        ...params.options,
-        forge: params.forge,
-      })
+      adapterFactory(params)
       return adapterState.adapter
     },
     draft,

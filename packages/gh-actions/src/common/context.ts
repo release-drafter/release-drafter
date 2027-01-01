@@ -9,7 +9,6 @@ type PayloadRepository = {
   owner: {
     id?: number
     login: string
-    name?: string
   }
 }
 
@@ -24,7 +23,6 @@ export type WebhookPayload = {
   }
   sender?: {
     id?: number
-    type?: string
   }
   repository?: PayloadRepository
   pull_request?: {
@@ -56,8 +54,8 @@ const readEventPayload = (env: NodeJS.ProcessEnv): WebhookPayload => {
 /** GitHub Actions runtime context hydrated from `GITHUB_*` environment variables. */
 export class ActionContext {
   payload: WebhookPayload = {}
-  eventName!: string
-  ref!: string
+  eventName: string | undefined
+  ref: string | undefined
   private env: NodeJS.ProcessEnv = process.env
 
   constructor(env: NodeJS.ProcessEnv = process.env) {
@@ -68,8 +66,8 @@ export class ActionContext {
   hydrate(env: NodeJS.ProcessEnv = process.env): void {
     this.env = env
     this.payload = readEventPayload(env)
-    this.eventName = env.GITHUB_EVENT_NAME as string
-    this.ref = env.GITHUB_REF as string
+    this.eventName = env.GITHUB_EVENT_NAME
+    this.ref = env.GITHUB_REF
   }
 
   get repo(): ActionRepo {

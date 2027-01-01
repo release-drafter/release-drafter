@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { splitCommitMessage } from '../change.ts'
 import { configSchema } from '../config/config.schema.ts'
 import { mergeInputAndConfig } from '../config/merge-input-and-config.ts'
-import { type ForgeAdapter, type Logger, noopLogger } from '../ports.ts'
+import { type Logger, noopLogger } from '../ports.ts'
 import type { Commit, PullRequest } from '../types.ts'
 import { buildReleasePayload } from './build-release-payload.ts'
 import { changeToString } from './change-to-string.ts'
@@ -267,8 +267,7 @@ describe('individual commit changes', () => {
       committedAt: '2026-01-02T12:00:00Z',
       authors: [{ login: 'commit-author' }, { login: 'worker', type: 'Bot' }],
     })
-    const result = await buildReleasePayload({
-      adapter: { resolveCommitish: async () => 'main' },
+    const { releasePayload: result } = buildReleasePayload({
       commits: [commit],
       pullRequests: [
         {
@@ -333,12 +332,8 @@ describe('individual commit changes', () => {
     expect(result.resolvedVersion).toBe('1.1.0')
   })
 
-  it('uses the same selected changes for changelog, versioning, and contributors', async () => {
-    const resolveCommitish = vi
-      .fn<ForgeAdapter['resolveCommitish']>()
-      .mockResolvedValue('main')
-    const result = await buildReleasePayload({
-      adapter: { resolveCommitish },
+  it('uses the same selected changes for changelog, versioning, and contributors', () => {
+    const { releasePayload: result } = buildReleasePayload({
       commits: [directCommit()],
       pullRequests: [pullRequest],
       config: config(),

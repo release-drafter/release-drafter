@@ -1,10 +1,9 @@
 import {
   type CategoryEvaluation,
   type ChangelogCategory,
-  evaluateCategories,
+  evaluateChanges,
   getChangelogCategories,
 } from '../category-matching.ts'
-import { changeForCategory } from '../change.ts'
 import type { Change, ParsedConfig } from '../types.ts'
 
 export const categorizeChanges = (params: {
@@ -13,6 +12,8 @@ export const categorizeChanges = (params: {
   evaluations?: ReadonlyMap<Change, CategoryEvaluation>
 }): [Change[], (ChangelogCategory & { changes: Change[] })[]] => {
   const { changes, config, evaluations } = params
+  const resolvedEvaluations =
+    evaluations ?? evaluateChanges(changes, config.categories)
   const changelogCategories = getChangelogCategories(config.categories)
   const categorizedByCategory = new Map(
     changelogCategories.map((category) => [
@@ -23,10 +24,8 @@ export const categorizeChanges = (params: {
   const uncategorizedChanges: Change[] = []
 
   for (const change of changes) {
-    const evaluation =
-      evaluations?.get(change) ??
-      evaluateCategories(changeForCategory(change), config.categories)
-    if (!evaluation.included) continue
+    const evaluation = resolvedEvaluations.get(change)
+    if (!evaluation?.included) continue
     if (evaluation.changelogCategories.length === 0) {
       uncategorizedChanges.push(change)
       continue

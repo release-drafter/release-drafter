@@ -8,7 +8,7 @@ import type { RawConfig } from './config.schema.ts'
 import { parseCategories } from './parse-categories.ts'
 import { parseGroupChanges } from './parse-group-changes.ts'
 
-type DeprecatedCategoryConfig = Pick<
+type MutableConfig = Omit<
   Config,
   | 'exclude-labels'
   | 'include-labels'
@@ -16,7 +16,6 @@ type DeprecatedCategoryConfig = Pick<
   | 'exclude-paths'
   | 'version-resolver'
 >
-type MutableConfig = Omit<Config, keyof DeprecatedCategoryConfig>
 const SHARED_STRING_KEYS = [
   'commitish',
   'header',
@@ -33,21 +32,16 @@ export const mergeInputAndConfig = (params: {
   logger: Logger
 }): ParsedConfig => {
   const { config: originalConfig, input, defaultCommitish, logger } = params
+  const defaulted = applyConfigDefaults(originalConfig)
+  const categories = parseCategories(defaulted, logger)
   const {
-    'exclude-labels': excludeLabels,
-    'include-labels': includeLabels,
-    'include-paths': includePaths,
-    'exclude-paths': excludePaths,
-    'version-resolver': versionResolver,
+    'exclude-labels': _excludeLabels,
+    'include-labels': _includeLabels,
+    'include-paths': _includePaths,
+    'exclude-paths': _excludePaths,
+    'version-resolver': _versionResolver,
     ...config
-  } = applyConfigDefaults(originalConfig)
-  const deprecatedCategoryConfig: DeprecatedCategoryConfig = {
-    'exclude-labels': excludeLabels,
-    'include-labels': includeLabels,
-    'include-paths': includePaths,
-    'exclude-paths': excludePaths,
-    'version-resolver': versionResolver,
-  }
+  } = defaulted
 
   applyOverrides(config, input, logger)
   const commitish = config.commitish || defaultCommitish || ''
@@ -65,7 +59,6 @@ export const mergeInputAndConfig = (params: {
       }
     })
     .filter((replacer) => !!replacer)
-  const categories = parseCategories(config, deprecatedCategoryConfig, logger)
   const groupChanges = parseGroupChanges({
     groupChanges: config['group-changes'],
     logger,

@@ -1,16 +1,14 @@
 import type { FindChangesRequest } from '@release-drafter/core'
 import { mapConcurrent } from '@release-drafter/core/adapter'
 import {
-  clampPullRequestLimit,
-  maxCommitBatchSizeByNodeLimit,
-} from './commit-associations.ts'
-import {
   HydrateComparisonCommitsByIdsDocument,
   HydrateComparisonCommitsDocument,
 } from './types/github.graphql.generated.ts'
 import type { GraphCommit } from './types/github.ts'
 import {
   chunkItems,
+  clampPullRequestLimit,
+  maxCommitBatchSizeByNodeLimit,
   recoverPartialGraphqlData,
   toPullRequestFieldVariables,
 } from './utils/graphql.ts'
@@ -37,7 +35,7 @@ const hydrateComparisonCommitsByNodeIds = async (params: {
   comparisonOids: string[]
   nodeIds: string[]
   concurrency: number
-}): Promise<GraphCommit[]> => {
+}): Promise<Map<string, GraphCommit>> => {
   const { graphql, request, comparisonOids, nodeIds, concurrency } = params
   const needed = new Set(comparisonOids)
   const found = new Map<string, GraphCommit>()
@@ -76,14 +74,14 @@ const hydrateComparisonCommitsByNodeIds = async (params: {
       }
     }
   }
-  return [...found.values()]
+  return found
 }
 
 const hydrateComparisonCommitsByHistory = async (params: {
   graphql: GitHubOctokit['graphql']
   request: FindChangesRequest
   comparisonOids: string[]
-}): Promise<GraphCommit[]> => {
+}): Promise<Map<string, GraphCommit>> => {
   const { graphql, request, comparisonOids } = params
   const needed = new Set(comparisonOids)
   const found = new Map<string, GraphCommit>()
@@ -125,7 +123,7 @@ const hydrateComparisonCommitsByHistory = async (params: {
     cursor = object.history.pageInfo.endCursor ?? null
     if (!cursor) shouldContinue = false
   }
-  return [...found.values()]
+  return found
 }
 
 export const hydrateGitHubComparisonCommits = async (params: {
@@ -133,32 +131,31 @@ export const hydrateGitHubComparisonCommits = async (params: {
   request: FindChangesRequest
   comparisonCommits: ReadonlyArray<{ sha: string; nodeId?: string }>
   concurrency: number
-}): Promise<GraphCommit[]> => {
+}): Promise<Map<string, GraphCommit>> => {
   const { graphql, request, comparisonCommits, concurrency } = params
   const nodeIds = comparisonCommits.flatMap((commit) =>
     commit.nodeId ? [commit.nodeId] : [],
   )
   const comparisonOids = comparisonCommits.map((commit) => commit.sha)
   if (nodeIds.length === comparisonCommits.length) {
-    const commits = await hydrateComparisonCommitsByNodeIds({
+    const commitsByOid = await hydrateComparisonCommitsByNodeIds({
       graphql,
       request,
       comparisonOids,
       nodeIds,
       concurrency,
     })
-    const commitsByOid = new Map(commits.map((commit) => [commit.oid, commit]))
     const missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid))
-    if (missingOids.length === 0) return commits
+    if (missingOids.length === 0) return commitsByOid
     const fallbackCommits = await hydrateComparisonCommitsByHistory({
       graphql,
       request,
       comparisonOids: missingOids,
     })
-    for (const commit of fallbackCommits) {
-      commitsByOid.set(commit.oid, commit)
+    for (const [oid, commit] of fallbackCommits) {
+      commitsByOid.set(oid, commit)
     }
-    return [...commitsByOid.values()]
+    return commitsByOid
   }
   return hydrateComparisonCommitsByHistory({
     graphql,

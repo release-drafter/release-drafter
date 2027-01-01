@@ -6,7 +6,8 @@ import { composeConfigGet } from '../common/config/index.ts'
 import { context } from '../common/context.ts'
 import { checkPullRequest, run, type RunnerDependencies } from './runner.ts'
 
-vi.mock(import('../common/config/index.ts'), () => ({
+vi.mock(import('../common/config/index.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
   composeConfigGet: vi.fn<typeof composeConfigGet>(),
 }))
 

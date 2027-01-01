@@ -5,6 +5,7 @@ import {
   type ForgeAdapter,
   type GetPullRequestRequest,
   type ListReleasesRequest,
+  type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
@@ -39,7 +40,6 @@ import {
 } from './normalize.ts'
 import { uploadRestReleaseAssets } from './release-assets.ts'
 import type {
-  PullRequestEntry,
   RestAdapterOptions,
   RestCommit,
   RestComparison,
@@ -71,11 +71,10 @@ export class GiteaRestAdapter
 
   async findChanges(params: FindChangesRequest): Promise<ChangeSet> {
     const base = repoPath(params.repository)
-    const comparisonResponse = await this.client.requestJson<RestComparison>({
+    const { data: comparison } = await this.client.requestJson<RestComparison>({
       repository: params.repository,
       path: `${base}/compare/${encoded(`${params.comparison.baseRef}...${params.comparison.headRef}`)}`,
     })
-    const comparison = comparisonResponse?.data
     const rawCommits = comparison?.commits
     const totalValue = comparison?.total_commits
     if (
@@ -106,7 +105,6 @@ export class GiteaRestAdapter
       return createEmptyChangeSet({
         includeIssues: params.includeIssues,
         issues,
-        includeEmptyNewCommitContributors: params.includeIssues,
       })
     }
 
@@ -122,48 +120,60 @@ export class GiteaRestAdapter
         return response?.data
       },
     )
-    const entriesByKey = new Map<string, PullRequestEntry>()
-    const entryByCommit = new Map<string, PullRequestEntry>()
-    for (const [index, pullRequest] of associated.entries()) {
+    const repoKey = repositoryKey(params.repository)
+    const pullRequestsByNumber = new Map<number, PullRequest>()
+    const advertisedChangedFiles = new Map<number, number | null | undefined>()
+    for (const [index, rawPullRequest] of associated.entries()) {
       const commit = commits[index]
       if (commit)
-        commit.associationStatus = pullRequest ? 'associated' : 'unassociated'
-      if (!pullRequest) continue
-      if (pullRequest.merged === false || !pullRequest.merged_at) continue
-      const entry = normalizePullRequest(
+        commit.associationStatus = rawPullRequest
+          ? 'associated'
+          : 'unassociated'
+      if (!rawPullRequest) continue
+      if (rawPullRequest.merged === false || !rawPullRequest.merged_at) continue
+      const normalized = normalizePullRequest(
         params.repository,
-        pullRequest,
+        rawPullRequest,
         params.pullRequestFields,
       )
-      if (
-        entry.normalized.baseRepository !== repositoryKey(params.repository)
-      ) {
-        continue
+      if (normalized.baseRepository !== repoKey) continue
+      pullRequestsByNumber.set(normalized.number, normalized)
+      advertisedChangedFiles.set(
+        normalized.number,
+        rawPullRequest.changed_files,
+      )
+      if (commit) {
+        commit.associatedPullRequests = [
+          {
+            number: normalized.number,
+            baseRepository: normalized.baseRepository,
+          },
+        ]
       }
-      entriesByKey.set(entry.key, entry)
-      entryByCommit.set(commits[index]?.oid ?? '', entry)
     }
 
-    const entries = [...entriesByKey.values()]
+    const pullRequests = [...pullRequestsByNumber.values()].sort(
+      comparePullRequestsStably,
+    )
     if (params.includeChangedFiles) {
       await mapConcurrent(
-        entries,
+        pullRequests,
         this.client.limits.concurrency,
-        async (entry) => {
-          const advertised = entry.raw.changed_files
+        async (pullRequest) => {
+          const advertised = advertisedChangedFiles.get(pullRequest.number)
           if (
             Number.isSafeInteger(advertised) &&
             (advertised as number) > this.client.limits.maxChangedFiles
           ) {
             throw new Error(
-              `Pull request #${entry.normalized.number} advertises ${advertised} changed files, above the ${this.client.limits.maxChangedFiles} file limit`,
+              `Pull request #${pullRequest.number} advertises ${advertised} changed files, above the ${this.client.limits.maxChangedFiles} file limit`,
             )
           }
           const files = await this.client.paginate<{
             filename?: string | null
           }>({
             repository: params.repository,
-            path: `${base}/pulls/${encoded(entry.normalized.number)}/files`,
+            path: `${base}/pulls/${encoded(pullRequest.number)}/files`,
             maxItems: this.client.limits.maxChangedFiles,
           })
           const paths = files.flatMap((file) =>
@@ -171,30 +181,16 @@ export class GiteaRestAdapter
           )
           if (Number.isSafeInteger(advertised) && paths.length !== advertised) {
             throw new Error(
-              `Changed-file response for pull request #${entry.normalized.number} was incomplete: expected ${advertised} files but received ${paths.length}`,
+              `Changed-file response for pull request #${pullRequest.number} was incomplete: expected ${advertised} files but received ${paths.length}`,
             )
           }
-          entry.normalized.changedFiles = [...new Set(paths)].sort()
+          pullRequest.changedFiles = [...new Set(paths)].sort()
         },
       )
     }
 
-    for (const commit of commits) {
-      const entry = entryByCommit.get(commit.oid)
-      if (!entry) continue
-      commit.associatedPullRequests = [
-        {
-          number: entry.normalized.number,
-          baseRepository: entry.normalized.baseRepository,
-        },
-      ]
-    }
-
-    const pullRequests = entries
-      .map((entry) => entry.normalized)
-      .sort(comparePullRequestsStably)
     const newContributorLogins = params.includeNewContributors
-      ? await findRestNewContributors(this.client, params, entries)
+      ? await findRestNewContributors(this.client, params, pullRequests)
       : new Set<string>()
     const newCommitContributors =
       params.includeCommits && params.includeNewContributors
@@ -225,16 +221,15 @@ export class GiteaRestAdapter
     repository,
     number,
   }: GetPullRequestRequest): Promise<PullRequestValidationData> {
-    const response = await this.client.requestJson<RestPullRequest>({
-      repository,
-      path: `${repoPath(repository)}/pulls/${encoded(number)}`,
-    })
-    const pullRequest = response?.data
+    const { data: pullRequest } =
+      await this.client.requestJson<RestPullRequest>({
+        repository,
+        path: `${repoPath(repository)}/pulls/${encoded(number)}`,
+      })
     return validatePullRequestMetadata({
       label: `Pull request #${number}`,
       number,
-      returnedNumber: pullRequest?.number,
-      verifyNumber: true,
+      verifyNumber: { actual: pullRequest?.number },
       title: pullRequest?.title,
       baseRefName: pullRequest?.base?.ref,
       baseFieldLabel: 'base branch',
@@ -247,7 +242,7 @@ export class GiteaRestAdapter
       repository,
       path: repoPath(repository),
     })
-    const branch = response?.data.default_branch?.trim()
+    const branch = response.data?.default_branch?.trim()
     if (!branch) throw new Error('Forge returned a blank default branch')
     return branch
   }
@@ -267,7 +262,7 @@ export class GiteaRestAdapter
       path: `${repoPath(repository)}/contents/${encodedPath}`,
       query: ref ? { ref } : undefined,
     })
-    if (response?.data.encoding !== 'base64' || !response.data.content) {
+    if (response.data?.encoding !== 'base64' || !response.data.content) {
       throw new Error('Forge repository config response was not base64 content')
     }
     return decodeBase64Content(response.data.content)
@@ -297,8 +292,8 @@ export class GiteaRestAdapter
         })
         const sha =
           pullMatch[2] === 'head'
-            ? response?.data.head?.sha
-            : response?.data.merge_commit_sha
+            ? response.data?.head?.sha
+            : response.data?.merge_commit_sha
         if (!sha)
           throw new Error('Pull request response omitted the requested SHA')
         return sha
@@ -316,7 +311,7 @@ export class GiteaRestAdapter
         repository,
         path: `${repoPath(repository)}/git/commits/${encoded(stripTagRefPrefix(commitish))}`,
       })
-      if (!response?.data.sha)
+      if (!response.data?.sha)
         throw new Error(`${commitish} did not resolve to a commit`)
       return response.data.sha
     } catch {
@@ -344,7 +339,7 @@ export class GiteaRestAdapter
         target_commitish: payload.targetCommitish,
       },
     })
-    return normalizeRelease(response?.data ?? {})
+    return normalizeRelease(response.data ?? {})
   }
 
   async updateRelease({
@@ -365,7 +360,7 @@ export class GiteaRestAdapter
         target_commitish: payload.targetCommitish,
       },
     })
-    return normalizeRelease(response?.data ?? {})
+    return normalizeRelease(response.data ?? {})
   }
 
   async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {

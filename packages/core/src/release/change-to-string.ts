@@ -14,7 +14,7 @@ import type {
 } from '../types.ts'
 import {
   formatBotLogin,
-  generateAuthorsSentence,
+  formatChangeAuthors,
 } from './generate-contributors-sentence.ts'
 import type { ChangeGroup } from './group-changes.ts'
 import { applyReplacers, renderTemplate } from './render-template/index.ts'
@@ -221,10 +221,9 @@ export const changeToString = (params: {
         const { pullRequest } = change
         const groupPullRequests = change.group?.pullRequests ?? [pullRequest]
         const authors = prNeedsAuthors
-          ? generateAuthorsSentence({
+          ? formatChangeAuthors({
               ...sharedAuthorsOptions,
               commits: getPullRequestCommits?.(groupPullRequests) ?? [],
-              commitsPreFiltered: true,
               pullRequests: groupPullRequests,
               excludeMergeCommits:
                 config['change-authors-exclude-merge-commits'],
@@ -271,12 +270,11 @@ export const changeToString = (params: {
         const primaryPullRequest = pullRequests.at(-1)
         const hasClosingPullRequests = pullRequests.length > 0
         const authors = issueNeedsAuthors
-          ? generateAuthorsSentence({
+          ? formatChangeAuthors({
               ...sharedAuthorsOptions,
               commits: hasClosingPullRequests
                 ? (getPullRequestCommits?.(pullRequests) ?? [])
                 : [],
-              commitsPreFiltered: true,
               pullRequests,
               issues: hasClosingPullRequests ? [] : [issue],
               excludeMergeCommits:
@@ -324,10 +322,9 @@ export const changeToString = (params: {
       }
       const { commit } = change
       const authors = commitNeedsAuthors
-        ? generateAuthorsSentence({
+        ? formatChangeAuthors({
             ...sharedAuthorsOptions,
             commits: [],
-            commitsPreFiltered: true,
             pullRequests: [],
             directCommits: [commit],
           })

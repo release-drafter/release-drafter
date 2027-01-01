@@ -48,15 +48,22 @@ export async function run(): Promise<void> {
     const explicitPrNumber = input['pr-number']
     const eventPullRequest =
       explicitPrNumber === undefined
-        ? parseAutolabelerPullRequestEvent(context.eventName, context.payload)
+        ? parseAutolabelerPullRequestEvent(
+            context.eventName ?? '',
+            context.payload,
+          )
         : undefined
 
     const { octokit, graphql } = createActionGitHubClient(input.token)
-    const configOptions =
+    const ref =
       explicitPrNumber !== undefined && context.ref?.startsWith('refs/pull/')
-        ? { ref: undefined }
-        : undefined
-    const config = await getConfig(input['config-name'], octokit, configOptions)
+        ? undefined
+        : context.ref
+    const config = await getConfig(
+      input['config-name'],
+      { repo: context.repo, ref },
+      octokit,
+    )
     const pullRequest =
       eventPullRequest ??
       (await fetchPullRequestByNumber(octokit, explicitPrNumber!))

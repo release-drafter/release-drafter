@@ -1,13 +1,11 @@
 import * as core from '@actions/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from './config-error.ts'
-import {
-  getReleaseDrafterConfig,
-  logFetchedConfigs,
-} from './get-release-drafter-config.ts'
-import { composeConfigGet } from './index.ts'
+import { getReleaseDrafterConfig } from './get-release-drafter-config.ts'
+import { composeConfigGet, logFetchedConfigs } from './index.ts'
 
-vi.mock(import('./index.ts'), () => ({
+vi.mock(import('./index.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
   composeConfigGet: vi.fn<typeof composeConfigGet>(),
 }))
 

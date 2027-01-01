@@ -1,5 +1,4 @@
 import type { FindChangesRequest, Logger } from '@release-drafter/core'
-import { pullRequestKey } from './pull-request-stacks.ts'
 import {
   FindRecentMergedPullRequestsDocument,
   PollCommitAssociationsDocument,
@@ -7,7 +6,9 @@ import {
 import type { GraphCommit, GraphPullRequest } from './types/github.ts'
 import {
   chunkItems,
-  GRAPHQL_NODE_LIMIT_BUDGET,
+  clampPullRequestLimit,
+  maxCommitBatchSizeByNodeLimit,
+  pullRequestKey,
   toPullRequestFieldVariables,
 } from './utils/graphql.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
@@ -26,15 +27,6 @@ const ASSOCIATION_POLL_ATTEMPTS = Math.ceil(
   (ASSOCIATION_POLL_TIMEOUT_MS - ASSOCIATION_INITIAL_QUIET_PERIOD_MS) /
     ASSOCIATION_POLL_INTERVAL_MS,
 )
-
-export const clampPullRequestLimit = (pullRequestLimit: number) =>
-  Math.min(Math.max(1, pullRequestLimit), 100)
-
-export const maxCommitBatchSizeByNodeLimit = (pullRequestLimit: number) =>
-  Math.max(
-    1,
-    Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101)),
-  )
 
 export const hasPullRequestAssociation = (commit: GraphCommit) =>
   (commit.associatedPullRequests?.totalCount ?? 0) > 0 ||
@@ -183,12 +175,16 @@ const refreshCommitAssociations = async (params: {
   graphql: GitHubOctokit['graphql']
   request: FindChangesRequest
   commits: GraphCommit[]
-  commitsById: ReadonlyMap<string, GraphCommit>
   signal?: AbortSignal
 }): Promise<AssociationRefreshResult> => {
-  const { graphql, request, commits, commitsById, signal } = params
+  const { graphql, request, commits, signal } = params
   let newlyAssociatedCount = 0
-  const nodeIds = commits.flatMap((commit) => (commit.id ? [commit.id] : []))
+  const commitsById = new Map(
+    commits.flatMap((commit) =>
+      commit.id ? ([[commit.id, commit]] as const) : [],
+    ),
+  )
+  const nodeIds = [...commitsById.keys()]
   const returnedNodeIds = new Set<string>()
   const pullRequestLimit = clampPullRequestLimit(request.pullRequestLimit)
   const batchSize = Math.min(
@@ -231,10 +227,9 @@ export const performFinalAssociationRefresh = async (params: {
   logger: Logger
   request: FindChangesRequest
   commits: GraphCommit[]
-  commitsById: ReadonlyMap<string, GraphCommit>
   reason: string
 }) => {
-  const { graphql, logger, request, commits, commitsById, reason } = params
+  const { graphql, logger, request, commits, reason } = params
   const commitsWithNodeIds = commits.filter((commit) => commit.id).length
   if (commitsWithNodeIds !== commits.length) {
     const missingNodeIdCount = commits.length - commitsWithNodeIds
@@ -255,7 +250,6 @@ export const performFinalAssociationRefresh = async (params: {
       graphql,
       request,
       commits,
-      commitsById,
       signal: finalRefreshSignal,
     })
   } catch (error) {
@@ -293,11 +287,6 @@ export const waitForCommitAssociations = async (params: {
 }): Promise<boolean> => {
   const { graphql, logger, request, commits, contradictoryAssociations } =
     params
-  const commitsById = new Map(
-    commits.flatMap((commit) =>
-      commit.id ? ([[commit.id, commit]] as const) : [],
-    ),
-  )
   const missingNodeIdCount = commits.filter(
     (commit) => !hasPullRequestAssociation(commit) && !commit.id,
   ).length
@@ -333,7 +322,6 @@ export const waitForCommitAssociations = async (params: {
         graphql,
         request,
         commits: unresolvedContradictions.map(({ commit }) => commit),
-        commitsById,
         signal: AbortSignal.timeout(remainingMilliseconds),
       })
     } catch (error) {
@@ -359,7 +347,7 @@ export const waitForCommitAssociations = async (params: {
     )
 
     if (contradictoryAssociations.every(hasExpectedPullRequestAssociation)) {
-      const unresolvedSiblingCandidates = [...commitsById.values()].filter(
+      const unresolvedSiblingCandidates = commits.filter(
         (commit) => !hasPullRequestAssociation(commit),
       )
       logger.info(
@@ -371,7 +359,6 @@ export const waitForCommitAssociations = async (params: {
           logger,
           request,
           commits: unresolvedSiblingCandidates,
-          commitsById,
           reason:
             'The contradictory merge commit association is now available.',
         })

@@ -35,20 +35,10 @@ const getIncludedChanges = (
   changes: Change[],
   categories: ParsedConfig['categories'],
   evaluations?: ReadonlyMap<Change, CategoryEvaluation>,
-) => {
-  if (!evaluations) return filterChangesByPreCategories(changes, categories)
-  const unevaluated = changes.filter((change) => !evaluations.has(change))
-  if (unevaluated.length === 0) {
-    return changes.filter((change) => evaluations.get(change)?.included)
-  }
-  const includedUnevaluated = new Set(
-    filterChangesByPreCategories(unevaluated, categories),
-  )
-  return changes.filter(
-    (change) =>
-      evaluations.get(change)?.included ?? includedUnevaluated.has(change),
-  )
-}
+) =>
+  evaluations
+    ? changes.filter((change) => evaluations.get(change)?.included)
+    : filterChangesByPreCategories(changes, categories)
 export const formatBotLogin = (login: string, isBot = false) =>
   isBot && !login.endsWith(botSuffix) ? `${login}${botSuffix}` : login
 
@@ -89,8 +79,24 @@ export const generateContributorsSentence = (params: {
       ),
     ).values(),
   ]
-  return generateAuthorsSentence({
-    commits,
+  const includedPullRequestKeys = new Set(
+    includedPullRequests.map(pullRequestKey),
+  )
+  const includedMergeCommitOids = new Set(
+    includedPullRequests.flatMap((pullRequest) =>
+      pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [],
+    ),
+  )
+  const contributors = collectAndSortAuthors({
+    commits: commits.filter(
+      (commit) =>
+        includedMergeCommitOids.has(commit.oid) ||
+        commit.associatedPullRequests?.some(
+          (pullRequest) =>
+            pullRequest &&
+            includedPullRequestKeys.has(pullRequestKey(pullRequest)),
+        ),
+    ),
     pullRequests: includedPullRequests,
     directCommits: includedChanges.flatMap((change) =>
       change.type === 'commit' ? [change.commit] : [],
@@ -100,15 +106,20 @@ export const generateContributorsSentence = (params: {
         ? [change.issue]
         : [],
     ),
-    serverUrl,
     excludeContributors: config['exclude-contributors'],
-    noAuthorsTemplate: config['no-contributors-template'],
   })
+  if (contributors.length === 0) return config['no-contributors-template']
+  const mentions = contributors.map((contributor) =>
+    renderAuthorMention(contributor, serverUrl),
+  )
+  if (mentions.length > 1) {
+    return `${mentions.slice(0, -1).join(', ')} and ${mentions.at(-1)}`
+  }
+  return mentions[0]
 }
 
 const collectAndSortAuthors = (params: {
   commits: Commit[]
-  commitsPreFiltered?: boolean
   pullRequests: PullRequest[]
   directCommits?: Commit[]
   issues?: Issue[]
@@ -117,16 +128,6 @@ const collectAndSortAuthors = (params: {
   excludeMergeCommits?: boolean
 }): Contributor[] => {
   const { commits, pullRequests, directCommits = [], issues = [] } = params
-  const includedPullRequestKeys = params.commitsPreFiltered
-    ? undefined
-    : new Set(pullRequests.map(pullRequestKey))
-  const includedMergeCommitOids = params.commitsPreFiltered
-    ? undefined
-    : new Set(
-        pullRequests.flatMap((pullRequest) =>
-          pullRequest.mergeCommitOid ? [pullRequest.mergeCommitOid] : [],
-        ),
-      )
   const contributors = new Map<string, Contributor>()
   const pullRequestAuthorLogins = new Set<string>()
 
@@ -157,19 +158,7 @@ const collectAndSortAuthors = (params: {
     }
   }
 
-  // Add from commits belonging to included pull requests
   for (const commit of commits) {
-    if (
-      !params.commitsPreFiltered &&
-      !includedMergeCommitOids!.has(commit.oid) &&
-      !commit.associatedPullRequests?.some(
-        (pullRequest) =>
-          pullRequest &&
-          includedPullRequestKeys!.has(pullRequestKey(pullRequest)),
-      )
-    ) {
-      continue
-    }
     if (params.excludeMergeCommits && (commit.parentCount ?? 0) > 1) {
       continue
     }
@@ -238,72 +227,38 @@ const collectAndSortAuthors = (params: {
     })
 }
 
-const formatAuthorsSentence = (params: {
-  contributors: readonly Contributor[]
-  serverUrl: string
-  noAuthorsTemplate?: string
-  authorTemplate?: string
-  authorsSeparator?: string
-  authorsFinalSeparator?: string
-}): string => {
-  const { contributors } = params
-  if (contributors.length === 0) {
-    return params.noAuthorsTemplate ?? ''
-  }
-
-  if (params.authorTemplate !== undefined) {
-    const authorTemplate = params.authorTemplate
-    const authors = contributors.map((contributor) => {
-      const author =
-        'name' in contributor ? contributor.name : contributor.login
-      return renderTemplate({
-        template: authorTemplate,
-        object: {
-          $AUTHOR: author,
-          $AUTHOR_MENTION: renderAuthorMention(contributor, params.serverUrl),
-          $AUTHOR_URL: contributor.url ?? '',
-        },
-      })
-    })
-    const separator = params.authorsSeparator ?? ', '
-    if (params.authorsFinalSeparator !== undefined && authors.length > 1) {
-      return `${authors.slice(0, -1).join(separator)}${params.authorsFinalSeparator}${authors.at(-1)}`
-    }
-    return authors.join(separator)
-  }
-
-  const mentions = contributors.map((contributor) =>
-    renderAuthorMention(contributor, params.serverUrl),
-  )
-  if (mentions.length > 1) {
-    return `${mentions.slice(0, -1).join(', ')} and ${mentions.slice(-1).join('')}`
-  }
-  return mentions[0]
-}
-
-export const generateAuthorsSentence = (params: {
+export const formatChangeAuthors = (params: {
   commits: Commit[]
-  commitsPreFiltered?: boolean
   pullRequests: PullRequest[]
   directCommits?: Commit[]
   issues?: Issue[]
   serverUrl: string
-  excludeContributors?: string[]
   excludeBots?: boolean
   excludeMergeCommits?: boolean
-  noAuthorsTemplate?: string
-  authorTemplate?: string
+  noAuthorsTemplate: string
+  authorTemplate: string
   authorsSeparator?: string
   authorsFinalSeparator?: string
-}) =>
-  formatAuthorsSentence({
-    contributors: collectAndSortAuthors(params),
-    serverUrl: params.serverUrl,
-    noAuthorsTemplate: params.noAuthorsTemplate,
-    authorTemplate: params.authorTemplate,
-    authorsSeparator: params.authorsSeparator,
-    authorsFinalSeparator: params.authorsFinalSeparator,
+}): string => {
+  const contributors = collectAndSortAuthors(params)
+  if (contributors.length === 0) return params.noAuthorsTemplate
+  const authors = contributors.map((contributor) => {
+    const author = 'name' in contributor ? contributor.name : contributor.login
+    return renderTemplate({
+      template: params.authorTemplate,
+      object: {
+        $AUTHOR: author,
+        $AUTHOR_MENTION: renderAuthorMention(contributor, params.serverUrl),
+        $AUTHOR_URL: contributor.url ?? '',
+      },
+    })
   })
+  const separator = params.authorsSeparator ?? ', '
+  if (params.authorsFinalSeparator !== undefined && authors.length > 1) {
+    return `${authors.slice(0, -1).join(separator)}${params.authorsFinalSeparator}${authors.at(-1)}`
+  }
+  return authors.join(separator)
+}
 
 export const generateNewContributorsList = (params: {
   changes: Change[]

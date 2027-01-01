@@ -120,9 +120,8 @@ export const loadGitHubChangedFiles = (params: {
   repository: Repository
   pullRequests: readonly GraphPullRequest[]
   concurrency: number
-}): Promise<Map<string, string[]>> =>
+}): Promise<Map<number, string[]>> =>
   loadPullRequestConnection({
-    repository: params.repository,
     pullRequests: params.pullRequests,
     batchSize: CHANGED_FILES_BATCH_SIZE,
     concurrency: params.concurrency,

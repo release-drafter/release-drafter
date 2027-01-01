@@ -13,16 +13,27 @@ import {
   UsageError,
 } from './resolve-forge.ts'
 
-type ParsedOptions = {
+type CommonCommandOptions = {
   repository: Repository
-  pullRequestNumber?: number
   forge: ForgeName
+  config: string
+  json: boolean
+  serverUrl: string
+  apiUrl?: string
+  graphqlUrl?: string
+  token?: string
+}
+
+type CheckPrOptions = CommonCommandOptions & {
+  pullRequestNumber: number
+}
+
+type RunOptions = CommonCommandOptions & {
   from?: string
   name?: string
   tag?: string
   releaseVersion?: string
   to?: string
-  config: string
   dryRun: boolean
   publish: boolean
   prerelease?: boolean
@@ -30,11 +41,6 @@ type ParsedOptions = {
   discussionCategoryName?: string
   files: string[]
   ifNoFilesFound: IfNoFilesFound
-  json: boolean
-  serverUrl: string
-  apiUrl?: string
-  graphqlUrl?: string
-  token?: string
 }
 
 export const USAGE = `Usage: release-drafter <repository> [options]
@@ -265,18 +271,30 @@ export const parseCommandLine = (argv: readonly string[]) => {
     forge,
   )
 
-  const options: ParsedOptions = {
+  const common: CommonCommandOptions = {
     repository,
     forge,
-    ...(checkPr
-      ? { pullRequestNumber: parsePullRequestNumber(parsed.positionals[2]) }
-      : {}),
+    config: values.config,
+    json: values.json,
+    serverUrl,
+    apiUrl,
+    graphqlUrl,
+    token: values.token,
+  }
+  if (checkPr) {
+    const options: CheckPrOptions = {
+      ...common,
+      pullRequestNumber: parsePullRequestNumber(parsed.positionals[2]),
+    }
+    return { kind: 'check-pr' as const, options }
+  }
+  const options: RunOptions = {
+    ...common,
     from: values.from,
     name: values.name,
     tag: values.tag,
     releaseVersion: values['release-version'],
     to: values.to,
-    config: values.config,
     dryRun: values['dry-run'],
     publish: parseOptionalBoolean(values.publish, '--publish') ?? false,
     prerelease: parseOptionalBoolean(values.prerelease, '--prerelease'),
@@ -286,11 +304,6 @@ export const parseCommandLine = (argv: readonly string[]) => {
     discussionCategoryName: values['discussion-category-name'],
     files: parseFilePatterns(values.files),
     ifNoFilesFound: parseIfNoFilesFound(values['if-no-files-found']),
-    json: values.json,
-    serverUrl,
-    apiUrl,
-    graphqlUrl,
-    token: values.token,
   }
-  return { kind: checkPr ? ('check-pr' as const) : ('run' as const), options }
+  return { kind: 'run' as const, options }
 }

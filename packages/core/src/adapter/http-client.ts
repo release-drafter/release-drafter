@@ -53,8 +53,7 @@ export const resolveAdapterLimits = <T extends { [K in keyof T]: number }>(
 export type HttpResult = {
   notFound?: true
   text: string
-  headers: Headers
-  headersRecord: Record<string, string>
+  headers: Record<string, string>
   status: number
 }
 
@@ -106,33 +105,31 @@ export const executeHttpRequest = async (params: {
       ...(body === undefined ? {} : { body }),
     })
     const text = await response.text()
-    const headersRecord = Object.fromEntries(response.headers.entries())
+    const responseHeaders = Object.fromEntries(response.headers.entries())
     if (response.status === 404 && notFound === 'return-undefined') {
       return {
         notFound: true,
         text,
-        headers: response.headers,
-        headersRecord,
+        headers: responseHeaders,
         status: response.status,
       }
     }
     if (!response.ok) {
       const safeBody = redactToken(text, token).slice(0, 500)
       const metadata = redactToken(
-        formatErrorMetadata?.(headersRecord) ?? '',
+        formatErrorMetadata?.(responseHeaders) ?? '',
         token,
       )
       const detail = [safeBody, metadata].filter(Boolean).join(' | ')
       throw new ForgeHttpError(
         `${label} ${method} request failed with ${response.status}${detail ? `: ${detail}` : ''}`,
         response.status,
-        headersRecord,
+        responseHeaders,
       )
     }
     return {
       text,
-      headers: response.headers,
-      headersRecord,
+      headers: responseHeaders,
       status: response.status,
     }
   } catch (error) {

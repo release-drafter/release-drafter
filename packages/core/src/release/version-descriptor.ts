@@ -49,7 +49,7 @@ const toParsedVersion = (version: SemVer | null): ParsedVersion => {
 }
 
 export const parseVersion = (
-  from: SemVer | Pick<Release, 'tagName' | 'name'> | string | undefined,
+  from: Pick<Release, 'tagName' | 'name'> | string | undefined,
   options: {
     logger: Logger
     tagPrefix?: Config['tag-prefix']
@@ -66,14 +66,7 @@ export const parseVersion = (
   const version =
     typeof from === 'string'
       ? toSemver(stripTag(from))
-      : typeof (from as Pick<Release, 'tagName' | 'name'>).tagName ===
-            'string' ||
-          typeof (from as Pick<Release, 'tagName' | 'name'>).name === 'string'
-        ? toSemver(
-            stripTag((from as Pick<Release, 'tagName' | 'name'>).tagName),
-          ) ||
-          toSemver(stripTag((from as Pick<Release, 'tagName' | 'name'>).name))
-        : toSemver(from as SemVer)
+      : toSemver(stripTag(from.tagName)) || toSemver(stripTag(from.name))
   if (!version) {
     options.logger.warning(
       `Failed to parse version from input ${typeof from === 'string' ? from : JSON.stringify(from)}. Defaulting coerced version to null.`,

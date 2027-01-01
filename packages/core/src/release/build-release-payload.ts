@@ -1,6 +1,6 @@
 import { evaluateChanges } from '../category-matching.ts'
 import { pullRequestsForChange } from '../change.ts'
-import type { ForgeAdapter, Logger, Repository } from '../ports.ts'
+import type { Logger, Repository } from '../ports.ts'
 import type {
   Commit,
   CommitAuthor,
@@ -28,19 +28,16 @@ const renderVersionedTemplate = (
   input: string | undefined,
   fallbackTemplate: string | undefined,
   versionInfo: ReturnType<typeof getVersionInfo>,
-): string => {
-  if (!versionInfo) return input ?? ''
-  return renderTemplate({
+): string =>
+  renderTemplate({
     template: input ?? (fallbackTemplate || ''),
     object: versionInfo,
   })
-}
 
 export type BuildReleasePayloadParams = {
-  adapter: Pick<ForgeAdapter, 'resolveCommitish'>
   commits: Commit[]
   config: ParsedConfig
-  existingBody?: string | null
+  existingBody?: string | null | ((tag: string) => string | null | undefined)
   input: ReleaseInput
   issues?: Issue[]
   lastRelease?: Release
@@ -49,22 +46,19 @@ export type BuildReleasePayloadParams = {
   newCommitContributors?: readonly CommitAuthor[]
   pullRequests: PullRequest[]
   repository: Repository
+  suppressDraftDiscussionCategoryNotice?: boolean
+  targetCommitish?: string
 }
 
-export const buildReleasePayloadWithMetadata = async (
-  params: BuildReleasePayloadParams & {
-    resolveExistingBody?: (tag: string) => string | null | undefined
-    suppressDraftDiscussionCategoryNotice?: boolean
-    targetCommitish?: string
-  },
-): Promise<{
+export const buildReleasePayload = (
+  params: BuildReleasePayloadParams,
+): {
   releasePayload: ReleasePayload
   labels: string[]
   pullRequests: number[]
   issues: number[]
-}> => {
+} => {
   const {
-    adapter,
     commits,
     config,
     input,
@@ -164,9 +158,9 @@ export const buildReleasePayloadWithMetadata = async (
 
   if (config['preserve-manual-content']) {
     const existingBody =
-      params.existingBody !== undefined
-        ? params.existingBody
-        : params.resolveExistingBody?.(tag)
+      typeof params.existingBody === 'function'
+        ? params.existingBody(tag)
+        : params.existingBody
     body = mergeManualContent({
       generatedBody: body,
       existingBody,
@@ -199,21 +193,16 @@ export const buildReleasePayloadWithMetadata = async (
     name,
     tag,
     body,
-    targetCommitish:
-      params.targetCommitish ??
-      (await adapter.resolveCommitish({
-        repository,
-        commitish: config.commitish,
-      })),
+    targetCommitish: params.targetCommitish ?? config.commitish,
     prerelease: config.prerelease,
     makeLatest: config.latest,
     draft,
     ...(discussionCategoryName ? { discussionCategoryName } : {}),
-    resolvedVersion: versionInfo?.$RESOLVED_VERSION,
-    majorVersion: versionInfo?.$RESOLVED_VERSION_MAJOR,
-    minorVersion: versionInfo?.$RESOLVED_VERSION_MINOR,
-    patchVersion: versionInfo?.$RESOLVED_VERSION_PATCH,
-    prereleaseVersion: versionInfo?.$RESOLVED_VERSION_PRERELEASE,
+    resolvedVersion: versionInfo.$RESOLVED_VERSION,
+    majorVersion: versionInfo.$RESOLVED_VERSION_MAJOR,
+    minorVersion: versionInfo.$RESOLVED_VERSION_MINOR,
+    patchVersion: versionInfo.$RESOLVED_VERSION_PATCH,
+    prereleaseVersion: versionInfo.$RESOLVED_VERSION_PRERELEASE,
   }
 
   logger.info('Release payload built successfully')
@@ -281,8 +270,3 @@ export const buildReleasePayloadWithMetadata = async (
     issues: includedIssues,
   }
 }
-
-export const buildReleasePayload = async (
-  params: BuildReleasePayloadParams,
-): Promise<ReleasePayload> =>
-  (await buildReleasePayloadWithMetadata(params)).releasePayload

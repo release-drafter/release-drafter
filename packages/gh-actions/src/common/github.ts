@@ -29,18 +29,14 @@ export const getRepository = (): Repository => ({
 
 export const getGitHubAdapterOptions = (
   token: string,
-  octokit?: GitHubOctokit,
-  graphql?: GitHubOctokit['graphql'],
 ): GitHubAdapterOptions => {
-  if (!octokit) configureEnvProxy(process.env)
+  configureEnvProxy(process.env)
   return {
     token,
     serverUrl: process.env.GITHUB_SERVER_URL,
     apiUrl: process.env.GITHUB_API_URL,
     graphqlUrl: process.env.GITHUB_GRAPHQL_URL,
     logger: actionLogger,
-    octokit,
-    ...(graphql ? { graphql } : {}),
   }
 }
 

@@ -9,7 +9,7 @@ import type {
   DraftFunction,
   WritableStream,
 } from './index.ts'
-import { runCli } from './index.ts'
+import { createForgeAdapter, runCli } from './index.ts'
 
 const CONFIG = 'template: "$CHANGES"\n'
 
@@ -81,7 +81,7 @@ const invoke = async (
     cwd: '/workspace',
     readLocalFile: localConfigReader(),
     adapterFactory: (params) => {
-      adapterFactory(params.options)
+      adapterFactory(params)
       return adapter
     },
     draft,
@@ -259,8 +259,8 @@ describe('CLI runtime security', () => {
         expected: {
           token: 'github-hosted-primary',
           serverUrl: 'https://octocorp.ghe.com',
-          apiUrl: 'https://api.octocorp.ghe.com',
-          graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
+          apiUrl: undefined,
+          graphqlUrl: undefined,
         },
       },
       {
@@ -429,6 +429,17 @@ describe('CLI runtime security', () => {
         expect.objectContaining(expected),
       )
     }
+
+    const gheAdapter = createForgeAdapter({
+      forge: 'github',
+      token: 'github-hosted-primary',
+      serverUrl: 'https://octocorp.ghe.com',
+    })
+    expect(gheAdapter).toMatchObject({
+      serverUrl: 'https://octocorp.ghe.com',
+      apiUrl: 'https://api.octocorp.ghe.com',
+      graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
+    })
   })
 
   it('isolates credentials across hosts, rejects mismatched or ambiguous origins, and never leaks secrets', async () => {

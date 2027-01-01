@@ -1,7 +1,7 @@
 import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import { stripTagRefPrefix } from './refs.ts'
-import { buildReleasePayloadWithMetadata } from './release/build-release-payload.ts'
+import { buildReleasePayload } from './release/build-release-payload.ts'
 import { hasTemplateVariable } from './release/render-template/render-template.ts'
 import { selectPreviousReleases } from './release/select-previous-releases.ts'
 import type {
@@ -207,8 +207,6 @@ const resolveEffectiveReleaseSettings = (params: {
     input,
     draftInput: publishAfterUpload ? { ...input, publish: false } : input,
     effectiveConfig,
-    includeIssues,
-    useLinkedIssues,
     publishAfterUpload,
   }
 }
@@ -217,18 +215,11 @@ const buildFindChangesRequest = (params: {
   repository: Repository
   baseRef: string
   config: ParsedConfig
-  includeIssues: boolean
-  useLinkedIssues: boolean
   window?: { since?: string; until?: string }
 }): FindChangesRequest => {
-  const {
-    repository,
-    baseRef,
-    config,
-    includeIssues,
-    useLinkedIssues,
-    window,
-  } = params
+  const { repository, baseRef, config, window } = params
+  const includeIssues = Boolean(config['include-issues'])
+  const useLinkedIssues = Boolean(config['use-linked-issues'])
   const pullRequestTemplate = config['pr-template'] ?? config['change-template']
   const issueTemplate = config['issue-template'] ?? config['change-template']
   return {
@@ -302,10 +293,7 @@ const buildFindChangesRequest = (params: {
 const fetchReleaseContext = async (params: {
   adapter: ForgeAdapter
   config: ParsedConfig
-  effectiveConfig: ParsedConfig
   input: ReleaseInput
-  includeIssues: boolean
-  useLinkedIssues: boolean
   logger: Logger
   repository: Repository
 }): Promise<{
@@ -313,18 +301,10 @@ const fetchReleaseContext = async (params: {
   draftRelease: Release | undefined
   lastRelease: Release | undefined
   changeSet: ChangeSet
-  targetCommitish: string | undefined
+  targetCommitish: string
 }> => {
-  const {
-    adapter,
-    config,
-    effectiveConfig,
-    input,
-    includeIssues,
-    useLinkedIssues,
-    logger,
-    repository,
-  } = params
+  const { adapter, config, input, logger, repository } = params
+  const includeIssues = Boolean(config['include-issues'])
   const findChangesForBase = (
     baseRef: string,
     window?: { since?: string; until?: string },
@@ -333,9 +313,7 @@ const fetchReleaseContext = async (params: {
       buildFindChangesRequest({
         repository,
         baseRef,
-        config: effectiveConfig,
-        includeIssues,
-        useLinkedIssues,
+        config,
         window,
       }),
     )
@@ -364,6 +342,10 @@ const fetchReleaseContext = async (params: {
     input.from || (lastRelease ? `refs/tags/${lastRelease.tagName}` : undefined)
   if (!comparisonBase) {
     logger.warning('A previous (published) release is required to find changes')
+    const targetCommitish = await adapter.resolveCommitish({
+      repository,
+      commitish: config.commitish,
+    })
     return {
       releases,
       draftRelease,
@@ -375,7 +357,7 @@ const fetchReleaseContext = async (params: {
         newCommitContributors: [],
         pullRequests: [],
       },
-      targetCommitish: undefined,
+      targetCommitish,
     }
   }
 
@@ -407,11 +389,10 @@ const fetchReleaseContext = async (params: {
 const logDiscoveredChanges = (params: {
   changeSet: ChangeSet
   config: ParsedConfig
-  includeIssues: boolean
   logger: Logger
   repository: Repository
 }) => {
-  const { changeSet, config, includeIssues, logger, repository } = params
+  const { changeSet, config, logger, repository } = params
   const { commits, issues = [], pullRequests } = changeSet
   if (pullRequests.length > 0) {
     logger.info(
@@ -428,7 +409,7 @@ const logDiscoveredChanges = (params: {
       )
     }
   }
-  if (includeIssues && issues.length > 0) {
+  if (config['include-issues'] && issues.length > 0) {
     logger.info(
       `Found ${issues.length} closed issue${issues.length === 1 ? '' : 's'} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(', ')}`,
     )
@@ -443,7 +424,6 @@ const uploadAndFinalizeRelease = async (params: {
   plan: ReleasePlan
   publishAfterUpload: boolean
   release: Release | undefined
-  releasePayload: ReleasePayload
   repository: Repository
 }): Promise<{
   finalPlan: ReleasePlan
@@ -457,12 +437,11 @@ const uploadAndFinalizeRelease = async (params: {
     logger,
     plan,
     publishAfterUpload,
-    releasePayload,
     repository,
   } = params
   let { release } = params
   let finalPlan: ReleasePlan = plan
-  let finalReleasePayload = releasePayload
+  let finalReleasePayload = plan.releasePayload
 
   if (!assets || assets.size === 0) {
     return { finalPlan, finalReleasePayload, release }
@@ -488,7 +467,7 @@ const uploadAndFinalizeRelease = async (params: {
       logger.info(`  discussion_category_name:    ${discussionCategoryName}`)
     }
     finalReleasePayload = {
-      ...releasePayload,
+      ...plan.releasePayload,
       draft: false,
       ...(discussionCategoryName ? { discussionCategoryName } : {}),
     }
@@ -515,35 +494,25 @@ export const draftRelease = async (params: {
 }): Promise<DraftReleaseResult> => {
   const { adapter, assets, config, logger, repository } = params
   const hasAssets = Boolean(assets && assets.size > 0)
-  const {
-    input,
-    draftInput,
-    effectiveConfig,
-    includeIssues,
-    useLinkedIssues,
-    publishAfterUpload,
-  } = resolveEffectiveReleaseSettings({
-    adapter,
-    config,
-    input: params.input,
-    hasAssets,
-    logger,
-  })
+  const { input, draftInput, effectiveConfig, publishAfterUpload } =
+    resolveEffectiveReleaseSettings({
+      adapter,
+      config,
+      input: params.input,
+      hasAssets,
+      logger,
+    })
   const { releases, draftRelease, lastRelease, changeSet, targetCommitish } =
     await fetchReleaseContext({
       adapter,
-      config,
-      effectiveConfig,
+      config: effectiveConfig,
       input,
-      includeIssues,
-      useLinkedIssues,
       logger,
       repository,
     })
   logDiscoveredChanges({
     changeSet,
-    config,
-    includeIssues,
+    config: effectiveConfig,
     logger,
     repository,
   })
@@ -565,8 +534,7 @@ export const draftRelease = async (params: {
     labels,
     pullRequests: includedPullRequests,
     issues: includedIssues,
-  } = await buildReleasePayloadWithMetadata({
-    adapter,
+  } = buildReleasePayload({
     commits,
     config: effectiveConfig,
     input: draftInput,
@@ -577,7 +545,7 @@ export const draftRelease = async (params: {
     newCommitContributors,
     pullRequests,
     repository,
-    resolveExistingBody: (tag) => resolveTargetRelease(tag)?.body,
+    existingBody: (tag) => resolveTargetRelease(tag)?.body,
     targetCommitish,
     suppressDraftDiscussionCategoryNotice: publishAfterUpload,
   })
@@ -601,7 +569,6 @@ export const draftRelease = async (params: {
       plan,
       publishAfterUpload,
       release: initialRelease,
-      releasePayload,
       repository,
     })
   return {

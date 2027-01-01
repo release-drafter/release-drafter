@@ -3,12 +3,13 @@ import {
   commitAuthorKey,
   type FindChangesRequest,
   formatErrorMessage,
+  type PullRequest,
   type Repository,
 } from '@release-drafter/core'
 import { mapConcurrent } from '@release-drafter/core/adapter'
 import { type RestClient, repoPath } from './client.ts'
-import { normalizeCommit, pullRequestKey } from './normalize.ts'
-import type { PullRequestEntry, RestCommit, RestPullRequest } from './types.ts'
+import { normalizeCommit } from './normalize.ts'
+import type { RestCommit, RestPullRequest } from './types.ts'
 
 const hasPriorMergedPullRequest = async (
   client: RestClient,
@@ -122,21 +123,20 @@ export const findRestNewCommitContributors = async (
 export const findRestNewContributors = async (
   client: RestClient,
   params: FindChangesRequest,
-  entries: PullRequestEntry[],
+  pullRequests: readonly PullRequest[],
 ) => {
-  const earliestByLogin = new Map<string, PullRequestEntry>()
-  for (const entry of entries) {
-    const login = entry.normalized.author?.login
-    if (!login || !entry.normalized.mergedAt) continue
+  const earliestByLogin = new Map<string, PullRequest>()
+  for (const pullRequest of pullRequests) {
+    const login = pullRequest.author?.login
+    if (!login || !pullRequest.mergedAt) continue
     const previous = earliestByLogin.get(login)
-    if (
-      !previous ||
-      (entry.normalized.mergedAt ?? '') < (previous.normalized.mergedAt ?? '')
-    ) {
-      earliestByLogin.set(login, entry)
+    if (!previous || pullRequest.mergedAt < (previous.mergedAt ?? '')) {
+      earliestByLogin.set(login, pullRequest)
     }
   }
-  const currentKeys = new Set(entries.map((entry) => entry.key))
+  const currentNumbers = new Set(
+    pullRequests.map((pullRequest) => pullRequest.number),
+  )
   const results = await mapConcurrent(
     [...earliestByLogin],
     client.limits.concurrency,
@@ -148,10 +148,8 @@ export const findRestNewContributors = async (
           isPriorMerged: (pullRequest) => {
             if (!pullRequest?.merged_at || !pullRequest.number) return false
             return (
-              pullRequest.merged_at < (earliest.normalized.mergedAt ?? '') &&
-              !currentKeys.has(
-                pullRequestKey(params.repository, pullRequest.number),
-              )
+              pullRequest.merged_at < (earliest.mergedAt ?? '') &&
+              !currentNumbers.has(pullRequest.number)
             )
           },
         })

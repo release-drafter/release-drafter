@@ -11,6 +11,8 @@ import {
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
+  type Repository,
+  type RepositoryConfigReader,
   type ResolveCommitishRequest,
   stripBranchRefPrefix,
   stripTagRefPrefix,
@@ -28,7 +30,6 @@ import {
 import { findGitLabClosedIssues } from './closed-issues.ts'
 import { GitLabClient } from './gitlab-client.ts'
 import {
-  mergeRequestKey,
   normalizeCommit,
   normalizeMergeRequest,
   normalizeRelease,
@@ -46,10 +47,12 @@ import type {
 export {
   sanitizeGitLabPackageFileName,
   sanitizeGitLabPackageVersion,
-} from './release-assets.ts'
+} from './package-naming.ts'
 export type { GitLabAdapterLimits, GitLabAdapterOptions } from './types.ts'
 
-export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
+export class GitLabAdapter
+  implements ForgeAdapter, PullRequestReader, RepositoryConfigReader
+{
   readonly capabilities = {
     draftReleases: false,
     releaseAssets: true,
@@ -63,11 +66,10 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     this.client = new GitLabClient(options)
   }
 
-  async getDefaultBranch(repository: FindChangesRequest['repository']) {
-    const response = await this.client.projectDetails(
-      this.client.project(repository),
-      { serverUrl: repository.serverUrl },
-    )
+  async getDefaultBranch(repository: Repository) {
+    const response = await this.client
+      .forRepository(repository)
+      .projectDetails()
     const branch = response.data.default_branch?.trim()
     if (!branch) throw new Error('GitLab returned a blank default branch')
     return branch
@@ -78,26 +80,18 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     path,
     ref,
   }: {
-    repository: FindChangesRequest['repository']
+    repository: Repository
     path: string
     ref?: string
   }) {
-    const project = this.client.project(repository)
-    const serverUrl = repository.serverUrl
-    let targetRef = ref?.trim()
-    if (!targetRef) {
-      const response = await this.client.projectDetails(project, { serverUrl })
-      targetRef = response.data.default_branch?.trim()
-      if (!targetRef) throw new Error('GitLab returned a blank default branch')
-    }
-    const response = await this.client.request<{
+    const project = this.client.forRepository(repository)
+    const targetRef = ref?.trim() || (await this.getDefaultBranch(repository))
+    const response = await project.request<{
       content?: string
       encoding?: string
-    }>(
-      'GET',
-      `${this.client.projectPath(project)}/repository/files/${encodeURIComponent(path)}`,
-      { serverUrl, searchParams: { ref: targetRef } },
-    )
+    }>('GET', `repository/files/${encodeURIComponent(path)}`, {
+      searchParams: { ref: targetRef },
+    })
     if (response.data.encoding !== 'base64' || !response.data.content) {
       throw new Error(
         'GitLab repository config response was not base64 content',
@@ -107,21 +101,15 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   async findChanges(request: FindChangesRequest): Promise<ChangeSet> {
-    const project = this.client.project(request.repository)
-    const serverUrl = request.repository.serverUrl
-    const projectPath = this.client.projectPath(project)
+    const project = this.client.forRepository(request.repository)
+    const repoKey = repositoryKey(request.repository)
     const comparison = (
-      await this.client.request<GitLabComparison>(
-        'GET',
-        `${projectPath}/repository/compare`,
-        {
-          serverUrl,
-          searchParams: {
-            from: request.comparison.baseRef,
-            to: request.comparison.headRef,
-          },
+      await project.request<GitLabComparison>('GET', 'repository/compare', {
+        searchParams: {
+          from: request.comparison.baseRef,
+          to: request.comparison.headRef,
         },
-      )
+      })
     ).data
     if (comparison.compare_timeout) {
       this.client.logger.debug(
@@ -143,12 +131,11 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       .sort(compareCommitsStably)
     if (commits.length === 0) {
       const issues = request.includeIssues
-        ? await findGitLabClosedIssues(this.client, project, request)
+        ? await findGitLabClosedIssues(project, request)
         : undefined
       return createEmptyChangeSet({
         includeIssues: request.includeIssues,
         issues,
-        includeEmptyNewCommitContributors: request.includeIssues,
       })
     }
 
@@ -164,17 +151,16 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       commits,
       this.client.limits.concurrency,
       (commit) =>
-        this.client.paginated<GitLabMergeRequest>(
-          `${projectPath}/repository/commits/${encodeURIComponent(commit.oid)}/merge_requests`,
+        project.paginated<GitLabMergeRequest>(
+          `repository/commits/${encodeURIComponent(commit.oid)}/merge_requests`,
           {
-            serverUrl,
             maxItems: associatedLimit,
             pageSize: associatedPageSize,
             overflowMessage: `GitLab commit ${commit.oid} has more than the ${associatedLimit} associated merge-request limit`,
           },
         ),
     )
-    const mergeRequests = new Map<string, GitLabMergeRequest>()
+    const mergeRequests = new Map<number, GitLabMergeRequest>()
     for (const [index, candidates] of associated.entries()) {
       const commit = commits[index]
       if (commit) {
@@ -186,7 +172,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
               ? [
                   {
                     number: candidate.iid as number,
-                    baseRepository: repositoryKey(request),
+                    baseRepository: repoKey,
                   },
                 ]
               : [],
@@ -207,20 +193,13 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         ) {
           continue
         }
-        const key = mergeRequestKey(repositoryKey(request), candidate.iid)
-        mergeRequests.set(key, candidate)
+        mergeRequests.set(candidate.iid, candidate)
       }
     }
 
-    const normalizedByKey = new Map(
-      [...mergeRequests].map(([key, mergeRequest]) => [
-        key,
-        normalizeMergeRequest(request, mergeRequest),
-      ]),
-    )
-    const pullRequests = [...normalizedByKey.values()].sort(
-      comparePullRequestsStably,
-    )
+    const pullRequests = [...mergeRequests.values()]
+      .map((mergeRequest) => normalizeMergeRequest(request, mergeRequest))
+      .sort(comparePullRequestsStably)
 
     const diffLookups: Array<{
       mergeRequest: PullRequest
@@ -229,7 +208,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (request.includeChangedFiles) {
       for (const mergeRequest of pullRequests) {
         const changesCount = mergeRequests
-          .get(mergeRequestKey(repositoryKey(request), mergeRequest.number))
+          .get(mergeRequest.number)
           ?.changes_count?.trim()
         if (changesCount && !/^\d+$/.test(changesCount)) {
           throw new Error(
@@ -273,9 +252,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       for (const [login, authorPullRequests] of pullRequestsByLogin) {
         const hasKnownFirstContribution = authorPullRequests.some(
           (pullRequest) =>
-            mergeRequests.get(
-              mergeRequestKey(repositoryKey(request), pullRequest.number),
-            )?.first_contribution === true,
+            mergeRequests.get(pullRequest.number)?.first_contribution === true,
         )
         if (hasKnownFirstContribution) {
           newContributorLogins.add(login)
@@ -285,7 +262,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         for (const pullRequest of authorPullRequests) {
           if (pullRequest.mergedAt !== earliestMergedAt) break
           const firstContribution = mergeRequests.get(
-            mergeRequestKey(repositoryKey(request), pullRequest.number),
+            pullRequest.number,
           )?.first_contribution
           if (firstContribution === undefined) {
             pendingContributorLookups.push([login, pullRequest.number])
@@ -302,10 +279,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       ...diffLookups.map(({ mergeRequest, advertised }) => async () => {
         if (abortController.signal.aborted) return
         try {
-          const diffs = await this.client.paginated<GitLabDiff>(
-            `${projectPath}/merge_requests/${encodeURIComponent(String(mergeRequest.number))}/diffs`,
+          const diffs = await project.paginated<GitLabDiff>(
+            `merge_requests/${encodeURIComponent(String(mergeRequest.number))}/diffs`,
             {
-              serverUrl,
               signal: abortController.signal,
               maxItems: this.client.limits.maxChangedFiles,
             },
@@ -336,7 +312,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
               if (abortController.signal.aborted) return
               try {
                 issues = await findGitLabClosedIssues(
-                  this.client,
                   project,
                   request,
                   abortController.signal,
@@ -364,9 +339,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         this.client.limits.concurrency,
         async ([login, number]) => {
           try {
-            const expanded = (
-              await this.client.mergeRequest(project, number, { serverUrl })
-            ).data
+            const expanded = (await project.mergeRequest(number)).data
             if (expanded.first_contribution === true) {
               newContributorLogins.add(login)
             } else if (
@@ -405,10 +378,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
-    const releases = await this.client.paginated<GitLabRelease>(
-      `${this.client.projectPath(this.client.project(repository))}/releases`,
-      { serverUrl: repository.serverUrl },
-    )
+    const releases = await this.client
+      .forRepository(repository)
+      .paginated<GitLabRelease>('releases')
     return releases
       .filter((release) => release.upcoming_release !== true)
       .map(normalizeRelease)
@@ -419,16 +391,12 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     number,
   }: GetPullRequestRequest): Promise<PullRequestValidationData> {
     const mergeRequest = (
-      await this.client.mergeRequest(this.client.project(repository), number, {
-        serverUrl: repository.serverUrl,
-      })
+      await this.client.forRepository(repository).mergeRequest(number)
     ).data
     return validatePullRequestMetadata({
       label: `Merge request !${number}`,
       number,
-      returnedNumber: mergeRequest.iid,
-      verifyNumber: true,
-      numberFieldLabel: 'iid',
+      verifyNumber: { actual: mergeRequest.iid, fieldLabel: 'iid' },
       title: mergeRequest.title,
       baseRefName: mergeRequest.target_branch,
       baseFieldLabel: 'target branch',
@@ -442,8 +410,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }: ResolveCommitishRequest): Promise<string> {
     if (commitish.startsWith('refs/heads/'))
       return stripBranchRefPrefix(commitish)
-    const project = this.client.project(repository)
-    const serverUrl = repository.serverUrl
+    const project = this.client.forRepository(repository)
     const mergeRequest = /^refs\/merge-requests\/(\d+)\/(head|merge)$/.exec(
       commitish,
     )
@@ -455,11 +422,8 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         return ''
       }
       try {
-        const response = (
-          await this.client.mergeRequest(project, Number(mergeRequest[1]), {
-            serverUrl,
-          })
-        ).data
+        const response = (await project.mergeRequest(Number(mergeRequest[1])))
+          .data
         const sha = response.sha
         if (mergeRequest[2] === 'head') {
           if (!sha) throw new Error('merge request omitted the requested SHA')
@@ -467,9 +431,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         }
         const mergeSha = response.merge_commit_sha ?? response.squash_commit_sha
         if (mergeSha) return mergeSha
-        const syntheticCommit = await this.client.commit(project, commitish, {
-          serverUrl,
-        })
+        const syntheticCommit = await project.commit(commitish)
         if (!syntheticCommit.data.id)
           throw new Error('synthetic merge ref omitted its commit id')
         return syntheticCommit.data.id
@@ -482,11 +444,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     }
     if (!commitish.startsWith('refs/tags/')) return commitish
     try {
-      const response = await this.client.tag(
-        project,
-        stripTagRefPrefix(commitish),
-        { serverUrl },
-      )
+      const response = await project.tag(stripTagRefPrefix(commitish))
       if (!response.data.commit?.id)
         throw new Error('tag omitted its commit id')
       return response.data.commit.id
@@ -502,19 +460,16 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (payload.prerelease)
       throw new Error('GitLab does not support prerelease releases')
     if (payload.draft) throw new Error('GitLab does not support draft releases')
-    const response = await this.client.request<GitLabRelease>(
-      'POST',
-      `${this.client.projectPath(this.client.project(repository))}/releases`,
-      {
-        serverUrl: repository.serverUrl,
+    const response = await this.client
+      .forRepository(repository)
+      .request<GitLabRelease>('POST', 'releases', {
         body: {
           name: payload.name,
           tag_name: payload.tag,
           description: payload.body,
           ref: payload.targetCommitish,
         },
-      },
-    )
+      })
     return normalizeRelease(response.data)
   }
 
@@ -522,14 +477,15 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (payload.prerelease)
       throw new Error('GitLab does not support prerelease releases')
     if (payload.draft) throw new Error('GitLab does not support draft releases')
-    const response = await this.client.request<GitLabRelease>(
-      'PUT',
-      `${this.client.projectPath(this.client.project(repository))}/releases/${encodeURIComponent(release.tagName)}`,
-      {
-        serverUrl: repository.serverUrl,
-        body: { name: payload.name, description: payload.body },
-      },
-    )
+    const response = await this.client
+      .forRepository(repository)
+      .request<GitLabRelease>(
+        'PUT',
+        `releases/${encodeURIComponent(release.tagName)}`,
+        {
+          body: { name: payload.name, description: payload.body },
+        },
+      )
     return normalizeRelease(response.data)
   }
 

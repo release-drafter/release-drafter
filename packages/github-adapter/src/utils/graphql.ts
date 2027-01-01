@@ -2,8 +2,21 @@ import type {
   PullRequestFieldSelection,
   Repository,
 } from '@release-drafter/core'
+import type { GraphPullRequest } from '../types/github.ts'
 
 export const GRAPHQL_NODE_LIMIT_BUDGET = 450_000
+
+export const pullRequestKey = (pullRequest: GraphPullRequest) =>
+  `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`
+
+export const clampPullRequestLimit = (pullRequestLimit: number) =>
+  Math.min(Math.max(1, pullRequestLimit), 100)
+
+export const maxCommitBatchSizeByNodeLimit = (pullRequestLimit: number) =>
+  Math.max(
+    1,
+    Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / (101 + pullRequestLimit * 101)),
+  )
 
 export const chunkItems = <T>(items: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>

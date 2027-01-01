@@ -35,7 +35,7 @@ export type RunnerDependencies = {
 const defaultDependencies = (): RunnerDependencies => {
   let octokit: GitHubOctokit | undefined
   return {
-    eventName: context.eventName,
+    eventName: context.eventName ?? '',
     payload: context.payload,
     getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
     getConfig: (configName, token, ref = context.ref) => {

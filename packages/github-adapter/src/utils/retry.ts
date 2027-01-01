@@ -1,25 +1,17 @@
-import type { Octokit, OctokitOptions } from '@octokit/core'
+import type { Octokit } from '@octokit/core'
 import {
   computeRetryDelayMs,
   getHeaderValue,
   isAbortError,
-  normalizeDelayMs,
   normalizeRetries,
   parseRateLimitDelayMs,
   parseRetryAfterMs,
   waitWithAbort,
 } from '@release-drafter/core/adapter'
 
-type RetryPluginOptions = {
-  enabled?: boolean
-  retries?: number
-  doNotRetry?: readonly number[]
-  retryAfterBaseValue?: number
-  maxRetryDelayMs?: number
-}
-
 const DEFAULT_REQUEST_RETRIES = 3
 export const DEFAULT_DO_NOT_RETRY = [400, 401, 403, 404, 410, 422, 451] as const
+const DEFAULT_DO_NOT_RETRY_SET = new Set<number>(DEFAULT_DO_NOT_RETRY)
 const DEFAULT_RETRY_AFTER_BASE_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 60_000
 const TRANSIENT_GRAPHQL_ERROR_PATTERN =
@@ -62,27 +54,12 @@ const isTransientGraphqlResponse = (response: unknown): boolean => {
   })
 }
 
-export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
-  const retryOptions = octokitOptions.retry as RetryPluginOptions | undefined
-  if (retryOptions?.enabled === false) return
-
-  const defaultRetries = normalizeRetries(
-    retryOptions?.retries,
-    DEFAULT_REQUEST_RETRIES,
-  )
-  const allowRateLimited403 = retryOptions?.doNotRetry === undefined
-  const doNotRetry = new Set(retryOptions?.doNotRetry ?? DEFAULT_DO_NOT_RETRY)
-  const baseDelayMs = normalizeDelayMs(
-    retryOptions?.retryAfterBaseValue,
-    DEFAULT_RETRY_AFTER_BASE_MS,
-  )
-  const maxDelayMs = normalizeDelayMs(
-    retryOptions?.maxRetryDelayMs,
-    DEFAULT_MAX_RETRY_DELAY_MS,
-  )
-
+export function retryPlugin(octokit: Octokit) {
   octokit.hook.wrap('request', async (request, options) => {
-    const retries = normalizeRetries(options.request?.retries, defaultRetries)
+    const retries = normalizeRetries(
+      options.request?.retries,
+      DEFAULT_REQUEST_RETRIES,
+    )
     const signal = options.request?.signal as AbortSignal | undefined
     const graphqlRequest = isGraphqlRequest(
       options as { method?: string; query?: unknown },
@@ -103,17 +80,20 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
               'retry-after',
             ),
           )
-          if (retryAfterMs !== undefined && retryAfterMs > maxDelayMs) {
+          if (
+            retryAfterMs !== undefined &&
+            retryAfterMs > DEFAULT_MAX_RETRY_DELAY_MS
+          ) {
             octokit.log.debug(
-              `GitHub GraphQL transient error with retry delay ${retryAfterMs}ms exceeding max retry delay ${maxDelayMs}ms; not retrying.`,
+              `GitHub GraphQL transient error with retry delay ${retryAfterMs}ms exceeding max retry delay ${DEFAULT_MAX_RETRY_DELAY_MS}ms; not retrying.`,
             )
             return response
           }
           const delayMs = computeRetryDelayMs({
             attempt,
             retryAfterMs,
-            baseDelayMs,
-            maxDelayMs,
+            baseDelayMs: DEFAULT_RETRY_AFTER_BASE_MS,
+            maxDelayMs: DEFAULT_MAX_RETRY_DELAY_MS,
           })
           octokit.log.debug(
             `GitHub GraphQL transient error; retrying in ${delayMs}ms (attempt ${attempt + 1}/${retries}).`,
@@ -130,28 +110,29 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
         const errorHeaders = getErrorHeaders(error)
         const rateLimitDelayMs = parseRateLimitDelayMs(errorHeaders, status)
         const isRetryable403RateLimit =
-          allowRateLimited403 &&
-          status === 403 &&
-          rateLimitDelayMs !== undefined
+          status === 403 && rateLimitDelayMs !== undefined
         if (
           status === undefined ||
           status < 400 ||
-          (doNotRetry.has(status) && !isRetryable403RateLimit) ||
+          (DEFAULT_DO_NOT_RETRY_SET.has(status) && !isRetryable403RateLimit) ||
           attempt >= retries
         ) {
           throw error
         }
-        if (rateLimitDelayMs !== undefined && rateLimitDelayMs > maxDelayMs) {
+        if (
+          rateLimitDelayMs !== undefined &&
+          rateLimitDelayMs > DEFAULT_MAX_RETRY_DELAY_MS
+        ) {
           octokit.log.debug(
-            `GitHub request failed with status ${status} and rate-limit delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxDelayMs}ms; not retrying.`,
+            `GitHub request failed with status ${status} and rate-limit delay ${rateLimitDelayMs}ms exceeding max retry delay ${DEFAULT_MAX_RETRY_DELAY_MS}ms; not retrying.`,
           )
           throw error
         }
         const delayMs = computeRetryDelayMs({
           attempt,
           retryAfterMs: rateLimitDelayMs,
-          baseDelayMs,
-          maxDelayMs,
+          baseDelayMs: DEFAULT_RETRY_AFTER_BASE_MS,
+          maxDelayMs: DEFAULT_MAX_RETRY_DELAY_MS,
         })
         octokit.log.debug(
           `GitHub request failed with status ${status}; retrying in ${delayMs}ms (attempt ${attempt + 1}/${retries}).`,

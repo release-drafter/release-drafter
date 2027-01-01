@@ -10,11 +10,15 @@ describe('GitLab query parameter serialization', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       Response.json(file),
     )
-    const client = new GitLabClient({ token: 'token', fetch, serverUrl })
+    const project = new GitLabClient({
+      token: 'token',
+      fetch,
+      serverUrl,
+    }).forProject('owner/repo')
 
-    const result = await client.request<{ encoding: string; content: string }>(
+    const result = await project.request<{ encoding: string; content: string }>(
       'GET',
-      `${client.projectPath('owner/repo')}/repository/files/${encodeURIComponent('.github/release.yml')}`,
+      `repository/files/${encodeURIComponent('.github/release.yml')}`,
       { searchParams: { ref: 'stable' } },
     )
     expect(result.data).toEqual(file)
@@ -28,12 +32,16 @@ describe('GitLab query parameter serialization', () => {
 
   it('rejects an object ref before sending a request', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
-    const client = new GitLabClient({ token: 'token', fetch, serverUrl })
+    const project = new GitLabClient({
+      token: 'token',
+      fetch,
+      serverUrl,
+    }).forProject('owner/repo')
 
     await expect(
-      client.request(
+      project.request(
         'GET',
-        `${client.projectPath('owner/repo')}/repository/files/${encodeURIComponent('.github/release.yml')}`,
+        `repository/files/${encodeURIComponent('.github/release.yml')}`,
         { searchParams: { ref: { nested: 'stable' } } },
       ),
     ).rejects.toThrow(
@@ -56,7 +64,8 @@ describe('GitLabClient response handling and retries', () => {
       limits: { retries: 3, retryBaseDelayMs: 1 },
     })
     const htmlError = await htmlClient
-      .projectDetails('owner/repo')
+      .forProject('owner/repo')
+      .projectDetails()
       .catch((error: unknown) => error)
     expect(htmlError).toBeInstanceOf(Error)
     expect((htmlError as Error).message).toBe(
@@ -89,7 +98,7 @@ describe('GitLabClient response handling and retries', () => {
         serverUrl,
         logger: { debug, info() {}, warning() {}, error() {} },
       })
-      const promise = ordinaryClient.projectDetails('owner/repo')
+      const promise = ordinaryClient.forProject('owner/repo').projectDetails()
       await vi.advanceTimersByTimeAsync(5_999)
       expect(ordinaryFetch).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(1)
@@ -112,7 +121,7 @@ describe('GitLabClient response handling and retries', () => {
         serverUrl,
       })
       await expect(
-        excessiveClient.projectDetails('owner/repo'),
+        excessiveClient.forProject('owner/repo').projectDetails(),
       ).rejects.toThrow('429')
       expect(excessiveFetch).toHaveBeenCalledTimes(1)
     } finally {
