@@ -177,22 +177,25 @@ var getErrorCode = (error) => {
 	if (caseOps.length === 0) return value;
 	let out = [], opIndex = 0;
 	for (let i = 0; i < value.length; i += 1) {
-		if (opIndex >= caseOps.length) {
+		let op = caseOps[opIndex];
+		if (op === void 0) {
 			out.push(value.slice(i));
 			break;
 		}
-		switch (caseOps[opIndex]) {
+		let ch = value[i];
+		if (ch === void 0) break;
+		switch (op) {
 			case "U":
-				out.push(value[i].toUpperCase());
+				out.push(ch.toUpperCase());
 				break;
 			case "u":
-				out.push(value[i].toUpperCase()), opIndex += 1;
+				out.push(ch.toUpperCase()), opIndex += 1;
 				break;
 			case "L":
-				out.push(value[i].toLowerCase());
+				out.push(ch.toLowerCase());
 				break;
 			case "l":
-				out.push(value[i].toLowerCase()), opIndex += 1;
+				out.push(ch.toLowerCase()), opIndex += 1;
 				break;
 			case "E": return out.push(value.slice(i)), out.join("");
 		}
@@ -210,16 +213,17 @@ var getErrorCode = (error) => {
 			let next = replaceString[i];
 			next === "\\" || next === "n" || next === "t" ? (staticText += replaceString.slice(lastIndex, i - 1) + (next === "n" ? "\n" : next === "t" ? "	" : "\\"), lastIndex = i + 1) : (next === "u" || next === "U" || next === "l" || next === "L" || next === "E") && (staticText += replaceString.slice(lastIndex, i - 1), lastIndex = i + 1, caseOps.push(next));
 		} else if (ch === "$") {
-			if ((i += 1) >= replaceString.length) break;
+			i += 1;
 			let next = replaceString[i];
+			if (next === void 0) break;
 			if (next === "$") staticText += `${replaceString.slice(lastIndex, i - 1)}$`, lastIndex = i + 1;
 			else if (next === "0" || next === "&") staticText += replaceString.slice(lastIndex, i - 1), flushStatic(), pieces.push({
 				index: 0,
 				caseOps: caseOps.splice(0)
 			}), lastIndex = i + 1;
 			else if (next >= "1" && next <= "9") {
-				let start = i - 1, index = Number(next);
-				i + 1 < replaceString.length && replaceString[i + 1] >= "0" && replaceString[i + 1] <= "9" && (i += 1, index = index * 10 + Number(replaceString[i])), staticText += replaceString.slice(lastIndex, start), flushStatic(), pieces.push({
+				let start = i - 1, index = Number(next), secondDigit = replaceString[i + 1];
+				secondDigit !== void 0 && secondDigit >= "0" && secondDigit <= "9" && (i += 1, index = index * 10 + Number(secondDigit)), staticText += replaceString.slice(lastIndex, start), flushStatic(), pieces.push({
 					index,
 					caseOps: caseOps.splice(0)
 				}), lastIndex = i + 1;
@@ -236,9 +240,9 @@ var getErrorCode = (error) => {
 		return result;
 	};
 }, parseHeading = (line) => {
-	let match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line);
-	if (match) return {
-		depth: match[1].length,
+	let match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line), hashes = match?.[1];
+	if (hashes) return {
+		depth: hashes.length,
 		text: (match.at(2) ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
 	};
 }, selectSection = (input, selector) => {
@@ -246,15 +250,15 @@ var getErrorCode = (error) => {
 	if (!selected?.text) throw Error("Section selectors must be nonempty hash-style headings, such as ## Release information");
 	let start, fence, inComment = !1;
 	for (let match of input.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
-		let line = match[0].replace(/(?:\r\n|\r|\n)$/, ""), fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		let line = match[0].replace(/(?:\r\n|\r|\n)$/, ""), fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line), fenceMarker = fenceMatch?.[1], fenceChar = fenceMarker?.[0], fenceRest = fenceMatch?.[2] ?? "";
 		if (fence) {
-			fenceMatch && fenceMatch[1][0] === fence.character && fenceMatch[1].length >= fence.length && /^[ \t]*$/.test(fenceMatch[2]) && (fence = void 0);
+			fenceMarker && fenceChar === fence.character && fenceMarker.length >= fence.length && /^[ \t]*$/.test(fenceRest) && (fence = void 0);
 			continue;
 		}
-		if (!inComment && fenceMatch && (fenceMatch[1][0] === "~" || !fenceMatch[2].includes("`"))) {
+		if (!inComment && fenceMarker && fenceChar && (fenceChar === "~" || !fenceRest.includes("`"))) {
 			fence = {
-				character: fenceMatch[1][0],
-				length: fenceMatch[1].length
+				character: fenceChar,
+				length: fenceMarker.length
 			};
 			continue;
 		}
@@ -450,10 +454,16 @@ var getErrorCode = (error) => {
 			for (let index of byPullRequest.get(pullRequestKey(pullRequest)) ?? []) matchedIndices.add(index);
 		}
 		if (matchedIndices.size <= 1) {
-			for (let index of matchedIndices) return [commits[index]];
+			for (let index of matchedIndices) {
+				let commit = commits[index];
+				return commit ? [commit] : [];
+			}
 			return [];
 		}
-		return [...matchedIndices].sort((a, b) => a - b).map((index) => commits[index]);
+		return [...matchedIndices].sort((a, b) => a - b).flatMap((index) => {
+			let commit = commits[index];
+			return commit ? [commit] : [];
+		});
 	};
 }, changeToString = (params) => {
 	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), issueNeedsAuthors = issueTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors || issueNeedsAuthors ? renderTemplate({
@@ -607,19 +617,21 @@ var getErrorCode = (error) => {
 		}]), ruleOf.set(key, match.rule));
 	}
 	let positions = new Map(pullRequests.map((pullRequest, index) => [pullRequest, index]));
-	return keys.map((key) => {
-		let grouped = [...members.get(key) ?? []].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), representative = grouped[grouped.length - 1].pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
-		return {
+	return keys.flatMap((key) => {
+		let grouped = [...members.get(key) ?? []].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), oldest = grouped[0], newest = grouped.at(-1);
+		if (!oldest || !newest) return [];
+		let representative = newest.pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
+		return [{
 			pullRequests: groupedPullRequests,
 			representative,
 			title: grouped.length > 1 && rule ? groupTitle({
 				pullRequests: groupedPullRequests,
-				oldestGroups: grouped[0].groups ?? {},
-				newestGroups: grouped[grouped.length - 1].groups ?? {},
+				oldestGroups: oldest.groups ?? {},
+				newestGroups: newest.groups ?? {},
 				rule,
 				logger
 			}) : representative.title
-		};
+		}];
 	}).sort((a, b) => (positions.get(a.representative) ?? 0) - (positions.get(b.representative) ?? 0));
 }, matchRule = (pullRequest, rules) => {
 	for (let [index, rule] of rules.entries()) {
@@ -807,8 +819,8 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	let startIndices = findMarkerIndices(existingBody, MANUAL_CONTENT_START_MARKER), endIndices = findMarkerIndices(existingBody, MANUAL_CONTENT_END_MARKER);
 	if (startIndices.length === 0 && endIndices.length === 0) return logger.info(`Existing release body does not contain preserve-manual-content markers (${MANUAL_CONTENT_START_MARKER} and ${MANUAL_CONTENT_END_MARKER}). Adding markers now so manual content outside them will be preserved on subsequent runs.`), wrapped;
 	if (startIndices.length === 1 && endIndices.length === 1) {
-		let startIndex = startIndices[0], endIndex = endIndices[0];
-		return startIndex < endIndex ? `${existingBody.slice(0, startIndex)}${wrapped}${existingBody.slice(endIndex + 28)}` : (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" before "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
+		let [startIndex] = startIndices, [endIndex] = endIndices;
+		return startIndex !== void 0 && endIndex !== void 0 && startIndex < endIndex ? `${existingBody.slice(0, startIndex)}${wrapped}${existingBody.slice(endIndex + 28)}` : (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" before "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
 	}
 	return startIndices.length === 1 && endIndices.length === 0 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_START_MARKER}" without a matching "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : startIndices.length === 0 && endIndices.length === 1 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" without a matching "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : (logger.warning(`Existing release body contains multiple preserve-manual-content markers (${startIndices.length} start, ${endIndices.length} end). Expected a single "${MANUAL_CONTENT_START_MARKER}" followed by "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
 }, resolveVersionKeyIncrement = (params) => {
@@ -1104,9 +1116,10 @@ ${renderTemplate({
 	}), draftReleases = releases.filter((release) => release.draft && (config.prerelease ? release.prerelease : !release.prerelease)), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease)), draftRelease;
 	if (draftReleases.length > 1) {
 		let [selectedDraft, ...duplicateDrafts] = sortDraftReleases(draftReleases);
-		draftRelease = selectedDraft;
-		let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
-		logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
+		if (draftRelease = selectedDraft, selectedDraft) {
+			let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
+			logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
+		}
 	} else draftRelease = draftReleases[0];
 	return {
 		draftRelease,

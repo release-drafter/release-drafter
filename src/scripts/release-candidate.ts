@@ -203,7 +203,7 @@ export const findReleaseCandidate = async (
         number: pull.number,
         version,
         sha: mergeSha,
-        major: version.split('.')[0],
+        major: version.split('.')[0] ?? version,
         published,
       }
     }

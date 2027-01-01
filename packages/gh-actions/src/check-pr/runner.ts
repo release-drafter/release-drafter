@@ -84,6 +84,7 @@ export async function checkPullRequest(
   for (const [index, snapshot] of snapshots.entries()) {
     try {
       const result = configResults[index]
+      if (!result) continue
       if (result.status === 'rejected') throw result.reason
       const config = mergeInputAndConfig({
         config: result.value,
@@ -117,9 +118,10 @@ export async function checkPullRequest(
   }
 
   // Preserve the output's base-configuration meaning, even on a PR mismatch.
-  if (evaluations.length === snapshots.length) {
+  const baseEvaluation = evaluations[0]
+  if (evaluations.length === snapshots.length && baseEvaluation) {
     writeActionOutputs(actionOutputNames, {
-      labels: JSON.stringify(evaluations[0].labels),
+      labels: JSON.stringify(baseEvaluation.labels),
     })
   }
   if (failures.length > 0) throw new Error(failures.join('\n'))

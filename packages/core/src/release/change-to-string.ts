@@ -148,12 +148,18 @@ const indexCommitsForPullRequests = (commits: readonly Commit[]) => {
       }
     }
     if (matchedIndices.size <= 1) {
-      for (const index of matchedIndices) return [commits[index]]
+      for (const index of matchedIndices) {
+        const commit = commits[index]
+        return commit ? [commit] : []
+      }
       return []
     }
     return [...matchedIndices]
       .sort((a, b) => a - b)
-      .map((index) => commits[index])
+      .flatMap((index) => {
+        const commit = commits[index]
+        return commit ? [commit] : []
+      })
   }
 }
 

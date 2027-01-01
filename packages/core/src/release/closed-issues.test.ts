@@ -1117,11 +1117,11 @@ describe('draftRelease closed issues orchestration', () => {
       repository,
     })
 
-    const [request] = vi.mocked(forge.findChanges).mock.calls[0]
-    expect(request.includeIssues).toBe(true)
-    expect(request.issueFields).toEqual({ body: false, url: false })
-    expect(request.since).toBe('2026-01-01T00:00:00Z')
-    expect(request.until).toBeUndefined()
+    const [request] = vi.mocked(forge.findChanges).mock.calls[0] ?? []
+    expect(request?.includeIssues).toBe(true)
+    expect(request?.issueFields).toEqual({ body: false, url: false })
+    expect(request?.since).toBe('2026-01-01T00:00:00Z')
+    expect(request?.until).toBeUndefined()
   })
 
   it.each([{ draftReleases: true, issues: false }, { draftReleases: true }])(
@@ -1207,10 +1207,10 @@ describe('draftRelease closed issues orchestration', () => {
       repository,
     })
 
-    const [request] = vi.mocked(forge.findChanges).mock.calls[0]
-    expect(request.includeIssues).toBeUndefined()
-    expect(request.since).toBeUndefined()
-    expect(request.until).toBeUndefined()
+    const [request] = vi.mocked(forge.findChanges).mock.calls[0] ?? []
+    expect(request?.includeIssues).toBeUndefined()
+    expect(request?.since).toBeUndefined()
+    expect(request?.until).toBeUndefined()
   })
 
   it('deduplicates same-repository issues across use-linked-issues and include-issues in DraftReleaseResult.issues', async () => {

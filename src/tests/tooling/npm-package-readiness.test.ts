@@ -119,13 +119,12 @@ describe('npm package readiness', () => {
     )
     const workflow = parseYaml(contents) as {
       permissions: Record<string, string>
-      jobs: Record<
-        string,
-        {
+      jobs: {
+        publish: {
           environment?: string
           steps: Array<{ run?: string; 'working-directory'?: string }>
         }
-      >
+      }
     }
     expect(workflow.permissions).toEqual({
       contents: 'read',
@@ -136,7 +135,7 @@ describe('npm package readiness', () => {
       /\bnpm (?:stage )?publish\b/u.test(run ?? ''),
     )
     expect(publishSteps).toHaveLength(1)
-    expect(publishSteps[0]['working-directory']).toBe(
+    expect(publishSteps[0]?.['working-directory']).toBe(
       'packages/release-drafter',
     )
     expect(contents).not.toMatch(/NODE_AUTH_TOKEN|NPM_TOKEN|secrets\./u)

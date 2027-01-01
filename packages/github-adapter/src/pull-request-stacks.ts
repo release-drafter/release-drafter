@@ -347,7 +347,15 @@ export const discoverGitHubPullRequestStacks = async ({
   }
 
   if (nextStackQuerySupported === undefined) {
-    const firstBatch = await runProbeChunk(chunks[0])
+    const [firstChunk, ...remainingChunks] = chunks
+    if (!firstChunk) {
+      return {
+        pullRequests: [],
+        stackEquivalenceByCommitAndPr: new Map(),
+        stackQuerySupported: nextStackQuerySupported,
+      }
+    }
+    const firstBatch = await runProbeChunk(firstChunk)
     if (!firstBatch) {
       return {
         pullRequests: [],
@@ -357,9 +365,9 @@ export const discoverGitHubPullRequestStacks = async ({
     }
     nextStackQuerySupported = true
     probeResults.push(...firstBatch)
-    if (chunks.length > 1) {
+    if (remainingChunks.length > 0) {
       const remainingBatches = await mapConcurrent(
-        chunks.slice(1),
+        remainingChunks,
         concurrency,
         runProbeChunk,
       )

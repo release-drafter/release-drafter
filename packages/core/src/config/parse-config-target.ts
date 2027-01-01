@@ -70,11 +70,15 @@ const parseBlobUrl = (
   }
 
   const parts = targetParts.slice(prefixParts.length)
-  if (parts.length < 5 || parts[2] !== 'blob') {
+  const [owner, name, blobKeyword, ...refAndPathParts] = parts
+  if (
+    parts.length < 5 ||
+    owner === undefined ||
+    name === undefined ||
+    blobKeyword !== 'blob'
+  ) {
     throw targetError(target, 'The URL must be a repository blob URL.')
   }
-
-  const [owner, name, , ...refAndPathParts] = parts
 
   const targetRepository = {
     owner: decodeURIComponent(owner),
@@ -89,6 +93,9 @@ const parseBlobUrl = (
     ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join('/')),
   }))
   const [primary, ...alternatives] = candidates
+  if (!primary) {
+    throw targetError(target, 'The URL must be a repository blob URL.')
+  }
   return {
     ...primary,
     hasExplicitRepository: true,
@@ -158,7 +165,9 @@ export const parseConfigTarget = (
   let targetRepository = context.repository
   if (repositorySpecifier !== undefined) {
     const repositoryParts = repositorySpecifier.split('/')
+    const [firstPart, secondPart] = repositoryParts
     if (
+      firstPart === undefined ||
       repositoryParts.length > 2 ||
       repositoryParts.some((part) => part.length === 0)
     ) {
@@ -168,12 +177,8 @@ export const parseConfigTarget = (
       )
     }
     targetRepository = {
-      owner:
-        repositoryParts.length === 2
-          ? repositoryParts[0]
-          : context.repository.owner,
-      name:
-        repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
+      owner: secondPart !== undefined ? firstPart : context.repository.owner,
+      name: secondPart ?? firstPart,
       serverUrl: trimTrailingSlashes(context.repository.serverUrl),
     }
   }

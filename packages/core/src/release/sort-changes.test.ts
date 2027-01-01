@@ -36,8 +36,9 @@ describe('change sorting', () => {
       })
       expect(numbers(result)).toEqual(expected)
       expect(changes).toEqual(original)
-      assert(result[0].type === 'pull-request')
-      result[0].pullRequest.labels = ['changed']
+      const first = result[0]
+      assert(first?.type === 'pull-request')
+      first.pullRequest.labels = ['changed']
       expect(changes).toEqual(original)
     },
   )

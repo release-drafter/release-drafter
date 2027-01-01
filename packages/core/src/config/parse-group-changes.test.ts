@@ -41,11 +41,11 @@ describe('parseGroupChanges', () => {
     ])
 
     expect(parsed).toHaveLength(1)
-    expect(parsed?.[0].pattern.source).toBe(
+    expect(parsed?.[0]?.pattern.source).toBe(
       '^Bump (?<group>.+?) from (?<from>\\S+) to (?<to>\\S+)$',
     )
-    expect(parsed?.[0].groupNames).toEqual(['group'])
-    expect(parsed?.[0].captureNames).toEqual(['from', 'to'])
+    expect(parsed?.[0]?.groupNames).toEqual(['group'])
+    expect(parsed?.[0]?.captureNames).toEqual(['from', 'to'])
     expect(logger.warning).not.toHaveBeenCalled()
   })
 
@@ -58,8 +58,8 @@ describe('parseGroupChanges', () => {
       },
     ])
 
-    expect(parsed?.[0].groupNames).toEqual(['group', 'group_in'])
-    expect(parsed?.[0].captureNames).toEqual(['from', 'to'])
+    expect(parsed?.[0]?.groupNames).toEqual(['group', 'group_in'])
+    expect(parsed?.[0]?.captureNames).toEqual(['from', 'to'])
     expect(logger.warning).not.toHaveBeenCalled()
   })
 
@@ -71,8 +71,8 @@ describe('parseGroupChanges', () => {
       },
     ])
 
-    expect(parsed?.[0].groupNames).toEqual(['Group', 'GROUP_IN'])
-    expect(parsed?.[0].captureNames).toEqual(['to'])
+    expect(parsed?.[0]?.groupNames).toEqual(['Group', 'GROUP_IN'])
+    expect(parsed?.[0]?.captureNames).toEqual(['to'])
     expect(logger.warning).not.toHaveBeenCalled()
   })
 
@@ -81,7 +81,7 @@ describe('parseGroupChanges', () => {
       { pattern: '/^Bump .+ in (?<group_in>.+)$/', 'title-template': '$GROUP' },
     ])
 
-    expect(parsed?.[0].groupNames).toEqual(['group_in'])
+    expect(parsed?.[0]?.groupNames).toEqual(['group_in'])
   })
 
   it('strips the global flag so that matching is stateless', () => {
@@ -89,9 +89,9 @@ describe('parseGroupChanges', () => {
       { pattern: '/(?<group>Bump .+)/g', 'title-template': '$GROUP' },
     ])
 
-    expect(parsed?.[0].pattern.flags).toBe('')
-    expect(parsed?.[0].pattern.test('Bump a')).toBe(true)
-    expect(parsed?.[0].pattern.test('Bump a')).toBe(true)
+    expect(parsed?.[0]?.pattern.flags).toBe('')
+    expect(parsed?.[0]?.pattern.test('Bump a')).toBe(true)
+    expect(parsed?.[0]?.pattern.test('Bump a')).toBe(true)
   })
 
   it('keeps supported flags', () => {
@@ -99,8 +99,8 @@ describe('parseGroupChanges', () => {
       { pattern: '/(?<group>bump .+)/i', 'title-template': '$GROUP' },
     ])
 
-    expect(parsed?.[0].pattern.flags).toBe('i')
-    expect(parsed?.[0].pattern.test('Bump a')).toBe(true)
+    expect(parsed?.[0]?.pattern.flags).toBe('i')
+    expect(parsed?.[0]?.pattern.test('Bump a')).toBe(true)
   })
 
   it('drops a rule with an invalid regular expression', () => {
@@ -141,7 +141,7 @@ describe('parseGroupChanges', () => {
       },
     ])
 
-    expect(parsed?.[0].captureNames).toEqual([])
+    expect(parsed?.[0]?.captureNames).toEqual([])
     expect(logger.warning).toHaveBeenCalledWith(
       "The group-changes capture group 'v2' is not available in 'title-template'. Use letters and underscores only.",
     )
@@ -155,7 +155,7 @@ describe('parseGroupChanges', () => {
       },
     ])
 
-    expect(parsed?.[0].groupNames).toEqual(['group', 'group_2'])
+    expect(parsed?.[0]?.groupNames).toEqual(['group', 'group_2'])
     expect(logger.warning).toHaveBeenCalledWith(
       "The group-changes capture group 'group_2' is not available in 'title-template'. Use letters and underscores only.",
     )

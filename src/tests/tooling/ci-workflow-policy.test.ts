@@ -26,13 +26,19 @@ type WorkflowFile = {
 const parseWorkflow = (path: string) =>
   parseYaml(readFileSync(path, 'utf8')) as WorkflowFile
 
+const getJob = (file: WorkflowFile, name: string): WorkflowJob => {
+  const job = file.jobs[name]
+  if (!job) throw new Error(`Missing workflow job: ${name}`)
+  return job
+}
+
 const workflow = parseWorkflow('.github/workflows/ci.yml')
 
 describe('combined CI workflow policy', () => {
   it('uses pinned Vite+ setup while preserving installed-dependency caches', () => {
     for (const job of [
-      workflow.jobs.tests,
-      workflow.jobs['forge-conformance'],
+      getJob(workflow, 'tests'),
+      getJob(workflow, 'forge-conformance'),
     ]) {
       const setup = job.steps.find((step) =>
         step.uses?.startsWith('voidzero-dev/setup-vp@'),
@@ -54,7 +60,7 @@ describe('combined CI workflow policy', () => {
 
   it('installs with frozen lockfiles in simple setup-vp workflows', () => {
     const jobs = [
-      workflow.jobs['package-readiness'],
+      getJob(workflow, 'package-readiness'),
       ...['release', 'npm-publish', 'codegen'].flatMap((name) =>
         Object.values(parseWorkflow(`.github/workflows/${name}.yml`).jobs),
       ),
@@ -79,7 +85,7 @@ describe('combined CI workflow policy', () => {
   })
 
   it('keeps task caches separate from installation and publication checks', () => {
-    const steps = workflow.jobs.tests.steps
+    const steps = getJob(workflow, 'tests').steps
     const index = (name: string) =>
       steps.findIndex((step: { name?: string }) => step.name === name)
     const restore = steps[index('Restore Vite Task cache')]
@@ -93,16 +99,16 @@ describe('combined CI workflow policy', () => {
     expect(index('Save Vite Task cache')).toBeGreaterThan(
       index('Check for clean working directory'),
     )
-    expect(restore.with?.path).toBe('node_modules/.vite/task-cache')
-    expect(restore.with?.key).toBe(
+    expect(restore?.with?.path).toBe('node_modules/.vite/task-cache')
+    expect(restore?.with?.key).toBe(
       `vite-task-\${{ runner.os }}-\${{ runner.arch }}-\${{ github.run_id }}-\${{ github.run_attempt }}`,
     )
-    expect(restore.with?.['restore-keys']).toBe(
+    expect(restore?.with?.['restore-keys']).toBe(
       `vite-task-\${{ runner.os }}-\${{ runner.arch }}-`,
     )
-    expect(save.if).toBe('success()')
-    expect(save.with?.path).toBe(restore.with?.path)
-    expect(save.with?.key).toBe(
+    expect(save?.if).toBe('success()')
+    expect(save?.with?.path).toBe(restore?.with?.path)
+    expect(save?.with?.key).toBe(
       `\${{ steps.vite-task-cache.outputs.cache-primary-key }}`,
     )
     expect(JSON.stringify(workflow.jobs['forge-conformance'])).not.toContain(
@@ -116,7 +122,7 @@ describe('combined CI workflow policy', () => {
   it('reruns release and publication validation without task-cache reuse', () => {
     const release = parseWorkflow('.github/workflows/release.yml')
     const npm = parseWorkflow('.github/workflows/npm-publish.yml')
-    for (const job of [release.jobs.prepare, npm.jobs.publish]) {
+    for (const job of [getJob(release, 'prepare'), getJob(npm, 'publish')]) {
       const commands = job.steps.map((step) => step.run).filter(Boolean)
       expect(commands).toContain('vp run --no-cache ci')
       expect(commands).toContain('vp run --no-cache test:package-readiness')
@@ -144,11 +150,11 @@ describe('combined CI workflow policy', () => {
         'package-readiness',
       ]) {
         expect(
-          runInNewContext(workflow.jobs[job].if ?? 'true', { github }),
+          runInNewContext(getJob(workflow, job).if ?? 'true', { github }),
         ).toBe(checks)
       }
       expect(
-        runInNewContext(workflow.jobs['forge-conformance-scope'].if ?? '', {
+        runInNewContext(getJob(workflow, 'forge-conformance-scope').if ?? '', {
           github,
         }),
       ).toBe(forge)
@@ -157,7 +163,7 @@ describe('combined CI workflow policy', () => {
 
   it('uses PR source branches without label triggers', () => {
     expect(workflow.on).toHaveProperty('pull_request', null)
-    const scope = workflow.jobs['forge-conformance-scope'].steps.find(
+    const scope = getJob(workflow, 'forge-conformance-scope').steps.find(
       (step) => step.id === 'scope',
     )
     expect(scope?.env?.HEAD_REF).toBe(`\${{ github.head_ref }}`)
@@ -180,7 +186,7 @@ describe('combined CI workflow policy', () => {
         ),
       )
     expect(group('workflow_dispatch', '')).not.toBe(group('push', ''))
-    expect(workflow.jobs['forge-conformance'].strategy?.['fail-fast']).toBe(
+    expect(getJob(workflow, 'forge-conformance').strategy?.['fail-fast']).toBe(
       false,
     )
   })

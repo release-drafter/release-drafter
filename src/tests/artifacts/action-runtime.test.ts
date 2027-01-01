@@ -27,10 +27,12 @@ const parseGitHubOutput = (raw: string): Record<string, string> => {
     const heredocMatch = line.match(/^([^=]+)<<(.+)$/)
     if (heredocMatch) {
       const [, key, delimiter] = heredocMatch
+      if (!key || !delimiter) continue
       const valueLines: string[] = []
       for (index += 1; index < lines.length; index += 1) {
-        if (lines[index] === delimiter) break
-        valueLines.push(lines[index])
+        const valueLine = lines[index]
+        if (valueLine === undefined || valueLine === delimiter) break
+        valueLines.push(valueLine)
       }
       outputs[key] = valueLines.join('\n')
       continue

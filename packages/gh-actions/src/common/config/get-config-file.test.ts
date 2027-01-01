@@ -36,7 +36,7 @@ describe('config parsing diagnostics', () => {
     expect(error).toBeInstanceOf(ConfigError)
     const diagnostic = error as ConfigError
     expect(diagnostic.message).toContain('acme/widgets@refs/pull/42/head')
-    expect(diagnostic.targets[0].path).toBe('.github/release-drafter.yml')
+    expect(diagnostic.targets[0]?.path).toBe('.github/release-drafter.yml')
     expect(diagnostic.position).toEqual({ line: 2, col: 1 })
   })
 
@@ -114,7 +114,7 @@ describe('config parsing diagnostics', () => {
     expect((error as ConfigError).message).toContain(
       "Unsafe config key '__proto__'",
     )
-    expect((error as ConfigError).targets[0].path).toBe(
+    expect((error as ConfigError).targets[0]?.path).toBe(
       '.github/release-drafter.yml',
     )
   })

@@ -38,10 +38,13 @@ const applyJsonSchemaDefaults = (
     throw new Error('Expected object JSON schema with properties')
   }
   for (const [key, value] of Object.entries(defaults)) {
-    if (!(key in properties)) {
+    const property = Object.hasOwn(properties, key)
+      ? properties[key]
+      : undefined
+    if (!property) {
       throw new Error(`Default key "${key}" is missing from JSON schema`)
     }
-    properties[key].default = value
+    property.default = value
   }
 }
 

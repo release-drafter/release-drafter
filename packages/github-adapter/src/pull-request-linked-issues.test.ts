@@ -186,8 +186,8 @@ describe('GitHubAdapter linked issues', () => {
 
     // 3 calls for comparison + recent PRs + stack probe, plus 2 batched linked-issues calls (20 + 1)
     expect(octokit.graphql).toHaveBeenCalledTimes(5)
-    const [firstBatchQuery, firstBatchVars] = vi.mocked(octokit.graphql).mock
-      .calls[3]
+    const [firstBatchQuery, firstBatchVars] =
+      vi.mocked(octokit.graphql).mock.calls[3] ?? []
     expect(String(firstBatchQuery)).toContain('findPullRequestsLinkedIssues')
     expect(firstBatchVars).toMatchObject({
       owner: repository.owner,
@@ -196,10 +196,10 @@ describe('GitHubAdapter linked issues', () => {
       number0: 1,
       number19: 20,
     })
-    const [, secondBatchVars] = vi.mocked(octokit.graphql).mock.calls[4]
+    const [, secondBatchVars] = vi.mocked(octokit.graphql).mock.calls[4] ?? []
     expect(secondBatchVars).toMatchObject({ number0: 21, withIssueBody: true })
 
-    expect(result.pullRequests[0].linkedIssues).toEqual([
+    expect(result.pullRequests[0]?.linkedIssues).toEqual([
       {
         number: 100,
         title: 'Same-repo bug',
@@ -216,8 +216,8 @@ describe('GitHubAdapter linked issues', () => {
         labels: ['bug'],
       },
     ])
-    expect(result.pullRequests[1].linkedIssues).toEqual([])
-    expect(result.pullRequests[20].linkedIssues).toEqual([
+    expect(result.pullRequests[1]?.linkedIssues).toEqual([])
+    expect(result.pullRequests[20]?.linkedIssues).toEqual([
       expect.objectContaining({
         number: 200,
         title: 'Cross-repo issue',
@@ -288,7 +288,7 @@ describe('GitHubAdapter linked issues', () => {
       withIssueBody: false,
     })
     expect(
-      result.pullRequests[0].linkedIssues?.map((issue) => issue.number),
+      result.pullRequests[0]?.linkedIssues?.map((issue) => issue.number),
     ).toEqual([1, 2])
   })
 
@@ -368,7 +368,7 @@ describe('GitHubAdapter linked issues', () => {
     }).findChanges(findChangesRequest({ includeLinkedIssues: true }))
 
     expect(
-      result.pullRequests[0].linkedIssues?.map((issue) => issue.number),
+      result.pullRequests[0]?.linkedIssues?.map((issue) => issue.number),
     ).toEqual([55, 56])
     expect(warning).toHaveBeenCalledTimes(2)
     expect(warning).toHaveBeenCalledWith(

@@ -55,16 +55,16 @@ const titles = (pullRequests: PullRequest[], rules?: ParsedGroupChange[]) =>
 describe('groupChanges', () => {
   it('maps every pull request to its own change when no rule is configured', () => {
     expect(titles(bumps)).toEqual([
-      { title: bumps[0].title, numbers: [308], representative: 308 },
-      { title: bumps[1].title, numbers: [309], representative: 309 },
-      { title: bumps[2].title, numbers: [310], representative: 310 },
-      { title: bumps[3].title, numbers: [316], representative: 316 },
+      { title: bumps[0]?.title, numbers: [308], representative: 308 },
+      { title: bumps[1]?.title, numbers: [309], representative: 309 },
+      { title: bumps[2]?.title, numbers: [310], representative: 310 },
+      { title: bumps[3]?.title, numbers: [316], representative: 316 },
     ])
   })
 
   it('merges pull requests sharing a group and keeps the newest as representative', () => {
     expect(titles(bumps, [rule()])).toEqual([
-      { title: bumps[1].title, numbers: [309], representative: 309 },
+      { title: bumps[1]?.title, numbers: [309], representative: 309 },
       {
         title: 'Bump njord.version from 0.9.1 to 0.9.5',
         numbers: [308, 310, 316],
@@ -91,13 +91,16 @@ describe('groupChanges', () => {
         numbers: [308, 310, 316],
         representative: 316,
       },
-      { title: bumps[1].title, numbers: [309], representative: 309 },
+      { title: bumps[1]?.title, numbers: [309], representative: 309 },
     ])
   })
 
   it('keeps the original title when a rule matches a single pull request', () => {
-    expect(titles([bumps[1]], [rule()])).toEqual([
-      { title: bumps[1].title, numbers: [309], representative: 309 },
+    const [, secondBump] = bumps
+    expect(secondBump).toBeDefined()
+    if (!secondBump) return
+    expect(titles([secondBump], [rule()])).toEqual([
+      { title: secondBump.title, numbers: [309], representative: 309 },
     ])
   })
 
@@ -105,7 +108,7 @@ describe('groupChanges', () => {
     const first = rule({ 'title-template': 'first $GROUP' })
     const second = rule({ 'title-template': 'second $GROUP' })
 
-    expect(titles(bumps, [first, second])[1].title).toBe('first njord.version')
+    expect(titles(bumps, [first, second])[1]?.title).toBe('first njord.version')
   })
 
   it('keeps changes of different rules apart even when the group matches', () => {
@@ -115,7 +118,12 @@ describe('groupChanges', () => {
       'title-template': 'scoped $GROUP $FIRST_FROM $LAST_TO',
     })
 
-    expect(titles([bumps[0], bumps[2], bumps[3]], [scoped, rule()])).toEqual([
+    expect(
+      titles(
+        bumps.filter((_, index) => index !== 1),
+        [scoped, rule()],
+      ),
+    ).toEqual([
       {
         title: 'scoped njord.version 0.9.1 0.9.5',
         numbers: [308, 310, 316],
@@ -153,7 +161,7 @@ describe('groupChanges', () => {
     ]
 
     expect(titles(mixed, [suffixRule()])).toEqual([
-      { title: mixed[0].title, numbers: [1], representative: 1 },
+      { title: mixed[0]?.title, numbers: [1], representative: 1 },
       {
         title: 'Bump lib from 1.1.0 to 1.3.0 in the libs group',
         numbers: [2, 3],
@@ -183,7 +191,7 @@ describe('groupChanges', () => {
       pullRequest(2, 'Bump lib from 1.0.0 to 2.0.0'),
     ]
 
-    expect(titles(pullRequests, [optional])[0].title).toBe(
+    expect(titles(pullRequests, [optional])[0]?.title).toBe(
       'Bump lib from  to 2.0.0',
     )
   })
@@ -191,7 +199,7 @@ describe('groupChanges', () => {
   it('leaves an unknown template variable untouched', () => {
     expect(
       titles(bumps, [rule({ 'title-template': 'Bump $GROUP to $LAST_TOO' })])[1]
-        .title,
+        ?.title,
     ).toBe('Bump njord.version to $LAST_TOO')
   })
 

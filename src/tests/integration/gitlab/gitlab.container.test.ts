@@ -79,13 +79,14 @@ defineForgeAdapterConformance({
             (pkg) =>
               pkg.name === 'release-assets' && pkg.version === release.tagName,
           )
-          if (matchingPackages.length !== 1) {
+          const [matchingPackage] = matchingPackages
+          if (matchingPackages.length !== 1 || !matchingPackage) {
             throw new Error(
               `Expected 1 GitLab generic package for release-assets@${release.tagName}, found ${matchingPackages.length}`,
             )
           }
           return gitlabApi<Array<{ id: number; file_name: string }>>(
-            `projects/${project}/packages/${matchingPackages[0].id}/package_files`,
+            `projects/${project}/packages/${matchingPackage.id}/package_files`,
             'list package files',
           )
         })(),

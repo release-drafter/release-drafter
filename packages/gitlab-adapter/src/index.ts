@@ -160,6 +160,7 @@ export class GitLabAdapter
     const mergeRequests = new Map<number, GitLabMergeRequest>()
     for (const [index, candidates] of associated.entries()) {
       const commit = commits[index]
+      if (!commit) continue
       commit.associationStatus =
         candidates.length > 0 ? 'associated' : 'unassociated'
       commit.associatedPullRequests = candidates

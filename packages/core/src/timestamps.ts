@@ -1,7 +1,7 @@
 const subMillisecondRemainder = (timestamp: string): string => {
-  const match = /:\d{2}\.(\d+)/.exec(timestamp)
-  if (!match || match[1].length <= 3) return ''
-  return match[1].slice(3).replace(/0+$/, '')
+  const fraction = /:\d{2}\.(\d+)/.exec(timestamp)?.[1]
+  if (!fraction || fraction.length <= 3) return ''
+  return fraction.slice(3).replace(/0+$/, '')
 }
 
 export const parseTimestampMs = (

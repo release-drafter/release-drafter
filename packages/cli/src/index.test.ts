@@ -553,9 +553,9 @@ describe('option mapping', () => {
       ])
 
       expect(result.code).toBe(0)
-      const call = result.draft.mock.calls[0][0]
+      const call = result.draft.mock.calls[0]?.[0]
       const forwarded =
-        option === 'publish' ? call.input.publish : call.config[option]
+        option === 'publish' ? call?.input.publish : call?.config[option]
       expect(forwarded).toBe(value)
     }
   })
@@ -570,7 +570,7 @@ describe('option mapping', () => {
     ])
 
     expect(result.code).toBe(0)
-    expect(result.draft.mock.calls[0][0].config.latest).toBe('legacy')
+    expect(result.draft.mock.calls[0]?.[0].config.latest).toBe('legacy')
 
     const beforeSeparator = await invoke([
       '--to',
@@ -580,8 +580,8 @@ describe('option mapping', () => {
       'acme/widgets',
     ])
     expect(beforeSeparator.code).toBe(0)
-    expect(beforeSeparator.draft.mock.calls[0][0].config.latest).toBe(true)
-    expect(beforeSeparator.draft.mock.calls[0][0].repository).toMatchObject({
+    expect(beforeSeparator.draft.mock.calls[0]?.[0].config.latest).toBe(true)
+    expect(beforeSeparator.draft.mock.calls[0]?.[0].repository).toMatchObject({
       owner: 'acme',
       name: 'widgets',
     })
@@ -637,7 +637,7 @@ describe('option mapping', () => {
 
     expect(result.code).toBe(0)
     expect(
-      result.draft.mock.calls[0][0].config['discussion-category-name'],
+      result.draft.mock.calls[0]?.[0].config['discussion-category-name'],
     ).toBe('Announcements')
     expect(JSON.parse(result.stdout.text())).toMatchObject({
       draft: false,
@@ -745,7 +745,7 @@ describe('forge and endpoint selection', () => {
         forge: 'gitlab',
       }),
     )
-    expect(result.draft.mock.calls[0][0].repository).toEqual({
+    expect(result.draft.mock.calls[0]?.[0].repository).toEqual({
       owner: 'group/subgroup',
       name: 'project',
       serverUrl: 'https://gitlab.com',
@@ -829,7 +829,7 @@ describe('forge and endpoint selection', () => {
     ])
 
     expect(result.code).toBe(0)
-    expect(result.draft.mock.calls[0][0].input.publish).toBe(false)
+    expect(result.draft.mock.calls[0]?.[0].input.publish).toBe(false)
   })
 })
 
@@ -892,10 +892,10 @@ describe('authentication and default branch resolution', () => {
 
     expect(defaulted.code).toBe(0)
     expect(withoutTo.get).toHaveBeenCalledOnce()
-    expect(defaulted.draft.mock.calls[0][0].config.commitish).toBe('trunk')
+    expect(defaulted.draft.mock.calls[0]?.[0].config.commitish).toBe('trunk')
     expect(explicit.code).toBe(0)
     expect(withTo.get).not.toHaveBeenCalled()
-    expect(explicit.draft.mock.calls[0][0].config.commitish).toBe('release')
+    expect(explicit.draft.mock.calls[0]?.[0].config.commitish).toBe('release')
   })
 })
 
@@ -925,7 +925,7 @@ describe('config loading', () => {
       path: '.github/release-drafter.yml',
       ref: 'main',
     })
-    expect(repoResult.draft.mock.calls[0][0].config.template).toBe('YAML')
+    expect(repoResult.draft.mock.calls[0]?.[0].config.template).toBe('YAML')
 
     const readLocalFile = localConfigReader('{"template":"local"}')
     const localState = createAdapter()
@@ -940,7 +940,7 @@ describe('config loading', () => {
       '/checkout',
     )
     expect(localState.getRepositoryConfig).not.toHaveBeenCalled()
-    expect(localResult.draft.mock.calls[0][0].config.template).toBe('local')
+    expect(localResult.draft.mock.calls[0]?.[0].config.template).toBe('local')
   })
 
   it('surfaces config loading and validation failures with exit code 1 and empty stdout', async () => {
@@ -1170,7 +1170,7 @@ describe('release asset options', () => {
 
       expect(result.code).toBe(0)
       expect(result.draft).toHaveBeenCalledOnce()
-      const forwardedAssets = result.draft.mock.calls[0][0].assets
+      const forwardedAssets = result.draft.mock.calls[0]?.[0].assets
       expect(forwardedAssets).toBeInstanceOf(Map)
       expect([...(forwardedAssets?.entries() ?? [])]).toEqual([
         ['app.zip', zipPath],
@@ -1194,7 +1194,7 @@ describe('release asset options', () => {
       expect(warned.stderr.text()).toContain(
         'warning: No files matched "missing/*.zip".',
       )
-      expect(warned.draft.mock.calls[0][0].assets).toBeUndefined()
+      expect(warned.draft.mock.calls[0]?.[0].assets).toBeUndefined()
 
       const ignored = await invoke(
         [

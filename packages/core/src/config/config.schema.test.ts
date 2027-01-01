@@ -92,7 +92,7 @@ describe('core config schemas', () => {
         },
       ],
     })
-    expect(first.categories[1].when[0].conventional).toBe(true)
+    expect(first.categories[1]?.when[0]?.conventional).toBe(true)
     expect(first['version-resolver']).toEqual({
       major: { labels: ['breaking'] },
       minor: { labels: [] },

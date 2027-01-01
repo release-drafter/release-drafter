@@ -1,8 +1,9 @@
 const parseHeading = (line: string) => {
   const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line)
-  if (!match) return undefined
+  const hashes = match?.[1]
+  if (!hashes) return undefined
   return {
-    depth: match[1].length,
+    depth: hashes.length,
     text: (match.at(2) ?? '').replace(/(?:^|[ \t]+)#+[ \t]*$/, '').trim(),
   }
 }
@@ -27,22 +28,26 @@ export const selectSection = (
   for (const match of input.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
     const line = match[0].replace(/(?:\r\n|\r|\n)$/, '')
     const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    const fenceMarker = fenceMatch?.[1]
+    const fenceChar = fenceMarker?.[0]
+    const fenceRest = fenceMatch?.[2] ?? ''
     if (fence) {
       if (
-        fenceMatch &&
-        fenceMatch[1][0] === fence.character &&
-        fenceMatch[1].length >= fence.length &&
-        /^[ \t]*$/.test(fenceMatch[2])
+        fenceMarker &&
+        fenceChar === fence.character &&
+        fenceMarker.length >= fence.length &&
+        /^[ \t]*$/.test(fenceRest)
       )
         fence = undefined
       continue
     }
     if (
       !inComment &&
-      fenceMatch &&
-      (fenceMatch[1][0] === '~' || !fenceMatch[2].includes('`'))
+      fenceMarker &&
+      fenceChar &&
+      (fenceChar === '~' || !fenceRest.includes('`'))
     ) {
-      fence = { character: fenceMatch[1][0], length: fenceMatch[1].length }
+      fence = { character: fenceChar, length: fenceMarker.length }
       continue
     }
 

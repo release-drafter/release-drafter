@@ -22,7 +22,14 @@ type ReleaseWorkflow = {
   on: Record<string, unknown>
   permissions: Record<string, string>
   concurrency: { group: string; 'cancel-in-progress': boolean }
-  jobs: Record<string, ReleaseJob>
+  jobs: Record<
+    | 'discover'
+    | 'prepare'
+    | 'publish'
+    | 'update_release_draft'
+    | 'comment_resolved_issues',
+    ReleaseJob
+  >
 }
 
 const workflow = parseYaml(

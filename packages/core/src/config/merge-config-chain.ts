@@ -44,9 +44,9 @@ export const mergeConfigChain = (
     }
 
     for (const [key, value] of Object.entries(ownConfig)) {
-      const strategy = Object.hasOwn(strategies, key)
-        ? strategies[key]
-        : 'override'
+      const strategy =
+        (Object.hasOwn(strategies, key) ? strategies[key] : undefined) ??
+        'override'
       if (strategy === 'override') {
         Object.defineProperty(merged, key, {
           value,

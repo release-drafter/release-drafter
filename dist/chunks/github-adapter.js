@@ -704,14 +704,20 @@ var TypedDocumentString = class extends String {
 		}
 	};
 	if (nextStackQuerySupported === void 0) {
-		let firstBatch = await runProbeChunk(chunks[0]);
+		let [firstChunk, ...remainingChunks] = chunks;
+		if (!firstChunk) return {
+			pullRequests: [],
+			stackEquivalenceByCommitAndPr: new Map(),
+			stackQuerySupported: nextStackQuerySupported
+		};
+		let firstBatch = await runProbeChunk(firstChunk);
 		if (!firstBatch) return {
 			pullRequests: [],
 			stackEquivalenceByCommitAndPr: new Map(),
 			stackQuerySupported: !1
 		};
-		if (nextStackQuerySupported = !0, probeResults.push(...firstBatch), chunks.length > 1) {
-			let remainingBatches = await mapConcurrent(chunks.slice(1), concurrency, runProbeChunk);
+		if (nextStackQuerySupported = !0, probeResults.push(...firstBatch), remainingChunks.length > 0) {
+			let remainingBatches = await mapConcurrent(remainingChunks, concurrency, runProbeChunk);
 			for (let batch of remainingBatches) batch && probeResults.push(...batch);
 		}
 	} else {

@@ -35,17 +35,21 @@ const pullRequest = (
 })
 
 const change = (
-  pullRequests: PullRequest[],
+  pullRequests: [PullRequest, ...PullRequest[]],
   title?: string,
-): ChangelogChange => ({
-  type: 'pull-request',
-  pullRequest: pullRequests[pullRequests.length - 1],
-  group: {
-    pullRequests,
-    representative: pullRequests[pullRequests.length - 1],
-    title: title ?? pullRequests[pullRequests.length - 1].title,
-  },
-})
+): ChangelogChange => {
+  const representative =
+    pullRequests[pullRequests.length - 1] ?? pullRequests[0]
+  return {
+    type: 'pull-request',
+    pullRequest: representative,
+    group: {
+      pullRequests,
+      representative,
+      title: title ?? representative.title,
+    },
+  }
+}
 
 const render = (
   changes: ChangelogChange[],

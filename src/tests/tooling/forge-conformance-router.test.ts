@@ -247,6 +247,11 @@ describe('forge conformance router', () => {
         'node_modules/transitive': { version: '1.0.0' },
       } as Record<string, Record<string, unknown>>,
     })
+    const pkg = (lock: ReturnType<typeof lockfile>, name: string) => {
+      const entry = lock.packages[name]
+      if (!entry) throw new Error(`Missing lockfile package: ${name}`)
+      return entry
+    }
     const routeLocks = (before: unknown, after: unknown, headRef = '') => {
       const runGit = gitRunner(0, 0)
       runGit.mockReturnValueOnce({ status: 0, stdout: 'package-lock.json\n' })
@@ -269,7 +274,7 @@ describe('forge conformance router', () => {
       ]) {
         const before = lockfile()
         const after = lockfile()
-        after.packages[`node_modules/${name}`].version = '99.0.0'
+        pkg(after, `node_modules/${name}`).version = '99.0.0'
         expect(routeLocks(before, after)).toEqual({
           shouldRun: true,
           reason: 'forge dependencies changed',
@@ -280,14 +285,14 @@ describe('forge conformance router', () => {
       const bundledBefore = lockfile()
       const bundledAfter = lockfile()
       delete (
-        bundledBefore.packages[''] as {
+        pkg(bundledBefore, '') as {
           devDependencies: Record<string, string>
         }
       ).devDependencies.vitest
       delete (
-        bundledAfter.packages[''] as { devDependencies: Record<string, string> }
+        pkg(bundledAfter, '') as { devDependencies: Record<string, string> }
       ).devDependencies.vitest
-      bundledAfter.packages['node_modules/vitest'].version = '99.0.0'
+      pkg(bundledAfter, 'node_modules/vitest').version = '99.0.0'
       expect(routeLocks(bundledBefore, bundledAfter)).toEqual({
         shouldRun: true,
         reason: 'forge dependencies changed',
@@ -296,7 +301,7 @@ describe('forge conformance router', () => {
       // Does not narrow dependency-triggered coverage to the PR branch forge
       const branchBefore = lockfile()
       const branchAfter = lockfile()
-      branchAfter.packages['node_modules/shared'].version = '99.0.0'
+      pkg(branchAfter, 'node_modules/shared').version = '99.0.0'
       expect(
         routeLocks(branchBefore, branchAfter, 'ci/gitlab-startup'),
       ).toEqual({
@@ -306,16 +311,16 @@ describe('forge conformance router', () => {
 
       // Still runs when unrelated tooling updates a shared runtime dependency
       const sharedBefore = lockfile()
-      sharedBefore.packages['node_modules/biome'].dependencies = {
+      pkg(sharedBefore, 'node_modules/biome').dependencies = {
         shared: '^1',
       }
       const sharedAfter = structuredClone(sharedBefore)
-      sharedAfter.packages['node_modules/shared'].version = '2.0.0'
+      pkg(sharedAfter, 'node_modules/shared').version = '2.0.0'
       expect(routeLocks(sharedBefore, sharedAfter).shouldRun).toBe(true)
 
       // Follows nested dependencies and workspace links
       const nestedBefore = lockfile()
-      nestedBefore.packages['node_modules/shared'].dependencies = {
+      pkg(nestedBefore, 'node_modules/shared').dependencies = {
         linked: '*',
       }
       nestedBefore.packages['node_modules/linked'] = {
@@ -329,24 +334,23 @@ describe('forge conformance router', () => {
         version: '1.0.0',
       }
       const nestedAfter = structuredClone(nestedBefore)
-      nestedAfter.packages['packages/linked/node_modules/nested'].version =
-        '2.0.0'
+      pkg(nestedAfter, 'packages/linked/node_modules/nested').version = '2.0.0'
       expect(routeLocks(nestedBefore, nestedAfter).shouldRun).toBe(true)
 
       // Includes installed optional and peer dependencies
       const optBefore = lockfile()
-      optBefore.packages['node_modules/shared'].optionalDependencies = {
+      pkg(optBefore, 'node_modules/shared').optionalDependencies = {
         optional: '^1',
         missing: '^1',
       }
-      optBefore.packages['node_modules/shared'].peerDependencies = {
+      pkg(optBefore, 'node_modules/shared').peerDependencies = {
         peer: '^1',
       }
       optBefore.packages['node_modules/optional'] = { version: '1.0.0' }
       optBefore.packages['node_modules/peer'] = { version: '1.0.0' }
       for (const name of ['optional', 'peer']) {
         const optAfter = structuredClone(optBefore)
-        optAfter.packages[`node_modules/${name}`].version = '2.0.0'
+        pkg(optAfter, `node_modules/${name}`).version = '2.0.0'
         expect(routeLocks(optBefore, optAfter).shouldRun).toBe(true)
       }
     })
@@ -370,32 +374,32 @@ describe('forge conformance router', () => {
 
       // Unrelated root tooling and workspace dev dependencies
       const toolingBefore = lockfile()
-      toolingBefore.packages['packages/core'].devDependencies = { biome: '^2' }
-      toolingBefore.packages['node_modules/vitest'].peerDependencies = {
+      pkg(toolingBefore, 'packages/core').devDependencies = { biome: '^2' }
+      pkg(toolingBefore, 'node_modules/vitest').peerDependencies = {
         biome: '^2',
       }
-      toolingBefore.packages['node_modules/vitest'].peerDependenciesMeta = {
+      pkg(toolingBefore, 'node_modules/vitest').peerDependenciesMeta = {
         biome: { optional: true },
       }
       const toolingAfter = structuredClone(toolingBefore)
-      toolingAfter.packages[''].devDependencies = {
+      pkg(toolingAfter, '').devDependencies = {
         'vite-plus': '^1',
         vitest: '^4',
         vite: '^8',
         testcontainers: '^12',
         biome: '^3',
       }
-      toolingAfter.packages['packages/core'].devDependencies = { biome: '^3' }
-      toolingAfter.packages['node_modules/biome'].version = '3.0.0'
+      pkg(toolingAfter, 'packages/core').devDependencies = { biome: '^3' }
+      pkg(toolingAfter, 'node_modules/biome').version = '3.0.0'
       expect(routeLocks(toolingBefore, toolingAfter).shouldRun).toBe(false)
 
       // Workspace metadata / range normalization and dev classification
       const metaBefore = lockfile()
       const metaAfter = lockfile()
-      metaAfter.packages['packages/core'].version = '99.0.0'
-      metaAfter.packages['packages/core'].license = 'MIT'
-      metaAfter.packages['packages/core'].dependencies = { shared: '^1.0.1' }
-      metaAfter.packages['node_modules/shared'].dev = true
+      pkg(metaAfter, 'packages/core').version = '99.0.0'
+      pkg(metaAfter, 'packages/core').license = 'MIT'
+      pkg(metaAfter, 'packages/core').dependencies = { shared: '^1.0.1' }
+      pkg(metaAfter, 'node_modules/shared').dev = true
       expect(routeLocks(metaBefore, metaAfter).shouldRun).toBe(false)
     })
 

@@ -3,8 +3,8 @@ import { open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 // packages/core/src/timestamps.ts
 var subMillisecondRemainder = (timestamp) => {
-	let match = /:\d{2}\.(\d+)/.exec(timestamp);
-	return !match || match[1].length <= 3 ? "" : match[1].slice(3).replace(/0+$/, "");
+	let fraction = /:\d{2}\.(\d+)/.exec(timestamp)?.[1];
+	return !fraction || fraction.length <= 3 ? "" : fraction.slice(3).replace(/0+$/, "");
 }, parseTimestampMs = (timestamp) => {
 	if (!timestamp) return;
 	let ms = Date.parse(timestamp);
@@ -787,9 +787,9 @@ var subMillisecondRemainder = (timestamp) => {
 	if (targetUrl.origin !== serverUrl.origin) throw targetError(target, "The URL origin does not match the repository server.");
 	let serverPrefix = serverUrl.pathname.replace(/^\/+|\/+$/g, ""), targetParts = targetUrl.pathname.split("/").filter(Boolean), prefixParts = serverPrefix ? serverPrefix.split("/") : [];
 	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
-	let parts = targetParts.slice(prefixParts.length);
-	if (parts.length < 5 || parts[2] !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
-	let [owner, name, , ...refAndPathParts] = parts, targetRepository = {
+	let parts = targetParts.slice(prefixParts.length), [owner, name, blobKeyword, ...refAndPathParts] = parts;
+	if (parts.length < 5 || owner === void 0 || name === void 0 || blobKeyword !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
+	let targetRepository = {
 		owner: decodeURIComponent(owner),
 		name: decodeURIComponent(name),
 		serverUrl: trimTrailingSlashes(repository.serverUrl)
@@ -799,6 +799,7 @@ var subMillisecondRemainder = (timestamp) => {
 		path: `/${decodedParts.slice(splitIndex + 1).join("/")}`,
 		ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join("/"))
 	}));
+	if (!primary) throw targetError(target, "The URL must be a repository blob URL.");
 	return {
 		...primary,
 		hasExplicitRepository: !0,
@@ -835,11 +836,11 @@ var subMillisecondRemainder = (timestamp) => {
 	}
 	let targetRepository = context.repository;
 	if (repositorySpecifier !== void 0) {
-		let repositoryParts = repositorySpecifier.split("/");
-		if (repositoryParts.length > 2 || repositoryParts.some((part) => part.length === 0)) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
+		let repositoryParts = repositorySpecifier.split("/"), [firstPart, secondPart] = repositoryParts;
+		if (firstPart === void 0 || repositoryParts.length > 2 || repositoryParts.some((part) => part.length === 0)) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
 		targetRepository = {
-			owner: repositoryParts.length === 2 ? repositoryParts[0] : context.repository.owner,
-			name: repositoryParts.length === 2 ? repositoryParts[1] : repositoryParts[0],
+			owner: secondPart === void 0 ? context.repository.owner : firstPart,
+			name: secondPart ?? firstPart,
 			serverUrl: trimTrailingSlashes(context.repository.serverUrl)
 		};
 	}
@@ -874,7 +875,7 @@ var subMillisecondRemainder = (timestamp) => {
 		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
 		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
 		for (let [key, value] of Object.entries(ownConfig)) {
-			let strategy = Object.hasOwn(strategies, key) ? strategies[key] : "override";
+			let strategy = (Object.hasOwn(strategies, key) ? strategies[key] : void 0) ?? "override";
 			if (strategy === "override") {
 				Object.defineProperty(merged, key, {
 					value,

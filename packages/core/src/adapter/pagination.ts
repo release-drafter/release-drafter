@@ -16,7 +16,7 @@ export const mapConcurrent = async <Input, Output>(
         const index = next
         next += 1
         try {
-          outputs[index] = await callback(inputs[index], index)
+          outputs[index] = await callback(inputs[index] as Input, index)
         } catch (error) {
           failed = true
           throw error

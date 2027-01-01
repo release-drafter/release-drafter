@@ -21,23 +21,26 @@ const applyCaseOps = (value: string, caseOps: readonly string[]): string => {
   const out: string[] = []
   let opIndex = 0
   for (let i = 0; i < value.length; i += 1) {
-    if (opIndex >= caseOps.length) {
+    const op = caseOps[opIndex]
+    if (op === undefined) {
       out.push(value.slice(i))
       break
     }
-    switch (caseOps[opIndex]) {
+    const ch = value[i]
+    if (ch === undefined) break
+    switch (op) {
       case 'U':
-        out.push(value[i].toUpperCase())
+        out.push(ch.toUpperCase())
         break
       case 'u':
-        out.push(value[i].toUpperCase())
+        out.push(ch.toUpperCase())
         opIndex += 1
         break
       case 'L':
-        out.push(value[i].toLowerCase())
+        out.push(ch.toLowerCase())
         break
       case 'l':
-        out.push(value[i].toLowerCase())
+        out.push(ch.toLowerCase())
         opIndex += 1
         break
       case 'E':
@@ -96,8 +99,8 @@ export const parseReplaceString = (
 
     if (ch === '$') {
       i += 1
-      if (i >= replaceString.length) break
       const next = replaceString[i]
+      if (next === undefined) break
       if (next === '$') {
         staticText += `${replaceString.slice(lastIndex, i - 1)}$`
         lastIndex = i + 1
@@ -109,13 +112,14 @@ export const parseReplaceString = (
       } else if (next >= '1' && next <= '9') {
         const start = i - 1
         let index = Number(next)
+        const secondDigit = replaceString[i + 1]
         if (
-          i + 1 < replaceString.length &&
-          replaceString[i + 1] >= '0' &&
-          replaceString[i + 1] <= '9'
+          secondDigit !== undefined &&
+          secondDigit >= '0' &&
+          secondDigit <= '9'
         ) {
           i += 1
-          index = index * 10 + Number(replaceString[i])
+          index = index * 10 + Number(secondDigit)
         }
         staticText += replaceString.slice(lastIndex, start)
         flushStatic()

@@ -219,8 +219,8 @@ describe('linked issues', () => {
 
     expect(changes).toHaveLength(1)
     const [entry] = changes
-    expect(entry.type).toBe('issue')
-    if (entry.type !== 'issue') return
+    expect(entry?.type).toBe('issue')
+    if (entry?.type !== 'issue') return
     expect(entry.pullRequests.map((pr) => pr.number)).toEqual([41, 50])
 
     const rendered = changeToString({

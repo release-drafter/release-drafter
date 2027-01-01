@@ -78,6 +78,7 @@ describe.each([
       name: 'Version 1',
       draft: true,
     })
+    if (!existing) throw new Error('Expected existing release')
     await expect(
       adapter.createRelease({ repository, payload }),
     ).resolves.toMatchObject({

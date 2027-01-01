@@ -13,6 +13,7 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "noFallthroughCasesInSwitch": true,

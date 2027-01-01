@@ -68,9 +68,13 @@ export const mergeManualContent = (params: {
   }
 
   if (startIndices.length === 1 && endIndices.length === 1) {
-    const startIndex = startIndices[0]
-    const endIndex = endIndices[0]
-    if (startIndex < endIndex) {
+    const [startIndex] = startIndices
+    const [endIndex] = endIndices
+    if (
+      startIndex !== undefined &&
+      endIndex !== undefined &&
+      startIndex < endIndex
+    ) {
       const before = existingBody.slice(0, startIndex)
       const after = existingBody.slice(
         endIndex + MANUAL_CONTENT_END_MARKER.length,

@@ -193,7 +193,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
       if (index >= items.length) return
       nextIndex += 1
       try {
-        await worker(items[index], index, {
+        await worker(items[index] as Item, index, {
           isFailed,
           signal: retryController.signal,
         })

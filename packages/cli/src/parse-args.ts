@@ -82,6 +82,7 @@ const normalizeOptionalBooleans = (argv: readonly string[]) => {
   const normalized: string[] = []
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
+    if (argument === undefined) continue
     if (argument === '--') {
       normalized.push(...argv.slice(index))
       break

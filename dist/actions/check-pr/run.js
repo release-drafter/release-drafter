@@ -133,6 +133,7 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	}], configResults = await Promise.allSettled(snapshots.map((snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
 	for (let [index, snapshot] of snapshots.entries()) try {
 		let result = configResults[index];
+		if (!result) continue;
 		if (result.status === "rejected") throw result.reason;
 		let config = mergeInputAndConfig({
 			config: result.value,
@@ -149,7 +150,8 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 			title: `${snapshot.name}: Check PR failed`
 		});
 	}
-	if (evaluations.length === snapshots.length && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(evaluations[0].labels) }), failures.length > 0) throw Error(failures.join("\n"));
+	let baseEvaluation = evaluations[0];
+	if (evaluations.length === snapshots.length && baseEvaluation && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(baseEvaluation.labels) }), failures.length > 0) throw Error(failures.join("\n"));
 }
 var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {

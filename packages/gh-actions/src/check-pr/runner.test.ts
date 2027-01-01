@@ -164,7 +164,7 @@ describe('check PR runner', () => {
       )
       await expect(checkPullRequest(value)).rejects.toThrow(invalidRef)
       expect(value.getConfig).toHaveBeenCalledTimes(2)
-      const annotation = vi.mocked(core.error).mock.calls[0][1]
+      const annotation = vi.mocked(core.error).mock.calls[0]?.[1]
       expect(annotation?.file).toBe(
         invalidRef === 'main' ? undefined : '.github/release-drafter.yml',
       )
@@ -423,8 +423,11 @@ describe('check PR runner', () => {
       'Base configuration: pull request #42 matches the configuration.',
     )
     expect(core.error).toHaveBeenCalledTimes(1)
+    const firstErrorOrder = vi.mocked(core.error).mock.invocationCallOrder[0]
+    expect(firstErrorOrder).toBeDefined()
+    if (firstErrorOrder === undefined) return
     expect(vi.mocked(core.info).mock.invocationCallOrder.at(-1)).toBeLessThan(
-      vi.mocked(core.error).mock.invocationCallOrder[0],
+      firstErrorOrder,
     )
     expect(core.setOutput).not.toHaveBeenCalled()
   })

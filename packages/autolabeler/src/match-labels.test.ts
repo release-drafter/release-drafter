@@ -347,7 +347,7 @@ describe('matchLabels', () => {
       }).labels,
     ).toEqual(['area'])
 
-    config.autolabeler[0].files[0] = 'docs/**'
+    if (config.autolabeler[0]) config.autolabeler[0].files[0] = 'docs/**'
 
     expect(
       matchLabels({

@@ -68,27 +68,32 @@ export const groupChanges = (params: {
   )
 
   return keys
-    .map((key) => {
+    .flatMap((key) => {
       const grouped = [...(members.get(key) ?? [])].sort((a, b) =>
         comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest),
       )
-      const representative = grouped[grouped.length - 1].pullRequest
+      const oldest = grouped[0]
+      const newest = grouped.at(-1)
+      if (!oldest || !newest) return []
+      const representative = newest.pullRequest
       const rule = ruleOf.get(key)
       const groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest)
-      return {
-        pullRequests: groupedPullRequests,
-        representative,
-        title:
-          grouped.length > 1 && rule
-            ? groupTitle({
-                pullRequests: groupedPullRequests,
-                oldestGroups: grouped[0].groups ?? {},
-                newestGroups: grouped[grouped.length - 1].groups ?? {},
-                rule,
-                logger,
-              })
-            : representative.title,
-      }
+      return [
+        {
+          pullRequests: groupedPullRequests,
+          representative,
+          title:
+            grouped.length > 1 && rule
+              ? groupTitle({
+                  pullRequests: groupedPullRequests,
+                  oldestGroups: oldest.groups ?? {},
+                  newestGroups: newest.groups ?? {},
+                  rule,
+                  logger,
+                })
+              : representative.title,
+        },
+      ]
     })
     .sort(
       (a, b) =>

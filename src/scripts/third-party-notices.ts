@@ -131,7 +131,7 @@ export const resolveBundledPackageDirectory = (
 ): string | undefined => {
   if (!moduleId || moduleId.startsWith('\0') || moduleId.startsWith('virtual:'))
     return undefined
-  const cleanId = moduleId.split('?', 1)[0]
+  const cleanId = moduleId.split('?', 1)[0] ?? moduleId
   const normalized = normalizePath(cleanId)
   if (!normalized.includes('/node_modules/')) return undefined
 

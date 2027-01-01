@@ -56,7 +56,7 @@ describe('bundled Action dependency graph', () => {
           const coreMatch = normalized.match(
             /(?:^|.*\/)node_modules\/@actions\/core\/(.+)$/,
           )
-          if (coreMatch) actionsCoreFiles.add(coreMatch[1])
+          if (coreMatch?.[1]) actionsCoreFiles.add(coreMatch[1])
         }
       }
     }

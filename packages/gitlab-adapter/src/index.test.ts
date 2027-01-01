@@ -1238,7 +1238,10 @@ describe('GitLabAdapter', () => {
 
     await adapter(fetch).listReleases({ repository })
 
-    const url = new URL(requestUrl(fetch.mock.calls[0]?.[0]))
+    const firstRequest = fetch.mock.calls[0]?.[0]
+    expect(firstRequest).toBeDefined()
+    if (!firstRequest) return
+    const url = new URL(requestUrl(firstRequest))
     expect(url.searchParams.get('per_page')).toBe('100')
   })
 
