@@ -40,11 +40,6 @@
     "node": ">=24.16.0"
   },
   "ark": {
-    "aot": true,
-    "precompile": {
-      "conditions": [
-        "release-drafter-source"
-      ]
-    }
+    "aot": true
   }
 }
