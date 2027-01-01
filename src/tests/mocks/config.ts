@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { load as parseYaml } from 'js-yaml'
-import type { composeConfigGet } from '#gh-actions/common/config/index.ts'
-import { mocks } from './hoisted.ts'
+import nock from 'nock'
+import { context } from '#gh-actions/common/context.ts'
 
 export type AvailableConfigs =
   | 'config-autolabeler'
@@ -15,34 +14,21 @@ export type AvailableConfigs =
   | 'config-with-schema-error'
   | 'config'
 
-export const mockedConfigModule = async (
-  iom: () => Promise<{ composeConfigGet: typeof composeConfigGet }>,
+export const readFixtureConfig = (name: AvailableConfigs): string =>
+  readFileSync(
+    path.resolve(import.meta.dirname, '../fixtures', 'config', `${name}.yml`),
+    'utf-8',
+  )
+
+export const nockConfig = (
+  name: AvailableConfigs,
+  options?: { owner?: string; repo?: string; path?: string },
 ) => {
-  const om = await iom()
-
-  const mockedComposeConfigGet: typeof composeConfigGet = async () => {
-    const mockedConfig = mocks.config()
-    if (mockedConfig) {
-      const p = path.resolve(
-        import.meta.dirname,
-        '../fixtures',
-        'config',
-        `${mockedConfig}.yml`,
-      )
-      return {
-        config: parseYaml(readFileSync(p, 'utf-8')) as Record<string, unknown>,
-        contexts: mocks.getContextsConfigWasFetchedFrom(),
-      }
-    } else {
-      // will throw inside test-suites
-      throw new Error(
-        "composeConfigGet was called without an associated mocked config. Please use mocks.config.mockReturnValue('config')",
-      )
-    }
-  }
-
-  return {
-    ...om,
-    composeConfigGet: mockedComposeConfigGet,
-  }
+  const owner = options?.owner ?? context.repo.owner
+  const repo = options?.repo ?? context.repo.repo
+  const configPath = options?.path ?? '.github/release-drafter.yml'
+  return nock('https://api.github.com')
+    .get(`/repos/${owner}/${repo}/contents/${encodeURIComponent(configPath)}`)
+    .query(true)
+    .reply(200, readFixtureConfig(name), { 'content-type': 'text/plain' })
 }

@@ -5,9 +5,6 @@ import { checkPullRequest } from '#gh-actions/check-pr/runner.ts'
 import { getReleaseDrafterConfig } from '#gh-actions/common/config/get-release-drafter-config.ts'
 import { context } from '#gh-actions/common/context.ts'
 
-// Exercise the real composition and GitHub API reads, rather than config fixtures.
-vi.unmock(import('#gh-actions/common/config/index.ts'))
-
 const request = (eventName: string) => ({
   eventName,
   payload: {

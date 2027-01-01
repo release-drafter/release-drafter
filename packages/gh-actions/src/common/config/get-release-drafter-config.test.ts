@@ -1,47 +1,48 @@
 import * as core from '@actions/core'
+import type { GitHubOctokit } from '@release-drafter/github-adapter'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from './config-error.ts'
 import { getReleaseDrafterConfig } from './get-release-drafter-config.ts'
-import { composeConfigGet, logFetchedConfigs } from './index.ts'
-
-vi.mock(import('./index.ts'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  composeConfigGet: vi.fn<typeof composeConfigGet>(),
-}))
+import { logFetchedConfigs } from './index.ts'
 
 const currentContext = { repo: { owner: 'acme', repo: 'widgets' }, ref: 'main' }
-const contexts = [
-  {
-    repository: {
-      owner: 'acme',
-      name: 'widgets',
-      serverUrl: 'https://github.com',
-    },
-    ref: 'main',
-    scheme: 'github' as const,
-    path: '.github/release-drafter.yml',
-  },
-  {
-    repository: {
-      owner: 'acme',
-      name: '.github',
-      serverUrl: 'https://github.com',
-    },
-    ref: 'v1',
-    scheme: 'github' as const,
-    path: '.github/base.yml',
-  },
-]
+
+const mockOctokit = (files: Record<string, string | undefined>) =>
+  ({
+    request: vi.fn<
+      (
+        route: string,
+        params: {
+          owner: string
+          repo: string
+          path: string
+          ref?: string
+        },
+      ) => Promise<{ data: string; headers: Record<string, string> }>
+    >(async (_route, { owner, repo, path, ref }) => {
+      const key = `${owner}/${repo}:${path}${ref ? `@${ref}` : ''}`
+      const content = files[key]
+      if (content === undefined) {
+        throw Object.assign(new Error(`Not Found: ${key}`), { status: 404 })
+      }
+      return {
+        data: content,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      }
+    }),
+  }) as unknown as GitHubOctokit
 
 describe('composed config diagnostics', () => {
   it('names all sources and identifies the failing schema field', async () => {
-    vi.mocked(composeConfigGet).mockResolvedValue({
-      config: { categories: 'invalid' },
-      contexts,
+    const octokit = mockOctokit({
+      'acme/widgets:.github/release-drafter.yml@main':
+        '_extends: acme/.github:base.yml@v1\ncategories: invalid\n',
+      'acme/.github:.github/base.yml@v1': 'template: "$CHANGES"\n',
     })
     const error = await getReleaseDrafterConfig(
       'release-drafter.yml',
       currentContext,
+      octokit,
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     expect((error as ConfigError).message).toContain('acme/widgets@main')
@@ -53,15 +54,13 @@ describe('composed config diagnostics', () => {
   })
 
   it('throws a ConfigError for invalid category label regular expressions', async () => {
-    vi.mocked(composeConfigGet).mockResolvedValue({
-      config: {
-        categories: [{ title: 'UI', when: { labels: ['/[unclosed/'] } }],
-      },
-      contexts: [contexts[0]],
-    })
     const error = await getReleaseDrafterConfig(
       'release-drafter.yml',
       currentContext,
+      mockOctokit({
+        'acme/widgets:.github/release-drafter.yml@main':
+          'categories:\n  - title: UI\n    when:\n      labels:\n        - "/[unclosed/"\n',
+      }),
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     expect((error as ConfigError).message).toContain(
@@ -71,13 +70,13 @@ describe('composed config diagnostics', () => {
       (error as ConfigError).annotation(currentContext.repo, 'main').file,
     ).toBe('.github/release-drafter.yml')
 
-    vi.mocked(composeConfigGet).mockResolvedValue({
-      config: { 'change-template': '* $TITLE' },
-      contexts: [contexts[0]],
-    })
     const templateError = await getReleaseDrafterConfig(
       'release-drafter.yml',
       currentContext,
+      mockOctokit({
+        'acme/widgets:.github/release-drafter.yml@main':
+          'change-template: "* $TITLE"\n',
+      }),
     ).catch((err: unknown) => err)
     expect(templateError).toBeInstanceOf(ConfigError)
     expect((templateError as ConfigError).message).toContain(

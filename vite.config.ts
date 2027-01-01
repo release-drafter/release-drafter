@@ -343,17 +343,46 @@ export default defineConfig({
     minify: false,
   },
   test: {
-    include: ['src/tests/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
-    // Real-forge suites require Docker and unrestricted network access. Keep
-    // them opt-in through their dedicated Vitest configurations.
-    exclude: [
-      '**/node_modules/**',
-      '**/dist/**',
-      '**/*.container.test.ts',
-      'src/tests/artifacts/**',
-    ],
+    isolate: false,
     testTimeout: 60000,
-    setupFiles: ['src/tests/setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/tests/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
+          // Real-forge suites require Docker and unrestricted network access.
+          // Action tests run in the dedicated 'actions' project below.
+          exclude: [
+            '**/node_modules/**',
+            '**/dist/**',
+            '**/*.container.test.ts',
+            'src/tests/artifacts/**',
+            'packages/gh-actions/src/**/*.test.ts',
+            'src/tests/autolabeler/**/*.test.ts',
+            'src/tests/check-pr/**/*.test.ts',
+            'src/tests/drafter/drafter.e2e.test.ts',
+          ],
+          setupFiles: ['src/tests/setup-common.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'actions',
+          include: [
+            'packages/gh-actions/src/**/*.test.ts',
+            'src/tests/autolabeler/**/*.test.ts',
+            'src/tests/check-pr/**/*.test.ts',
+            'src/tests/drafter/drafter.e2e.test.ts',
+          ],
+          setupFiles: [
+            'src/tests/setup-common.ts',
+            'src/tests/setup-actions.ts',
+          ],
+        },
+      },
+    ],
     coverage: {
       enabled: true,
       reporter: ['json-summary'],

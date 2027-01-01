@@ -1,7 +1,5 @@
 /**
- * Vitest setup file.
- *
- * Run before each test file in the same process
+ * Vitest setup file for GitHub Action tests.
  *
  * @see https://vitest.dev/config/setupfiles.html
  */
@@ -9,15 +7,6 @@
 import nock from 'nock'
 import { beforeEach, vi } from 'vite-plus/test'
 import { mocks } from '#tests/mocks/hoisted.ts'
-
-/**
- * The call to vi.mock is hoisted, so it doesn't matter where you call it.
- * @see https://vitest.dev/api/vi.html#vi-mock
- */
-vi.mock(
-  import('#gh-actions/common/config/index.ts'),
-  (await import('#tests/mocks/config.ts')).mockedConfigModule,
-)
 
 // Keep failed HTTP fixtures immediate without changing production retry defaults.
 vi.mock(import('@release-drafter/github-adapter'), async (importOriginal) => {

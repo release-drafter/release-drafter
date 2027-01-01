@@ -1,7 +1,5 @@
 import type * as core from '@actions/core'
 import { vi } from 'vite-plus/test'
-import type { composeConfigGet } from '#gh-actions/common/config/index.ts'
-import type { AvailableConfigs } from './config.ts'
 
 const mocks = vi.hoisted(() => ({
   /**
@@ -22,21 +20,6 @@ const mocks = vi.hoisted(() => ({
    * @example expect(mocks.postPrLabelsBody.mock.lastCall).toMatchInlineSnapshot('...')
    */
   postPrLabelsBody: vi.fn<() => boolean>(() => true),
-  config: vi.fn<() => AvailableConfigs | undefined>(() => undefined),
-  getContextsConfigWasFetchedFrom: vi.fn<
-    () => Awaited<ReturnType<typeof composeConfigGet>>['contexts']
-  >(() => [
-    {
-      path: 'oui',
-      scheme: 'github',
-      ref: 'main',
-      repository: {
-        owner: 'cchanche',
-        name: 'proj',
-        serverUrl: 'https://github.com',
-      },
-    },
-  ]),
   core: {
     debug: vi.fn<typeof core.debug>(),
     error: vi.fn<typeof core.error>(),

@@ -1,19 +1,18 @@
 import nock from 'nock'
-import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, beforeEach, vi } from 'vite-plus/test'
 
 beforeAll(() => {
+  if (!nock.isActive()) nock.activate()
   nock.disableNetConnect()
 })
 
-afterAll(() => {
-  nock.restore()
-})
-
 beforeEach(() => {
-  vi.resetAllMocks()
+  vi.clearAllMocks()
   vi.unstubAllEnvs()
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   nock.cleanAll()
 })

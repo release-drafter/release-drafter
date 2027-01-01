@@ -129,10 +129,13 @@ export const defineForgeAdapterConformance = ({
       }
     })
 
-    // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
-    if (fixture.findClosedIssues) {
-      const closedIssuesFixture = fixture.findClosedIssues
-      it('finds normalized closed issues within the requested window', async () => {
+    it.runIf(Boolean(fixture.findClosedIssues))(
+      'finds normalized closed issues within the requested window',
+      async () => {
+        const closedIssuesFixture = fixture.findClosedIssues
+        if (!closedIssuesFixture) {
+          throw new Error('findClosedIssues fixture is required')
+        }
         const { expectedIssues, ...request } = closedIssuesFixture
         const changes = await adapter.findChanges({ repository, ...request })
         const issues = changes.issues ?? []
@@ -151,8 +154,8 @@ export const defineForgeAdapterConformance = ({
         for (const issue of issues) {
           expect(issue.closedAt).toBeTruthy()
         }
-      })
-    }
+      },
+    )
 
     it('creates and updates a normalized release', async () => {
       let created: Release | undefined
@@ -196,84 +199,89 @@ export const defineForgeAdapterConformance = ({
       }
     })
 
-    // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
-    if (extensions.inspectReleaseAssets && adapter.uploadReleaseAssets) {
+    it.runIf(
+      extensions.inspectReleaseAssets !== undefined &&
+        typeof adapter.uploadReleaseAssets === 'function',
+    )('uploads and replaces release assets', async () => {
       const inspectReleaseAssets = extensions.inspectReleaseAssets
-      const uploadReleaseAssets = adapter.uploadReleaseAssets.bind(adapter)
-      it('uploads and replaces release assets', async () => {
-        const dir = await mkdtemp(
-          path.join(tmpdir(), 'release-drafter-conformance-assets-'),
+      const uploadReleaseAssets = adapter.uploadReleaseAssets?.bind(adapter)
+      if (!inspectReleaseAssets || !uploadReleaseAssets) {
+        throw new Error(
+          'inspectReleaseAssets and uploadReleaseAssets are required',
         )
-        let created: Release | undefined
-        try {
-          const helloFile = path.join(dir, 'hello.txt')
-          const notesFile = path.join(dir, 'notes.txt')
-          await writeFile(helloFile, 'v1 content')
-          await writeFile(notesFile, 'release notes')
+      }
+      const dir = await mkdtemp(
+        path.join(tmpdir(), 'release-drafter-conformance-assets-'),
+      )
+      let created: Release | undefined
+      try {
+        const helloFile = path.join(dir, 'hello.txt')
+        const notesFile = path.join(dir, 'notes.txt')
+        await writeFile(helloFile, 'v1 content')
+        await writeFile(notesFile, 'release notes')
 
-          created = await adapter.createRelease({
-            repository,
-            payload: fixture.createPayload,
-          })
+        created = await adapter.createRelease({
+          repository,
+          payload: fixture.createPayload,
+        })
 
-          await uploadReleaseAssets({
-            repository,
-            release: created,
-            assets: new Map([
-              ['hello.txt', helloFile],
-              ['notes.txt', notesFile],
-            ]),
-            isNewRelease: true,
-          })
+        await uploadReleaseAssets({
+          repository,
+          release: created,
+          assets: new Map([
+            ['hello.txt', helloFile],
+            ['notes.txt', notesFile],
+          ]),
+          isNewRelease: true,
+        })
 
-          const initialAssets = await inspectReleaseAssets(created)
-          expect(
-            [...initialAssets].sort((a, b) => a.name.localeCompare(b.name)),
-          ).toEqual([
-            { name: 'hello.txt', content: 'v1 content' },
-            { name: 'notes.txt', content: 'release notes' },
-          ])
+        const initialAssets = await inspectReleaseAssets(created)
+        expect(
+          [...initialAssets].sort((a, b) => a.name.localeCompare(b.name)),
+        ).toEqual([
+          { name: 'hello.txt', content: 'v1 content' },
+          { name: 'notes.txt', content: 'release notes' },
+        ])
 
-          await writeFile(helloFile, 'v2 content')
-          await uploadReleaseAssets({
-            repository,
-            release: created,
-            assets: new Map([['hello.txt', helloFile]]),
-            isNewRelease: false,
-          })
+        await writeFile(helloFile, 'v2 content')
+        await uploadReleaseAssets({
+          repository,
+          release: created,
+          assets: new Map([['hello.txt', helloFile]]),
+          isNewRelease: false,
+        })
 
-          const replacedAssets = await inspectReleaseAssets(created)
-          expect(
-            [...replacedAssets].sort((a, b) => a.name.localeCompare(b.name)),
-          ).toEqual([
-            { name: 'hello.txt', content: 'v2 content' },
-            { name: 'notes.txt', content: 'release notes' },
-          ])
-        } finally {
-          await rm(dir, { recursive: true, force: true })
-          if (created && extensions.deleteRelease) {
-            await extensions.deleteRelease(created)
-          }
+        const replacedAssets = await inspectReleaseAssets(created)
+        expect(
+          [...replacedAssets].sort((a, b) => a.name.localeCompare(b.name)),
+        ).toEqual([
+          { name: 'hello.txt', content: 'v2 content' },
+          { name: 'notes.txt', content: 'release notes' },
+        ])
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+        if (created && extensions.deleteRelease) {
+          await extensions.deleteRelease(created)
         }
-      })
-    }
+      }
+    })
 
-    // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
-    if (extensions.getDefaultBranch) {
-      it('loads the default branch through the forge extension', async () => {
+    it.runIf(Boolean(extensions.getDefaultBranch))(
+      'loads the default branch through the forge extension',
+      async () => {
         await expect(extensions.getDefaultBranch?.()).resolves.toBe(
           extensions.expectedDefaultBranch,
         )
-      })
-    }
+      },
+    )
 
-    // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
-    if (extensions.getRepositoryConfig) {
-      it('loads repository config through the forge extension', async () => {
+    it.runIf(Boolean(extensions.getRepositoryConfig))(
+      'loads repository config through the forge extension',
+      async () => {
         await expect(extensions.getRepositoryConfig?.()).resolves.toBe(
           extensions.expectedRepositoryConfig,
         )
-      })
-    }
+      },
+    )
   })
 }
