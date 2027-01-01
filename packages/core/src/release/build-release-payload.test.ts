@@ -14,11 +14,11 @@ import {
 
 const buildPayload = (
   params: {
-    config?: RawConfig
+    config?: { [K in keyof RawConfig]?: RawConfig[K] | undefined }
     commits?: Commit[]
     existingBody?: string | null
     input?: Partial<ReleaseInput>
-    lastRelease?: Release
+    lastRelease?: Release | undefined
     logger?: Logger
     pullRequests?: PullRequest[]
   } = {},

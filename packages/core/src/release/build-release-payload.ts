@@ -37,16 +37,20 @@ const renderVersionedTemplate = (
 export type BuildReleasePayloadParams = {
   commits: Commit[]
   config: ParsedConfig
-  existingBody?: string | null | ((tag: string) => string | null | undefined)
+  existingBody?:
+    | string
+    | null
+    | ((tag: string) => string | null | undefined)
+    | undefined
   input: ReleaseInput
-  issues?: Issue[]
-  lastRelease?: Release
+  issues?: Issue[] | undefined
+  lastRelease?: Release | undefined
   logger: Logger
-  newContributorLogins?: ReadonlySet<string>
-  newCommitContributors?: readonly CommitAuthor[]
+  newContributorLogins?: ReadonlySet<string> | undefined
+  newCommitContributors?: readonly CommitAuthor[] | undefined
   pullRequests: PullRequest[]
   repository: Repository
-  targetCommitish?: string
+  targetCommitish?: string | undefined
 }
 
 export const buildReleasePayload = (

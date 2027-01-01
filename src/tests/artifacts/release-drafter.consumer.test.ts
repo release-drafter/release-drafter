@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 type PackResult = { filename: string }
 type PackOutput = PackResult[] | Record<string, PackResult>
 type CommandResult = {
-  error?: Error
+  error?: Error | undefined
   signal: NodeJS.Signals | null
   status: number | null
   stderr: string

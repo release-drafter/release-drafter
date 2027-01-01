@@ -296,7 +296,7 @@ describe('excluded labels in category conditions', () => {
         'semver-increment': 'minor',
         when: [
           makeCondition({
-            conventional: { types: ['feat'], scopes: [], breaking: undefined },
+            conventional: { types: ['feat'], scopes: [] },
             paths: ['src/**'],
             'exclude-labels': ['dependencies'],
           }),

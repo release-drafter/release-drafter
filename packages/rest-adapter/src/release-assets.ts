@@ -12,7 +12,7 @@ const listReleaseAssets = async (
   params: {
     repository: Repository
     releaseId: string | number
-    signal?: AbortSignal
+    signal?: AbortSignal | undefined
   },
 ): Promise<Array<{ id: string | number; name: string }>> => {
   const seenIds = new Set<string>()

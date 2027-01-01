@@ -36,19 +36,19 @@ type Expanded<T> = {
   status: number
 }
 type CallOptions = {
-  serverUrl?: string
-  signal?: AbortSignal
+  serverUrl?: string | undefined
+  signal?: AbortSignal | undefined
 }
 type RequestOptions = CallOptions & {
-  body?: Record<string, unknown>
-  notFound?: 'return-undefined' | 'throw'
-  searchParams?: Record<string, unknown>
+  body?: Record<string, unknown> | undefined
+  notFound?: 'return-undefined' | 'throw' | undefined
+  searchParams?: Record<string, unknown> | undefined
 }
 type PaginatedOptions = CallOptions & {
-  searchParams?: Record<string, unknown>
-  maxItems?: number
-  pageSize?: number
-  overflowMessage?: string
+  searchParams?: Record<string, unknown> | undefined
+  maxItems?: number | undefined
+  pageSize?: number | undefined
+  overflowMessage?: string | undefined
 }
 
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
@@ -76,8 +76,8 @@ export class GitLabClient {
   readonly effectivePageSize: number
   readonly logger: Logger
   private readonly fetch: typeof globalThis.fetch
-  private readonly configuredApiUrl?: string
-  private readonly configuredServerUrl?: string
+  private readonly configuredApiUrl?: string | undefined
+  private readonly configuredServerUrl?: string | undefined
   private readonly token: string
 
   constructor(options: GitLabAdapterOptions) {
@@ -140,11 +140,11 @@ export class GitLabClient {
   private executeAttempt(params: {
     method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     url: URL
-    headers?: Record<string, string>
-    body?: string | Blob
+    headers?: Record<string, string> | undefined
+    body?: string | Blob | undefined
     timeoutMs: number
-    notFound?: 'return-undefined' | 'throw'
-    signal?: AbortSignal
+    notFound?: 'return-undefined' | 'throw' | undefined
+    signal?: AbortSignal | undefined
   }) {
     return executeHttpRequest({
       label: 'GitLab',
@@ -291,8 +291,8 @@ export class GitLabClient {
     packageVersion: string
     fileName: string
     file: string
-    serverUrl?: string
-    signal?: AbortSignal
+    serverUrl?: string | undefined
+    signal?: AbortSignal | undefined
   }): Promise<{ status: number; headers: HeadersRecord }> {
     if (params.signal?.aborted) {
       throw createAbortError(params.signal)
@@ -346,7 +346,7 @@ export class GitLabClient {
 export class GitLabProjectClient {
   private readonly client: GitLabClient
   private readonly project: string
-  private readonly serverUrl?: string
+  private readonly serverUrl?: string | undefined
   private readonly basePath: string
 
   constructor(client: GitLabClient, project: string, serverUrl?: string) {
@@ -398,7 +398,7 @@ export class GitLabProjectClient {
     packageVersion: string
     fileName: string
     file: string
-    signal?: AbortSignal
+    signal?: AbortSignal | undefined
   }) {
     return this.client.uploadGenericPackageFile({
       project: this.project,

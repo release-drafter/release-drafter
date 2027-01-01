@@ -58,8 +58,8 @@ export const compareIssuesStably = (
 }
 
 export const createEmptyChangeSet = (options: {
-  includeIssues?: boolean
-  issues?: Issue[]
+  includeIssues?: boolean | undefined
+  issues?: Issue[] | undefined
 }): ChangeSet => ({
   commits: [],
   pullRequests: [],
@@ -76,7 +76,7 @@ export const collectClosedIssuesInWindow = async <RawIssue>(params: {
   logger: Logger
   loadIssues: (window: {
     since: string
-    until?: string
+    until?: string | undefined
   }) => Promise<readonly RawIssue[]>
   getClosedAt: (issue: RawIssue) => string | null | undefined
   normalize: (issue: RawIssue) => Issue | undefined

@@ -2,15 +2,16 @@ import { CommitParser } from 'conventional-commits-parser'
 import { changeForCategory } from './change.ts'
 import { createLabelMatcher, type LabelMatcher } from './label-matcher.ts'
 import { createPathMatcher } from './path-matcher.ts'
-import type { Change, ParsedConfig, PullRequest } from './types.ts'
+import type { Change, ParsedConfig } from './types.ts'
 
 type ParsedCategory = ParsedConfig['categories'][number]
 type ParsedCondition = ParsedCategory['when'][number]
 
-export type PullRequestLike = Partial<
-  Pick<PullRequest, 'title' | 'labels' | 'changedFiles'>
-> & {
-  changeType?: Change['type']
+export type PullRequestLike = {
+  title?: string | undefined
+  labels?: string[] | undefined
+  changedFiles?: string[] | undefined
+  changeType?: Change['type'] | undefined
 }
 export type ChangelogCategory = Extract<ParsedCategory, { type: 'changelog' }>
 export type VersionResolverCategory = Extract<

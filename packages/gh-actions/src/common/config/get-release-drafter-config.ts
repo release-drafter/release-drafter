@@ -12,7 +12,7 @@ export const getReleaseDrafterConfig = async (
   configName: string,
   currentContext: {
     repo: { owner: string; repo: string }
-    ref?: string
+    ref?: string | undefined
   },
   auth?: string | GitHubOctokit,
 ): Promise<Config> => {

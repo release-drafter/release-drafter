@@ -59,10 +59,10 @@ const matchesEndpoint = (
 }
 
 export const selectForge = (params: {
-  forge?: string
-  serverUrl?: string
-  apiUrl?: string
-  graphqlUrl?: string
+  forge?: string | undefined
+  serverUrl?: string | undefined
+  apiUrl?: string | undefined
+  graphqlUrl?: string | undefined
 }): ForgeName => {
   if (params.forge) {
     const forge = params.forge.toLowerCase()
@@ -112,9 +112,9 @@ export const resolveToken = (params: {
   forge: ForgeName
   env: NodeJS.ProcessEnv
   serverUrl: string
-  apiUrl?: string
-  graphqlUrl?: string
-  token?: string
+  apiUrl?: string | undefined
+  graphqlUrl?: string | undefined
+  token?: string | undefined
 }): string => {
   const explicitToken = params.token?.trim()
   if (explicitToken) return explicitToken

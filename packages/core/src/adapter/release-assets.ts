@@ -57,15 +57,20 @@ export type RetryAssetOperationParams = {
   description: string
   maxRetries: number
   retryBaseDelayMs: number
-  maxRetryDelayMs?: number
+  maxRetryDelayMs?: number | undefined
   signal: AbortSignal
   logger: Logger
-  getRetryInfo?: (
-    error: unknown,
-  ) => { status?: number; headers?: Record<string, unknown> } | undefined
+  getRetryInfo?:
+    | ((error: unknown) =>
+        | {
+            status?: number | undefined
+            headers?: Record<string, unknown> | undefined
+          }
+        | undefined)
+    | undefined
   operation: (attempt: number) => Promise<void>
-  onRetry?: (attempt: number) => Promise<void>
-  transformFinalError?: (error: unknown) => unknown
+  onRetry?: ((attempt: number) => Promise<void>) | undefined
+  transformFinalError?: ((error: unknown) => unknown) | undefined
 }
 
 export const retryAssetOperation = async (
@@ -149,8 +154,8 @@ export type ConcurrentUploadContext = {
  */
 export const runConcurrentAssetUploads = async <Item>(params: {
   items: readonly Item[]
-  concurrency?: number
-  signal?: AbortSignal
+  concurrency?: number | undefined
+  signal?: AbortSignal | undefined
   worker: (
     item: Item,
     index: number,
@@ -240,27 +245,32 @@ export type SinglePhaseReleaseAsset<Id> = {
  */
 export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
   assets: ReadonlyMap<string, string>
-  isNewRelease?: boolean
-  concurrency?: number
-  maxRetries?: number
-  retryBaseDelayMs?: number
-  signal?: AbortSignal
+  isNewRelease?: boolean | undefined
+  concurrency?: number | undefined
+  maxRetries?: number | undefined
+  retryBaseDelayMs?: number | undefined
+  signal?: AbortSignal | undefined
   logger: Logger
-  sanitizeName?: (name: string) => string
-  getMatchingKeys?: (name: string) => ReadonlySet<string>
+  sanitizeName?: ((name: string) => string) | undefined
+  getMatchingKeys?: ((name: string) => ReadonlySet<string>) | undefined
   listAssets: (options: {
-    signal?: AbortSignal
+    signal?: AbortSignal | undefined
   }) => Promise<Array<SinglePhaseReleaseAsset<Id>>>
   deleteAssetIgnoring404: (assetId: Id, signal: AbortSignal) => Promise<void>
   uploadAsset: (params: {
     name: string
     file: string
     size: number
-    signal?: AbortSignal
+    signal?: AbortSignal | undefined
   }) => Promise<{ status: number }>
-  getRetryInfo?: (
-    error: unknown,
-  ) => { status?: number; headers?: Record<string, unknown> } | undefined
+  getRetryInfo?:
+    | ((error: unknown) =>
+        | {
+            status?: number | undefined
+            headers?: Record<string, unknown> | undefined
+          }
+        | undefined)
+    | undefined
 }): Promise<void> => {
   const {
     assets,

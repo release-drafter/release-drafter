@@ -82,7 +82,7 @@ const formatReleaseAuthor = (author: ReleaseAuthor | null | undefined) => {
 
 const createBaseChangeFields = (params: {
   type: Change['type']
-  categoryTitle?: string
+  categoryTitle?: string | undefined
   title: string | null | undefined
   body: string | null | undefined
   url: string | null | undefined
@@ -158,7 +158,7 @@ const indexCommitsForPullRequests = (commits: readonly Commit[]) => {
 }
 
 export const changeToString = (params: {
-  categoryTitle?: string
+  categoryTitle?: string | undefined
   changes: ChangelogChange[]
   commits: Commit[]
   serverUrl: string

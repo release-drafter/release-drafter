@@ -30,9 +30,9 @@ export const getGitHubHostedApiOrigin = (
 }
 
 export const deriveEndpoints = (options: {
-  serverUrl?: string
-  apiUrl?: string
-  graphqlUrl?: string
+  serverUrl?: string | undefined
+  apiUrl?: string | undefined
+  graphqlUrl?: string | undefined
 }) => {
   const serverUrl = trimTrailingSlashes(
     options.serverUrl ?? 'https://github.com',

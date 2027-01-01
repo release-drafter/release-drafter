@@ -7,7 +7,7 @@ export const describeConfigTarget = (target: ConfigTarget) =>
 /** Carries source locations without attaching external config to local files. */
 export class ConfigError extends Error {
   readonly targets: ConfigTarget[]
-  readonly position?: { line: number; col: number }
+  readonly position?: { line: number; col: number } | undefined
 
   constructor(
     message: string,

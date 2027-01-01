@@ -712,7 +712,7 @@ var getErrorCode = (error) => {
 	if (!parsed.version || incrementType === "no_increment") return parsed;
 	let incrementedVersion = increment(parsed.version, incrementType, {
 		loose: !0,
-		identifier: preReleaseIdentifier
+		...preReleaseIdentifier === void 0 ? {} : { identifier: preReleaseIdentifier }
 	});
 	if (!incrementedVersion) throw Error(`Failed to increment version ${normalize(parsed.version)} with increment ${incrementType}`);
 	let incrementedSemver = toSemver(incrementedVersion);
@@ -829,7 +829,7 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
 	...primary.type ? { type: primary.type } : fallback.type ? { type: fallback.type } : {}
 } : fallback, mergeIssueMetadata = (primary, fallback) => {
-	let body = primary.body ?? (fallback.body === void 0 ? primary.body : fallback.body), url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt;
+	let body = primary.body ?? (fallback.body === void 0 ? primary.body : fallback.body), url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt, repository = primary.repository ?? fallback.repository, author = mergeReleaseAuthor(primary.author, fallback.author), labels = primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels;
 	return {
 		number: primary.number,
 		title: primary.title || fallback.title,
@@ -837,9 +837,9 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 		...url ? { url } : {},
 		...createdAt === void 0 ? {} : { createdAt },
 		...closedAt === void 0 ? {} : { closedAt },
-		repository: primary.repository ?? fallback.repository,
-		author: mergeReleaseAuthor(primary.author, fallback.author),
-		labels: primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels
+		...repository === void 0 ? {} : { repository },
+		...author === void 0 ? {} : { author },
+		...labels === void 0 ? {} : { labels }
 	};
 }, hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), associationRank = {
 	unresolved: 0,
@@ -1107,13 +1107,14 @@ ${renderTemplate({
 		draftRelease = selectedDraft;
 		let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
 		logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
-	} else draftRelease = draftReleases[0];
+	} else draftRelease = draftReleases.at(0);
+	let lastRelease = sortReleases({
+		releases: publishedReleases,
+		tagPrefix: config["tag-prefix"]
+	}).at(-1);
 	return {
-		draftRelease,
-		lastRelease: sortReleases({
-			releases: publishedReleases,
-			tagPrefix: config["tag-prefix"]
-		}).at(-1)
+		...draftRelease === void 0 ? {} : { draftRelease },
+		...lastRelease === void 0 ? {} : { lastRelease }
 	};
 }, isPullRequestMergeRef = (commitish) => /^refs\/(?:pull|merge-requests)\/\d+\/merge$/.test(commitish), protectReleaseInput = (params) => {
 	let { commitish, input, logger } = params;
@@ -1147,7 +1148,7 @@ ${renderTemplate({
 	let { draftRelease, input, releasePayload } = params;
 	return input.dryRun ? {
 		action: "dry-run",
-		draftRelease,
+		...draftRelease === void 0 ? {} : { draftRelease },
 		releasePayload
 	} : draftRelease ? {
 		action: "update",
@@ -1188,11 +1189,16 @@ ${renderTemplate({
 	config["use-linked-issues"] && !adapter.capabilities.linkedIssues && logger.warning("This forge adapter does not support linked issues. Falling back to listing pull requests instead.");
 	let configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, unsupportedDiscussionCategory = configuredDiscussionCategoryName !== void 0 && adapter.capabilities.releaseDiscussions === !1;
 	unsupportedDiscussionCategory && logger.warning(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`);
-	let activeDiscussionCategoryName = unsupportedDiscussionCategory ? void 0 : configuredDiscussionCategoryName, effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] && activeDiscussionCategoryName === config["discussion-category-name"] ? config : {
-		...config,
-		"use-linked-issues": useLinkedIssues,
-		"discussion-category-name": activeDiscussionCategoryName
-	};
+	let activeDiscussionCategoryName = unsupportedDiscussionCategory ? void 0 : configuredDiscussionCategoryName, effectiveConfig;
+	if (useLinkedIssues === !!config["use-linked-issues"] && activeDiscussionCategoryName === config["discussion-category-name"]) effectiveConfig = config;
+	else {
+		let { "discussion-category-name": _discussionCategoryName, ...rest } = config;
+		effectiveConfig = {
+			...rest,
+			"use-linked-issues": useLinkedIssues,
+			...activeDiscussionCategoryName === void 0 ? {} : { "discussion-category-name": activeDiscussionCategoryName }
+		};
+	}
 	return {
 		input,
 		draftInput: publishAfterUpload ? {
@@ -1387,12 +1393,14 @@ ${renderTemplate({
 		logger,
 		repository
 	});
-	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = buildReleasePayload({
+	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, draftConfig = effectiveConfig;
+	if (publishAfterUpload) {
+		let { "discussion-category-name": _discussionCategoryName, ...rest } = effectiveConfig;
+		draftConfig = rest;
+	}
+	let { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = buildReleasePayload({
 		commits,
-		config: publishAfterUpload ? {
-			...effectiveConfig,
-			"discussion-category-name": void 0
-		} : effectiveConfig,
+		config: draftConfig,
 		input: draftInput,
 		issues,
 		lastRelease,
@@ -1424,7 +1432,7 @@ ${renderTemplate({
 	});
 	return {
 		plan: finalPlan,
-		release,
+		...release === void 0 ? {} : { release },
 		releasePayload: finalReleasePayload,
 		labels,
 		pullRequests: includedPullRequests,

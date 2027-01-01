@@ -15,17 +15,17 @@ export type CommentResolvedIssuesOptions = {
   owner: string
   repo: string
   tagName: string
-  releaseUrl?: string
-  pullRequests?: readonly number[]
+  releaseUrl?: string | undefined
+  pullRequests?: readonly number[] | undefined
   /**
    * Optional pre-computed same-repository issue numbers (for example from
    * Release Drafter's `issues` output). When provided, skips querying
    * `closingIssuesReferences` via GraphQL and validates each issue via REST.
    */
-  issues?: readonly number[]
-  commentTemplate?: string
-  dryRun?: boolean
-  logger?: ReleaseCommentLogger
+  issues?: readonly number[] | undefined
+  commentTemplate?: string | undefined
+  dryRun?: boolean | undefined
+  logger?: ReleaseCommentLogger | undefined
 }
 
 export type CommentResolvedIssuesResult = {
@@ -217,8 +217,8 @@ const formatReleaseLink = (
 /** Build the markdown comment body posted to a resolved issue. */
 export const formatReleaseComment = (options: {
   tagName: string
-  releaseUrl?: string
-  template?: string
+  releaseUrl?: string | undefined
+  template?: string | undefined
 }): string => {
   const normalizedTag = validateTagName(options.tagName)
   const normalizedUrl = validateOptionalReleaseUrl(options.releaseUrl)
@@ -300,7 +300,7 @@ const findSameRepoClosedIssuesForPullRequest = async (
     owner: string
     repo: string
     pullRequestNumber: number
-    logger?: ReleaseCommentLogger
+    logger?: ReleaseCommentLogger | undefined
   },
 ): Promise<number[]> => {
   const { owner, repo, pullRequestNumber, logger } = options
@@ -412,7 +412,7 @@ const isResolvedSameRepoIssue = async (
     owner: string
     repo: string
     issueNumber: number
-    logger?: ReleaseCommentLogger
+    logger?: ReleaseCommentLogger | undefined
   },
 ): Promise<boolean> => {
   const { owner, repo, issueNumber, logger } = options
@@ -527,7 +527,7 @@ const postIdempotentIssueComment = async (
     marker: string
     body: string
     dryRun: boolean
-    logger?: ReleaseCommentLogger
+    logger?: ReleaseCommentLogger | undefined
   },
 ): Promise<'commented' | 'skipped' | 'dry-run'> => {
   const { owner, repo, issueNumber, tagName, marker, body, dryRun, logger } =

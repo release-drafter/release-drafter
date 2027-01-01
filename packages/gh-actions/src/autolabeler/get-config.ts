@@ -11,7 +11,7 @@ export const getConfig = async (
   configName: string,
   currentContext: {
     repo: { owner: string; repo: string }
-    ref?: string
+    ref?: string | undefined
   },
   auth?: string | GitHubOctokit,
 ): Promise<ParsedConfig> => {

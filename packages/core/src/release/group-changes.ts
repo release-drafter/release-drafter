@@ -22,8 +22,8 @@ export type ChangeGroup = {
  */
 export const groupChanges = (params: {
   pullRequests: PullRequest[]
-  rules?: ParsedGroupChange[]
-  logger?: Logger
+  rules?: ParsedGroupChange[] | undefined
+  logger?: Logger | undefined
 }): ChangeGroup[] => {
   const { pullRequests, rules = [], logger } = params
   if (rules.length === 0)
@@ -118,7 +118,7 @@ const groupTitle = (params: {
   oldestGroups: Record<string, string | undefined>
   newestGroups: Record<string, string | undefined>
   rule: ParsedGroupChange
-  logger?: Logger
+  logger?: Logger | undefined
 }) => {
   const { pullRequests, oldestGroups, newestGroups, rule, logger } = params
   const object: Record<string, string> = {}

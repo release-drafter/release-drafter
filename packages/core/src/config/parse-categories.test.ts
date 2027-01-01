@@ -129,7 +129,11 @@ describe('parseCategories', () => {
     'preserves deprecated category labels when when is absent or empty: %j',
     (when) => {
       const parsed = parseCategories(
-        { categories: [{ labels: ['feature'], when }] },
+        {
+          categories: [
+            { labels: ['feature'], ...(when !== undefined ? { when } : {}) },
+          ],
+        },
         logger,
       )
       expect(parsed[0]?.when).toEqual([

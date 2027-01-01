@@ -34,7 +34,7 @@ export const toPullRequestFieldVariables = (
 
 export const getGraphqlErrorPayload = <T = unknown>(
   error: unknown,
-): { errors: unknown[]; data?: T | null } | undefined => {
+): { errors: unknown[]; data?: T | null | undefined } | undefined => {
   if (typeof error !== 'object' || error === null || !('errors' in error)) {
     return undefined
   }

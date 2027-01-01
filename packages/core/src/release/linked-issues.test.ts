@@ -137,7 +137,6 @@ describe('linked issues', () => {
     const omittedLinkedPr = makePullRequest({
       number: 44,
       title: 'docs: clarify setup',
-      linkedIssues: undefined,
     })
 
     const changes = selectChanges({

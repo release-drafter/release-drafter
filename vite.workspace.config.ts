@@ -111,26 +111,25 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
     pack: {
       cwd: workspaceRoot,
       entry: entries,
-      plugins:
-        packageName === 'release-drafter'
-          ? [
+      ...(packageName === 'release-drafter'
+        ? {
+            plugins: [
               precompile.rolldown(),
               thirdPartyNoticesPlugin({
                 outputPath: resolve(workspaceRoot, 'THIRD_PARTY_NOTICES'),
               }),
-            ]
-          : undefined,
-      define:
-        packageName === 'release-drafter'
-          ? { __RELEASE_DRAFTER_VERSION__: JSON.stringify(workspaceVersion) }
-          : undefined,
+            ],
+            define: {
+              __RELEASE_DRAFTER_VERSION__: JSON.stringify(workspaceVersion),
+            },
+            deps: { onlyBundle: false },
+          }
+        : {}),
       format: ['esm'],
       fixedExtension: false,
       platform: 'node',
       target: 'node24',
       clean: true,
-      deps:
-        packageName === 'release-drafter' ? { onlyBundle: false } : undefined,
       minify: false,
       sourcemap: false,
       outDir: resolve(workspaceRoot, 'dist'),
@@ -138,7 +137,7 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
       dts: {
         cwd: workspaceRoot,
         tsconfig: resolve(workspaceRoot, 'tsconfig.build.json'),
-        entry: declarationEntries,
+        ...(declarationEntries ? { entry: declarationEntries } : {}),
         sourcemap: false,
       },
       inputOptions: {

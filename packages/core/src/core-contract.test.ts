@@ -724,11 +724,10 @@ describe('previous release selection', () => {
       draft: true,
       createdAt: '2026-01-01T00:00:00Z',
     })
-    const undated = release({
+    const { createdAt: _createdAt, ...undated } = release({
       id: 999,
       tagName: 'next',
       draft: true,
-      createdAt: undefined,
     })
     const invalidDate = release({
       id: 1000,

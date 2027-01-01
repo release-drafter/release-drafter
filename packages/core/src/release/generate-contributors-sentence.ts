@@ -26,8 +26,8 @@ import type {
 import { renderTemplate } from './render-template/index.ts'
 
 type Contributor =
-  | { login: string; url?: string; isBot?: boolean }
-  | { name: string; url?: string }
+  | { login: string; url?: string | undefined; isBot?: boolean | undefined }
+  | { name: string; url?: string | undefined }
 
 const botSuffix = '[bot]'
 
@@ -121,11 +121,11 @@ export const generateContributorsSentence = (params: {
 const collectAndSortAuthors = (params: {
   commits: Commit[]
   pullRequests: PullRequest[]
-  directCommits?: Commit[]
-  issues?: Issue[]
-  excludeContributors?: string[]
-  excludeBots?: boolean
-  excludeMergeCommits?: boolean
+  directCommits?: Commit[] | undefined
+  issues?: Issue[] | undefined
+  excludeContributors?: string[] | undefined
+  excludeBots?: boolean | undefined
+  excludeMergeCommits?: boolean | undefined
 }): Contributor[] => {
   const { commits, pullRequests, directCommits = [], issues = [] } = params
   const contributors = new Map<string, Contributor>()
@@ -230,15 +230,15 @@ const collectAndSortAuthors = (params: {
 export const formatChangeAuthors = (params: {
   commits: Commit[]
   pullRequests: PullRequest[]
-  directCommits?: Commit[]
-  issues?: Issue[]
+  directCommits?: Commit[] | undefined
+  issues?: Issue[] | undefined
   serverUrl: string
-  excludeBots?: boolean
-  excludeMergeCommits?: boolean
+  excludeBots?: boolean | undefined
+  excludeMergeCommits?: boolean | undefined
   noAuthorsTemplate: string
   authorTemplate: string
-  authorsSeparator?: string
-  authorsFinalSeparator?: string
+  authorsSeparator?: string | undefined
+  authorsFinalSeparator?: string | undefined
 }): string => {
   const contributors = collectAndSortAuthors(params)
   if (contributors.length === 0) return params.noAuthorsTemplate

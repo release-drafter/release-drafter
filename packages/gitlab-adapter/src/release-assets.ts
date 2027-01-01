@@ -31,7 +31,7 @@ const findMatchingLinkIds = (
     name: string
     fileName: string
     packageUrls: ReadonlySet<string>
-    directAssetPath?: string
+    directAssetPath?: string | undefined
   },
 ): number[] => {
   const targetNames = new Set([
@@ -65,14 +65,14 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
   fileName: string
   packageUrl: string
   packageUrls: ReadonlySet<string>
-  directAssetPath?: string
+  directAssetPath?: string | undefined
   existingLinks: readonly GitLabReleaseAssetLink[]
   retry: {
     maxRetries: number
     retryBaseDelayMs: number
     maxRetryDelayMs: number
   }
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal | undefined
   retrySignal: AbortSignal
   isFailed: () => boolean
 }): Promise<void> => {

@@ -63,13 +63,17 @@ export const executeHttpRequest = async (params: {
   url: URL
   method: string
   headers: Record<string, string>
-  body?: NonNullable<Parameters<typeof globalThis.fetch>[1]>['body']
-  redirect?: NonNullable<Parameters<typeof globalThis.fetch>[1]>['redirect']
+  body?: NonNullable<Parameters<typeof globalThis.fetch>[1]>['body'] | undefined
+  redirect?:
+    | NonNullable<Parameters<typeof globalThis.fetch>[1]>['redirect']
+    | undefined
   token: string
   timeoutMs: number
-  notFound?: 'return-undefined' | 'throw'
-  signal?: AbortSignal
-  formatErrorMetadata?: (headers: Record<string, string>) => string
+  notFound?: 'return-undefined' | 'throw' | undefined
+  signal?: AbortSignal | undefined
+  formatErrorMetadata?:
+    | ((headers: Record<string, string>) => string)
+    | undefined
 }): Promise<HttpResult> => {
   const {
     label,

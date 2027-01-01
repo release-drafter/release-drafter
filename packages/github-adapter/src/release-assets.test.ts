@@ -113,11 +113,13 @@ describe('GitHub release assets', () => {
 
     it('throws when the release has no uploadUrl', async () => {
       const octokit = createGitHubOctokit({ token: 'test-token' })
+      const { uploadUrl: _uploadUrl, ...releaseWithoutUploadUrl } =
+        makeRelease()
       await expect(
         uploadGitHubReleaseAssets({
           assets: new Map([['app.zip', path.join(dir, 'dist', 'app.zip')]]),
           octokit,
-          release: makeRelease({ uploadUrl: undefined }),
+          release: releaseWithoutUploadUrl,
           repository,
           logger,
         }),

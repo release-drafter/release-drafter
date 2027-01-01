@@ -140,7 +140,7 @@ export const uploadPackageFileWithCleanup = async (params: {
     retryBaseDelayMs: number
     maxRetryDelayMs: number
   }
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal | undefined
   retrySignal: AbortSignal
   isFailed: () => boolean
 }): Promise<void> => {

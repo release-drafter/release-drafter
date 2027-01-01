@@ -898,14 +898,13 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!conventional) return;
 	if (conventional === !0) return {
 		types: [],
-		scopes: [],
-		breaking: void 0
+		scopes: []
 	};
 	let types = mergeSingularAndPlural(conventional.types, conventional.type), scopes = mergeSingularAndPlural(conventional.scopes, conventional.scope), breaking = conventional.breaking;
 	return types.length === 0 && scopes.length === 0 && breaking === void 0 && logger.warning("Use 'conventional: true' instead of 'conventional: {}' to match any conventional title."), {
 		types,
 		scopes,
-		breaking
+		...breaking === void 0 ? {} : { breaking }
 	};
 };
 function parseCategories(config, logger) {
@@ -933,7 +932,7 @@ function parseCategories(config, logger) {
 				"collapse-after": collapseAfter,
 				"semver-increment": semverIncrement,
 				exclusive,
-				title
+				...title === void 0 ? {} : { title }
 			};
 			case "version-resolver": return title && logger.warning(`Title "${title}" ignored for category of type "${categoryType}"`), collapseAfter !== -1 && logger.warning(`"collapse-after" "${collapseAfter}" ignored for category of type "${categoryType}"`), {
 				type: "version-resolver",
@@ -1355,7 +1354,7 @@ var noopLogger = {
 		name: params.name,
 		sanitizedName,
 		file: params.file,
-		canonical: params.canonical
+		...params.canonical === void 0 ? {} : { canonical: params.canonical }
 	}), !0;
 }, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
 	let seen = new Map();

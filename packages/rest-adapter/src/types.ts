@@ -15,11 +15,11 @@ export interface RestAdapterLimits {
 
 export type RestAdapterOptions = {
   token: string
-  fetch?: Fetch
-  logger?: Logger
-  serverUrl?: string
-  apiUrl?: string
-  limits?: Partial<RestAdapterLimits>
+  fetch?: Fetch | undefined
+  logger?: Logger | undefined
+  serverUrl?: string | undefined
+  apiUrl?: string | undefined
+  limits?: Partial<RestAdapterLimits> | undefined
 }
 
 export type RestComparison = {

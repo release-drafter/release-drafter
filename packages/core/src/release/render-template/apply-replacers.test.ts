@@ -11,7 +11,7 @@ describe('applyReplacers', () => {
             target,
             search: /visible/,
             replace: 'notes',
-            'not-found': notFound,
+            ...(notFound !== undefined ? { 'not-found': notFound } : {}),
           },
         ]
         expect(applyReplacers('visible', replacers, target)).toBe('notes')

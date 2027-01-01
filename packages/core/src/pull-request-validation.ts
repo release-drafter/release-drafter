@@ -107,22 +107,23 @@ export const diagnosePullRequestValidationCondition = (
     }
   }
 
+  const { 'change-types': _changeTypes, ...conditionWithoutChangeTypes } =
+    condition
   const titleMatches = matchesCategoryCondition(
     {
-      ...condition,
-      'change-types': undefined,
+      ...conditionWithoutChangeTypes,
       paths: [],
       labels: [],
       'exclude-labels': [],
     },
     pullRequest,
   )
+  const { conventional: _conventional, ...conditionWithoutConventional } =
+    conditionWithoutChangeTypes
   const labelsMatch = matchesCategoryCondition(
     {
-      ...condition,
-      'change-types': undefined,
+      ...conditionWithoutConventional,
       paths: [],
-      conventional: undefined,
     },
     pullRequest,
   )

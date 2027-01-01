@@ -33,11 +33,11 @@ type HeadersRecord = Record<string, string>
 type RequestJsonParams = {
   repository: Repository
   path: string
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
-  query?: Record<string, string | number | boolean | undefined>
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE' | undefined
+  query?: Record<string, string | number | boolean | undefined> | undefined
   body?: unknown
-  notFound?: 'return-undefined' | 'throw'
-  signal?: AbortSignal
+  notFound?: 'return-undefined' | 'throw' | undefined
+  signal?: AbortSignal | undefined
 }
 
 export class RestClient {
@@ -45,8 +45,8 @@ export class RestClient {
   readonly logger: Logger
   private readonly fetch: Fetch
   private readonly token: string
-  private readonly configuredApiUrl?: string
-  private readonly configuredServerUrl?: string
+  private readonly configuredApiUrl?: string | undefined
+  private readonly configuredServerUrl?: string | undefined
 
   constructor(options: RestAdapterOptions) {
     if (!options.token.trim())
@@ -77,12 +77,12 @@ export class RestClient {
     repository: Repository
     path: string
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
-    query?: Record<string, string | number | boolean | undefined>
-    headers?: Record<string, string>
-    body?: string | FormData
+    query?: Record<string, string | number | boolean | undefined> | undefined
+    headers?: Record<string, string> | undefined
+    body?: string | FormData | undefined
     timeoutMs: number
-    notFound?: 'return-undefined' | 'throw'
-    signal?: AbortSignal
+    notFound?: 'return-undefined' | 'throw' | undefined
+    signal?: AbortSignal | undefined
   }): Promise<
     | { data: T | null | undefined; headers: HeadersRecord; status: number }
     | undefined
@@ -157,9 +157,9 @@ export class RestClient {
   async uploadFormData<T>(params: {
     repository: Repository
     path: string
-    query?: Record<string, string | number | boolean | undefined>
+    query?: Record<string, string | number | boolean | undefined> | undefined
     formData: FormData
-    signal?: AbortSignal
+    signal?: AbortSignal | undefined
   }): Promise<{
     data: T | null | undefined
     headers: HeadersRecord
@@ -183,14 +183,16 @@ export class RestClient {
   paginate<T>(params: {
     repository: Repository
     path: string
-    query?: Record<string, string | number | boolean | undefined>
-    maxItems?: number
-    signal?: AbortSignal
-    shouldStop?: (
-      items: readonly T[],
-      allItems: readonly T[],
-      pageInfo: BoundedPageInfo,
-    ) => boolean
+    query?: Record<string, string | number | boolean | undefined> | undefined
+    maxItems?: number | undefined
+    signal?: AbortSignal | undefined
+    shouldStop?:
+      | ((
+          items: readonly T[],
+          allItems: readonly T[],
+          pageInfo: BoundedPageInfo,
+        ) => boolean)
+      | undefined
   }): Promise<T[]> {
     const pageSize = this.limits.pageSize
     return paginateBounded({

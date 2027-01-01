@@ -12,6 +12,7 @@
     "customConditions": ["release-drafter-source"],
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
+    "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,

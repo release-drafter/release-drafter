@@ -52,7 +52,10 @@ const sortDraftReleases = (releases: Release[]): Release[] =>
     return compareCodeUnitsDesc(first.name ?? '', second.name ?? '')
   })
 
-const sortReleases = (params: { releases: Release[]; tagPrefix?: string }) => {
+const sortReleases = (params: {
+  releases: Release[]
+  tagPrefix?: string | undefined
+}) => {
   return [...params.releases].sort((first, second) => {
     try {
       const semverOrder = compareVersions(
@@ -138,14 +141,15 @@ export const selectPreviousReleases = (params: {
       `Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? '' : 's'} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`,
     )
   } else {
-    draftRelease = draftReleases[0]
+    draftRelease = draftReleases.at(0)
   }
 
+  const lastRelease = sortReleases({
+    releases: publishedReleases,
+    tagPrefix: config['tag-prefix'],
+  }).at(-1)
   return {
-    draftRelease,
-    lastRelease: sortReleases({
-      releases: publishedReleases,
-      tagPrefix: config['tag-prefix'],
-    }).at(-1),
+    ...(draftRelease !== undefined ? { draftRelease } : {}),
+    ...(lastRelease !== undefined ? { lastRelease } : {}),
   }
 }

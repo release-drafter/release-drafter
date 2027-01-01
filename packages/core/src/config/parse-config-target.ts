@@ -8,12 +8,12 @@ export type ConfigTarget = {
   scheme: ConfigScheme
   repository: Repository
   path: string
-  ref?: string
+  ref?: string | undefined
 }
 
 export type ParsedTarget = ConfigTarget & {
   hasExplicitRepository: boolean
-  alternatives?: ConfigTarget[]
+  alternatives?: ConfigTarget[] | undefined
 }
 
 export const sameRepository = (left: Repository, right: Repository): boolean =>

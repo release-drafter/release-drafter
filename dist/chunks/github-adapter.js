@@ -51,30 +51,30 @@ var TypedDocumentString = class extends String {
 	};
 }, normalizeGraphAuthor = (author) => author && {
 	login: author.login,
-	url: author.url,
-	type: author.__typename
+	...author.url === void 0 ? {} : { url: author.url },
+	...author.__typename === void 0 ? {} : { type: author.__typename }
 }, normalizeGraphCommitAuthor = (author) => author && {
-	name: author.name,
-	login: author.user?.login,
-	email: author.email,
-	avatarUrl: author.avatarUrl,
-	url: author.user?.url,
-	type: author.user?.__typename
+	...author.name === void 0 ? {} : { name: author.name },
+	...author.user?.login === void 0 ? {} : { login: author.user.login },
+	...author.email === void 0 ? {} : { email: author.email },
+	...author.avatarUrl === void 0 ? {} : { avatarUrl: author.avatarUrl },
+	...author.user?.url === void 0 ? {} : { url: author.user.url },
+	...author.user?.__typename === void 0 ? {} : { type: author.user.__typename }
 }, normalizeRelease = (release) => ({
 	id: release.id,
 	tagName: release.tag_name,
-	name: release.name,
+	...release.name === void 0 ? {} : { name: release.name },
 	...release.body === void 0 ? {} : { body: release.body },
-	targetCommitish: release.target_commitish,
-	createdAt: release.created_at,
+	...release.target_commitish === void 0 ? {} : { targetCommitish: release.target_commitish },
+	...release.created_at === void 0 ? {} : { createdAt: release.created_at },
 	...release.published_at ? { publishedAt: release.published_at } : {},
-	draft: release.draft,
-	prerelease: release.prerelease,
-	url: release.html_url,
-	uploadUrl: release.upload_url
+	...release.draft === void 0 ? {} : { draft: release.draft },
+	...release.prerelease === void 0 ? {} : { prerelease: release.prerelease },
+	...release.html_url === void 0 ? {} : { url: release.html_url },
+	...release.upload_url === void 0 ? {} : { uploadUrl: release.upload_url }
 }), normalizeIssue = (issue, fallbackRepository) => {
 	if (typeof issue.number != "number" || !Number.isSafeInteger(issue.number) || issue.number <= 0 || !issue.title) return;
-	let repository = "repository" in issue ? issue.repository?.nameWithOwner ?? fallbackRepository ?? null : fallbackRepository ?? null;
+	let repository = "repository" in issue ? issue.repository?.nameWithOwner ?? fallbackRepository ?? null : fallbackRepository ?? null, author = normalizeGraphAuthor(issue.author);
 	return {
 		number: issue.number,
 		title: issue.title,
@@ -83,38 +83,44 @@ var TypedDocumentString = class extends String {
 		...issue.createdAt === void 0 ? {} : { createdAt: issue.createdAt },
 		...issue.closedAt === void 0 ? {} : { closedAt: issue.closedAt },
 		repository,
-		author: normalizeGraphAuthor(issue.author),
+		...author === void 0 ? {} : { author },
 		labels: extractLabelNames(issue.labels?.nodes)
 	};
-}, normalizePullRequest = (pullRequest) => ({
-	number: pullRequest.number,
-	title: pullRequest.title,
-	body: pullRequest.body,
-	url: pullRequest.url,
-	mergedAt: pullRequest.mergedAt,
-	baseRefName: pullRequest.baseRefName,
-	headRefName: pullRequest.headRefName,
-	baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null,
-	isCrossRepository: pullRequest.isCrossRepository,
-	author: normalizeGraphAuthor(pullRequest.author),
-	labels: extractLabelNames(pullRequest.labels?.nodes),
-	mergeCommitOid: pullRequest.mergeCommit?.oid
-}), normalizeCommit = (commit) => ({
-	id: commit.id,
-	oid: commit.oid,
-	url: commit.url,
-	authoredAt: commit.authoredDate,
-	committedAt: commit.committedDate,
-	message: commit.message,
-	...typeof commit.parents?.totalCount == "number" ? { parentCount: commit.parents.totalCount } : {},
-	author: normalizeGraphCommitAuthor(commit.author),
-	authors: commit.authors ? (commit.authors.nodes ?? []).map((author) => normalizeGraphCommitAuthor(author) ?? null) : commit.authors,
-	associationStatus: (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0 ? "associated" : "unresolved",
-	associatedPullRequests: commit.associatedPullRequests ? (commit.associatedPullRequests.nodes ?? []).map((pullRequest) => pullRequest && {
+}, normalizePullRequest = (pullRequest) => {
+	let author = normalizeGraphAuthor(pullRequest.author);
+	return {
 		number: pullRequest.number,
-		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
-	}) : commit.associatedPullRequests
-}), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = (params) => {
+		title: pullRequest.title,
+		...pullRequest.body === void 0 ? {} : { body: pullRequest.body },
+		...pullRequest.url === void 0 ? {} : { url: pullRequest.url },
+		...pullRequest.mergedAt === void 0 ? {} : { mergedAt: pullRequest.mergedAt },
+		...pullRequest.baseRefName === void 0 ? {} : { baseRefName: pullRequest.baseRefName },
+		...pullRequest.headRefName === void 0 ? {} : { headRefName: pullRequest.headRefName },
+		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null,
+		...pullRequest.isCrossRepository === void 0 ? {} : { isCrossRepository: pullRequest.isCrossRepository },
+		...author === void 0 ? {} : { author },
+		labels: extractLabelNames(pullRequest.labels?.nodes),
+		...pullRequest.mergeCommit?.oid === void 0 ? {} : { mergeCommitOid: pullRequest.mergeCommit.oid }
+	};
+}, normalizeCommit = (commit) => {
+	let author = normalizeGraphCommitAuthor(commit.author);
+	return {
+		...commit.id === void 0 ? {} : { id: commit.id },
+		oid: commit.oid,
+		...commit.url === void 0 ? {} : { url: commit.url },
+		...commit.authoredDate === void 0 ? {} : { authoredAt: commit.authoredDate },
+		...commit.committedDate === void 0 ? {} : { committedAt: commit.committedDate },
+		...commit.message === void 0 ? {} : { message: commit.message },
+		...typeof commit.parents?.totalCount == "number" ? { parentCount: commit.parents.totalCount } : {},
+		...author === void 0 ? {} : { author },
+		...commit.authors === void 0 ? {} : { authors: commit.authors ? (commit.authors.nodes ?? []).map((entry) => normalizeGraphCommitAuthor(entry) ?? null) : null },
+		associationStatus: (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0 ? "associated" : "unresolved",
+		...commit.associatedPullRequests === void 0 ? {} : { associatedPullRequests: commit.associatedPullRequests ? (commit.associatedPullRequests.nodes ?? []).map((pullRequest) => pullRequest && {
+			number: pullRequest.number,
+			baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
+		}) : null }
+	};
+}, CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = (params) => {
 	let { graphql, logger, request, since } = params, repositoryName = `${request.repository.owner}/${request.repository.name}`;
 	return collectClosedIssuesInWindow({
 		since,
@@ -161,14 +167,21 @@ var TypedDocumentString = class extends String {
 		existing ? existing.push(pullRequest) : byMergeOid.set(mergeCommitOid, [pullRequest]);
 	}
 	return byMergeOid;
-}, mergeGraphPullRequest = (existing, incoming, preferIncoming) => existing.merged && !incoming.merged ? existing : !existing.merged && incoming.merged || preferIncoming && incoming.merged ? {
-	...existing,
-	...incoming,
-	mergeCommit: incoming.mergeCommit?.oid ? incoming.mergeCommit : existing.mergeCommit
-} : !existing.mergeCommit?.oid && incoming.mergeCommit?.oid ? {
-	...existing,
-	mergeCommit: incoming.mergeCommit
-} : existing, findMatchingRecentMergedPullRequests = async (params) => {
+}, mergeGraphPullRequest = (existing, incoming, preferIncoming) => {
+	if (existing.merged && !incoming.merged) return existing;
+	if (!existing.merged && incoming.merged || preferIncoming && incoming.merged) {
+		let mergeCommit = incoming.mergeCommit?.oid ? incoming.mergeCommit : existing.mergeCommit;
+		return {
+			...existing,
+			...incoming,
+			...mergeCommit === void 0 ? {} : { mergeCommit }
+		};
+	}
+	return !existing.mergeCommit?.oid && incoming.mergeCommit?.oid ? {
+		...existing,
+		mergeCommit: incoming.mergeCommit
+	} : existing;
+}, findMatchingRecentMergedPullRequests = async (params) => {
 	let { graphql, request, comparisonOids, baseRefName } = params, pullRequestConnection = (await graphql(FindRecentMergedPullRequestsDocument.toString(), {
 		name: request.repository.name,
 		owner: request.repository.owner,
@@ -1254,7 +1267,7 @@ var TypedDocumentString = class extends String {
 		})).data);
 	}
 	async updateRelease({ repository, release, payload }) {
-		let discussionCategoryName = this.toDiscussionCategoryName(payload);
+		let discussionCategoryName = this.toDiscussionCategoryName(payload), releaseName = payload.name || release.name;
 		return normalizeRelease((await this.octokit.request("PATCH /repos/{owner}/{repo}/releases/{release_id}", {
 			owner: repository.owner,
 			repo: repository.name,
@@ -1264,7 +1277,7 @@ var TypedDocumentString = class extends String {
 			prerelease: payload.prerelease,
 			make_latest: this.toMakeLatest(payload),
 			...discussionCategoryName ? { discussion_category_name: discussionCategoryName } : {},
-			...payload.name || release.name ? { name: payload.name || release.name || void 0 } : {},
+			...releaseName ? { name: releaseName } : {},
 			...payload.tag || release.tagName ? { tag_name: payload.tag || release.tagName } : {},
 			...payload.targetCommitish ? { target_commitish: payload.targetCommitish } : {}
 		})).data);

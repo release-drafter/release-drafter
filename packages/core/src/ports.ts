@@ -45,7 +45,7 @@ export interface RepositoryConfigFileReader {
   getRepositoryConfig(options: {
     repository: Repository
     path: string
-    ref?: string
+    ref?: string | undefined
   }): Promise<string>
 }
 

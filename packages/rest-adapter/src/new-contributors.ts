@@ -61,7 +61,9 @@ export const findRestNewCommitContributors = async (
     ) {
       candidates.set(key, {
         author: commit.author,
-        committedAt: commit.committedAt,
+        ...(commit.committedAt !== undefined
+          ? { committedAt: commit.committedAt }
+          : {}),
       })
     }
   }

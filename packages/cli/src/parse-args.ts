@@ -19,9 +19,9 @@ type CommonCommandOptions = {
   config: string
   json: boolean
   serverUrl: string
-  apiUrl?: string
-  graphqlUrl?: string
-  token?: string
+  apiUrl?: string | undefined
+  graphqlUrl?: string | undefined
+  token?: string | undefined
 }
 
 type CheckPrOptions = CommonCommandOptions & {
@@ -29,16 +29,16 @@ type CheckPrOptions = CommonCommandOptions & {
 }
 
 type RunOptions = CommonCommandOptions & {
-  from?: string
-  name?: string
-  tag?: string
-  releaseVersion?: string
-  to?: string
+  from?: string | undefined
+  name?: string | undefined
+  tag?: string | undefined
+  releaseVersion?: string | undefined
+  to?: string | undefined
   dryRun: boolean
   publish: boolean
-  prerelease?: boolean
-  latest?: LatestReleaseSetting
-  discussionCategoryName?: string
+  prerelease?: boolean | undefined
+  latest?: LatestReleaseSetting | undefined
+  discussionCategoryName?: string | undefined
   files: string[]
   ifNoFilesFound: IfNoFilesFound
 }

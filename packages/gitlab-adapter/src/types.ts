@@ -19,11 +19,11 @@ export interface GitLabAdapterLimits {
 
 export type GitLabAdapterOptions = {
   token: string
-  fetch?: GitLabFetch
-  logger?: Logger
-  serverUrl?: string
-  apiUrl?: string
-  limits?: Partial<GitLabAdapterLimits>
+  fetch?: GitLabFetch | undefined
+  logger?: Logger | undefined
+  serverUrl?: string | undefined
+  apiUrl?: string | undefined
+  limits?: Partial<GitLabAdapterLimits> | undefined
 }
 
 export const defaultGitLabAdapterLimits: GitLabAdapterLimits = {

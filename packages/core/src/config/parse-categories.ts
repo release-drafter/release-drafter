@@ -27,7 +27,7 @@ const normalizeConventional = (
   }
 
   if (conventional === true) {
-    return { types: [], scopes: [], breaking: undefined }
+    return { types: [], scopes: [] }
   }
 
   const types = mergeSingularAndPlural(conventional.types, conventional.type)
@@ -43,7 +43,7 @@ const normalizeConventional = (
   return {
     types,
     scopes,
-    breaking,
+    ...(breaking !== undefined ? { breaking } : {}),
   }
 }
 
@@ -189,7 +189,7 @@ export function parseCategories(
           'collapse-after': collapseAfter,
           'semver-increment': semverIncrement,
           exclusive,
-          title,
+          ...(title !== undefined ? { title } : {}),
         }
       case 'version-resolver':
         if (title) {

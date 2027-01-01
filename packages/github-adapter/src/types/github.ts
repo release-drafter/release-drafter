@@ -5,23 +5,23 @@ export type GitHubFetch = typeof globalThis.fetch
 
 export type GitHubAdapterOptions = {
   token: string
-  serverUrl?: string
-  apiUrl?: string
-  graphqlUrl?: string
-  logger?: Logger
-  octokit?: GitHubOctokit
-  graphql?: GitHubOctokit['graphql']
-  fetch?: GitHubFetch
-  requestAgent?: object
-  requestRetries?: number
-  changedFilesConcurrency?: number
-  contributorConcurrency?: number
+  serverUrl?: string | undefined
+  apiUrl?: string | undefined
+  graphqlUrl?: string | undefined
+  logger?: Logger | undefined
+  octokit?: GitHubOctokit | undefined
+  graphql?: GitHubOctokit['graphql'] | undefined
+  fetch?: GitHubFetch | undefined
+  requestAgent?: object | undefined
+  requestRetries?: number | undefined
+  changedFilesConcurrency?: number | undefined
+  contributorConcurrency?: number | undefined
 }
 
 export type RepositoryConfigRequest = {
   repository: Repository
   path: string
-  ref?: string
+  ref?: string | undefined
 }
 
 export type GraphLinkedIssue = {

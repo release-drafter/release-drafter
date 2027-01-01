@@ -23,16 +23,19 @@ const config = (overrides: Record<string, unknown> = {}) =>
 
 const pullRequest = (
   number: number,
-  overrides: Partial<PullRequest> = {},
-): PullRequest => ({
-  number,
-  title: `Change ${number}`,
-  author: {
-    login: `author-${number}`,
-    url: `https://github.com/author-${number}`,
-  },
-  ...overrides,
-})
+  overrides: { [K in keyof PullRequest]?: PullRequest[K] | undefined } = {},
+): PullRequest =>
+  Object.fromEntries(
+    Object.entries({
+      number,
+      title: `Change ${number}`,
+      author: {
+        login: `author-${number}`,
+        url: `https://github.com/author-${number}`,
+      },
+      ...overrides,
+    }).filter(([, value]) => value !== undefined),
+  ) as PullRequest
 
 const change = (
   pullRequests: PullRequest[],

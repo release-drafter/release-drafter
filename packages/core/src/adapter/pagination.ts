@@ -39,14 +39,14 @@ const parseTotalCountHeader = (
 
 export type BoundedPageResult<Item> = {
   items: readonly Item[]
-  totalHeader?: string | null
-  hasNextPage?: boolean
+  totalHeader?: string | null | undefined
+  hasNextPage?: boolean | undefined
 }
 
 export type BoundedPageInfo = {
   page: number
-  totalHeader?: string | null
-  hasNextPage?: boolean
+  totalHeader?: string | null | undefined
+  hasNextPage?: boolean | undefined
 }
 
 export const paginateBounded = async <Item>(params: {
@@ -54,13 +54,15 @@ export const paginateBounded = async <Item>(params: {
   maxPages: number
   maxItems: number
   pageSize: number
-  overflowMessage?: string
+  overflowMessage?: string | undefined
   fetchPage: (page: number) => Promise<BoundedPageResult<Item>>
-  shouldStop?: (
-    items: readonly Item[],
-    allItems: readonly Item[],
-    pageInfo: BoundedPageInfo,
-  ) => boolean
+  shouldStop?:
+    | ((
+        items: readonly Item[],
+        allItems: readonly Item[],
+        pageInfo: BoundedPageInfo,
+      ) => boolean)
+    | undefined
 }): Promise<Item[]> => {
   const {
     label,

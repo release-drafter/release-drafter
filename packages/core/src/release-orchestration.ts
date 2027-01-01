@@ -71,13 +71,17 @@ export const executeReleasePlan = async (params: {
 }
 
 export const buildReleasePlan = (params: {
-  draftRelease?: Release
+  draftRelease?: Release | undefined
   input: Pick<ReleaseInput, 'dryRun'>
   releasePayload: ReleasePayload
-}) => {
+}): ReleasePlan => {
   const { draftRelease, input, releasePayload } = params
   if (input.dryRun) {
-    return { action: 'dry-run' as const, draftRelease, releasePayload }
+    return {
+      action: 'dry-run' as const,
+      ...(draftRelease !== undefined ? { draftRelease } : {}),
+      releasePayload,
+    }
   }
   return draftRelease
     ? { action: 'update' as const, draftRelease, releasePayload }
@@ -194,15 +198,23 @@ const resolveEffectiveReleaseSettings = (params: {
   const activeDiscussionCategoryName = unsupportedDiscussionCategory
     ? undefined
     : configuredDiscussionCategoryName
-  const effectiveConfig =
+  let effectiveConfig: ParsedConfig
+  if (
     useLinkedIssues === Boolean(config['use-linked-issues']) &&
     activeDiscussionCategoryName === config['discussion-category-name']
-      ? config
-      : {
-          ...config,
-          'use-linked-issues': useLinkedIssues,
-          'discussion-category-name': activeDiscussionCategoryName,
-        }
+  ) {
+    effectiveConfig = config
+  } else {
+    const { 'discussion-category-name': _discussionCategoryName, ...rest } =
+      config
+    effectiveConfig = {
+      ...rest,
+      'use-linked-issues': useLinkedIssues,
+      ...(activeDiscussionCategoryName !== undefined
+        ? { 'discussion-category-name': activeDiscussionCategoryName }
+        : {}),
+    }
+  }
 
   return {
     input,
@@ -219,7 +231,9 @@ const buildFindChangesRequest = (params: {
   repository: Repository
   baseRef: string
   config: ParsedConfig
-  window?: { since?: string; until?: string }
+  window?:
+    | { since?: string | undefined; until?: string | undefined }
+    | undefined
 }): FindChangesRequest => {
   const { repository, baseRef, config, window } = params
   const includeIssues = Boolean(config['include-issues'])
@@ -311,7 +325,7 @@ const fetchReleaseContext = async (params: {
   const includeIssues = Boolean(config['include-issues'])
   const findChangesForBase = (
     baseRef: string,
-    window?: { since?: string; until?: string },
+    window?: { since?: string | undefined; until?: string | undefined },
   ) =>
     adapter.findChanges(
       buildFindChangesRequest({
@@ -372,7 +386,9 @@ const fetchReleaseContext = async (params: {
       releases,
       ref,
     })
-  let window: { since?: string; until?: string } | undefined
+  let window:
+    | { since?: string | undefined; until?: string | undefined }
+    | undefined
   if (includeIssues) {
     const [since, until] = await Promise.all([
       input.from
@@ -421,11 +437,11 @@ const logDiscoveredChanges = (params: {
 
 const uploadAndFinalizeRelease = async (params: {
   adapter: ForgeAdapter
-  assets?: ReadonlyMap<string, string>
+  assets?: ReadonlyMap<string, string> | undefined
   logger: Logger
   plan: ReleasePlan
   publishAfterUpload: boolean
-  publishDiscussionCategoryName?: string
+  publishDiscussionCategoryName?: string | undefined
   release: Release | undefined
   repository: Repository
 }): Promise<{
@@ -544,6 +560,12 @@ export const draftRelease = async (params: {
     newCommitContributors = [],
     pullRequests,
   } = changeSet
+  let draftConfig = effectiveConfig
+  if (publishAfterUpload) {
+    const { 'discussion-category-name': _discussionCategoryName, ...rest } =
+      effectiveConfig
+    draftConfig = rest
+  }
   const {
     releasePayload,
     labels,
@@ -551,9 +573,7 @@ export const draftRelease = async (params: {
     issues: includedIssues,
   } = buildReleasePayload({
     commits,
-    config: publishAfterUpload
-      ? { ...effectiveConfig, 'discussion-category-name': undefined }
-      : effectiveConfig,
+    config: draftConfig,
     input: draftInput,
     issues,
     lastRelease,
@@ -589,7 +609,7 @@ export const draftRelease = async (params: {
     })
   return {
     plan: finalPlan,
-    release,
+    ...(release !== undefined ? { release } : {}),
     releasePayload: finalReleasePayload,
     labels,
     pullRequests: includedPullRequests,

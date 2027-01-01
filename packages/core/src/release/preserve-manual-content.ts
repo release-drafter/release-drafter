@@ -38,7 +38,7 @@ const wrapGeneratedBody = (body: string): string => {
 
 export const mergeManualContent = (params: {
   generatedBody: string
-  existingBody?: string | null
+  existingBody?: string | null | undefined
   logger: Logger
 }): string => {
   const { generatedBody, existingBody, logger } = params

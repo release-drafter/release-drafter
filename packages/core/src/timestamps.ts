@@ -40,7 +40,7 @@ export const compareOptionalTimestamps = (
  */
 export const isTimestampInWindow = (
   timestamp: string | null | undefined,
-  window: { since?: string; until?: string },
+  window: { since?: string | undefined; until?: string | undefined },
 ): boolean => {
   const valueMs = parseTimestampMs(timestamp)
   if (valueMs === undefined) return false
@@ -56,8 +56,8 @@ export const isTimestampInWindow = (
 }
 
 export const isEmptyTimestampWindow = (window: {
-  since?: string
-  until?: string
+  since?: string | undefined
+  until?: string | undefined
 }): boolean => {
   if (window.since !== undefined) {
     const sinceMs = parseTimestampMs(window.since)

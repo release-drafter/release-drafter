@@ -20,7 +20,7 @@ describe('incomplete GitHub GraphQL responses', () => {
         title: 'Change',
         author: null,
         baseRepository: null,
-        labels,
+        ...(labels !== undefined ? { labels } : {}),
       })
       expect(result).toMatchObject({
         number: 1,
@@ -49,16 +49,18 @@ describe('incomplete GitHub GraphQL responses', () => {
     (connection) => {
       const result = normalizeCommit({
         oid: 'sha',
-        author: connection,
-        authors: connection,
-        associatedPullRequests: connection,
+        ...(connection !== undefined
+          ? {
+              author: connection,
+              authors: connection,
+              associatedPullRequests: connection,
+            }
+          : {}),
       })
-      expect(result).toMatchObject({
-        oid: 'sha',
-        author: connection,
-        authors: connection,
-        associatedPullRequests: connection,
-      })
+      expect(result.oid).toBe('sha')
+      expect(result.author).toBe(connection)
+      expect(result.authors).toBe(connection)
+      expect(result.associatedPullRequests).toBe(connection)
     },
   )
 
@@ -117,7 +119,10 @@ describe('incomplete GitHub GraphQL responses', () => {
     [null, undefined],
     [undefined, undefined],
   ])('normalizes commit parentCount from parents %j', (parents, expected) => {
-    const result = normalizeCommit({ oid: 'sha', parents })
+    const result = normalizeCommit({
+      oid: 'sha',
+      ...(parents !== undefined ? { parents } : {}),
+    })
     expect(result.parentCount).toBe(expected)
     expect('parentCount' in result).toBe(expected !== undefined)
   })

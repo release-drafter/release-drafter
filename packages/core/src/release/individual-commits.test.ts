@@ -147,10 +147,11 @@ describe('individual commit changes', () => {
 
   it('sorts missing and invalid dates last', () => {
     const warning = vi.fn<Logger['warning']>()
+    const { committedAt: _committedAt, ...undatedCommit } = directCommit()
     const changes = [
       {
         type: 'commit' as const,
-        commit: directCommit({ committedAt: undefined }),
+        commit: undatedCommit,
       },
       {
         type: 'commit' as const,

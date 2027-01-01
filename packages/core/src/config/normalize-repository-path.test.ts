@@ -17,7 +17,7 @@ const target = (
 })
 
 const validCases: Array<{
-  input: [ConfigTarget, ConfigTarget?]
+  input: [ConfigTarget, (ConfigTarget | undefined)?]
   expected: string
 }> = [
   {

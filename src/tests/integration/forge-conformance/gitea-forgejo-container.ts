@@ -147,7 +147,7 @@ export const startRestForge = async (flavor: RestForgeFlavor) => {
     const api = <T>(path: string, body?: unknown, method = 'POST') =>
       forgeApi<T>(client, path, {
         method: body === undefined && method === 'POST' ? 'GET' : method,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       })
     const newcomerApi = <T>(path: string, body: unknown, method = 'POST') =>
       forgeApi<T>(newcomerClient, path, {

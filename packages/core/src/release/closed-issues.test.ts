@@ -210,12 +210,13 @@ describe('closed issue changes', () => {
       labels: ['bug'],
       closedAt: '2026-01-07T00:00:00Z',
     })
+    const { repository: _repository, ...linkedWithoutRepo } = linked
     const pr = pullRequest({
       number: 10,
       baseRepository: 'owner/repo',
       author: { login: 'coder' },
       changedFiles: ['packages/core/index.ts'],
-      linkedIssues: [{ ...linked, repository: undefined }],
+      linkedIssues: [linkedWithoutRepo],
     })
     const config = buildConfig({
       'use-linked-issues': true,
@@ -235,7 +236,7 @@ describe('closed issue changes', () => {
     const changes = selectChanges({
       commits: [],
       pullRequests: [pr],
-      issues: [{ ...linked, repository: undefined }, standalone],
+      issues: [linkedWithoutRepo, standalone],
       config,
     })
 

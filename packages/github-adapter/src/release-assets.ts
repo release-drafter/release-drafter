@@ -37,7 +37,7 @@ const listReleaseAssets = async (params: {
   owner: string
   repo: string
   releaseId: number
-  signal?: AbortSignal
+  signal?: AbortSignal | undefined
 }): Promise<ReleaseAssetSummary[]> => {
   const requestOption = params.signal
     ? { request: { signal: params.signal } }

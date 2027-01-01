@@ -47,11 +47,11 @@ export interface LoadConfigChainOptions {
    */
   target: string
   repository: Repository
-  ref?: string
+  ref?: string | undefined
   cwd: string
   reader: RepositoryConfigFileReader
   logger: Logger
-  readLocalFile?: LocalConfigFileReader
+  readLocalFile?: LocalConfigFileReader | undefined
   /**
    * How `file:` targets resolve paths.
    *
@@ -59,7 +59,7 @@ export interface LoadConfigChainOptions {
    *   `..`.
    * - `'repository'`: relative to `.github/` with leading `/` at repository root.
    */
-  localPathMode?: 'cwd' | 'repository'
+  localPathMode?: 'cwd' | 'repository' | undefined
 }
 
 export interface LoadConfigOptions extends LoadConfigChainOptions {
@@ -424,11 +424,11 @@ export interface LoadAndMergeConfigOptions {
   adapter: RepositoryConfigReader
   repository: Repository
   target: string
-  ref?: string
+  ref?: string | undefined
   cwd: string
-  overrides?: CommonConfig
+  overrides?: CommonConfig | undefined
   logger: Logger
-  readLocalFile?: LocalConfigFileReader
+  readLocalFile?: LocalConfigFileReader | undefined
 }
 
 /**

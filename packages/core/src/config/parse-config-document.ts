@@ -20,9 +20,9 @@ type ConfigLoadErrorKind =
 export class ConfigLoadError extends Error {
   readonly kind: ConfigLoadErrorKind
   readonly targets: ConfigTarget[]
-  readonly position?: ConfigSourcePosition
-  readonly detail?: string
-  readonly configNotFound?: boolean
+  readonly position?: ConfigSourcePosition | undefined
+  readonly detail?: string | undefined
+  readonly configNotFound?: boolean | undefined
 
   constructor(
     message: string,

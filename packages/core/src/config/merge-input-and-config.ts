@@ -29,7 +29,7 @@ const SHARED_BOOLEAN_KEYS = ['prerelease', 'include-pre-releases'] as const
 export const mergeInputAndConfig = (params: {
   config: RawConfig
   input: CommonConfig
-  defaultCommitish?: string
+  defaultCommitish?: string | undefined
   logger: Logger
 }): ParsedConfig => {
   const { config: originalConfig, input, defaultCommitish, logger } = params

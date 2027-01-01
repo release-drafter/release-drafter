@@ -9,7 +9,7 @@ import type { Change, ParsedConfig } from '#/types.ts'
 export const categorizeChanges = (params: {
   changes: Change[]
   config: Pick<ParsedConfig, 'categories'>
-  evaluations?: ReadonlyMap<Change, CategoryEvaluation>
+  evaluations?: ReadonlyMap<Change, CategoryEvaluation> | undefined
 }): [Change[], (ChangelogCategory & { changes: Change[] })[]] => {
   const { changes, config, evaluations } = params
   const resolvedEvaluations =

@@ -13,27 +13,26 @@ var excludesPullRequests = (condition) => {
 	let disposition = classifyPullRequestValidationCondition(categoryType, condition);
 	if (disposition !== "evaluate") return { disposition };
 	let changeTypes = condition["change-types"], hasChangeTypes = (changeTypes?.length ?? 0) > 0, changeTypeMatches = !changeTypes?.length || changeTypes.includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
-	return !condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0 ? {
+	if (!condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0) return {
 		disposition: "evaluate",
 		changeTypeOnly: !0,
 		changeTypeMatches
-	} : {
+	};
+	let { "change-types": _changeTypes, ...conditionWithoutChangeTypes } = condition, titleMatches = matchesCategoryCondition({
+		...conditionWithoutChangeTypes,
+		paths: [],
+		labels: [],
+		"exclude-labels": []
+	}, pullRequest), { conventional: _conventional, ...conditionWithoutConventional } = conditionWithoutChangeTypes;
+	return {
 		disposition: "evaluate",
 		changeTypeOnly: !1,
 		hasChangeTypes,
 		changeTypeMatches,
-		titleMatches: matchesCategoryCondition({
-			...condition,
-			"change-types": void 0,
-			paths: [],
-			labels: [],
-			"exclude-labels": []
-		}, pullRequest),
+		titleMatches,
 		labelsMatch: matchesCategoryCondition({
-			...condition,
-			"change-types": void 0,
-			paths: [],
-			conventional: void 0
+			...conditionWithoutConventional,
+			paths: []
 		}, pullRequest)
 	};
 }, projectPullRequestValidationCategories = (categories) => {
