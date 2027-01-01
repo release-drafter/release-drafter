@@ -29,12 +29,11 @@ export const selectSection = (
     const line = match[0].replace(/(?:\r\n|\r|\n)$/, '')
     const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
     const fenceMarker = fenceMatch?.[1]
-    const fenceChar = fenceMarker?.[0]
     const fenceRest = fenceMatch?.[2] ?? ''
     if (fence) {
       if (
         fenceMarker &&
-        fenceChar === fence.character &&
+        fenceMarker.charAt(0) === fence.character &&
         fenceMarker.length >= fence.length &&
         /^[ \t]*$/.test(fenceRest)
       )
@@ -44,10 +43,9 @@ export const selectSection = (
     if (
       !inComment &&
       fenceMarker &&
-      fenceChar &&
-      (fenceChar === '~' || !fenceRest.includes('`'))
+      (fenceMarker.charAt(0) === '~' || !fenceRest.includes('`'))
     ) {
-      fence = { character: fenceChar, length: fenceMarker.length }
+      fence = { character: fenceMarker.charAt(0), length: fenceMarker.length }
       continue
     }
 

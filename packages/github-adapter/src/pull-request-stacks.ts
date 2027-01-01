@@ -309,15 +309,15 @@ export const discoverGitHubPullRequestStacks = async ({
     candidateNumbers.push(pullRequest.number)
   }
 
-  if (candidateNumbers.length === 0) {
+  const chunks = chunkItems(candidateNumbers, STACK_PROBE_BATCH_SIZE)
+  const [firstChunk, ...remainingChunks] = chunks
+  if (!firstChunk) {
     return {
       pullRequests: [],
       stackEquivalenceByCommitAndPr: new Map(),
       stackQuerySupported,
     }
   }
-
-  const chunks = chunkItems(candidateNumbers, STACK_PROBE_BATCH_SIZE)
 
   let nextStackQuerySupported: boolean | undefined = stackQuerySupported
   const markUnsupported = () => {
@@ -347,14 +347,6 @@ export const discoverGitHubPullRequestStacks = async ({
   }
 
   if (nextStackQuerySupported === undefined) {
-    const [firstChunk, ...remainingChunks] = chunks
-    if (!firstChunk) {
-      return {
-        pullRequests: [],
-        stackEquivalenceByCommitAndPr: new Map(),
-        stackQuerySupported: nextStackQuerySupported,
-      }
-    }
     const firstBatch = await runProbeChunk(firstChunk)
     if (!firstBatch) {
       return {

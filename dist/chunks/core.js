@@ -787,23 +787,26 @@ var subMillisecondRemainder = (timestamp) => {
 	if (targetUrl.origin !== serverUrl.origin) throw targetError(target, "The URL origin does not match the repository server.");
 	let serverPrefix = serverUrl.pathname.replace(/^\/+|\/+$/g, ""), targetParts = targetUrl.pathname.split("/").filter(Boolean), prefixParts = serverPrefix ? serverPrefix.split("/") : [];
 	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
-	let parts = targetParts.slice(prefixParts.length), [owner, name, blobKeyword, ...refAndPathParts] = parts;
-	if (parts.length < 5 || owner === void 0 || name === void 0 || blobKeyword !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
+	let [owner, name, blobKeyword, firstRefPart, secondPathPart, ...restParts] = targetParts.slice(prefixParts.length);
+	if (owner === void 0 || name === void 0 || blobKeyword !== "blob" || firstRefPart === void 0 || secondPathPart === void 0) throw targetError(target, "The URL must be a repository blob URL.");
 	let targetRepository = {
 		owner: decodeURIComponent(owner),
 		name: decodeURIComponent(name),
 		serverUrl: trimTrailingSlashes(repository.serverUrl)
-	}, decodedParts = refAndPathParts.map((part) => decodeURIComponent(part)), [primary, ...alternatives] = decodedParts.slice(0, -1).map((_, splitIndex) => ({
+	}, decodedParts = [
+		firstRefPart,
+		secondPathPart,
+		...restParts
+	].map((part) => decodeURIComponent(part)), makeCandidate = (splitIndex) => ({
 		scheme: "github",
 		repository: targetRepository,
 		path: `/${decodedParts.slice(splitIndex + 1).join("/")}`,
 		ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join("/"))
-	}));
-	if (!primary) throw targetError(target, "The URL must be a repository blob URL.");
+	});
 	return {
-		...primary,
+		...makeCandidate(0),
 		hasExplicitRepository: !0,
-		alternatives
+		alternatives: restParts.map((_, index) => makeCandidate(index + 1))
 	};
 }, parseConfigTarget = (value, context) => {
 	let target = value.trim();
@@ -837,7 +840,7 @@ var subMillisecondRemainder = (timestamp) => {
 	let targetRepository = context.repository;
 	if (repositorySpecifier !== void 0) {
 		let repositoryParts = repositorySpecifier.split("/"), [firstPart, secondPart] = repositoryParts;
-		if (firstPart === void 0 || repositoryParts.length > 2 || repositoryParts.some((part) => part.length === 0)) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
+		if (!firstPart || repositoryParts.length > 2 || secondPart !== void 0 && !secondPart) throw targetError(target, "The repository must be `repo` or `owner/repo`.");
 		targetRepository = {
 			owner: secondPart === void 0 ? context.repository.owner : firstPart,
 			name: secondPart ?? firstPart,
@@ -872,10 +875,10 @@ var subMillisecondRemainder = (timestamp) => {
 }, mergeConfigChain = (files, logger) => {
 	let merged = {};
 	for (let { config, target } of [...files].reverse()) {
-		let { _extends, ...ownConfig } = config, strategies = _extends?.strategy ?? {};
-		for (let key of Object.keys(strategies)) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
+		let { _extends, ...ownConfig } = config, strategies = new Map(Object.entries(_extends?.strategy ?? {}));
+		for (let key of strategies.keys()) Object.hasOwn(ownConfig, key) || logger.warning(`_extends strategy declares '${key}' in ${describeTarget(target)}, but that file does not set '${key}'.`);
 		for (let [key, value] of Object.entries(ownConfig)) {
-			let strategy = (Object.hasOwn(strategies, key) ? strategies[key] : void 0) ?? "override";
+			let strategy = strategies.get(key) ?? "override";
 			if (strategy === "override") {
 				Object.defineProperty(merged, key, {
 					value,
@@ -1420,12 +1423,13 @@ var noopLogger = {
 	}
 }, mapConcurrent = async (inputs, concurrency, callback) => {
 	if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw Error("Concurrency must be a positive safe integer");
-	let outputs = [], next = 0, failed = !1, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-		for (; !failed && next < inputs.length;) {
-			let index = next;
-			next += 1;
+	let outputs = [], iterator = inputs.entries(), failed = !1, workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+		for (; !failed;) {
+			let next = iterator.next();
+			if (next.done) break;
+			let [index, input] = next.value;
 			try {
-				outputs[index] = await callback(inputs[index], index);
+				outputs[index] = await callback(input, index);
 			} catch (error) {
 				throw failed = !0, error;
 			}
@@ -1509,17 +1513,17 @@ var noopLogger = {
 	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
 	if (items.length === 0) return;
 	if (signal && isAborted(signal)) throw createAbortError(signal);
-	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), iterator = items.entries(), state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
 		state.failed = !0, retryController.abort(signal?.reason);
 	};
 	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
 	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), isFailed = () => state.failed || isAborted(retryController.signal), runWorker = async () => {
 		for (; !isFailed();) {
-			let index = nextIndex;
-			if (index >= items.length) return;
-			nextIndex += 1;
+			let next = iterator.next();
+			if (next.done) return;
+			let [index, item] = next.value;
 			try {
-				await worker(items[index], index, {
+				await worker(item, index, {
 					isFailed,
 					signal: retryController.signal
 				});

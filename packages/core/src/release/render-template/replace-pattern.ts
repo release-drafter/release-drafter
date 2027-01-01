@@ -26,8 +26,7 @@ const applyCaseOps = (value: string, caseOps: readonly string[]): string => {
       out.push(value.slice(i))
       break
     }
-    const ch = value[i]
-    if (ch === undefined) break
+    const ch = value.charAt(i)
     switch (op) {
       case 'U':
         out.push(ch.toUpperCase())

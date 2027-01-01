@@ -182,8 +182,7 @@ var getErrorCode = (error) => {
 			out.push(value.slice(i));
 			break;
 		}
-		let ch = value[i];
-		if (ch === void 0) break;
+		let ch = value.charAt(i);
 		switch (op) {
 			case "U":
 				out.push(ch.toUpperCase());
@@ -250,14 +249,14 @@ var getErrorCode = (error) => {
 	if (!selected?.text) throw Error("Section selectors must be nonempty hash-style headings, such as ## Release information");
 	let start, fence, inComment = !1;
 	for (let match of input.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
-		let line = match[0].replace(/(?:\r\n|\r|\n)$/, ""), fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line), fenceMarker = fenceMatch?.[1], fenceChar = fenceMarker?.[0], fenceRest = fenceMatch?.[2] ?? "";
+		let line = match[0].replace(/(?:\r\n|\r|\n)$/, ""), fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line), fenceMarker = fenceMatch?.[1], fenceRest = fenceMatch?.[2] ?? "";
 		if (fence) {
-			fenceMarker && fenceChar === fence.character && fenceMarker.length >= fence.length && /^[ \t]*$/.test(fenceRest) && (fence = void 0);
+			fenceMarker && fenceMarker.charAt(0) === fence.character && fenceMarker.length >= fence.length && /^[ \t]*$/.test(fenceRest) && (fence = void 0);
 			continue;
 		}
-		if (!inComment && fenceMarker && fenceChar && (fenceChar === "~" || !fenceRest.includes("`"))) {
+		if (!inComment && fenceMarker && (fenceMarker.charAt(0) === "~" || !fenceRest.includes("`"))) {
 			fence = {
-				character: fenceChar,
+				character: fenceMarker.charAt(0),
 				length: fenceMarker.length
 			};
 			continue;
@@ -444,26 +443,17 @@ var getErrorCode = (error) => {
 }, formatPullRequestNumbers = (pullRequests) => pullRequests.map(({ number }) => `#${number}`).join(", "), indexCommitsForPullRequests = (commits) => {
 	let byOid = new Map(), byPullRequest = new Map();
 	for (let [index, commit] of commits.entries()) {
-		pushToMap(byOid, commit.oid, index);
-		for (let pr of commit.associatedPullRequests ?? []) pr && pushToMap(byPullRequest, pullRequestKey(pr), index);
+		let entry = [index, commit];
+		pushToMap(byOid, commit.oid, entry);
+		for (let pr of commit.associatedPullRequests ?? []) pr && pushToMap(byPullRequest, pullRequestKey(pr), entry);
 	}
 	return (pullRequests) => {
-		let matchedIndices = new Set();
+		let matched = new Map();
 		for (let pullRequest of pullRequests) {
-			if (pullRequest.mergeCommitOid) for (let index of byOid.get(pullRequest.mergeCommitOid) ?? []) matchedIndices.add(index);
-			for (let index of byPullRequest.get(pullRequestKey(pullRequest)) ?? []) matchedIndices.add(index);
+			if (pullRequest.mergeCommitOid) for (let [index, commit] of byOid.get(pullRequest.mergeCommitOid) ?? []) matched.set(index, commit);
+			for (let [index, commit] of byPullRequest.get(pullRequestKey(pullRequest)) ?? []) matched.set(index, commit);
 		}
-		if (matchedIndices.size <= 1) {
-			for (let index of matchedIndices) {
-				let commit = commits[index];
-				return commit ? [commit] : [];
-			}
-			return [];
-		}
-		return [...matchedIndices].sort((a, b) => a - b).flatMap((index) => {
-			let commit = commits[index];
-			return commit ? [commit] : [];
-		});
+		return matched.size <= 1 ? [...matched.values()] : [...matched.entries()].sort(([a], [b]) => a - b).map(([, commit]) => commit);
 	};
 }, changeToString = (params) => {
 	let { config } = params, prTemplate = config["pr-template"] ?? config["change-template"], commitTemplate = config["commit-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"], prNeedsAuthors = prTemplate.includes("$CHANGE_AUTHORS"), commitNeedsAuthors = commitTemplate.includes("$CHANGE_AUTHORS"), issueNeedsAuthors = issueTemplate.includes("$CHANGE_AUTHORS"), authorTemplate = config["change-author-template"], noAuthorsTemplate = prNeedsAuthors || commitNeedsAuthors || issueNeedsAuthors ? renderTemplate({
@@ -599,39 +589,47 @@ var getErrorCode = (error) => {
 		representative: pullRequest,
 		title: pullRequest.title
 	}));
-	let members = new Map(), ruleOf = new Map(), keys = [];
+	let buckets = new Map();
 	for (let [index, pullRequest] of pullRequests.entries()) {
 		let match = matchRule(pullRequest, rules);
 		if (!match) {
-			let key = `ungrouped ${index}`;
-			keys.push(key), members.set(key, [{ pullRequest }]);
+			buckets.set(`ungrouped ${index}`, { entries: [{ pullRequest }] });
 			continue;
 		}
-		let key = `rule ${match.index} ${JSON.stringify(match.values)}`, existing = members.get(key);
-		existing ? existing.push({
+		let key = `rule ${match.index} ${JSON.stringify(match.values)}`, existing = buckets.get(key);
+		existing ? existing.entries.push({
 			pullRequest,
 			groups: match.groups
-		}) : (keys.push(key), members.set(key, [{
-			pullRequest,
-			groups: match.groups
-		}]), ruleOf.set(key, match.rule));
+		}) : buckets.set(key, {
+			entries: [{
+				pullRequest,
+				groups: match.groups
+			}],
+			rule: match.rule
+		});
 	}
 	let positions = new Map(pullRequests.map((pullRequest, index) => [pullRequest, index]));
-	return keys.flatMap((key) => {
-		let grouped = [...members.get(key) ?? []].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), oldest = grouped[0], newest = grouped.at(-1);
-		if (!oldest || !newest) return [];
-		let representative = newest.pullRequest, rule = ruleOf.get(key), groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
-		return [{
+	return [...buckets.values()].map(({ entries, rule }) => {
+		if (entries.length === 1) {
+			let { pullRequest } = entries[0];
+			return {
+				pullRequests: [pullRequest],
+				representative: pullRequest,
+				title: pullRequest.title
+			};
+		}
+		let grouped = [...entries].sort((a, b) => comparePullRequestsByMergeOrder(a.pullRequest, b.pullRequest)), oldest = grouped[0] ?? entries[0], newest = grouped.at(-1) ?? oldest, representative = newest.pullRequest, groupedPullRequests = grouped.map(({ pullRequest }) => pullRequest);
+		return {
 			pullRequests: groupedPullRequests,
 			representative,
-			title: grouped.length > 1 && rule ? groupTitle({
+			title: rule ? groupTitle({
 				pullRequests: groupedPullRequests,
 				oldestGroups: oldest.groups ?? {},
 				newestGroups: newest.groups ?? {},
 				rule,
 				logger
 			}) : representative.title
-		}];
+		};
 	}).sort((a, b) => (positions.get(a.representative) ?? 0) - (positions.get(b.representative) ?? 0));
 }, matchRule = (pullRequest, rules) => {
 	for (let [index, rule] of rules.entries()) {
@@ -1113,14 +1111,11 @@ ${renderTemplate({
 			return coercedVersion ? satisfies(coercedVersion, parsedRange, { loose: !0 }) : (logger.warning(`Failed to coerce semver version for "${release.tagName}" : will be excluded from releases considered for drafting.`), !1);
 		}
 		return !0;
-	}), draftReleases = releases.filter((release) => release.draft && (config.prerelease ? release.prerelease : !release.prerelease)), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease)), draftRelease;
-	if (draftReleases.length > 1) {
-		let [selectedDraft, ...duplicateDrafts] = sortDraftReleases(draftReleases);
-		if (draftRelease = selectedDraft, selectedDraft) {
-			let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
-			logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${selectedDraft.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
-		}
-	} else draftRelease = draftReleases[0];
+	}), draftReleases = releases.filter((release) => release.draft && (config.prerelease ? release.prerelease : !release.prerelease)), publishedReleases = releases.filter((release) => !release.draft && (config.prerelease || config["include-pre-releases"] || !release.prerelease)), [draftRelease, ...duplicateDrafts] = draftReleases.length > 1 ? sortDraftReleases(draftReleases) : draftReleases;
+	if (draftRelease && duplicateDrafts.length > 0) {
+		let duplicateIds = duplicateDrafts.map((release) => String(release.id)).join(", ");
+		logger.warning(`Found ${draftReleases.length} matching draft releases. Selecting release id ${draftRelease.id} and leaving the remaining draft release${duplicateDrafts.length === 1 ? "" : "s"} (${duplicateIds}) untouched. Delete duplicate drafts manually and configure workflow concurrency with cancel-in-progress: false to prevent concurrent runs from creating duplicate drafts.`);
+	}
 	return {
 		draftRelease,
 		lastRelease: sortReleases({

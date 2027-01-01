@@ -685,12 +685,13 @@ var TypedDocumentString = class extends String {
 	};
 	let candidateNumbers = [], seenCandidates = new Set();
 	for (let pullRequest of pullRequests) pullRequest.baseRepository?.nameWithOwner === repositoryName && pullRequest.merged && (checkedNumbers.has(pullRequest.number) || seenCandidates.has(pullRequest.number) || (seenCandidates.add(pullRequest.number), candidateNumbers.push(pullRequest.number)));
-	if (candidateNumbers.length === 0) return {
+	let chunks = chunkItems(candidateNumbers, STACK_PROBE_BATCH_SIZE), [firstChunk, ...remainingChunks] = chunks;
+	if (!firstChunk) return {
 		pullRequests: [],
 		stackEquivalenceByCommitAndPr: new Map(),
 		stackQuerySupported
 	};
-	let chunks = chunkItems(candidateNumbers, STACK_PROBE_BATCH_SIZE), nextStackQuerySupported = stackQuerySupported, markUnsupported = () => {
+	let nextStackQuerySupported = stackQuerySupported, markUnsupported = () => {
 		nextStackQuerySupported !== !1 && (nextStackQuerySupported = !1, logger.debug("GitHub GraphQL schema does not support PullRequest.stack; skipping stacked pull request discovery."));
 	}, probeResults = [], runProbeChunk = async (chunk) => {
 		try {
@@ -704,12 +705,6 @@ var TypedDocumentString = class extends String {
 		}
 	};
 	if (nextStackQuerySupported === void 0) {
-		let [firstChunk, ...remainingChunks] = chunks;
-		if (!firstChunk) return {
-			pullRequests: [],
-			stackEquivalenceByCommitAndPr: new Map(),
-			stackQuerySupported: nextStackQuerySupported
-		};
 		let firstBatch = await runProbeChunk(firstChunk);
 		if (!firstBatch) return {
 			pullRequests: [],

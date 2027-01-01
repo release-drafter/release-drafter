@@ -35,7 +35,7 @@ const pullRequest = (
       : mergedAt,
 })
 
-const bumps = [
+const bumps: [PullRequest, PullRequest, PullRequest, PullRequest] = [
   pullRequest(308, 'Bump njord.version from 0.9.1 to 0.9.2'),
   pullRequest(
     309,
@@ -55,16 +55,16 @@ const titles = (pullRequests: PullRequest[], rules?: ParsedGroupChange[]) =>
 describe('groupChanges', () => {
   it('maps every pull request to its own change when no rule is configured', () => {
     expect(titles(bumps)).toEqual([
-      { title: bumps[0]?.title, numbers: [308], representative: 308 },
-      { title: bumps[1]?.title, numbers: [309], representative: 309 },
-      { title: bumps[2]?.title, numbers: [310], representative: 310 },
-      { title: bumps[3]?.title, numbers: [316], representative: 316 },
+      { title: bumps[0].title, numbers: [308], representative: 308 },
+      { title: bumps[1].title, numbers: [309], representative: 309 },
+      { title: bumps[2].title, numbers: [310], representative: 310 },
+      { title: bumps[3].title, numbers: [316], representative: 316 },
     ])
   })
 
   it('merges pull requests sharing a group and keeps the newest as representative', () => {
     expect(titles(bumps, [rule()])).toEqual([
-      { title: bumps[1]?.title, numbers: [309], representative: 309 },
+      { title: bumps[1].title, numbers: [309], representative: 309 },
       {
         title: 'Bump njord.version from 0.9.1 to 0.9.5',
         numbers: [308, 310, 316],
@@ -91,16 +91,13 @@ describe('groupChanges', () => {
         numbers: [308, 310, 316],
         representative: 316,
       },
-      { title: bumps[1]?.title, numbers: [309], representative: 309 },
+      { title: bumps[1].title, numbers: [309], representative: 309 },
     ])
   })
 
   it('keeps the original title when a rule matches a single pull request', () => {
-    const [, secondBump] = bumps
-    expect(secondBump).toBeDefined()
-    if (!secondBump) return
-    expect(titles([secondBump], [rule()])).toEqual([
-      { title: secondBump.title, numbers: [309], representative: 309 },
+    expect(titles([bumps[1]], [rule()])).toEqual([
+      { title: bumps[1].title, numbers: [309], representative: 309 },
     ])
   })
 
@@ -118,12 +115,7 @@ describe('groupChanges', () => {
       'title-template': 'scoped $GROUP $FIRST_FROM $LAST_TO',
     })
 
-    expect(
-      titles(
-        bumps.filter((_, index) => index !== 1),
-        [scoped, rule()],
-      ),
-    ).toEqual([
+    expect(titles([bumps[0], bumps[2], bumps[3]], [scoped, rule()])).toEqual([
       {
         title: 'scoped njord.version 0.9.1 0.9.5',
         numbers: [308, 310, 316],

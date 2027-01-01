@@ -1207,6 +1207,7 @@ describe('draftRelease closed issues orchestration', () => {
       repository,
     })
 
+    expect(forge.findChanges).toHaveBeenCalledOnce()
     const [request] = vi.mocked(forge.findChanges).mock.calls[0] ?? []
     expect(request?.includeIssues).toBeUndefined()
     expect(request?.since).toBeUndefined()

@@ -117,15 +117,13 @@ export class GiteaRestAdapter
           path: `${base}/commits/${encoded(commit.oid)}/pull`,
           notFound: 'return-undefined',
         })
-        return response?.data
+        return { commit, rawPullRequest: response?.data }
       },
     )
     const repoKey = repositoryKey(params.repository)
     const pullRequestsByNumber = new Map<number, PullRequest>()
     const advertisedChangedFiles = new Map<number, number | null | undefined>()
-    for (const [index, rawPullRequest] of associated.entries()) {
-      const commit = commits[index]
-      if (!commit) continue
+    for (const { commit, rawPullRequest } of associated) {
       commit.associationStatus = rawPullRequest ? 'associated' : 'unassociated'
       if (!rawPullRequest) continue
       if (rawPullRequest.merged === false || !rawPullRequest.merged_at) continue

@@ -105,6 +105,7 @@ describe('replacer configuration', () => {
       template: '$CHANGES',
       replacers: [{ search: 'value', replace: '' }],
     })
+    expect(parsed.replacers).toHaveLength(1)
     expect(parsed.replacers?.[0]?.['not-found']).toBeUndefined()
   })
 

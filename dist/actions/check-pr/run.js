@@ -124,16 +124,14 @@ var excludesPullRequests = (condition) => {
 	};
 };
 async function checkPullRequest(dependencies = defaultDependencies()) {
-	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), snapshots = [{
+	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), baseSnapshot = {
 		name: "Base configuration",
 		ref: pullRequest.baseRef
-	}, {
+	}, proposedSnapshot = {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}], configResults = await Promise.allSettled(snapshots.map((snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
-	for (let [index, snapshot] of snapshots.entries()) try {
-		let result = configResults[index];
-		if (!result) continue;
+	}, loadSnapshotConfig = (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)), [baseResult, proposedResult] = await Promise.allSettled([loadSnapshotConfig(baseSnapshot), loadSnapshotConfig(proposedSnapshot)]), failures = [], evaluations = [];
+	for (let [snapshot, result] of [[baseSnapshot, baseResult], [proposedSnapshot, proposedResult]]) try {
 		if (result.status === "rejected") throw result.reason;
 		let config = mergeInputAndConfig({
 			config: result.value,
@@ -146,12 +144,12 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	} catch (error$1) {
 		let message = `${snapshot.name} (${snapshot.ref}): ${formatErrorMessage(error$1)}`;
 		failures.push(message), error(message, {
-			...error$1 instanceof ConfigError ? error$1.annotation(context.repo, snapshots[1].ref) : {},
+			...error$1 instanceof ConfigError ? error$1.annotation(context.repo, proposedSnapshot.ref) : {},
 			title: `${snapshot.name}: Check PR failed`
 		});
 	}
-	let baseEvaluation = evaluations[0];
-	if (evaluations.length === snapshots.length && baseEvaluation && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(baseEvaluation.labels) }), failures.length > 0) throw Error(failures.join("\n"));
+	let [baseEvaluation, proposedEvaluation] = evaluations;
+	if (baseEvaluation && proposedEvaluation && writeActionOutputs(actionOutputNames, { labels: JSON.stringify(baseEvaluation.labels) }), failures.length > 0) throw Error(failures.join("\n"));
 }
 var logMatchingRules = (pullRequest, categories) => {
 	info(`PR title: ${JSON.stringify(pullRequest.title)}`), info(`PR labels: ${JSON.stringify(pullRequest.labels)}`), categories.forEach((category, index) => {

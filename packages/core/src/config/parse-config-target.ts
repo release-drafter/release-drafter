@@ -69,13 +69,14 @@ const parseBlobUrl = (
     )
   }
 
-  const parts = targetParts.slice(prefixParts.length)
-  const [owner, name, blobKeyword, ...refAndPathParts] = parts
+  const [owner, name, blobKeyword, firstRefPart, secondPathPart, ...restParts] =
+    targetParts.slice(prefixParts.length)
   if (
-    parts.length < 5 ||
     owner === undefined ||
     name === undefined ||
-    blobKeyword !== 'blob'
+    blobKeyword !== 'blob' ||
+    firstRefPart === undefined ||
+    secondPathPart === undefined
   ) {
     throw targetError(target, 'The URL must be a repository blob URL.')
   }
@@ -85,21 +86,19 @@ const parseBlobUrl = (
     name: decodeURIComponent(name),
     serverUrl: trimTrailingSlashes(repository.serverUrl),
   }
-  const decodedParts = refAndPathParts.map((part) => decodeURIComponent(part))
-  const candidates = decodedParts.slice(0, -1).map((_, splitIndex) => ({
+  const decodedParts = [firstRefPart, secondPathPart, ...restParts].map(
+    (part) => decodeURIComponent(part),
+  )
+  const makeCandidate = (splitIndex: number) => ({
     scheme: 'github' as const,
     repository: targetRepository,
     path: `/${decodedParts.slice(splitIndex + 1).join('/')}`,
     ref: stripBranchRefPrefix(decodedParts.slice(0, splitIndex + 1).join('/')),
-  }))
-  const [primary, ...alternatives] = candidates
-  if (!primary) {
-    throw targetError(target, 'The URL must be a repository blob URL.')
-  }
+  })
   return {
-    ...primary,
+    ...makeCandidate(0),
     hasExplicitRepository: true,
-    alternatives,
+    alternatives: restParts.map((_, index) => makeCandidate(index + 1)),
   }
 }
 
@@ -167,9 +166,9 @@ export const parseConfigTarget = (
     const repositoryParts = repositorySpecifier.split('/')
     const [firstPart, secondPart] = repositoryParts
     if (
-      firstPart === undefined ||
+      !firstPart ||
       repositoryParts.length > 2 ||
-      repositoryParts.some((part) => part.length === 0)
+      (secondPart !== undefined && !secondPart)
     ) {
       throw targetError(
         target,
