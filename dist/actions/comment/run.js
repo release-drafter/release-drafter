@@ -105,8 +105,8 @@ ${rendered}`;
 	let nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes;
 	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
 }, recoverPartialClosingIssuesData = (error) => recoverPartialGraphqlData(error, ({ type, path }, data) => data != null && Array.isArray(path) && (isMissingPullRequestError(data, type, path) || isSkippedClosingIssueError(data, type, path)))?.data ?? void 0, isCompletedCloseReason = (reason) => reason == null || typeof reason == "string" && reason.toUpperCase() === "COMPLETED", findSameRepoClosedIssuesForPullRequest = async (graphql, options) => {
-	let { owner, repo, pullRequestNumber, logger } = options, expectedRepo = `${owner}/${repo}`.toLowerCase(), issues = new Set(), cursor = null, skippedInaccessible = 0;
-	for (;;) {
+	let { owner, repo, pullRequestNumber, logger } = options, expectedRepo = `${owner}/${repo}`.toLowerCase(), issues = new Set(), cursor = null, hasNextPage = !0, skippedInaccessible = 0;
+	for (; hasNextPage;) {
 		let data;
 		try {
 			data = await graphql(FIND_PULL_REQUEST_CLOSING_ISSUES_QUERY, {
@@ -134,10 +134,11 @@ ${rendered}`;
 			let nameWithOwner = node.repository?.nameWithOwner;
 			typeof nameWithOwner == "string" && nameWithOwner.toLowerCase() === expectedRepo && node.state === "CLOSED" && isCompletedCloseReason(node.stateReason) && issues.add(node.number);
 		}
-		if (!connection.pageInfo.hasNextPage) break;
-		let nextCursor = connection.pageInfo.endCursor ?? null;
-		if (!nextCursor || nextCursor === cursor) throw Error(`Query returned no advancing end cursor for pull request #${pullRequestNumber}`);
-		cursor = nextCursor;
+		if (hasNextPage = connection.pageInfo.hasNextPage) {
+			let nextCursor = connection.pageInfo.endCursor ?? null;
+			if (!nextCursor || nextCursor === cursor) throw Error(`Query returned no advancing end cursor for pull request #${pullRequestNumber}`);
+			cursor = nextCursor;
+		}
 	}
 	return skippedInaccessible > 0 && logger?.warning?.(`Skipped ${skippedInaccessible} inaccessible linked issue${skippedInaccessible === 1 ? "" : "s"} for pull request #${pullRequestNumber}.`), [...issues];
 }, isNotFoundOrGone = (error) => {

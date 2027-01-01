@@ -301,9 +301,10 @@ const findSameRepoClosedIssuesForPullRequest = async (
   const expectedRepo = `${owner}/${repo}`.toLowerCase()
   const issues = new Set<number>()
   let cursor: string | null = null
+  let hasNextPage = true
   let skippedInaccessible = 0
 
-  while (true) {
+  while (hasNextPage) {
     let data: ClosingIssuesQueryData
     try {
       data = await graphql<ClosingIssuesQueryData>(
@@ -370,14 +371,16 @@ const findSameRepoClosedIssuesForPullRequest = async (
       issues.add(node.number)
     }
 
-    if (!connection.pageInfo.hasNextPage) break
-    const nextCursor = connection.pageInfo.endCursor ?? null
-    if (!nextCursor || nextCursor === cursor) {
-      throw new Error(
-        `Query returned no advancing end cursor for pull request #${pullRequestNumber}`,
-      )
+    hasNextPage = connection.pageInfo.hasNextPage
+    if (hasNextPage) {
+      const nextCursor = connection.pageInfo.endCursor ?? null
+      if (!nextCursor || nextCursor === cursor) {
+        throw new Error(
+          `Query returned no advancing end cursor for pull request #${pullRequestNumber}`,
+        )
+      }
+      cursor = nextCursor
     }
-    cursor = nextCursor
   }
 
   if (skippedInaccessible > 0) {
