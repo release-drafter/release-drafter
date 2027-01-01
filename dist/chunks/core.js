@@ -763,7 +763,7 @@ var subMillisecondRemainder = (timestamp) => {
 	let relativePath = relative(parent, candidate);
 	return !(!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath));
 }, createLocalConfigFileReader = (fileSystem) => async (path, cwd) => {
-	let [canonicalCwd, canonicalPath] = await Promise.all([fileSystem.realpath(cwd), fileSystem.realpath(path)]);
+	let canonicalCwd = await fileSystem.realpath(cwd), canonicalPath = await fileSystem.realpath(path);
 	if (!isPathWithinBase(canonicalCwd, canonicalPath)) throw new LocalConfigFileBoundaryError("Local config path must remain within cwd.", "outside-cwd");
 	return {
 		contents: await fileSystem.readFile(canonicalPath, { encoding: "utf8" }),
