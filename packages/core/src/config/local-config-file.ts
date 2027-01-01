@@ -53,10 +53,8 @@ export const isPathWithinBase = (
 export const createLocalConfigFileReader =
   (fileSystem: LocalConfigFileSystem): LocalConfigFileReader =>
   async (path, cwd) => {
-    const [canonicalCwd, canonicalPath] = await Promise.all([
-      fileSystem.realpath(cwd),
-      fileSystem.realpath(path),
-    ])
+    const canonicalCwd = await fileSystem.realpath(cwd)
+    const canonicalPath = await fileSystem.realpath(path)
     if (!isPathWithinBase(canonicalCwd, canonicalPath)) {
       throw new LocalConfigFileBoundaryError(
         'Local config path must remain within cwd.',

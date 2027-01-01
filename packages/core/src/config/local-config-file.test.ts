@@ -51,4 +51,27 @@ describe('local config file reader', () => {
     })
     expect(fileSystem.readFile).not.toHaveBeenCalled()
   })
+
+  it('resolves cwd before the target path so missing-cwd errors are deterministic', async () => {
+    const { fileSystem, read } = setup()
+    vi.mocked(fileSystem.realpath).mockImplementation(async (path: string) => {
+      if (path === CWD) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        throw Object.assign(new Error('missing cwd'), {
+          code: 'ENOENT',
+          path: CWD,
+        })
+      }
+      throw Object.assign(new Error('missing file'), {
+        code: 'ENOENT',
+        path: FILE,
+      })
+    })
+
+    await expect(read(FILE, CWD)).rejects.toMatchObject({
+      code: 'ENOENT',
+      path: CWD,
+    })
+    expect(fileSystem.realpath).toHaveBeenCalledExactlyOnceWith(CWD)
+  })
 })
