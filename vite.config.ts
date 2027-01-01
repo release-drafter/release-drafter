@@ -152,7 +152,10 @@ export default defineConfig({
       'typescript/no-deprecated': 'error',
       'typescript/no-non-null-assertion': 'error',
       'typescript/no-unnecessary-boolean-literal-compare': 'error',
-      'typescript/no-unnecessary-condition': 'error',
+      'typescript/no-unnecessary-condition': [
+        'error',
+        { allowConstantLoopConditions: 'only-allowed-literals' },
+      ],
       'typescript/no-unnecessary-type-assertion': 'error',
       'typescript/require-await': 'error',
       'unicorn/no-useless-collection-argument': 'error',

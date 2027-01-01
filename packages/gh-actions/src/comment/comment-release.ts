@@ -303,7 +303,7 @@ const findSameRepoClosedIssuesForPullRequest = async (
   let cursor: string | null = null
   let skippedInaccessible = 0
 
-  for (;;) {
+  while (true) {
     let data: ClosingIssuesQueryData
     try {
       data = await graphql<ClosingIssuesQueryData>(
