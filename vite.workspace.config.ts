@@ -22,7 +22,7 @@ export const workspaceSourceResolveConfig = {
       },
     },
   },
-} as const
+}
 
 type ExportEntry = Record<string, unknown> | string | null
 
@@ -175,18 +175,7 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
         },
       },
     },
-    resolve: {
-      conditions: [...workspaceSourceResolveConfig.resolve.conditions],
-    },
-    environments: {
-      ssr: {
-        resolve: {
-          conditions: [
-            ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
-          ],
-        },
-      },
-    },
+    ...workspaceSourceResolveConfig,
     test: {
       include: ['src/**/*.test.ts'],
       testTimeout: 60000,

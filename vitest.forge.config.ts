@@ -2,19 +2,7 @@ import { defineConfig } from 'vite-plus'
 import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
 export default defineConfig({
-  resolve: {
-    conditions: [...workspaceSourceResolveConfig.resolve.conditions],
-    tsconfigPaths: true,
-  },
-  environments: {
-    ssr: {
-      resolve: {
-        conditions: [
-          ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
-        ],
-      },
-    },
-  },
+  ...workspaceSourceResolveConfig,
   test: {
     include: [
       'src/tests/integration/forge-conformance/gitea-forgejo.container.test.ts',

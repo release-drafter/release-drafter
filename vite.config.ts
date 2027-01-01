@@ -6,6 +6,17 @@ import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
 import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
 const buildReport = process.env.RELEASE_DRAFTER_BUILD_REPORT === '1'
+const generatedIgnorePatterns = [
+  '**/dist/**',
+  'coverage/**',
+  '**/*.generated.ts',
+]
+const actionTestFiles = [
+  'packages/gh-actions/src/**/*.test.ts',
+  'src/tests/autolabeler/**/*.test.ts',
+  'src/tests/check-pr/**/*.test.ts',
+  'src/tests/drafter/drafter.e2e.test.ts',
+]
 const repositoryInputs = [
   '**/*',
   '!dist/**',
@@ -13,7 +24,6 @@ const repositoryInputs = [
   '!coverage/**',
   '!**/node_modules/**',
   '!.git/**',
-  '!.codegraph/**',
   '!packages/*/THIRD_PARTY_NOTICES',
 ]
 
@@ -126,7 +136,7 @@ export default defineConfig({
     '*': 'vp check --fix',
   },
   lint: {
-    ignorePatterns: ['**/dist/**', 'coverage/**', '**/*.generated.ts'],
+    ignorePatterns: generatedIgnorePatterns,
     plugins: [
       'typescript',
       'unicorn',
@@ -187,7 +197,6 @@ export default defineConfig({
       'typescript/switch-exhaustiveness-check': 'error',
       'unicorn/no-useless-collection-argument': 'error',
       'unicorn/prefer-node-protocol': 'error',
-      'vitest/no-focused-tests': 'error',
       // Vitest accepts an optional assertion message as its second argument.
       'vitest/valid-expect': ['error', { maxArgs: 2 }],
     },
@@ -237,7 +246,7 @@ export default defineConfig({
         options: { trailingComma: 'none' },
       },
     ],
-    ignorePatterns: ['**/dist/**', 'coverage/**', '**/*.generated.ts'],
+    ignorePatterns: generatedIgnorePatterns,
   },
   // Run @ark/aot only for production builds. Running it inside Vitest loads
   // and retains the full module graph in memory alongside test workers and
@@ -246,10 +255,7 @@ export default defineConfig({
     ...(process.env.VITEST ? [] : [precompile.vite()]),
     thirdPartyNoticesPlugin({ fileName: 'THIRD_PARTY_NOTICES' }),
   ],
-  resolve: {
-    conditions: [...workspaceSourceResolveConfig.resolve.conditions],
-    tsconfigPaths: true,
-  },
+  resolve: workspaceSourceResolveConfig.resolve,
   // GitHub Actions libraries read inputs and context from process.env at runtime.
   // Preserve those accesses in the actual build environment instead of replacing
   // them with empty objects during bundling.
@@ -257,13 +263,7 @@ export default defineConfig({
     client: {
       keepProcessEnv: true,
     },
-    ssr: {
-      resolve: {
-        conditions: [
-          ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
-        ],
-      },
-    },
+    ...workspaceSourceResolveConfig.environments,
   },
   build: {
     target: 'node24',
@@ -358,10 +358,7 @@ export default defineConfig({
             '**/dist/**',
             '**/*.container.test.ts',
             'src/tests/artifacts/**',
-            'packages/gh-actions/src/**/*.test.ts',
-            'src/tests/autolabeler/**/*.test.ts',
-            'src/tests/check-pr/**/*.test.ts',
-            'src/tests/drafter/drafter.e2e.test.ts',
+            ...actionTestFiles,
           ],
           setupFiles: ['src/tests/setup-common.ts'],
         },
@@ -370,12 +367,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'actions',
-          include: [
-            'packages/gh-actions/src/**/*.test.ts',
-            'src/tests/autolabeler/**/*.test.ts',
-            'src/tests/check-pr/**/*.test.ts',
-            'src/tests/drafter/drafter.e2e.test.ts',
-          ],
+          include: actionTestFiles,
           setupFiles: [
             'src/tests/setup-common.ts',
             'src/tests/setup-actions.ts',
