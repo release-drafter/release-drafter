@@ -3,7 +3,7 @@ import type {
   GraphCommit,
   GraphLinkedIssue,
   GraphPullRequest,
-} from '../types/github.ts'
+} from '#/types/github.ts'
 import {
   normalizeCommit,
   normalizeIssue,

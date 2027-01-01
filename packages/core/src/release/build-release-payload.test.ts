@@ -3,9 +3,9 @@ import {
   configSchema,
   mergeInputAndConfig,
   type RawConfig,
-} from '../config/index.ts'
-import { type Logger, noopLogger } from '../ports.ts'
-import type { Commit, PullRequest, Release, ReleaseInput } from '../types.ts'
+} from '#/config/index.ts'
+import { type Logger, noopLogger } from '#/ports.ts'
+import type { Commit, PullRequest, Release, ReleaseInput } from '#/types.ts'
 import { buildReleasePayload } from './build-release-payload.ts'
 import {
   MANUAL_CONTENT_END_MARKER,

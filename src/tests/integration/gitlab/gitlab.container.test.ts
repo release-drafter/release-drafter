@@ -1,7 +1,7 @@
 import { createForgeAdapter, type Release } from 'release-drafter'
 import { inject } from 'vite-plus/test'
-import { defineForgeAdapterConformance } from '../forge-conformance/contract.ts'
-import { FORGE_IMAGES } from '../forge-conformance/images.ts'
+import { defineForgeAdapterConformance } from '#tests/integration/forge-conformance/contract.ts'
+import { FORGE_IMAGES } from '#tests/integration/forge-conformance/images.ts'
 
 const fixture = inject('gitlabFixture')
 const gitlabVersion = FORGE_IMAGES.gitlab.match(/:(\d+\.\d+\.\d+)-ce/)?.[1]

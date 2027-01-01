@@ -1,5 +1,5 @@
-import { createLabelMatcher } from '../label-matcher.ts'
-import type { Logger } from '../ports.ts'
+import { createLabelMatcher } from '#/label-matcher.ts'
+import type { Logger } from '#/ports.ts'
 import {
   categorySchemaDefaults,
   changeConditionSchemaDefaults,

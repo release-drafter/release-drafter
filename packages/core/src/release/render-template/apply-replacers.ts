@@ -1,4 +1,4 @@
-import type { ParsedReplacer } from '../../types.ts'
+import type { ParsedReplacer } from '#/types.ts'
 import { parseReplaceString } from './replace-pattern.ts'
 import { selectSection } from './select-section.ts'
 

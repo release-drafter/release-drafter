@@ -5,9 +5,9 @@ import {
   getVersionResolverCategories,
   highestSemverIncrement,
   type SemverIncrement,
-} from '../category-matching.ts'
-import type { Logger } from '../ports.ts'
-import type { Change, ParsedConfig } from '../types.ts'
+} from '#/category-matching.ts'
+import type { Logger } from '#/ports.ts'
+import type { Change, ParsedConfig } from '#/types.ts'
 
 type ReleaseType = Exclude<IncrementType, 'release'>
 

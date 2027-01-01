@@ -8,6 +8,9 @@
     "dist"
   ],
   "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
   "exports": {
     "./drafter": {
       "types": {

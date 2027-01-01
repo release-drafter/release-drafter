@@ -153,6 +153,19 @@ export default defineConfig({
               group: ['src/**'],
               message: "Use the '#src/*' subpath import alias instead.",
             },
+            {
+              group: [
+                '../**',
+                '!../../vite.workspace.config.ts',
+                '!../../../vite.config.ts',
+                '!../../../vite.workspace.config.ts',
+                '!../../../packages/release-drafter/vite.config.ts',
+                '!../../../src/tests/fetch.ts',
+                '!../../../../packages/rest-adapter/src/index.ts',
+              ],
+              message:
+                "Use a package subpath import ('#/*', '#src/*', or '#tests/*') instead of parent relative imports.",
+            },
           ],
         },
       ],

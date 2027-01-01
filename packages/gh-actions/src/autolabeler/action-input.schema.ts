@@ -3,7 +3,7 @@ import {
   actionBooleanSchema,
   actionPositiveIntegerSchema,
   sharedActionInputDefinition,
-} from '../common/shared-input.schema.ts'
+} from '#/common/shared-input.schema.ts'
 
 export const actionInputSchema = type({
   ...sharedActionInputDefinition,

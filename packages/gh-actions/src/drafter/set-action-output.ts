@@ -1,6 +1,6 @@
 import * as core from '@actions/core'
 import type { DraftReleaseResult } from '@release-drafter/core'
-import { writeActionOutputs } from '../common/action-contract.ts'
+import { writeActionOutputs } from '#/common/action-contract.ts'
 import { actionOutputNames } from './action-metadata.ts'
 
 /** Set every declared Drafter action output from the release result. */

@@ -4,8 +4,8 @@ import {
   parseConfig,
 } from '@release-drafter/autolabeler'
 import type { GitHubOctokit } from '@release-drafter/github-adapter'
-import { composeConfigGet, logFetchedConfigs } from '../common/config/index.ts'
-import { actionLogger } from '../common/github.ts'
+import { composeConfigGet, logFetchedConfigs } from '#/common/config/index.ts'
+import { actionLogger } from '#/common/github.ts'
 
 export const getConfig = async (
   configName: string,

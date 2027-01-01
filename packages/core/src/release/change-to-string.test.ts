@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { configSchema, mergeInputAndConfig } from '../config/index.ts'
-import { noopLogger } from '../ports.ts'
-import type { PullRequest } from '../types.ts'
+import { configSchema, mergeInputAndConfig } from '#/config/index.ts'
+import { noopLogger } from '#/ports.ts'
+import type { PullRequest } from '#/types.ts'
 import { type ChangelogChange, changeToString } from './change-to-string.ts'
 
 const config = (overrides: Record<string, unknown> = {}) =>

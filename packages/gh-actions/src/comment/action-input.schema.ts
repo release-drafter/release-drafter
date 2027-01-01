@@ -2,7 +2,7 @@ import { type } from 'arktype'
 import {
   actionBooleanSchema,
   actionTokenSchema,
-} from '../common/shared-input.schema.ts'
+} from '#/common/shared-input.schema.ts'
 
 export const actionInputSchema = type({
   token: actionTokenSchema,

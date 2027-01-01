@@ -1,6 +1,6 @@
-import { evaluateChanges } from '../category-matching.ts'
-import { pullRequestsForChange } from '../change.ts'
-import type { Logger, Repository } from '../ports.ts'
+import { evaluateChanges } from '#/category-matching.ts'
+import { pullRequestsForChange } from '#/change.ts'
+import type { Logger, Repository } from '#/ports.ts'
 import type {
   Commit,
   CommitAuthor,
@@ -10,7 +10,7 @@ import type {
   Release,
   ReleaseInput,
   ReleasePayload,
-} from '../types.ts'
+} from '#/types.ts'
 import { generateChangeLog } from './generate-changelog.ts'
 import {
   generateContributorsSentence,

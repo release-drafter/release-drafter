@@ -1,13 +1,13 @@
 import { compareVersions } from 'compare-versions'
 import { coerce, normalizeRange, satisfies } from 'verkit'
-import type { Logger } from '../ports.ts'
-import { stripBranchRefPrefix } from '../refs.ts'
-import { parseTimestampMs } from '../timestamps.ts'
+import type { Logger } from '#/ports.ts'
+import { stripBranchRefPrefix } from '#/refs.ts'
+import { parseTimestampMs } from '#/timestamps.ts'
 import type {
   PreviousReleaseConfig,
   PreviousReleases,
   Release,
-} from '../types.ts'
+} from '#/types.ts'
 import { stripTagPrefix } from './version-descriptor.ts'
 
 const compareCodeUnitsDesc = (first: string, second: string): number =>

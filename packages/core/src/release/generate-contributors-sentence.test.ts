@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import type { PullRequest } from '../types.ts'
+import type { PullRequest } from '#/types.ts'
 import {
   formatChangeAuthors,
   generateContributorsSentence,

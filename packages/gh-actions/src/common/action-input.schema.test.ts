@@ -1,9 +1,9 @@
 import { TraversalError } from 'arktype'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { actionInputSchema as autolabelerActionInputSchema } from '../autolabeler/action-input.schema.ts'
-import { actionInputSchema as checkPrActionInputSchema } from '../check-pr/action-input.schema.ts'
-import { actionInputSchema as commentActionInputSchema } from '../comment/action-input.schema.ts'
-import { actionInputSchema as drafterActionInputSchema } from '../drafter/action-input.schema.ts'
+import { actionInputSchema as autolabelerActionInputSchema } from '#/autolabeler/action-input.schema.ts'
+import { actionInputSchema as checkPrActionInputSchema } from '#/check-pr/action-input.schema.ts'
+import { actionInputSchema as commentActionInputSchema } from '#/comment/action-input.schema.ts'
+import { actionInputSchema as drafterActionInputSchema } from '#/drafter/action-input.schema.ts'
 import { resolveActionToken } from './shared-input.schema.ts'
 
 describe('action input schemas', () => {

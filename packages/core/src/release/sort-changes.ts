@@ -1,8 +1,8 @@
-import { changeDate, changeTitle } from '../change.ts'
-import type { Config } from '../config/config-defaults.ts'
-import type { Logger } from '../ports.ts'
-import { parseTimestampMs } from '../timestamps.ts'
-import type { Change } from '../types.ts'
+import { changeDate, changeTitle } from '#/change.ts'
+import type { Config } from '#/config/config-defaults.ts'
+import type { Logger } from '#/ports.ts'
+import { parseTimestampMs } from '#/timestamps.ts'
+import type { Change } from '#/types.ts'
 
 export const sortChanges = (params: {
   changes: Change[]

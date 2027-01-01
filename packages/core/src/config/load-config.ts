@@ -1,12 +1,12 @@
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
-import { formatErrorMessage } from '../errors.ts'
+import { formatErrorMessage } from '#/errors.ts'
 import type {
   Logger,
   RepositoryConfigFileReader,
   RepositoryConfigReader,
-} from '../ports.ts'
-import { trimTrailingSlashes } from '../refs.ts'
-import type { ParsedConfig, Repository } from '../types.ts'
+} from '#/ports.ts'
+import { trimTrailingSlashes } from '#/refs.ts'
+import type { ParsedConfig, Repository } from '#/types.ts'
 import type { CommonConfig } from './common-config.schema.ts'
 import type { Config } from './config-defaults.ts'
 import {

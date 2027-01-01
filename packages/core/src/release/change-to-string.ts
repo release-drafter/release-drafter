@@ -3,7 +3,7 @@ import {
   changeReference,
   pullRequestKey,
   splitCommitMessage,
-} from '../change.ts'
+} from '#/change.ts'
 import type {
   Change,
   Commit,
@@ -11,7 +11,7 @@ import type {
   ParsedConfig,
   PullRequest,
   ReleaseAuthor,
-} from '../types.ts'
+} from '#/types.ts'
 import {
   formatBotLogin,
   formatChangeAuthors,

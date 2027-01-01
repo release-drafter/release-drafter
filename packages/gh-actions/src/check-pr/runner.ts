@@ -12,11 +12,11 @@ import type { GitHubOctokit } from '@release-drafter/github-adapter'
 import {
   parseActionInputs,
   writeActionOutputs,
-} from '../common/action-contract.ts'
-import { ConfigError } from '../common/config/config-error.ts'
-import { getReleaseDrafterConfig } from '../common/config/get-release-drafter-config.ts'
-import { context } from '../common/context.ts'
-import { actionLogger, createActionGitHubClient } from '../common/github.ts'
+} from '#/common/action-contract.ts'
+import { ConfigError } from '#/common/config/config-error.ts'
+import { getReleaseDrafterConfig } from '#/common/config/get-release-drafter-config.ts'
+import { context } from '#/common/context.ts'
+import { actionLogger, createActionGitHubClient } from '#/common/github.ts'
 import { type ActionInput, actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import { parsePullRequestEvent } from './event.ts'

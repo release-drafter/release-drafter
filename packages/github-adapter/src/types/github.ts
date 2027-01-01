@@ -1,5 +1,5 @@
 import type { Logger, Repository } from '@release-drafter/core'
-import type { GitHubOctokit } from '../utils/octokit.ts'
+import type { GitHubOctokit } from '#/utils/octokit.ts'
 
 export type GitHubFetch = typeof globalThis.fetch
 

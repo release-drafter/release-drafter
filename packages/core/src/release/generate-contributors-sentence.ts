@@ -1,7 +1,7 @@
 import {
   type CategoryEvaluation,
   filterChangesByPreCategories,
-} from '../category-matching.ts'
+} from '#/category-matching.ts'
 import {
   changeDate,
   changeReference,
@@ -11,9 +11,9 @@ import {
   commitAuthors,
   pullRequestKey,
   pullRequestsForChange,
-} from '../change.ts'
-import { trimTrailingSlashes } from '../refs.ts'
-import { compareOptionalTimestamps } from '../timestamps.ts'
+} from '#/change.ts'
+import { trimTrailingSlashes } from '#/refs.ts'
+import { compareOptionalTimestamps } from '#/timestamps.ts'
 import type {
   Change,
   Commit,
@@ -22,7 +22,7 @@ import type {
   ParsedConfig,
   PullRequest,
   ReleaseAuthor,
-} from '../types.ts'
+} from '#/types.ts'
 import { renderTemplate } from './render-template/index.ts'
 
 type Contributor =
