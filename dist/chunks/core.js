@@ -1082,11 +1082,11 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:
 ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
 	return parsed;
-}, REMOVED_CHANGE_TEMPLATE_VARIABLES = /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g, REMOVED_NEW_CONTRIBUTOR_VARIABLES = /\$(?:NUMBER|URL)\b/g, collectConfigSemanticErrors = (config) => {
+}, REMOVED_CHANGE_TEMPLATE_VARIABLES = /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g, REMOVED_NEW_CONTRIBUTOR_VARIABLES = /\$(?:NUMBER|URL)\b/g, hasConditionPredicate = (condition) => !!condition.path || (condition.paths?.length ?? 0) > 0 || !!condition.label || (condition.labels?.length ?? 0) > 0 || !!condition["exclude-label"] || (condition["exclude-labels"]?.length ?? 0) > 0 || !!condition.conventional || !!condition["change-type"] || (condition["change-types"]?.length ?? 0) > 0, collectConfigSemanticErrors = (config) => {
 	let errors = [], changelogCategories = (config.categories ?? []).filter((category) => (category.type ?? "changelog") === "changelog");
 	changelogCategories.some((category) => !category.title) && errors.push("Every 'type: \"changelog\"' category must define a non-empty 'title'."), changelogCategories.filter((category) => {
 		let hasDeprecatedLabels = !!category.label || (category.labels?.length ?? 0) > 0;
-		return !(category.when !== void 0 && (!Array.isArray(category.when) || category.when.length > 0)) && !hasDeprecatedLabels;
+		return !(category.when === void 0 ? [] : Array.isArray(category.when) ? category.when : [category.when]).some(hasConditionPredicate) && !hasDeprecatedLabels;
 	}).length > 1 && errors.push("Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.");
 	for (let key of [
 		"change-template",

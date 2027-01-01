@@ -226,6 +226,17 @@ describe('usage and informational commands', () => {
     expect(code).toBe(0)
     expect(stdout.text()).toMatch(/^release-drafter \d+\.\d+\.\d+/u)
     expect(stderr.text()).toBe('')
+
+    const nodeRepoState = createAdapter({ getConfig: async () => LABEL_CONFIG })
+    const nodeRepoResult = await invoke(['nodejs/node', '--dry-run'], {
+      adapter: nodeRepoState.adapter,
+    })
+    expect(nodeRepoResult.code).toBe(0)
+    expect(nodeRepoResult.draft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repository: expect.objectContaining({ owner: 'nodejs', name: 'node' }),
+      }),
+    )
   })
 
   it('returns usage code 2 for invalid repositories, unknown options, and invalid flag values', async () => {
@@ -296,7 +307,14 @@ describe('check-pr', () => {
       },
     })
     const result = await invoke(
-      ['node', 'release-drafter', 'check-pr', 'acme/widgets', '18', '--json'],
+      [
+        process.execPath,
+        'release-drafter',
+        'check-pr',
+        'acme/widgets',
+        '18',
+        '--json',
+      ],
       { adapter: state.adapter },
     )
 

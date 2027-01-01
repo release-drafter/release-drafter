@@ -9,13 +9,36 @@ const REMOVED_CHANGE_TEMPLATE_VARIABLES =
   /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g
 const REMOVED_NEW_CONTRIBUTOR_VARIABLES = /\$(?:NUMBER|URL)\b/g
 
+type ValidatableCondition = {
+  path?: string
+  paths?: readonly string[]
+  label?: string
+  labels?: readonly string[]
+  'exclude-label'?: string
+  'exclude-labels'?: readonly string[]
+  conventional?: unknown
+  'change-type'?: string
+  'change-types'?: readonly string[]
+}
+
 type ValidatableCategory = {
   type?: string
   title?: string
-  when?: unknown
+  when?: ValidatableCondition | readonly ValidatableCondition[]
   label?: string
   labels?: readonly string[]
 }
+
+const hasConditionPredicate = (condition: ValidatableCondition): boolean =>
+  Boolean(condition.path) ||
+  (condition.paths?.length ?? 0) > 0 ||
+  Boolean(condition.label) ||
+  (condition.labels?.length ?? 0) > 0 ||
+  Boolean(condition['exclude-label']) ||
+  (condition['exclude-labels']?.length ?? 0) > 0 ||
+  Boolean(condition.conventional) ||
+  Boolean(condition['change-type']) ||
+  (condition['change-types']?.length ?? 0) > 0
 
 /** Validates pure config-file invariants shared by schema validation and runtime config merging. */
 export const collectConfigSemanticErrors = (config: {
@@ -39,9 +62,13 @@ export const collectConfigSemanticErrors = (config: {
   const uncategorizedChangelogCount = changelogCategories.filter((category) => {
     const hasDeprecatedLabels =
       Boolean(category.label) || (category.labels?.length ?? 0) > 0
-    const hasWhen =
-      category.when !== undefined &&
-      (!Array.isArray(category.when) || category.when.length > 0)
+    const conditions =
+      category.when === undefined
+        ? []
+        : Array.isArray(category.when)
+          ? category.when
+          : [category.when]
+    const hasWhen = conditions.some(hasConditionPredicate)
     return !hasWhen && !hasDeprecatedLabels
   }).length
   if (uncategorizedChangelogCount > 1) {

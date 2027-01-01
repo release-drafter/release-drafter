@@ -154,11 +154,7 @@ export async function runCli(
 ): Promise<number> {
   const stdout = injected.stdout ?? process.stdout
   const stderr = injected.stderr ?? process.stderr
-  const cliArgv =
-    argv[0] === process.execPath ||
-    /(?:^|[/\\])node(?:\.exe)?$/iu.test(argv[0] ?? '')
-      ? argv.slice(2)
-      : argv
+  const cliArgv = argv[0] === process.execPath ? argv.slice(2) : argv
 
   let command: ReturnType<typeof parseCommandLine>
   try {
