@@ -1,8 +1,6 @@
 import type { AnnotationProperties } from '@actions/core'
 import type { ConfigTarget } from '@release-drafter/core'
 
-export type { ConfigTarget }
-
 export const describeConfigTarget = (target: ConfigTarget) =>
   `${target.scheme}:${target.path} (${target.repository.owner}/${target.repository.name}${target.ref ? `@${target.ref}` : ''})`
 

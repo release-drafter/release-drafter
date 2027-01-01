@@ -3,7 +3,7 @@ import {
   assertUniqueUploadAssetNames,
   getReadableFileSize,
 } from '../release-asset-files.ts'
-import { ForgeTransportError } from './http-client.ts'
+import { ForgeHttpError, ForgeTransportError } from './http-client.ts'
 import {
   computeRetryDelayMs,
   createAbortError,
@@ -46,6 +46,13 @@ export const waitForRetry = async (
   }
 }
 
+const isAborted = (signal?: AbortSignal): boolean => Boolean(signal?.aborted)
+
+const defaultGetRetryInfo = (error: unknown) =>
+  error instanceof ForgeHttpError
+    ? { status: error.status, headers: error.headers }
+    : undefined
+
 export type RetryAssetOperationParams = {
   description: string
   maxRetries: number
@@ -53,7 +60,7 @@ export type RetryAssetOperationParams = {
   maxRetryDelayMs?: number
   signal: AbortSignal
   logger: Logger
-  getRetryInfo: (
+  getRetryInfo?: (
     error: unknown,
   ) => { status?: number; headers?: Record<string, unknown> } | undefined
   operation: (attempt: number) => Promise<void>
@@ -71,7 +78,7 @@ export const retryAssetOperation = async (
     maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
     signal,
     logger,
-    getRetryInfo,
+    getRetryInfo = defaultGetRetryInfo,
     operation,
     onRetry,
     transformFinalError,
@@ -124,7 +131,7 @@ export const retryAssetOperation = async (
       if (!shouldContinue) return
       if (onRetry) {
         await onRetry(attempt)
-        if (signal.aborted) return
+        if (isAborted(signal)) return
       }
     }
   }
@@ -157,7 +164,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
     worker,
   } = params
   if (items.length === 0) return
-  if (signal?.aborted) {
+  if (signal && isAborted(signal)) {
     throw createAbortError(signal)
   }
 
@@ -168,10 +175,10 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   const workerCount = Math.min(normalizedConcurrency, items.length)
 
   let nextIndex = 0
-  let failed = false
+  const state = { failed: false }
   const retryController = new AbortController()
   const onExternalAbort = () => {
-    failed = true
+    state.failed = true
     retryController.abort(signal?.reason)
   }
   signal?.addEventListener('abort', onExternalAbort, { once: true })
@@ -179,26 +186,27 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   const errors = Array.from<unknown>({ length: items.length })
   const hasError = Array.from({ length: items.length }, () => false)
 
+  const isFailed = () => state.failed || isAborted(retryController.signal)
   const runWorker = async (): Promise<void> => {
-    while (!failed && !retryController.signal.aborted) {
+    while (!isFailed()) {
       const index = nextIndex
       if (index >= items.length) return
       nextIndex += 1
       try {
-        await worker(items[index] as Item, index, {
-          isFailed: () => failed || retryController.signal.aborted,
+        await worker(items[index], index, {
+          isFailed,
           signal: retryController.signal,
         })
       } catch (error) {
         if (
-          failed &&
-          retryController.signal.aborted &&
-          !signal?.aborted &&
+          isFailed() &&
+          isAborted(retryController.signal) &&
+          !isAborted(signal) &&
           (error === retryController.signal.reason || isAbortError(error))
         ) {
           return
         }
-        failed = true
+        state.failed = true
         retryController.abort()
         errors[index] = error
         hasError[index] = true
@@ -216,7 +224,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   if (firstErrorIndex !== -1) {
     throw errors[firstErrorIndex]
   }
-  if (signal?.aborted) {
+  if (signal && isAborted(signal)) {
     throw createAbortError(signal)
   }
 }
@@ -250,7 +258,7 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
     size: number
     signal?: AbortSignal
   }) => Promise<{ status: number }>
-  getRetryInfo: (
+  getRetryInfo?: (
     error: unknown,
   ) => { status?: number; headers?: Record<string, unknown> } | undefined
 }): Promise<void> => {

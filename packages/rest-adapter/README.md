@@ -50,5 +50,5 @@ page.
 ## Declarations
 
 Workspace builds emit declarations for `GiteaRestAdapter`, `GiteaAdapter`,
-`ForgejoAdapter`, default limits, option types, and limit types. Package type
-entrypoints match the runtime entrypoints.
+`ForgejoAdapter`, and `RestAdapterOptions`. Package type entrypoints match the
+runtime entrypoints.

@@ -13,10 +13,8 @@ export const validateDrafterConfig = (
   rawConfig: Record<string, unknown>,
   targets: ConfigTarget[] = [],
 ): Config => {
-  const location =
-    targets.length > 0
-      ? ` rooted at ${describeTarget(targets[0] as ConfigTarget)}`
-      : ''
+  const rootTarget = targets.at(0)
+  const location = rootTarget ? ` rooted at ${describeTarget(rootTarget)}` : ''
   const parsed = configSchema(rawConfig)
   if (parsed instanceof type.errors) {
     throw new ConfigLoadError(

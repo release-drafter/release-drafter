@@ -4,12 +4,11 @@ import path from 'node:path'
 import type { Logger, Release, Repository } from '@release-drafter/core'
 import nock from 'nock'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { createGitHubAdapter, createGitHubOctokit } from './index.ts'
 import {
   buildAssetUploadUrl,
-  createGitHubAdapter,
-  createGitHubOctokit,
   uploadGitHubReleaseAssets,
-} from './index.ts'
+} from './release-assets.ts'
 
 const repository: Repository = {
   owner: 'toolmantim',

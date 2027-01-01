@@ -24,7 +24,7 @@ export const createForgeAdapter = (
   })
 
 /** Loads, validates, and normalizes standard configuration using the selected forge. */
-export const loadConfig = async (
+export const loadConfig = (
   options: LoadConfigOptions,
 ): Promise<DraftReleaseConfig> =>
   releaseDrafterCore.loadAndMergeConfig({

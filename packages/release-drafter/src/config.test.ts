@@ -25,7 +25,7 @@ const repository = {
   serverUrl: 'https://forge.example',
 }
 
-const reader = (files: Record<string, string>) =>
+const reader = (files: Record<string, string | undefined>) =>
   ({
     getDefaultBranch: vi.fn<() => Promise<string>>(async () => 'main'),
     getRepositoryConfig: vi.fn<RepositoryConfigReader['getRepositoryConfig']>(
@@ -240,23 +240,43 @@ categories:
     expectTypeOf<PublicTypes.UpdateReleaseRequest>().toEqualTypeOf<CoreTypes.UpdateReleaseRequest>()
     expectTypeOf<PublicTypes.UploadReleaseAssetsRequest>().toEqualTypeOf<CoreTypes.UploadReleaseAssetsRequest>()
     expectTypeOf<PublicTypes.ForgeAdapter>().toEqualTypeOf<CoreTypes.ForgeAdapter>()
-    expectTypeOf<PublicTypes.ForgeName>().toEqualTypeOf<CliTypes.ForgeName>()
-    expectTypeOf<PublicTypes.RestForgeAdapterLimits>().toEqualTypeOf<CliTypes.RestAdapterLimits>()
-    expectTypeOf<PublicTypes.GitLabForgeAdapterLimits>().toEqualTypeOf<CliTypes.GitLabAdapterLimits>()
-    expectTypeOf<
-      Omit<PublicTypes.GitHubForgeAdapterOptions, 'forge'>
-    >().toEqualTypeOf<
-      Omit<CliTypes.GitHubAdapterOptions, 'octokit' | 'graphql'>
+    type CliGitHubAdapterOptions = Omit<
+      Extract<CliTypes.CreateForgeAdapterParams, { forge: 'github' }>,
+      'forge'
+    >
+    type CliGiteaAdapterOptions = Omit<
+      Extract<CliTypes.CreateForgeAdapterParams, { forge: 'gitea' }>,
+      'forge'
+    >
+    type CliForgejoAdapterOptions = Omit<
+      Extract<CliTypes.CreateForgeAdapterParams, { forge: 'forgejo' }>,
+      'forge'
+    >
+    type CliGitLabAdapterOptions = Omit<
+      Extract<CliTypes.CreateForgeAdapterParams, { forge: 'gitlab' }>,
+      'forge'
+    >
+    expectTypeOf<PublicTypes.ForgeName>().toEqualTypeOf<
+      CliTypes.CreateForgeAdapterParams['forge']
+    >()
+    expectTypeOf<Partial<PublicTypes.RestForgeAdapterLimits>>().toEqualTypeOf<
+      NonNullable<CliGiteaAdapterOptions['limits']>
+    >()
+    expectTypeOf<Partial<PublicTypes.GitLabForgeAdapterLimits>>().toEqualTypeOf<
+      NonNullable<CliGitLabAdapterOptions['limits']>
     >()
     expectTypeOf<
+      Omit<PublicTypes.GitHubForgeAdapterOptions, 'forge'>
+    >().toEqualTypeOf<Omit<CliGitHubAdapterOptions, 'octokit' | 'graphql'>>()
+    expectTypeOf<
       Omit<PublicTypes.GiteaForgeAdapterOptions, 'forge'>
-    >().toEqualTypeOf<CliTypes.RestAdapterOptions>()
+    >().toEqualTypeOf<CliGiteaAdapterOptions>()
     expectTypeOf<
       Omit<PublicTypes.ForgejoForgeAdapterOptions, 'forge'>
-    >().toEqualTypeOf<CliTypes.RestAdapterOptions>()
+    >().toEqualTypeOf<CliForgejoAdapterOptions>()
     expectTypeOf<
       Omit<PublicTypes.GitLabForgeAdapterOptions, 'forge'>
-    >().toEqualTypeOf<CliTypes.GitLabAdapterOptions>()
+    >().toEqualTypeOf<CliGitLabAdapterOptions>()
     expectTypeOf<PublicTypes.ParsedChangeCondition>().toEqualTypeOf<CoreTypes.ParsedChangeCondition>()
     expectTypeOf<PublicTypes.ParsedCategory>().toEqualTypeOf<CoreTypes.ParsedCategory>()
     expectTypeOf<PublicTypes.ParsedReplacer>().toEqualTypeOf<CoreTypes.ParsedReplacer>()

@@ -1,5 +1,5 @@
 import { C as checkFacts, F as freeze, G as addErrors, K as addMorphErrs, L as siteOf, O as describeShape, P as failsWith, Q as copyOf, R as type, S as checkDigest, T as checkInput, W as Traversal, Z as computeDefaultValueMorph, _ as lowercaseString, a as normalizeRange, bt as info, c as COERCE_FULL, d as compareIdentifiers, et as failsVal, f as formatComparableVersion, g as tryParse$1, h as safeRegex, it as pipeApplied, j as failsIn, l as PRERELEASE, lt as setOwnValue, m as parse, mt as transformsValid, o as satisfies, p as formatFullVersion, pt as transformedInApply, rt as missingTextOf, s as COERCE, st as runtimeConfig, tt as keepOwn, u as PRERELEASE_LOOSE, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { $ as formatErrorMessage, A as domainahiy0c0rn7cmrAllows, C as mergeInputAndConfig, D as stripTagRefPrefix, E as stripBranchRefPrefix, G as getChangelogCategories, I as commonConfigDefinition, K as getVersionResolverCategories, O as trimTrailingSlashes, U as evaluateChanges, W as filterChangesByPreCategories, X as semverIncrementPriority, Y as needsPullRequestChangedFiles, _ as registerUniqueAssetName, at as commitAuthors, ct as pullRequestKey, dt as compareOptionalTimestamps, et as changeDate, ft as parseTimestampMs, it as commitAuthorKey, k as create1qlp00v14uo0jp, lt as pullRequestsForChange, nt as changeTitle, ot as comparePullRequestsByMergeOrder, q as highestSemverIncrement, rt as changeUrl, st as issueKey, tt as changeReference, ut as splitCommitMessage, v as sanitizeReleaseAssetName, y as noopLogger } from "../../chunks/core.js";
+import { $ as changeDate, A as domainahiy0c0rn7cmrAllows, C as mergeInputAndConfig, D as stripTagRefPrefix, E as stripBranchRefPrefix, G as getChangelogCategories, I as commonConfigDefinition, K as getVersionResolverCategories, O as trimTrailingSlashes, Q as formatErrorMessage, U as evaluateChanges, W as filterChangesByPreCategories, Y as needsPullRequestChangedFiles, _ as registerUniqueAssetName, at as comparePullRequestsByMergeOrder, ct as pullRequestsForChange, dt as parseTimestampMs, et as changeReference, it as commitAuthors, k as create1qlp00v14uo0jp, lt as splitCommitMessage, nt as changeUrl, ot as issueKey, q as highestSemverIncrement, rt as commitAuthorKey, st as pullRequestKey, tt as changeTitle, ut as compareOptionalTimestamps, v as sanitizeReleaseAssetName, y as noopLogger } from "../../chunks/core.js";
 import { glob, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, S as union1k1fv9g0ordwelTransform, T as union70lvwf156dqqyNode, a as createActionGitHubAdapter, b as union1k1fv9g0ordwelAllows, c as context, d as writeActionOutputs, f as actionBooleanSchema, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, p as actionLatestSchema, s as getRepository, t as getReleaseDrafterConfig, u as parseActionInputs, w as union70lvwf156dqqyApply, x as union1k1fv9g0ordwelApply } from "../../chunks/gh-actions.js";
@@ -169,7 +169,7 @@ var getErrorCode = (error) => {
 	let match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line);
 	if (match) return {
 		depth: match[1].length,
-		text: (match[2] ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
+		text: (match.at(2) ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
 	};
 }, selectSection = (input, selector) => {
 	let selected = parseHeading(selector);
@@ -257,8 +257,8 @@ var getErrorCode = (error) => {
 				caseOps: caseOps.splice(0)
 			}), lastIndex = i + 1;
 			else if (next >= "1" && next <= "9") {
-				let start = i - 1, index = Number(next), following = replaceString[i + 1];
-				following !== void 0 && following >= "0" && following <= "9" && (i += 1, index = index * 10 + Number(following)), staticText += replaceString.slice(lastIndex, start), flushStatic(), pieces.push({
+				let start = i - 1, index = Number(next);
+				i + 1 < replaceString.length && replaceString[i + 1] >= "0" && replaceString[i + 1] <= "9" && (i += 1, index = index * 10 + Number(replaceString[i])), staticText += replaceString.slice(lastIndex, start), flushStatic(), pieces.push({
 					index,
 					caseOps: caseOps.splice(0)
 				}), lastIndex = i + 1;
@@ -284,12 +284,12 @@ var getErrorCode = (error) => {
 			input = selectSection(input, replacer.section) ?? (replacer["not-found"] === "empty" ? "" : input);
 			continue;
 		}
-		let buildReplace = parseReplaceString(replacer.replace), search = new RegExp(replacer.search), matched = !1;
+		let buildReplace = parseReplaceString(replacer.replace), search = new RegExp(replacer.search), matchState = { matched: !1 };
 		input = input.replace(search, (...args) => {
-			matched = !0;
+			matchState.matched = !0;
 			let matches = getReplaceMatches(args);
 			return buildReplace(matches);
-		}), !matched && replacer["not-found"] === "empty" && (input = "");
+		}), !matchState.matched && replacer["not-found"] === "empty" && (input = "");
 	}
 	return input;
 }, TEMPLATE_VARIABLE_PATTERN = /(\$[A-Z_]*[A-Z])/g, hasTemplateVariable = (template, variables) => (template.match(TEMPLATE_VARIABLE_PATTERN) ?? []).some((key) => Object.hasOwn(variables, key)), renderTemplate = (params) => {
@@ -375,7 +375,7 @@ var getErrorCode = (error) => {
 		pullRequest
 	})) : [change]), compareAttributedChanges = (left, right) => {
 		let dateOrder = compareOptionalTimestamps(changeDate(left), changeDate(right));
-		return dateOrder === 0 ? left.type === right.type ? left.type === "pull-request" ? left.pullRequest.number - right.pullRequest.number : left.commit.oid.localeCompare(right.commit.oid) : left.type === "pull-request" ? -1 : 1 : dateOrder;
+		return dateOrder === 0 ? left.type === "pull-request" && right.type === "pull-request" ? left.pullRequest.number - right.pullRequest.number : left.type === "commit" && right.type === "commit" ? left.commit.oid.localeCompare(right.commit.oid) : left.type === "pull-request" ? -1 : 1 : dateOrder;
 	};
 	for (let change of attributedChanges) {
 		let author = change.type === "pull-request" ? change.pullRequest.author : change.commit.author;
@@ -689,13 +689,20 @@ var getErrorCode = (error) => {
 	}
 	return changeLog.join("").trim();
 }, stripTagPrefix = (value, tagPrefix) => tagPrefix && value.startsWith(tagPrefix) ? value.slice(tagPrefix.length) : value, toSemver = (version) => version ? tryParse$1(version) ?? coerce(version) : null, toParsedVersion = (version) => {
-	let prerelease = version ? getPrerelease(version) : null;
+	if (!version) return {
+		version: null,
+		major: null,
+		minor: null,
+		patch: null,
+		prerelease: null
+	};
+	let prerelease = getPrerelease(version);
 	return {
 		version,
-		major: version ? getMajor(version).toString() : null,
-		minor: version ? getMinor(version).toString() : null,
-		patch: version ? getPatch(version).toString() : null,
-		prerelease: version ? prerelease?.length ? `-${prerelease.join(".")}` : "" : null
+		major: getMajor(version).toString(),
+		minor: getMinor(version).toString(),
+		patch: getPatch(version).toString(),
+		prerelease: prerelease?.length ? `-${prerelease.join(".")}` : ""
 	};
 }, parseVersion = (from, options) => {
 	if (!from) return options.logger.debug("Building version descriptor without version input. Defaulting coerced version to null."), toParsedVersion(null);
@@ -809,29 +816,32 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	for (let change of changes) {
 		let evaluation = resolvedEvaluations.get(change);
 		if (evaluation?.included) {
-			for (let category of evaluation.changelogCategories) category["semver-increment"] in semverIncrementPriority && changelogIncrements.push(category["semver-increment"]);
-			if (!evaluation.usedVersionFallback) for (let category of evaluation.versionResolverCategories) category["semver-increment"] in semverIncrementPriority && explicitResolverIncrements.push(category["semver-increment"]);
+			for (let category of evaluation.changelogCategories) changelogIncrements.push(category["semver-increment"]);
+			if (!evaluation.usedVersionFallback) for (let category of evaluation.versionResolverCategories) explicitResolverIncrements.push(category["semver-increment"]);
 		}
 	}
-	let resolverFallback = getVersionResolverCategories(config.categories).find((category) => category.when.length === 0)?.["semver-increment"], resolverIncrement = highestSemverIncrement(explicitResolverIncrements.length > 0 ? explicitResolverIncrements : resolverFallback && resolverFallback in semverIncrementPriority ? [resolverFallback] : ["patch"]) ?? "patch", resolved = highestSemverIncrement([...changelogIncrements, resolverIncrement]) ?? "patch";
+	let resolverFallback = getVersionResolverCategories(config.categories).find((category) => category.when.length === 0)?.["semver-increment"], resolverIncrement = highestSemverIncrement(explicitResolverIncrements.length > 0 ? explicitResolverIncrements : resolverFallback ? [resolverFallback] : ["patch"]) ?? "patch", resolved = highestSemverIncrement([...changelogIncrements, resolverIncrement]) ?? "patch";
 	logger.debug(`versionKey: ${resolved}`);
-	let versionKeyIncrement = resolved;
-	return config.prerelease && config["prerelease-identifier"] && (versionKeyIncrement = `pre${versionKeyIncrement}`), logger.info(`Resolved version increment: ${versionKeyIncrement}`), versionKeyIncrement;
+	let versionKeyIncrement = config.prerelease && config["prerelease-identifier"] ? `pre${resolved}` : resolved;
+	return logger.info(`Resolved version increment: ${versionKeyIncrement}`), versionKeyIncrement;
 }, mergeReleaseAuthor = (primary, fallback) => primary ? !fallback || primary.login.toLowerCase() !== fallback.login.toLowerCase() ? primary : {
 	login: primary.login,
 	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
 	...primary.type ? { type: primary.type } : fallback.type ? { type: fallback.type } : {}
-} : fallback, mergeIssueMetadata = (primary, fallback) => ({
-	number: primary.number,
-	title: primary.title || fallback.title,
-	...primary.body == null ? fallback.body === void 0 ? primary.body === void 0 ? {} : { body: primary.body } : { body: fallback.body } : { body: primary.body },
-	...primary.url ? { url: primary.url } : fallback.url ? { url: fallback.url } : {},
-	...primary.createdAt == null ? fallback.createdAt === void 0 ? {} : { createdAt: fallback.createdAt } : { createdAt: primary.createdAt },
-	...primary.closedAt == null ? fallback.closedAt === void 0 ? {} : { closedAt: fallback.closedAt } : { closedAt: primary.closedAt },
-	repository: primary.repository ?? fallback.repository,
-	author: mergeReleaseAuthor(primary.author, fallback.author),
-	labels: primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels
-}), hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), hasExplicitForgePrAssociation = (commit) => commit.associationStatus === "associated", hasUnresolvedForgePrAssociation = (commit) => commit.associationStatus === "unresolved", associationRank = {
+} : fallback, mergeIssueMetadata = (primary, fallback) => {
+	let body = primary.body ?? fallback.body ?? primary.body, url = primary.url || fallback.url, createdAt = primary.createdAt ?? fallback.createdAt, closedAt = primary.closedAt ?? fallback.closedAt;
+	return {
+		number: primary.number,
+		title: primary.title || fallback.title,
+		...body === void 0 ? {} : { body },
+		...url ? { url } : {},
+		...createdAt === void 0 ? {} : { createdAt },
+		...closedAt === void 0 ? {} : { closedAt },
+		repository: primary.repository ?? fallback.repository,
+		author: mergeReleaseAuthor(primary.author, fallback.author),
+		labels: primary.labels && primary.labels.length > 0 ? primary.labels : fallback.labels ?? primary.labels
+	};
+}, hasLocalPrAssociation = (commit, mergeCommitOids) => mergeCommitOids.has(commit.oid) || !!commit.associatedPullRequests?.some(Boolean), associationRank = {
 	unresolved: 0,
 	unassociated: 1,
 	associated: 2
@@ -877,7 +887,7 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 			(!existing || associationRank[commit.associationStatus] > associationRank[existing.associationStatus] || !existing.associatedPullRequests?.some(Boolean) && commit.associatedPullRequests?.some(Boolean)) && commits.set(commit.oid, commit);
 		}
 		let unresolvedCount = 0;
-		for (let commit of commits.values()) hasUnresolvedForgePrAssociation(commit) ? unresolvedCount += 1 : hasLocalPrAssociation(commit, mergeCommitOids) || hasExplicitForgePrAssociation(commit) || changes.push({
+		for (let commit of commits.values()) commit.associationStatus === "unresolved" ? unresolvedCount += 1 : hasLocalPrAssociation(commit, mergeCommitOids) || commit.associationStatus === "associated" || changes.push({
 			type: "commit",
 			commit
 		});
@@ -1296,13 +1306,15 @@ ${renderTemplate({
 		repository,
 		releases,
 		ref
-	}), window = includeIssues ? await (async () => {
+	}), window;
+	if (includeIssues) {
 		let [since, until] = await Promise.all([input.from ? resolveTimestamp(input.from) : Promise.resolve(releaseTimestamp(lastRelease)), resolveTimestamp(config.commitish)]);
-		return {
+		window = {
 			since,
 			until
 		};
-	})() : void 0, [changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase, window), adapter.resolveCommitish({
+	}
+	let [changeSet, targetCommitish] = await Promise.all([findChangesForBase(comparisonBase, window), adapter.resolveCommitish({
 		repository,
 		commitish: config.commitish
 	})]);
@@ -1332,6 +1344,7 @@ ${renderTemplate({
 		finalReleasePayload,
 		release
 	};
+	if (!adapter.uploadReleaseAssets) throw Error("This forge adapter does not support uploading release assets.");
 	if (await adapter.uploadReleaseAssets({
 		assets,
 		release,

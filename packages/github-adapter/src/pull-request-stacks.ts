@@ -178,7 +178,7 @@ const probePullRequestStacksBatch = async (
   let repositoryData: StackProbeResponse['repository']
   try {
     const data = await graphql<StackProbeResponse>(query, variables)
-    repositoryData = data?.repository
+    repositoryData = data.repository
   } catch (error) {
     const partialRepository = recoverPartialStackProbeRepository(error)
     if (partialRepository !== undefined) {
@@ -217,7 +217,7 @@ const fetchPullRequestStackEntries = async (
         ...toPullRequestFieldVariables(request.pullRequestFields),
       },
     )
-    const stack = data?.repository?.pullRequest?.stack
+    const stack = data.repository?.pullRequest?.stack
     if (stack?.id && !stackId) {
       stackId = stack.id
     }

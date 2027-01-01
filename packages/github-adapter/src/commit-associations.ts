@@ -316,19 +316,17 @@ export const waitForCommitAssociations = async (params: {
     )
     const remainingMilliseconds = pollingDeadline - Date.now()
     if (remainingMilliseconds <= 0) break
+    const attemptSignal = AbortSignal.timeout(remainingMilliseconds)
     let refresh: AssociationRefreshResult
     try {
       refresh = await refreshCommitAssociations({
         graphql,
         request,
         commits: unresolvedContradictions.map(({ commit }) => commit),
-        signal: AbortSignal.timeout(remainingMilliseconds),
+        signal: attemptSignal,
       })
     } catch (error) {
-      if (
-        error instanceof Error &&
-        (error.name === 'AbortError' || Date.now() >= pollingDeadline)
-      ) {
+      if (attemptSignal.aborted || Date.now() >= pollingDeadline) {
         logger.warning(
           `GitHub commit association polling exceeded the ${ASSOCIATION_POLL_TIMEOUT_MS / 1000}-second limit. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`,
         )

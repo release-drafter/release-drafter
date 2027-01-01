@@ -39,38 +39,26 @@ const mergeReleaseAuthor = (
   }
 }
 
-const mergeIssueMetadata = (primary: Issue, fallback: Issue): Issue => ({
-  number: primary.number,
-  title: primary.title || fallback.title,
-  ...(primary.body != null
-    ? { body: primary.body }
-    : fallback.body !== undefined
-      ? { body: fallback.body }
-      : primary.body !== undefined
-        ? { body: primary.body }
-        : {}),
-  ...(primary.url
-    ? { url: primary.url }
-    : fallback.url
-      ? { url: fallback.url }
-      : {}),
-  ...(primary.createdAt != null
-    ? { createdAt: primary.createdAt }
-    : fallback.createdAt !== undefined
-      ? { createdAt: fallback.createdAt }
-      : {}),
-  ...(primary.closedAt != null
-    ? { closedAt: primary.closedAt }
-    : fallback.closedAt !== undefined
-      ? { closedAt: fallback.closedAt }
-      : {}),
-  repository: primary.repository ?? fallback.repository,
-  author: mergeReleaseAuthor(primary.author, fallback.author),
-  labels:
-    primary.labels && primary.labels.length > 0
-      ? primary.labels
-      : (fallback.labels ?? primary.labels),
-})
+const mergeIssueMetadata = (primary: Issue, fallback: Issue): Issue => {
+  const body = primary.body ?? fallback.body ?? primary.body
+  const url = primary.url || fallback.url
+  const createdAt = primary.createdAt ?? fallback.createdAt
+  const closedAt = primary.closedAt ?? fallback.closedAt
+  return {
+    number: primary.number,
+    title: primary.title || fallback.title,
+    ...(body !== undefined ? { body } : {}),
+    ...(url ? { url } : {}),
+    ...(createdAt !== undefined ? { createdAt } : {}),
+    ...(closedAt !== undefined ? { closedAt } : {}),
+    repository: primary.repository ?? fallback.repository,
+    author: mergeReleaseAuthor(primary.author, fallback.author),
+    labels:
+      primary.labels && primary.labels.length > 0
+        ? primary.labels
+        : (fallback.labels ?? primary.labels),
+  }
+}
 
 const hasLocalPrAssociation = (
   commit: Commit,
@@ -78,12 +66,6 @@ const hasLocalPrAssociation = (
 ) =>
   mergeCommitOids.has(commit.oid) ||
   Boolean(commit.associatedPullRequests?.some(Boolean))
-
-const hasExplicitForgePrAssociation = (commit: Commit) =>
-  commit.associationStatus === 'associated'
-
-const hasUnresolvedForgePrAssociation = (commit: Commit) =>
-  commit.associationStatus === 'unresolved'
 
 const associationRank = { unresolved: 0, unassociated: 1, associated: 2 }
 
@@ -179,13 +161,13 @@ export const selectChanges = (params: {
 
     let unresolvedCount = 0
     for (const commit of commits.values()) {
-      if (hasUnresolvedForgePrAssociation(commit)) {
+      if (commit.associationStatus === 'unresolved') {
         unresolvedCount += 1
         continue
       }
       if (
         hasLocalPrAssociation(commit, mergeCommitOids) ||
-        hasExplicitForgePrAssociation(commit)
+        commit.associationStatus === 'associated'
       ) {
         continue
       }

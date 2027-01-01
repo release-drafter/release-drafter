@@ -31,12 +31,6 @@ export {
   type CreateForgeAdapterParams,
   createForgeAdapter,
   DEFAULT_SERVER_URLS,
-  type ForgeName,
-  type GitHubAdapterOptions,
-  type GitLabAdapterLimits,
-  type GitLabAdapterOptions,
-  type RestAdapterLimits,
-  type RestAdapterOptions,
 } from './resolve-forge.ts'
 export const CLI_VERSION = '8.1.0'
 
@@ -287,10 +281,10 @@ export async function runCli(
       repository: runOptions.repository,
       ...(assets.size > 0 ? { assets } : {}),
     })
+    const document = resultDocument(result)
     if (runOptions.json) {
-      writeLine(stdout, JSON.stringify(resultDocument(result)))
+      writeLine(stdout, JSON.stringify(document))
     } else {
-      const document = resultDocument(result)
       writeLine(
         stderr,
         `${document.action}: ${document.tag_name}${document.html_url ? ` (${document.html_url})` : ''}`,

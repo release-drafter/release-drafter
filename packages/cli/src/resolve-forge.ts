@@ -14,24 +14,14 @@ import {
 } from '@release-drafter/github-adapter'
 import {
   GitLabAdapter,
-  type GitLabAdapterLimits,
   type GitLabAdapterOptions,
   sanitizeGitLabPackageFileName,
 } from '@release-drafter/gitlab-adapter'
 import {
   ForgejoAdapter,
   GiteaAdapter,
-  type RestAdapterLimits,
   type RestAdapterOptions,
 } from '@release-drafter/rest-adapter'
-
-export type {
-  GitHubAdapterOptions,
-  GitLabAdapterLimits,
-  GitLabAdapterOptions,
-  RestAdapterLimits,
-  RestAdapterOptions,
-}
 
 export class UsageError extends Error {}
 

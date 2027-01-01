@@ -112,8 +112,8 @@ const forgeManifest = (path: string, manifest: Manifest) => {
 /** Follow npm's installed dependency graph, including nested and workspace links. */
 const forgeLockPackages = (source: string) => {
   const lock = JSON.parse(source) as {
-    lockfileVersion: number
-    packages: Record<string, LockPackage>
+    lockfileVersion?: number
+    packages?: Record<string, LockPackage | undefined>
   }
   if (lock.lockfileVersion !== 3 || !lock.packages?.[''])
     throw new Error('Expected an npm v3 lockfile with a root package')
@@ -122,7 +122,7 @@ const forgeLockPackages = (source: string) => {
   const selected = new Map<string, LockPackage>()
   const resolve = (from: string, name: string): string => {
     let directory = from
-    while (true) {
+    for (;;) {
       const candidate = posix.join(directory, 'node_modules', name)
       if (packages[candidate]) return candidate
       if (!directory) throw new Error(`Cannot resolve ${name} from ${from}`)
@@ -171,8 +171,9 @@ const forgeLockPackages = (source: string) => {
     }
   }
 
+  const rootPackage = packages['']
   for (const name of FORGE_TEST_TOOLS) {
-    if (packages[''].devDependencies?.[name]) visit(resolve('', name))
+    if (rootPackage?.devDependencies?.[name]) visit(resolve('', name))
   }
   for (const workspace of FORGE_WORKSPACES) visit(`packages/${workspace}`)
   return selected
@@ -194,6 +195,11 @@ const failOpen = (warning: string): ForgeConformanceDecision => ({
 
 const isZeroSha = (sha: string) => /^0+$/.test(sha)
 
+const selectTargetedForges = (refName: string): ConformanceForge[] => {
+  const branch = refName.toLowerCase()
+  return CONFORMANCE_FORGES.filter((forge) => branch.includes(forge))
+}
+
 const defaultGitRunner: GitRunner = (executable, args) =>
   spawnSync(executable, args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
 
@@ -208,8 +214,7 @@ export const routeForgeConformance = (
   // Pushes to ci/ branches iterate on forge test infrastructure before a pull
   // request exists, so the branch name selects the forges to run.
   if (eventName === 'push' && refName.startsWith(TARGETED_BRANCH_PREFIX)) {
-    const branch = refName.toLowerCase()
-    const forges = CONFORMANCE_FORGES.filter((forge) => branch.includes(forge))
+    const forges = selectTargetedForges(refName)
     return forges.length > 0
       ? {
           shouldRun: true,
@@ -310,10 +315,7 @@ export const routeForgeConformance = (
       eventName === 'pull_request' &&
       headRef.startsWith(TARGETED_BRANCH_PREFIX)
     ) {
-      const branch = headRef.toLowerCase()
-      const forges = CONFORMANCE_FORGES.filter((forge) =>
-        branch.includes(forge),
-      )
+      const forges = selectTargetedForges(headRef)
       if (forges.length > 0) {
         return {
           shouldRun: true,

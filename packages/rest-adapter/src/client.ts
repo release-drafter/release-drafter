@@ -167,7 +167,7 @@ export class RestClient {
     })) as { data: T; headers: HeadersRecord; status: number }
   }
 
-  async paginate<T>(params: {
+  paginate<T>(params: {
     repository: Repository
     path: string
     query?: Record<string, string | number | boolean | undefined>

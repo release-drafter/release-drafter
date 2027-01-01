@@ -133,7 +133,7 @@ export class GitLabClient {
     return `${this.apiUrl(serverUrl)}/${this.projectPath(project)}/packages/generic/${encodeURIComponent(GITLAB_RELEASE_ASSETS_PACKAGE_NAME)}/${encodeURIComponent(packageVersion)}/${encodeURIComponent(fileName)}`
   }
 
-  private async executeAttempt(params: {
+  private executeAttempt(params: {
     method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     url: URL
     headers?: Record<string, string>
@@ -141,13 +141,8 @@ export class GitLabClient {
     timeoutMs: number
     notFound?: 'return-undefined' | 'throw'
     signal?: AbortSignal
-  }): Promise<{
-    notFound?: true
-    text: string
-    headers: HeadersRecord
-    status: number
-  }> {
-    const result = await executeHttpRequest({
+  }) {
+    return executeHttpRequest({
       label: 'GitLab',
       fetch: this.fetch,
       url: params.url,
@@ -165,12 +160,6 @@ export class GitLabClient {
       signal: params.signal,
       formatErrorMetadata: requestMetadataFromRecord,
     })
-    return {
-      ...(result.notFound ? { notFound: true as const } : {}),
-      text: result.text,
-      headers: result.headers,
-      status: result.status,
-    }
   }
 
   async request<T>(
@@ -207,11 +196,9 @@ export class GitLabClient {
 
     const body =
       options.body === undefined ? undefined : JSON.stringify(options.body)
-    let lastError: unknown
     const retries = method === 'POST' ? 0 : this.limits.retries
-    for (let attempt = 0; attempt <= retries; attempt += 1) {
-      let attemptError: unknown
-      let retryWaitMs: number | undefined
+    for (let attempt = 0; ; attempt += 1) {
+      let retryWaitMs: number
       try {
         const result = await this.executeAttempt({
           method,
@@ -257,7 +244,6 @@ export class GitLabClient {
               )
               throw error
             }
-            attemptError = error
             retryWaitMs = computeRetryDelayMs({
               attempt,
               retryAfterMs: rateLimitDelay,
@@ -279,7 +265,6 @@ export class GitLabClient {
           throw createAbortError(options.signal)
         } else if (error instanceof ForgeTransportError) {
           if (!error.retryable || attempt >= retries) throw error
-          attemptError = error
           retryWaitMs = computeRetryDelayMs({
             attempt,
             retryAfterMs: undefined,
@@ -291,10 +276,8 @@ export class GitLabClient {
           throw error
         }
       }
-      lastError = attemptError
       await waitWithAbort(retryWaitMs, options.signal)
     }
-    throw lastError
   }
 
   async uploadGenericPackageFile(params: {
@@ -360,14 +343,6 @@ export class GitLabProjectClient {
     private readonly serverUrl?: string,
   ) {
     this.basePath = `projects/${encodeURIComponent(project)}`
-  }
-
-  get limits(): GitLabAdapterLimits {
-    return this.client.limits
-  }
-
-  get effectivePageSize(): number {
-    return this.client.effectivePageSize
   }
 
   get logger(): Logger {

@@ -16,9 +16,10 @@ export type PullRequestValidationConditionDisposition =
   | 'ignored-path-gated-exclude'
   | 'ignored-change-type-only'
 
-const excludesPullRequests = (condition: Condition) =>
-  (condition['change-types']?.length ?? 0) > 0 &&
-  !condition['change-types']!.includes('pull-request')
+const excludesPullRequests = (condition: Condition) => {
+  const changeTypes = condition['change-types']
+  return Boolean(changeTypes?.length && !changeTypes.includes('pull-request'))
+}
 
 /**
  * Classifies how one category condition behaves during Check PR validation,
@@ -89,9 +90,10 @@ export const diagnosePullRequestValidationCondition = (
   )
   if (disposition !== 'evaluate') return { disposition }
 
-  const hasChangeTypes = (condition['change-types']?.length ?? 0) > 0
+  const changeTypes = condition['change-types']
+  const hasChangeTypes = (changeTypes?.length ?? 0) > 0
   const changeTypeMatches =
-    !hasChangeTypes || condition['change-types']!.includes('pull-request')
+    !changeTypes?.length || changeTypes.includes('pull-request')
   const excludeLabels = condition['exclude-labels'] ?? []
   if (
     !condition.conventional &&

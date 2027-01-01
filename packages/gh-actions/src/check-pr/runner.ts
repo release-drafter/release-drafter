@@ -72,7 +72,7 @@ export async function checkPullRequest(
       core.info(
         `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
       )
-      return dependencies.getConfig(
+      return await dependencies.getConfig(
         input['config-name'],
         input.token,
         snapshot.ref,

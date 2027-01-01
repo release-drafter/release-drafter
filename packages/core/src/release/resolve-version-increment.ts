@@ -5,7 +5,6 @@ import {
   getVersionResolverCategories,
   highestSemverIncrement,
   type SemverIncrement,
-  semverIncrementPriority,
 } from '../category-matching.ts'
 import type { Logger } from '../ports.ts'
 import type { Change, ParsedConfig } from '../types.ts'
@@ -31,15 +30,11 @@ export const resolveVersionKeyIncrement = (params: {
     const evaluation = resolvedEvaluations.get(change)
     if (!evaluation?.included) continue
     for (const category of evaluation.changelogCategories) {
-      if (category['semver-increment'] in semverIncrementPriority) {
-        changelogIncrements.push(category['semver-increment'])
-      }
+      changelogIncrements.push(category['semver-increment'])
     }
     if (!evaluation.usedVersionFallback) {
       for (const category of evaluation.versionResolverCategories) {
-        if (category['semver-increment'] in semverIncrementPriority) {
-          explicitResolverIncrements.push(category['semver-increment'])
-        }
+        explicitResolverIncrements.push(category['semver-increment'])
       }
     }
   }
@@ -53,7 +48,7 @@ export const resolveVersionKeyIncrement = (params: {
     highestSemverIncrement(
       explicitResolverIncrements.length > 0
         ? explicitResolverIncrements
-        : resolverFallback && resolverFallback in semverIncrementPriority
+        : resolverFallback
           ? [resolverFallback]
           : ['patch'],
     ) ?? 'patch'
@@ -62,10 +57,10 @@ export const resolveVersionKeyIncrement = (params: {
     'patch'
 
   logger.debug(`versionKey: ${resolved}`)
-  let versionKeyIncrement: ReleaseType = resolved
-  if (config.prerelease && config['prerelease-identifier']) {
-    versionKeyIncrement = `pre${versionKeyIncrement}` as ReleaseType
-  }
+  const versionKeyIncrement: ReleaseType =
+    config.prerelease && config['prerelease-identifier']
+      ? `pre${resolved}`
+      : resolved
   logger.info(`Resolved version increment: ${versionKeyIncrement}`)
   return versionKeyIncrement
 }

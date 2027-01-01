@@ -32,8 +32,9 @@ const readWorkspaceConfigFile: LocalConfigFileReader = async (
     core.info(`Loading from file: ${configPath}`)
     return file
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      const failedPath = (error as NodeJS.ErrnoException).path
+    const errno = error as NodeJS.ErrnoException | null | undefined
+    if (errno?.code === 'ENOENT') {
+      const failedPath = errno.path
       if (
         failedPath &&
         path.resolve(failedPath) === path.resolve(workspaceRoot)

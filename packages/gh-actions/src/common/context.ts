@@ -6,9 +6,9 @@ type PayloadRepository = {
   full_name?: string
   id?: number
   name: string
-  owner: {
+  owner?: {
     id?: number
-    login: string
+    login?: string
   }
 }
 

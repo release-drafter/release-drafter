@@ -18,7 +18,6 @@ import {
   toGitLabDirectAssetPath,
 } from './package-naming.ts'
 import {
-  getGitLabRetryInfo,
   listExistingPackageFilesByName,
   type PackageFileRef,
   uploadPackageFileWithCleanup,
@@ -107,7 +106,6 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
     ...retry,
     signal: params.retrySignal,
     logger: project.logger,
-    getRetryInfo: getGitLabRetryInfo,
     operation: async () => {
       const response = await project.request<GitLabReleaseAssetLink>(
         'POST',

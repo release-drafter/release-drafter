@@ -3,10 +3,7 @@ import type {
   Repository,
   UploadReleaseAssetsRequest,
 } from '@release-drafter/core'
-import {
-  ForgeHttpError,
-  uploadSinglePhaseReleaseAssets,
-} from '@release-drafter/core/adapter'
+import { uploadSinglePhaseReleaseAssets } from '@release-drafter/core/adapter'
 import { encoded, type RestClient, repoPath } from './client.ts'
 import type { RestReleaseAsset } from './types.ts'
 
@@ -57,7 +54,6 @@ export const uploadRestReleaseAssets = async (
   params: UploadReleaseAssetsRequest,
 ): Promise<void> => {
   const { assets, release, repository } = params
-  if (assets.size === 0) return
   const releaseAssetsPath = `${repoPath(repository)}/releases/${encoded(release.id)}/assets`
 
   await uploadSinglePhaseReleaseAssets<string | number>({
@@ -97,9 +93,5 @@ export const uploadRestReleaseAssets = async (
         signal,
       })
     },
-    getRetryInfo: (error) =>
-      error instanceof ForgeHttpError
-        ? { status: error.status, headers: error.headers }
-        : undefined,
   })
 }

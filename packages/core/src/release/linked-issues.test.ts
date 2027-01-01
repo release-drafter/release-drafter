@@ -3,7 +3,7 @@ import { configSchema } from '../config/config.schema.ts'
 import { mergeInputAndConfig } from '../config/merge-input-and-config.ts'
 import { type ForgeAdapter, type Logger, noopLogger } from '../ports.ts'
 import { draftRelease } from '../release-orchestration.ts'
-import type { Commit, Issue, PullRequest, Release } from '../types.ts'
+import type { Commit, Issue, PullRequest } from '../types.ts'
 import { buildReleasePayload } from './build-release-payload.ts'
 import { changeToString } from './change-to-string.ts'
 import {
@@ -584,7 +584,7 @@ describe('linked issues', () => {
       capabilities: { draftReleases: true, linkedIssues: false },
       listReleases: vi
         .fn<ForgeAdapter['listReleases']>()
-        .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' } as Release]),
+        .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' }]),
       findChanges,
       resolveCommitish: vi
         .fn<ForgeAdapter['resolveCommitish']>()
@@ -627,7 +627,7 @@ describe('linked issues', () => {
         capabilities: { draftReleases: true, linkedIssues: true },
         listReleases: vi
           .fn<ForgeAdapter['listReleases']>()
-          .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' } as Release]),
+          .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' }]),
         findChanges,
         resolveCommitish: vi
           .fn<ForgeAdapter['resolveCommitish']>()

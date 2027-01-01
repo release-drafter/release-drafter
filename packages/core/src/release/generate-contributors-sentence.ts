@@ -10,10 +10,10 @@ import {
   changeUrl,
   commitAuthorKey,
   commitAuthors,
-  compareOptionalTimestamps,
   pullRequestKey,
   pullRequestsForChange,
 } from '../change.ts'
+import { compareOptionalTimestamps } from '../timestamps.ts'
 import type {
   Change,
   Commit,
@@ -318,19 +318,13 @@ export const generateNewContributorsList = (params: {
       changeDate(right),
     )
     if (dateOrder !== 0) return dateOrder
-    if (left.type !== right.type) {
-      return left.type === 'pull-request' ? -1 : 1
+    if (left.type === 'pull-request' && right.type === 'pull-request') {
+      return left.pullRequest.number - right.pullRequest.number
     }
-    if (left.type === 'pull-request') {
-      return (
-        left.pullRequest.number -
-        (right as Extract<AttributedChange, { type: 'pull-request' }>)
-          .pullRequest.number
-      )
+    if (left.type === 'commit' && right.type === 'commit') {
+      return left.commit.oid.localeCompare(right.commit.oid)
     }
-    return left.commit.oid.localeCompare(
-      (right as Extract<AttributedChange, { type: 'commit' }>).commit.oid,
-    )
+    return left.type === 'pull-request' ? -1 : 1
   }
 
   for (const change of attributedChanges) {

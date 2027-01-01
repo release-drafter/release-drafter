@@ -368,17 +368,16 @@ const fetchReleaseContext = async (params: {
       releases,
       ref,
     })
-  const window = includeIssues
-    ? await (async () => {
-        const [since, until] = await Promise.all([
-          input.from
-            ? resolveTimestamp(input.from)
-            : Promise.resolve(releaseTimestamp(lastRelease)),
-          resolveTimestamp(config.commitish),
-        ])
-        return { since, until }
-      })()
-    : undefined
+  let window: { since?: string; until?: string } | undefined
+  if (includeIssues) {
+    const [since, until] = await Promise.all([
+      input.from
+        ? resolveTimestamp(input.from)
+        : Promise.resolve(releaseTimestamp(lastRelease)),
+      resolveTimestamp(config.commitish),
+    ])
+    window = { since, until }
+  }
   const [changeSet, targetCommitish] = await Promise.all([
     findChangesForBase(comparisonBase, window),
     adapter.resolveCommitish({ repository, commitish: config.commitish }),
@@ -453,7 +452,12 @@ const uploadAndFinalizeRelease = async (params: {
     return { finalPlan, finalReleasePayload, release }
   }
 
-  await adapter.uploadReleaseAssets!({
+  if (!adapter.uploadReleaseAssets) {
+    throw new Error(
+      'This forge adapter does not support uploading release assets.',
+    )
+  }
+  await adapter.uploadReleaseAssets({
     assets,
     release,
     repository,

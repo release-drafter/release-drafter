@@ -9,10 +9,7 @@ import type { GitLabPackage, GitLabPackageFile } from './types.ts'
 
 export type PackageFileRef = { packageId: number; fileId: number }
 
-export const getGitLabRetryInfo = (error: unknown) =>
-  error instanceof ForgeHttpError
-    ? { status: error.status, headers: error.headers }
-    : undefined
+const isAborted = (signal?: AbortSignal): boolean => Boolean(signal?.aborted)
 
 export const listExistingPackageFilesByName = async (params: {
   project: GitLabProjectClient
@@ -21,7 +18,7 @@ export const listExistingPackageFilesByName = async (params: {
 }): Promise<Map<string, PackageFileRef[]>> => {
   const { project, packageVersion, signal } = params
   const byName = new Map<string, PackageFileRef[]>()
-  let packages: GitLabPackage[]
+  let packages: Array<GitLabPackage & { id: number }>
   try {
     const rawPackages = await project.paginated<GitLabPackage>('packages', {
       signal,
@@ -32,7 +29,7 @@ export const listExistingPackageFilesByName = async (params: {
       },
     })
     packages = rawPackages.filter(
-      (pkg) =>
+      (pkg): pkg is GitLabPackage & { id: number } =>
         pkg.id !== undefined &&
         (pkg.package_type === undefined || pkg.package_type === 'generic') &&
         pkg.name === GITLAB_RELEASE_ASSETS_PACKAGE_NAME &&
@@ -52,7 +49,6 @@ export const listExistingPackageFilesByName = async (params: {
   }
   for (const pkg of packages) {
     if (signal?.aborted) return byName
-    if (pkg.id === undefined) continue
     let files: GitLabPackageFile[]
     try {
       files = await project.paginated<GitLabPackageFile>(
@@ -167,7 +163,6 @@ export const uploadPackageFileWithCleanup = async (params: {
     ...retry,
     signal: params.retrySignal,
     logger: project.logger,
-    getRetryInfo: getGitLabRetryInfo,
     transformFinalError: (error) =>
       error instanceof ForgeHttpError
         ? formatPackageRegistryUploadError(params.name, error)
@@ -187,13 +182,13 @@ export const uploadPackageFileWithCleanup = async (params: {
     },
     onRetry: async () => {
       await getReadableFileSize(params.file)
-      if (params.retrySignal.aborted) return
+      if (isAborted(params.retrySignal)) return
       const currentPackageFiles = await listExistingPackageFilesByName({
         project,
         packageVersion: params.packageVersion,
         signal: params.retrySignal,
       })
-      if (params.retrySignal.aborted) return
+      if (isAborted(params.retrySignal)) return
       await deletePackageFilesIgnoring403And404({
         project,
         name: params.name,

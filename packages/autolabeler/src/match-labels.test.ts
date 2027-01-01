@@ -80,7 +80,7 @@ describe('matchLabels', () => {
           { label: 'prior', title: ['/feat/'] },
           {
             labels: ['core', 'prior', 'feature'],
-            [matcher as string]: patterns,
+            [matcher]: patterns,
             'stop-on-match': true,
           },
           { label: 'later', title: ['/feat/'] },

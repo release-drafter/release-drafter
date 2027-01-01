@@ -54,10 +54,7 @@ export const recoverPartialGraphqlData = <T>(
   if (!payload) return undefined
   const recoverable = payload.errors.every((entry) => {
     if (typeof entry !== 'object' || entry === null) return false
-    return isRecoverableEntry(
-      entry as { type?: unknown; path?: unknown },
-      payload.data,
-    )
+    return isRecoverableEntry(entry, payload.data)
   })
   return recoverable ? { data: payload.data } : undefined
 }

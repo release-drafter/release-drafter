@@ -305,7 +305,7 @@ var subMillisecondRemainder = (timestamp) => {
 		usedFallback: !1
 	};
 	matchedConditions.push(...changelog.matchedConditions, ...version.matchedConditions);
-	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), actualLabels = unique(getPullRequestLabels(pullRequest));
+	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"])), actualLabels = unique(getPullRequestLabels(pullRequest));
 	return {
 		included,
 		excluded,
@@ -789,9 +789,7 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
 	let parts = targetParts.slice(prefixParts.length);
 	if (parts.length < 5 || parts[2] !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
-	let [owner, name, , ...refAndPathParts] = parts;
-	if (!owner || !name || refAndPathParts.length < 2) throw targetError(target, "The blob URL is missing a repository, ref, or path.");
-	let targetRepository = {
+	let [owner, name, , ...refAndPathParts] = parts, targetRepository = {
 		owner: decodeURIComponent(owner),
 		name: decodeURIComponent(name),
 		serverUrl: trimTrailingSlashes(repository.serverUrl)
@@ -1152,7 +1150,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
 	return parsed;
 }, validateDrafterConfig = (rawConfig, targets = []) => {
-	let location = targets.length > 0 ? ` rooted at ${describeTarget(targets[0])}` : "", parsed = configSchema(rawConfig);
+	let rootTarget = targets.at(0), location = rootTarget ? ` rooted at ${describeTarget(rootTarget)}` : "", parsed = configSchema(rawConfig);
 	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
 ${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
 	let labelPatternErrors = validateConfigLabelPatterns(parsed);
@@ -1388,12 +1386,16 @@ var noopLogger = {
 	let error = Error("Aborted");
 	return error.name = "AbortError", error;
 }, waitWithAbort = (delayMs, signal) => signal?.aborted ? Promise.reject(createAbortError(signal)) : delayMs <= 0 ? Promise.resolve() : new Promise((resolve, reject) => {
+	if (!signal) {
+		setTimeout(resolve, delayMs);
+		return;
+	}
 	let onAbort = () => {
-		clearTimeout(timer), reject(signal ? createAbortError(signal) : Error("Aborted"));
+		clearTimeout(timer), reject(createAbortError(signal));
 	}, timer = setTimeout(() => {
-		signal?.removeEventListener("abort", onAbort), resolve();
+		signal.removeEventListener("abort", onAbort), resolve();
 	}, delayMs);
-	signal?.addEventListener("abort", onAbort, { once: !0 });
+	signal.addEventListener("abort", onAbort, { once: !0 });
 }), ForgeHttpError = class extends Error {
 	status;
 	headers;
@@ -1471,8 +1473,11 @@ var noopLogger = {
 	} catch {
 		return !1;
 	}
-}, retryAssetOperation = async (params) => {
-	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
+}, isAborted = (signal) => !!signal?.aborted, defaultGetRetryInfo = (error) => error instanceof ForgeHttpError ? {
+	status: error.status,
+	headers: error.headers
+} : void 0, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo = defaultGetRetryInfo, operation, onRetry, transformFinalError } = params;
 	for (let attempt = 0;; attempt += 1) try {
 		await operation(attempt);
 		return;
@@ -1488,29 +1493,29 @@ var noopLogger = {
 			baseDelayMs: retryBaseDelayMs,
 			maxDelayMs: maxRetryDelayMs
 		}), reason = isTransport ? "transport error" : `status ${retryInfo?.status}`;
-		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
+		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), isAborted(signal))) return;
 	}
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
 	if (items.length === 0) return;
-	if (signal?.aborted) throw createAbortError(signal);
-	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
-		failed = !0, retryController.abort(signal?.reason);
+	if (signal && isAborted(signal)) throw createAbortError(signal);
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
+		state.failed = !0, retryController.abort(signal?.reason);
 	};
 	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
-	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), runWorker = async () => {
-		for (; !failed && !retryController.signal.aborted;) {
+	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), isFailed = () => state.failed || isAborted(retryController.signal), runWorker = async () => {
+		for (; !isFailed();) {
 			let index = nextIndex;
 			if (index >= items.length) return;
 			nextIndex += 1;
 			try {
 				await worker(items[index], index, {
-					isFailed: () => failed || retryController.signal.aborted,
+					isFailed,
 					signal: retryController.signal
 				});
 			} catch (error) {
-				if (failed && retryController.signal.aborted && !signal?.aborted && (error === retryController.signal.reason || isAbortError(error))) return;
-				failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
+				if (isFailed() && isAborted(retryController.signal) && !isAborted(signal) && (error === retryController.signal.reason || isAbortError(error))) return;
+				state.failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
 			}
 		}
 	};
@@ -1521,7 +1526,7 @@ var noopLogger = {
 	}
 	let firstErrorIndex = hasError.indexOf(!0);
 	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
-	if (signal?.aborted) throw createAbortError(signal);
+	if (signal && isAborted(signal)) throw createAbortError(signal);
 }, uploadSinglePhaseReleaseAssets = async (params) => {
 	let { assets, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
 	if (entries.length === 0) return;
@@ -1584,4 +1589,4 @@ var noopLogger = {
 		}
 	});
 };
-export { formatErrorMessage as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, mergeInputAndConfig as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, stringToRegex as Q, held as R, ConfigLoadError as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, semverIncrementPriority as X, needsPullRequestChangedFiles as Y, createPathMatcher as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, commitAuthors as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestKey as ct, parseRateLimitDelayMs as d, compareOptionalTimestamps as dt, changeDate as et, parseRetryAfterMs as f, parseTimestampMs as ft, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthorKey as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, pullRequestsForChange as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeTitle as nt, mapConcurrent as o, comparePullRequestsByMergeOrder as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, changeUrl as rt, ForgeHttpError as s, issueKey as st, uploadSinglePhaseReleaseAssets as t, changeReference as tt, normalizeRetries as u, splitCommitMessage as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, validateDrafterConfig as x, noopLogger as y, create1vh395w0jelxgl as z };
+export { changeDate as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, mergeInputAndConfig as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, formatErrorMessage as Q, held as R, ConfigLoadError as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, createPathMatcher as X, needsPullRequestChangedFiles as Y, stringToRegex as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, comparePullRequestsByMergeOrder as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestsForChange as ct, parseRateLimitDelayMs as d, parseTimestampMs as dt, changeReference as et, parseRetryAfterMs as f, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthors as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, splitCommitMessage as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeUrl as nt, mapConcurrent as o, issueKey as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, commitAuthorKey as rt, ForgeHttpError as s, pullRequestKey as st, uploadSinglePhaseReleaseAssets as t, changeTitle as tt, normalizeRetries as u, compareOptionalTimestamps as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, validateDrafterConfig as x, noopLogger as y, create1vh395w0jelxgl as z };

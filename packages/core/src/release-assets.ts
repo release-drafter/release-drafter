@@ -10,7 +10,6 @@ import type { IfNoFilesFound } from './types.ts'
 
 export {
   assertUniqueUploadAssetNames,
-  formatAssetCollisionError,
   getReadableFileSize,
   sanitizeAssetFilename,
   sanitizeReleaseAssetName,

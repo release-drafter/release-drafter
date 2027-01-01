@@ -44,11 +44,8 @@ import type {
   GitLabRelease,
 } from './types.ts'
 
-export {
-  sanitizeGitLabPackageFileName,
-  sanitizeGitLabPackageVersion,
-} from './package-naming.ts'
-export type { GitLabAdapterLimits, GitLabAdapterOptions } from './types.ts'
+export { sanitizeGitLabPackageFileName } from './package-naming.ts'
+export type { GitLabAdapterOptions } from './types.ts'
 
 export class GitLabAdapter
   implements ForgeAdapter, PullRequestReader, RepositoryConfigReader
@@ -163,22 +160,20 @@ export class GitLabAdapter
     const mergeRequests = new Map<number, GitLabMergeRequest>()
     for (const [index, candidates] of associated.entries()) {
       const commit = commits[index]
-      if (commit) {
-        commit.associationStatus =
-          candidates.length > 0 ? 'associated' : 'unassociated'
-        commit.associatedPullRequests = candidates
-          .flatMap((candidate) =>
-            Number.isSafeInteger(candidate.iid) && (candidate.iid ?? 0) > 0
-              ? [
-                  {
-                    number: candidate.iid as number,
-                    baseRepository: repoKey,
-                  },
-                ]
-              : [],
-          )
-          .sort((a, b) => a.number - b.number)
-      }
+      commit.associationStatus =
+        candidates.length > 0 ? 'associated' : 'unassociated'
+      commit.associatedPullRequests = candidates
+        .flatMap((candidate) =>
+          Number.isSafeInteger(candidate.iid) && (candidate.iid ?? 0) > 0
+            ? [
+                {
+                  number: candidate.iid as number,
+                  baseRepository: repoKey,
+                },
+              ]
+            : [],
+        )
+        .sort((a, b) => a.number - b.number)
       for (const candidate of candidates) {
         if (
           candidate.state !== 'merged' ||
@@ -210,13 +205,11 @@ export class GitLabAdapter
         const changesCount = mergeRequests
           .get(mergeRequest.number)
           ?.changes_count?.trim()
-        if (changesCount && !/^\d+$/.test(changesCount)) {
-          throw new Error(
-            `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
-          )
-        }
         const advertised = changesCount ? Number(changesCount) : undefined
-        if (advertised !== undefined && !Number.isSafeInteger(advertised)) {
+        if (
+          changesCount &&
+          (!/^\d+$/.test(changesCount) || !Number.isSafeInteger(advertised))
+        ) {
           throw new Error(
             `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
           )
@@ -288,11 +281,10 @@ export class GitLabAdapter
           )
           const files = [
             ...new Set(
-              diffs.flatMap((diff) =>
-                (diff.new_path ?? diff.old_path)
-                  ? [diff.new_path ?? (diff.old_path as string)]
-                  : [],
-              ),
+              diffs.flatMap((diff) => {
+                const filePath = diff.new_path ?? diff.old_path
+                return filePath ? [filePath] : []
+              }),
             ),
           ].sort()
           if (advertised !== undefined && files.length !== advertised) {

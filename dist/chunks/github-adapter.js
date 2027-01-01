@@ -1,4 +1,4 @@
-import { $ as formatErrorMessage, E as stripBranchRefPrefix, O as trimTrailingSlashes, a as validatePullRequestMetadata, c as computeRetryDelayMs, d as parseRateLimitDelayMs, f as parseRetryAfterMs, g as decodeBase64Content, h as getNextLinkUrl, i as extractLabelNames, l as isAbortError, m as getHeaderValue, n as collectClosedIssuesInWindow, o as mapConcurrent, p as waitWithAbort, r as createEmptyChangeSet, s as ForgeHttpError, t as uploadSinglePhaseReleaseAssets, u as normalizeRetries, v as sanitizeReleaseAssetName, y as noopLogger } from "./core.js";
+import { E as stripBranchRefPrefix, O as trimTrailingSlashes, Q as formatErrorMessage, a as validatePullRequestMetadata, c as computeRetryDelayMs, d as parseRateLimitDelayMs, f as parseRetryAfterMs, g as decodeBase64Content, h as getNextLinkUrl, i as extractLabelNames, l as isAbortError, m as getHeaderValue, n as collectClosedIssuesInWindow, o as mapConcurrent, p as waitWithAbort, r as createEmptyChangeSet, s as ForgeHttpError, t as uploadSinglePhaseReleaseAssets, u as normalizeRetries, v as sanitizeReleaseAssetName, y as noopLogger } from "./core.js";
 import { setTimeout } from "node:timers/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
@@ -114,7 +114,7 @@ var TypedDocumentString = class extends String {
 		number: pullRequest.number,
 		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
 	}) : commit.associatedPullRequests
-}), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = async (params) => {
+}), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = (params) => {
 	let { graphql, logger, request, since } = params, repositoryName = `${request.repository.owner}/${request.repository.name}`;
 	return collectClosedIssuesInWindow({
 		since,
@@ -246,17 +246,18 @@ var TypedDocumentString = class extends String {
 	for (let attempt = 1; attempt <= ASSOCIATION_POLL_ATTEMPTS && !(attempt > 1 && Date.now() >= pollingDeadline); attempt += 1) {
 		let unresolvedContradictions = contradictoryAssociations.filter((contradiction) => !hasExpectedPullRequestAssociation(contradiction));
 		logger.debug(`Refreshing ${unresolvedContradictions.length} contradictory merge commit association${unresolvedContradictions.length === 1 ? "" : "s"} (attempt ${attempt}).`);
-		let remainingMilliseconds = pollingDeadline - Date.now(), refresh;
+		let remainingMilliseconds = pollingDeadline - Date.now();
 		if (remainingMilliseconds <= 0) break;
+		let attemptSignal = AbortSignal.timeout(remainingMilliseconds), refresh;
 		try {
 			refresh = await refreshCommitAssociations({
 				graphql,
 				request,
 				commits: unresolvedContradictions.map(({ commit }) => commit),
-				signal: AbortSignal.timeout(remainingMilliseconds)
+				signal: attemptSignal
 			});
 		} catch (error) {
-			if (error instanceof Error && (error.name === "AbortError" || Date.now() >= pollingDeadline)) return logger.warning(`GitHub commit association polling exceeded the ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3}-second limit. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
+			if (attemptSignal.aborted || Date.now() >= pollingDeadline) return logger.warning(`GitHub commit association polling exceeded the ${ASSOCIATION_POLL_TIMEOUT_MS / 1e3}-second limit. Release Drafter will leave commits with empty associations unresolved and omit them to prevent duplicate release entries.`), !1;
 			throw error;
 		}
 		if (refresh.missingNodeIds.length > 0) return logger.warning(`GitHub omitted ${refresh.missingNodeIds.length} contradictory merge commit${refresh.missingNodeIds.length === 1 ? "" : "s"} from the association response. Release Drafter cannot continue polling safely.`), !1;
@@ -490,7 +491,7 @@ var TypedDocumentString = class extends String {
 		throw wrapPullRequestResourceError("changed files", failedNumbers.length > 0 ? failedNumbers : numbers, error);
 	}
 	return numbers.map((number, index) => {
-		let files = data?.repository?.[`pr${index}`]?.files;
+		let files = data.repository?.[`pr${index}`]?.files;
 		if (!files) throw wrapPullRequestResourceError("changed files", [number], Error("Query returned no pull request file connection"));
 		let items = (files.nodes ?? []).flatMap((file) => file?.path ? [file.path] : []);
 		if (files.pageInfo.hasNextPage) {
@@ -579,7 +580,7 @@ var TypedDocumentString = class extends String {
 		}
 	}
 	return numbers.map((number, index) => {
-		let closingIssues = data?.repository?.[`pr${index}`]?.closingIssuesReferences;
+		let closingIssues = data.repository?.[`pr${index}`]?.closingIssuesReferences;
 		if (!closingIssues) throw wrapPullRequestResourceError("linked issues", [number], Error("Query returned no pull request closing issues connection"));
 		let { issues: items, skippedCount } = extractNormalizedIssues(closingIssues.nodes);
 		if (skippedCount > 0 && logger.warning(`Skipped ${skippedCount} inaccessible or incomplete linked issue${skippedCount === 1 ? "" : "s"} for pull request #${number}.`), closingIssues.pageInfo.hasNextPage) {
@@ -641,7 +642,7 @@ var TypedDocumentString = class extends String {
 		selection: "stack { id }"
 	}), repositoryData;
 	try {
-		repositoryData = (await graphql(query, variables))?.repository;
+		repositoryData = (await graphql(query, variables)).repository;
 	} catch (error) {
 		let partialRepository = recoverPartialStackProbeRepository(error);
 		if (partialRepository !== void 0) repositoryData = partialRepository;
@@ -660,7 +661,7 @@ var TypedDocumentString = class extends String {
 			number,
 			cursor,
 			...toPullRequestFieldVariables(request.pullRequestFields)
-		}))?.repository?.pullRequest?.stack;
+		})).repository?.pullRequest?.stack;
 		stack?.id && !stackId && (stackId = stack.id);
 		let connection = stack?.entries;
 		if (!connection) break;
@@ -886,17 +887,21 @@ var TypedDocumentString = class extends String {
 		let message = `Failed to fetch config from repo: ${formatErrorMessage(error)}`;
 		throw status === void 0 ? Error(message, { cause: error }) : new ForgeHttpError(message, status, {}, { cause: error });
 	}
-	if (response.data == null) throw Error(`Fetched content is null, expected a file. (target: ${target})`);
-	if (Array.isArray(response.data)) throw Error(`Fetched content is a directory (array), expected a file. (target: ${target})`);
-	let contentType = response.headers?.["content-type"], isContentObject = typeof response.data == "object" && response.data !== null && !Array.isArray(response.data) && "content" in response.data;
+	let data = response.data;
+	if (data == null) throw Error(`Fetched content is null, expected a file. (target: ${target})`);
+	if (Array.isArray(data)) throw Error(`Fetched content is a directory (array), expected a file. (target: ${target})`);
+	let contentType = response.headers?.["content-type"], isContentObject = typeof data == "object" && "content" in data;
 	if (contentType && !contentType.startsWith("application/vnd.github.v3.raw") && !contentType.startsWith("text/plain") && !isContentObject) throw Error(`Fetched content has wrong content-type (${contentType}), expected a raw file. (target: ${target})`);
-	if (typeof response.data == "string") return response.data;
-	if ("type" in response.data && response.data.type !== "file") throw Error(`Fetched content has wrong type (${response.data.type}), expected a file. (target: ${target})`);
-	if ("content" in response.data && typeof response.data.content == "string") return response.data.encoding === "base64" ? decodeBase64Content(response.data.content) : response.data.content;
+	if (typeof data == "string") return data;
+	if (typeof data == "object") {
+		let file = data;
+		if ("type" in file && file.type !== "file") throw Error(`Fetched content has wrong type (${String(file.type)}), expected a file. (target: ${target})`);
+		if (typeof file.content == "string") return file.encoding === "base64" ? decodeBase64Content(file.content) : file.content;
+	}
 	throw Error(`Fetched content is not a string. (target: ${target})`);
 }, GitHubOctokitClient = Octokit.plugin(paginateRest, function(octokit) {
 	octokit.hook.wrap("request", async (request, options) => {
-		let retries = normalizeRetries(options.request?.retries, DEFAULT_REQUEST_RETRIES), signal = options.request?.signal, graphqlRequest = isGraphqlRequest(options);
+		let retries = normalizeRetries(options.request.retries, DEFAULT_REQUEST_RETRIES), signal = options.request.signal, graphqlRequest = isGraphqlRequest(options);
 		for (let attempt = 0;; attempt += 1) try {
 			let response = await request(options);
 			if (graphqlRequest && isTransientGraphqlResponse(response) && !signal?.aborted && attempt < retries) {
@@ -941,7 +946,7 @@ var TypedDocumentString = class extends String {
 		graphqlUrl: trimTrailingSlashes(options.graphqlUrl ?? (hostedApiOrigin ? `${hostedApiOrigin}/graphql` : `${serverUrl}/api/graphql`))
 	};
 }, createGitHubOctokit = (options) => {
-	if (!options.token?.trim()) throw Error("GitHub authentication token is required");
+	if (!options.token.trim()) throw Error("GitHub authentication token is required");
 	if (options.octokit) return options.octokit;
 	let endpoints = deriveEndpoints(options), logger = options.logger ?? noopLogger;
 	return new GitHubOctokitClient({
@@ -958,8 +963,8 @@ var TypedDocumentString = class extends String {
 		}
 	});
 }, createGitHubGraphql = (octokit, graphqlUrl) => {
-	let graphqlEndpoint = new URL(graphqlUrl);
-	return octokit.graphql.defaults ? octokit.graphql.defaults({
+	let graphqlEndpoint = new URL(graphqlUrl), graphqlWithDefaults = octokit.graphql;
+	return graphqlWithDefaults.defaults ? graphqlWithDefaults.defaults({
 		baseUrl: graphqlEndpoint.origin,
 		url: `${graphqlEndpoint.pathname}${graphqlEndpoint.search}`
 	}) : octokit.graphql;
@@ -981,7 +986,7 @@ var TypedDocumentString = class extends String {
 	contributorConcurrency;
 	stackQuerySupported = void 0;
 	constructor(options) {
-		if (!options.token?.trim()) throw Error("GitHub authentication token is required");
+		if (!options.token.trim()) throw Error("GitHub authentication token is required");
 		let endpoints = deriveEndpoints(options);
 		this.serverUrl = endpoints.serverUrl, this.apiUrl = endpoints.apiUrl, this.graphqlUrl = endpoints.graphqlUrl, this.logger = options.logger ?? noopLogger, this.changedFilesConcurrency = options.changedFilesConcurrency ?? DEFAULT_CONCURRENCY, this.contributorConcurrency = options.contributorConcurrency ?? DEFAULT_CONCURRENCY;
 		for (let [name, value] of [["changedFilesConcurrency", this.changedFilesConcurrency], ["contributorConcurrency", this.contributorConcurrency]]) if (!Number.isSafeInteger(value) || value <= 0) throw Error(`${name} must be a positive safe integer`);
@@ -1006,15 +1011,15 @@ var TypedDocumentString = class extends String {
 				tag
 			})).data);
 		} catch (error) {
-			if (typeof error == "object" && error && "status" in error && error.status === 404) return;
+			if (getErrorStatus(error) === 404) return;
 			throw error;
 		}
 	}
 	async getDefaultBranch(repository) {
-		let branch = (await this.octokit.request("GET /repos/{owner}/{repo}", {
+		let rawBranch = (await this.octokit.request("GET /repos/{owner}/{repo}", {
 			owner: repository.owner,
 			repo: repository.name
-		})).data.default_branch?.trim();
+		})).data.default_branch, branch = typeof rawBranch == "string" ? rawBranch.trim() : "";
 		if (!branch) throw Error("GitHub returned a blank default branch");
 		return branch;
 	}
@@ -1195,7 +1200,7 @@ var TypedDocumentString = class extends String {
 			label: `Pull request #${number}`,
 			number,
 			title: response.data.title,
-			baseRefName: response.data.base?.ref,
+			baseRefName: response.data.base.ref,
 			baseFieldLabel: "base branch",
 			labels: response.data.labels
 		});
@@ -1278,7 +1283,7 @@ var TypedDocumentString = class extends String {
 		let categoryName = payload.discussionCategoryName?.trim();
 		if (categoryName && !payload.draft) return categoryName;
 	}
-	async getRepositoryConfig(request) {
+	getRepositoryConfig(request) {
 		return fetchGitHubRepositoryConfig(this.octokit, request);
 	}
 }, createGitHubAdapter = (options) => new GitHubAdapter(options);

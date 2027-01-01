@@ -165,7 +165,7 @@ export const normalizeRelease = (release: RestRelease): Release => {
       ? { prerelease: release.prerelease }
       : {}),
     ...(release.html_url || release.url
-      ? { url: release.html_url ?? release.url ?? undefined }
+      ? { url: release.html_url || release.url || undefined }
       : {}),
     ...(release.upload_url ? { uploadUrl: release.upload_url } : {}),
   }

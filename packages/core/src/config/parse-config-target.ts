@@ -75,12 +75,6 @@ const parseBlobUrl = (
   }
 
   const [owner, name, , ...refAndPathParts] = parts
-  if (!owner || !name || refAndPathParts.length < 2) {
-    throw targetError(
-      target,
-      'The blob URL is missing a repository, ref, or path.',
-    )
-  }
 
   const targetRepository = {
     owner: decodeURIComponent(owner),

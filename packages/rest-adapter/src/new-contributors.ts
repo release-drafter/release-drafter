@@ -93,9 +93,9 @@ export const findRestNewCommitContributors = async (
     const verified = await mapConcurrent(
       commitFirst,
       client.limits.concurrency,
-      async ([key, candidate]) => {
+      async ([, candidate]) => {
         const login = candidate.author.login
-        if (!login) return key
+        if (!login) return candidate.author
         const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
@@ -105,13 +105,10 @@ export const findRestNewCommitContributors = async (
               pullRequest.merged_at < (candidate.committedAt ?? ''),
             ),
         })
-        return priorMerged ? '' : key
+        return priorMerged ? undefined : candidate.author
       },
     )
-    return verified.flatMap((key) => {
-      const author = candidates.get(key)?.author
-      return key && author ? [author] : []
-    })
+    return verified.filter((author) => author !== undefined)
   } catch (error) {
     client.logger.warning(
       `Could not prove whether direct commit authors are new contributors within the bounded commit history. They will not be labeled new. ${formatErrorMessage(error)}`,

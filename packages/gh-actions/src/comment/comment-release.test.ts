@@ -86,15 +86,27 @@ const createFixture = (config?: {
     ]
     const index = graphqlPageIndex.get(prNumber) ?? 0
     graphqlPageIndex.set(prNumber, index + 1)
-    const page = pages[index] ?? pages.at(-1)
-    if (page?.error) throw page.error
-    if (page?.repositoryNull) {
+    const page = pages.at(index) ?? pages.at(-1)
+    if (!page) {
+      return {
+        repository: {
+          pullRequest: {
+            closingIssuesReferences: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [],
+            },
+          },
+        },
+      }
+    }
+    if (page.error) throw page.error
+    if (page.repositoryNull) {
       return { repository: null }
     }
-    if (page?.pullRequestNull) {
+    if (page.pullRequestNull) {
       return { repository: { pullRequest: null } }
     }
-    if (page?.connectionNull) {
+    if (page.connectionNull) {
       return {
         repository: {
           pullRequest: {
@@ -108,10 +120,10 @@ const createFixture = (config?: {
         pullRequest: {
           closingIssuesReferences: {
             pageInfo: {
-              hasNextPage: page?.hasNextPage ?? false,
-              endCursor: page?.endCursor ?? null,
+              hasNextPage: page.hasNextPage ?? false,
+              endCursor: page.endCursor ?? null,
             },
-            nodes: page?.nodes ?? [],
+            nodes: page.nodes ?? [],
           },
         },
       },
@@ -761,8 +773,8 @@ describe('GitHub release commenting HTTP contract', () => {
       .post('/graphql', (payload: { variables?: Record<string, unknown> }) => {
         return (
           payload.variables?.owner === owner &&
-          payload.variables?.repo === repo &&
-          payload.variables?.number === 2031
+          payload.variables.repo === repo &&
+          payload.variables.number === 2031
         )
       })
       .reply(200, {

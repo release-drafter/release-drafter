@@ -109,10 +109,13 @@ export const parseReplaceString = (
       } else if (next >= '1' && next <= '9') {
         const start = i - 1
         let index = Number(next)
-        const following = replaceString[i + 1]
-        if (following !== undefined && following >= '0' && following <= '9') {
+        if (
+          i + 1 < replaceString.length &&
+          replaceString[i + 1] >= '0' &&
+          replaceString[i + 1] <= '9'
+        ) {
           i += 1
-          index = index * 10 + Number(following)
+          index = index * 10 + Number(replaceString[i])
         }
         staticText += replaceString.slice(lastIndex, start)
         flushStatic()

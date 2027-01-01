@@ -1,25 +1,15 @@
-import type { ForgeAdapter, Release, Repository } from '@release-drafter/core'
+import type { Release } from '@release-drafter/core'
 import { createForgeAdapter } from 'release-drafter'
 import { inject } from 'vite-plus/test'
 import { defineForgeAdapterConformance } from './contract.ts'
-import { forgeApi, type RestForgeFixture } from './gitea-forgejo-container.ts'
-
-type RestForgeExtension = ForgeAdapter & {
-  getDefaultBranch(repository: Repository): Promise<string>
-  getRepositoryConfig(options: {
-    repository: Repository
-    path: string
-    ref?: string
-  }): Promise<string>
-}
+import { forgeApi } from './gitea-forgejo-container.ts'
 
 for (const fixture of Object.values(inject('restForgeFixtures'))) {
-  if (!fixture) continue
   const adapter = createForgeAdapter({
     forge: fixture.flavor,
     token: fixture.token,
     serverUrl: fixture.serverUrl,
-  }) as RestForgeExtension
+  })
   const repoPath = `/repos/${fixture.repository.owner}/${fixture.repository.name}`
 
   defineForgeAdapterConformance({
@@ -68,13 +58,9 @@ for (const fixture of Object.values(inject('restForgeFixtures'))) {
         )
       },
       deleteRelease: (release: Release) =>
-        forgeApi<undefined>(
-          fixture as RestForgeFixture,
-          `${repoPath}/releases/${release.id}`,
-          {
-            method: 'DELETE',
-          },
-        ),
+        forgeApi<undefined>(fixture, `${repoPath}/releases/${release.id}`, {
+          method: 'DELETE',
+        }),
     },
   })
 }

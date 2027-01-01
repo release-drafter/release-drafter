@@ -1,5 +1,6 @@
+import type { ConfigTarget } from '@release-drafter/core'
 import { describe, expect, it } from 'vite-plus/test'
-import { ConfigError, type ConfigTarget } from './config-error.ts'
+import { ConfigError } from './config-error.ts'
 
 const target: ConfigTarget = {
   scheme: 'github',

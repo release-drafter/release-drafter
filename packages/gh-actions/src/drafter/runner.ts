@@ -41,7 +41,7 @@ export async function run(): Promise<void> {
         adapter.octokit,
       ),
       input,
-      defaultCommitish: context.ref || (context.payload.ref as string),
+      defaultCommitish: context.ref || context.payload.ref,
       logger: actionLogger,
     })
     const repository = getRepository()

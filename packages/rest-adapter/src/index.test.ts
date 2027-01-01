@@ -5,11 +5,8 @@ import type {
   Repository,
 } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import {
-  defaultRestAdapterLimits,
-  ForgejoAdapter,
-  GiteaAdapter,
-} from './index.ts'
+import { defaultRestAdapterLimits } from './client.ts'
+import { ForgejoAdapter, GiteaAdapter } from './index.ts'
 
 const repository: Repository = {
   owner: 'octo',
@@ -990,7 +987,7 @@ describe('GitHub-compatible REST mechanics', () => {
       tagName: 'v2',
       draft: true,
     })
-    const existingRelease = releases[0]
+    const existingRelease = releases.at(0)
     expect(existingRelease).toBeDefined()
     if (!existingRelease) throw new Error('Expected one release')
     await expect(

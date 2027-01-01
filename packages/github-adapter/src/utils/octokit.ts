@@ -53,7 +53,7 @@ export const deriveEndpoints = (options: {
 export const createGitHubOctokit = (
   options: GitHubAdapterOptions,
 ): GitHubOctokit => {
-  if (!options.token?.trim())
+  if (!options.token.trim())
     throw new Error('GitHub authentication token is required')
   if (options.octokit) return options.octokit
   const endpoints = deriveEndpoints(options)
@@ -77,10 +77,13 @@ export const createGitHubGraphql = (
   graphqlUrl: string,
 ): GitHubOctokit['graphql'] => {
   const graphqlEndpoint = new URL(graphqlUrl)
-  return octokit.graphql.defaults
-    ? (octokit.graphql.defaults({
+  const graphqlWithDefaults = octokit.graphql as Partial<
+    Pick<GitHubOctokit['graphql'], 'defaults'>
+  >
+  return graphqlWithDefaults.defaults
+    ? graphqlWithDefaults.defaults({
         baseUrl: graphqlEndpoint.origin,
         url: `${graphqlEndpoint.pathname}${graphqlEndpoint.search}`,
-      }) as GitHubOctokit['graphql'])
+      })
     : octokit.graphql
 }

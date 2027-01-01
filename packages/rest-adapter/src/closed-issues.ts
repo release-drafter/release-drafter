@@ -22,7 +22,7 @@ const resolveRestBaseTimestamp = async (
       repository,
       path: `${repoPath(repository)}/git/commits/${encoded(normalizedRef)}`,
     })
-    return commitTimestamp(response?.data)
+    return commitTimestamp(response.data)
   } catch (error) {
     client.logger.debug(
       `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,

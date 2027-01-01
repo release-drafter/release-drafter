@@ -26,13 +26,13 @@ export const applyReplacers = (
     }
     const buildReplace = parseReplaceString(replacer.replace)
     const search = new RegExp(replacer.search)
-    let matched = false
+    const matchState = { matched: false }
     input = input.replace(search, (...args) => {
-      matched = true
+      matchState.matched = true
       const matches = getReplaceMatches(args)
       return buildReplace(matches)
     })
-    if (!matched && replacer['not-found'] === 'empty') input = ''
+    if (!matchState.matched && replacer['not-found'] === 'empty') input = ''
   }
   return input
 }

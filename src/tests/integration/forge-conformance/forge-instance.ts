@@ -202,7 +202,7 @@ export const waitForForgeInstance = async <T = void>(
       )
     }
     const pollIntervalMs = options.pollIntervalMs ?? 200
-    while (true) {
+    for (;;) {
       const remainingMs = deadline - Date.now()
       if (remainingMs <= 0) throw timeoutError()
       const isReady = await runWithTimeout(

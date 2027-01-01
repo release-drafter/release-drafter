@@ -51,7 +51,7 @@ export const normalizeCommit = (
         .join('/')}/-/commit/${encodeURIComponent(commit.id)}`,
     ...(commit.authored_date ? { authoredAt: commit.authored_date } : {}),
     ...(commit.message || commit.title
-      ? { message: commit.message ?? commit.title }
+      ? { message: commit.message || commit.title }
       : {}),
     ...(committedAt ? { committedAt } : {}),
     ...(Array.isArray(commit.parent_ids)
@@ -147,13 +147,13 @@ export const normalizeRelease = (release: GitLabRelease): Release => {
     ...(release.description !== undefined ? { body: release.description } : {}),
     ...(release.commit?.id ? { targetCommitish: release.commit.id } : {}),
     ...(release.released_at || release.created_at
-      ? { createdAt: release.released_at ?? release.created_at }
+      ? { createdAt: release.released_at || release.created_at }
       : {}),
     ...(release.released_at ? { publishedAt: release.released_at } : {}),
     draft: false,
     prerelease: false,
     ...(release._links?.self || release.tag_path
-      ? { url: release._links?.self ?? release.tag_path }
+      ? { url: release._links?.self || release.tag_path }
       : {}),
   }
 }

@@ -34,17 +34,22 @@ const toSemver = (version?: string | SemVer | null): SemVer | null =>
   version ? (tryParse(version) ?? coerce(version)) : null
 
 const toParsedVersion = (version: SemVer | null): ParsedVersion => {
-  const prerelease = version ? getPrerelease(version) : null
+  if (!version) {
+    return {
+      version: null,
+      major: null,
+      minor: null,
+      patch: null,
+      prerelease: null,
+    }
+  }
+  const prerelease = getPrerelease(version)
   return {
     version,
-    major: version ? getMajor(version).toString() : null,
-    minor: version ? getMinor(version).toString() : null,
-    patch: version ? getPatch(version).toString() : null,
-    prerelease: version
-      ? prerelease?.length
-        ? `-${prerelease.join('.')}`
-        : ''
-      : null,
+    major: getMajor(version).toString(),
+    minor: getMinor(version).toString(),
+    patch: getPatch(version).toString(),
+    prerelease: prerelease?.length ? `-${prerelease.join('.')}` : '',
   }
 }
 

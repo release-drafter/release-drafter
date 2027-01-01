@@ -97,14 +97,18 @@ export const waitWithAbort = (
   }
   if (delayMs <= 0) return Promise.resolve()
   return new Promise((resolve, reject) => {
+    if (!signal) {
+      setTimeout(resolve, delayMs)
+      return
+    }
     const onAbort = () => {
       clearTimeout(timer)
-      reject(signal ? createAbortError(signal) : new Error('Aborted'))
+      reject(createAbortError(signal))
     }
     const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
+      signal.removeEventListener('abort', onAbort)
       resolve()
     }, delayMs)
-    signal?.addEventListener('abort', onAbort, { once: true })
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }

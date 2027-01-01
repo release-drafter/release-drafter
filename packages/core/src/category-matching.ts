@@ -1,11 +1,9 @@
 import { CommitParser } from 'conventional-commits-parser'
-import type { IncrementType } from 'verkit'
 import { changeForCategory } from './change.ts'
 import { createLabelMatcher, type LabelMatcher } from './label-matcher.ts'
 import { createPathMatcher } from './path-matcher.ts'
 import type { Change, ParsedConfig, PullRequest } from './types.ts'
 
-type ReleaseType = Exclude<IncrementType, 'release'>
 type ParsedCategory = ParsedConfig['categories'][number]
 type ParsedCondition = ParsedCategory['when'][number]
 
@@ -25,7 +23,7 @@ const conventionalParser = new CommitParser({
   breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/,
 })
 
-export const semverIncrementPriority = {
+const semverIncrementPriority = {
   patch: 1,
   minor: 2,
   major: 3,
@@ -333,12 +331,9 @@ const evaluatePartitionedCategories = (
     ...version.matchedConditions,
   )
 
-  const increments = [...changelog.categories, ...version.categories]
-    .map((category) => category['semver-increment'])
-    .filter(
-      (increment): increment is SemverIncrement =>
-        increment in semverIncrementPriority,
-    )
+  const increments = [...changelog.categories, ...version.categories].map(
+    (category) => category['semver-increment'],
+  )
   const highest = highestSemverIncrement(increments)
 
   const actualLabels = unique(getPullRequestLabels(pullRequest))
@@ -364,7 +359,7 @@ const evaluatePartitionedCategories = (
       (changelog.categories.length > 0 || version.categories.length > 0) &&
       changelog.categories.every((category) => category.when.length === 0) &&
       version.categories.every((category) => category.when.length === 0),
-    versionIncrement: highest as ReleaseType | undefined,
+    versionIncrement: highest,
   }
 }
 

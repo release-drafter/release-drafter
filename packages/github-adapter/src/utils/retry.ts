@@ -57,13 +57,11 @@ const isTransientGraphqlResponse = (response: unknown): boolean => {
 export function retryPlugin(octokit: Octokit) {
   octokit.hook.wrap('request', async (request, options) => {
     const retries = normalizeRetries(
-      options.request?.retries,
+      options.request.retries,
       DEFAULT_REQUEST_RETRIES,
     )
-    const signal = options.request?.signal as AbortSignal | undefined
-    const graphqlRequest = isGraphqlRequest(
-      options as { method?: string; query?: unknown },
-    )
+    const signal = options.request.signal
+    const graphqlRequest = isGraphqlRequest(options)
 
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -75,10 +73,7 @@ export function retryPlugin(octokit: Octokit) {
           attempt < retries
         ) {
           const retryAfterMs = parseRetryAfterMs(
-            getHeaderValue(
-              response.headers as Record<string, unknown> | undefined,
-              'retry-after',
-            ),
+            getHeaderValue(response.headers, 'retry-after'),
           )
           if (
             retryAfterMs !== undefined &&

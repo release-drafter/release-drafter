@@ -1,30 +1,15 @@
-import {
-  createForgeAdapter,
-  type ForgeAdapter,
-  type Release,
-  type Repository,
-} from 'release-drafter'
+import { createForgeAdapter, type Release } from 'release-drafter'
 import { inject } from 'vite-plus/test'
 import { defineForgeAdapterConformance } from '../forge-conformance/contract.ts'
 import { FORGE_IMAGES } from '../forge-conformance/images.ts'
-import type { ProvidedGitLabFixture } from './gitlab-global-setup.ts'
 
-type GitLabExtension = ForgeAdapter & {
-  getDefaultBranch(repository: Repository): Promise<string>
-  getRepositoryConfig(options: {
-    repository: Repository
-    path: string
-    ref?: string
-  }): Promise<string>
-}
-
-const fixture = inject('gitlabFixture') as ProvidedGitLabFixture
+const fixture = inject('gitlabFixture')
 const gitlabVersion = FORGE_IMAGES.gitlab.match(/:(\d+\.\d+\.\d+)-ce/)?.[1]
 const adapter = createForgeAdapter({
   forge: 'gitlab',
   token: fixture.token,
   serverUrl: fixture.serverUrl,
-}) as GitLabExtension
+})
 const project = encodeURIComponent(
   `${fixture.repository.owner}/${fixture.repository.name}`,
 )

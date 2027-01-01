@@ -7,8 +7,6 @@ import type {
   PullRequest,
 } from './types.ts'
 
-export { compareOptionalTimestamps }
-
 export const pullRequestKey = (
   pullRequest: Pick<PullRequest, 'baseRepository' | 'number'>,
 ) => `${pullRequest.baseRepository ?? ''}#${pullRequest.number}`

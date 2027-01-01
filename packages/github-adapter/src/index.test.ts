@@ -202,9 +202,7 @@ describe('GitHubAdapter', () => {
           route,
           expect.objectContaining({ make_latest: expectedLatest }),
         )
-        const sent = vi.mocked(octokit.request).mock.calls[0]?.[1] as
-          | Record<string, unknown>
-          | undefined
+        const sent = vi.mocked(octokit.request).mock.calls[0]?.[1]
         expect(Object.hasOwn(sent ?? {}, 'name')).toBe(operation === 'create')
         expect(sent?.name).toBe(
           operation === 'create' ? payload.name : undefined,
@@ -259,17 +257,13 @@ describe('GitHubAdapter', () => {
       )
 
       await send(true, 'Announcements')
-      const draftCall = vi.mocked(octokit.request).mock.lastCall?.[1] as
-        | Record<string, unknown>
-        | undefined
+      const draftCall = vi.mocked(octokit.request).mock.lastCall?.[1]
       expect(Object.hasOwn(draftCall ?? {}, 'discussion_category_name')).toBe(
         false,
       )
 
       await send(false, '   ')
-      const blankCall = vi.mocked(octokit.request).mock.lastCall?.[1] as
-        | Record<string, unknown>
-        | undefined
+      const blankCall = vi.mocked(octokit.request).mock.lastCall?.[1]
       expect(Object.hasOwn(blankCall ?? {}, 'discussion_category_name')).toBe(
         false,
       )
@@ -1318,8 +1312,9 @@ describe('GitHubAdapter', () => {
         done: () => void,
       ) => Array<{ id: number; tag_name: string }>
       const releases: unknown[] = []
-      let stopped = false
-      for (let page = 0; page < 11 && !stopped; page++) {
+      const state = { stopped: false }
+      const isStopped = () => state.stopped
+      for (let page = 0; page < 11 && !isStopped(); page++) {
         releases.push(
           ...map(
             {
@@ -1327,9 +1322,9 @@ describe('GitHubAdapter', () => {
                 id: page * 100 + index,
                 tag_name: `v${page}-${index}`,
               })),
-            } as never,
+            },
             () => {
-              stopped = true
+              state.stopped = true
             },
           ),
         )
@@ -1843,32 +1838,31 @@ describe('GitHub adapter response boundaries', () => {
         yield { data: { commits: compareCommits } }
       })() as never,
     )
-    vi.mocked(octokit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        const ids = (variables?.ids as string[]) ?? []
-        return {
-          nodes: [
-            ...ids.map((id) => {
-              const index = id.replace('C_node_', '')
-              return {
-                __typename: 'Commit',
-                id,
-                oid: `sha-${index}`,
-                associatedPullRequests: { totalCount: 0, nodes: [] },
-              }
-            }),
-            { __typename: 'Tag', id: 'tag-ignored', oid: 'sha-0' },
-          ],
+    vi.mocked(octokit.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommitsByIds')) {
+          const ids = (variables?.ids as string[] | undefined) ?? []
+          return {
+            nodes: [
+              ...ids.map((id) => {
+                const index = id.replace('C_node_', '')
+                return {
+                  __typename: 'Commit',
+                  id,
+                  oid: `sha-${index}`,
+                  associatedPullRequests: { totalCount: 0, nodes: [] },
+                }
+              }),
+              { __typename: 'Tag', id: 'tag-ignored', oid: 'sha-0' },
+            ],
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const result = await adapter(octokit).findChanges(
       findChangesRequest({ pullRequestLimit: 12 }),
@@ -1905,45 +1899,44 @@ describe('GitHub adapter response boundaries', () => {
     comparisonWithPullRequests(octokit, prs)
     vi.mocked(octokit.graphql)
       .mockResolvedValueOnce({ repository: { pullRequests: { nodes: [] } } })
-      .mockImplementation((async (
-        query: string,
-        variables?: Record<string, unknown>,
-      ) => {
-        if (query.includes('query probePullRequestStacks')) {
-          return { repository: {} }
-        }
-        if (query.includes('query findPullRequestsChangedFiles')) {
-          const repositoryData: Record<string, unknown> = {}
-          for (const [key, value] of Object.entries(variables ?? {})) {
-            const match = /^number(\d+)$/.exec(key)
-            if (!match) continue
-            const number = Number(value)
-            repositoryData[`pr${match[1]}`] = {
-              files: {
-                pageInfo:
-                  number === 2
-                    ? { hasNextPage: true, endCursor: 'cursor-pr-2' }
-                    : { hasNextPage: false, endCursor: null },
-                nodes: [{ path: `src/pr-${number}-a.ts` }],
+      .mockImplementation(
+        async (query: string, variables?: Record<string, unknown>) => {
+          if (query.includes('query probePullRequestStacks')) {
+            return { repository: {} }
+          }
+          if (query.includes('query findPullRequestsChangedFiles')) {
+            const repositoryData: Record<string, unknown> = {}
+            for (const [key, value] of Object.entries(variables ?? {})) {
+              const match = /^number(\d+)$/.exec(key)
+              if (!match) continue
+              const number = Number(value)
+              repositoryData[`pr${match[1]}`] = {
+                files: {
+                  pageInfo:
+                    number === 2
+                      ? { hasNextPage: true, endCursor: 'cursor-pr-2' }
+                      : { hasNextPage: false, endCursor: null },
+                  nodes: [{ path: `src/pr-${number}-a.ts` }],
+                },
+              }
+            }
+            return { repository: repositoryData }
+          }
+          if (query.includes('findPullRequestChangedFiles')) {
+            return {
+              repository: {
+                pullRequest: {
+                  files: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [{ path: 'src/pr-2-b.ts' }],
+                  },
+                },
               },
             }
           }
-          return { repository: repositoryData }
-        }
-        if (query.includes('findPullRequestChangedFiles')) {
-          return {
-            repository: {
-              pullRequest: {
-                files: {
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                  nodes: [{ path: 'src/pr-2-b.ts' }],
-                },
-              },
-            },
-          }
-        }
-        throw new Error(`Unexpected GraphQL query: ${query}`)
-      }) as never)
+          throw new Error(`Unexpected GraphQL query: ${query}`)
+        },
+      )
 
     const result = await adapter(octokit).findChanges(
       findChangesRequest({ includeChangedFiles: true }),
@@ -2153,7 +2146,7 @@ describe('GitHub adapter response boundaries', () => {
         }
       })() as never,
     )
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -2248,7 +2241,7 @@ describe('GitHub adapter response boundaries', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
     vi.mocked(octokit.request).mockResolvedValue({ data: [] } as never)
 
     const result = await adapter(octokit).findChanges(
@@ -2272,11 +2265,11 @@ describe('GitHub adapter response boundaries', () => {
       )
     expect(contributionSearches).toHaveLength(1)
     // alice (deduplicated), bob (PR only; later direct commit skipped), carol (direct commit)
-    expect(
-      Object.keys(
-        (contributionSearches[0]?.[1] as Record<string, unknown>) ?? {},
-      ),
-    ).toEqual(['query0', 'query1', 'query2'])
+    expect(Object.keys(contributionSearches[0]?.[1] ?? {})).toEqual([
+      'query0',
+      'query1',
+      'query2',
+    ])
   })
 
   it('caps nodes(ids) commit hydration batch size by historyLimit and GraphQL node budget', async () => {
@@ -2290,26 +2283,25 @@ describe('GitHub adapter response boundaries', () => {
         yield { data: { commits: twelveCommits } }
       })() as never,
     )
-    vi.mocked(octokitSmallHistory.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        const ids = (variables?.ids as string[]) ?? []
-        return {
-          nodes: ids.map((id) => ({
-            __typename: 'Commit',
-            id,
-            oid: `sha-${id.replace('C_node_', '')}`,
-            associatedPullRequests: { totalCount: 0, nodes: [] },
-          })),
+    vi.mocked(octokitSmallHistory.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommitsByIds')) {
+          const ids = (variables?.ids as string[] | undefined) ?? []
+          return {
+            nodes: ids.map((id) => ({
+              __typename: 'Commit',
+              id,
+              oid: `sha-${id.replace('C_node_', '')}`,
+              associatedPullRequests: { totalCount: 0, nodes: [] },
+            })),
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const smallHistoryResult = await adapter(octokitSmallHistory).findChanges(
       findChangesRequest({ historyLimit: 5, pullRequestLimit: 20 }),
@@ -2334,26 +2326,25 @@ describe('GitHub adapter response boundaries', () => {
         yield { data: { commits: fiftyCommits } }
       })() as never,
     )
-    vi.mocked(octokitHighPrLimit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        const ids = (variables?.ids as string[]) ?? []
-        return {
-          nodes: ids.map((id) => ({
-            __typename: 'Commit',
-            id,
-            oid: `sha-${id.replace('C_node_', '')}`,
-            associatedPullRequests: { totalCount: 0, nodes: [] },
-          })),
+    vi.mocked(octokitHighPrLimit.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommitsByIds')) {
+          const ids = (variables?.ids as string[] | undefined) ?? []
+          return {
+            nodes: ids.map((id) => ({
+              __typename: 'Commit',
+              id,
+              oid: `sha-${id.replace('C_node_', '')}`,
+              associatedPullRequests: { totalCount: 0, nodes: [] },
+            })),
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const highPrLimitResult = await adapter(octokitHighPrLimit).findChanges(
       findChangesRequest({ historyLimit: 100, pullRequestLimit: 100 }),
@@ -2379,51 +2370,50 @@ describe('GitHub adapter response boundaries', () => {
         yield { data: { commits: fiftyCommits } }
       })() as never,
     )
-    vi.mocked(octokit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        const ids = (variables?.ids as string[]) ?? []
-        return {
-          nodes: ids.map((id) => {
-            const index = id.replace('C_node_', '')
-            return {
-              __typename: 'Commit',
+    vi.mocked(octokit.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommitsByIds')) {
+          const ids = (variables?.ids as string[] | undefined) ?? []
+          return {
+            nodes: ids.map((id) => {
+              const index = id.replace('C_node_', '')
+              return {
+                __typename: 'Commit',
+                id,
+                oid: `sha-${index}`,
+                associatedPullRequests:
+                  index === '0'
+                    ? {
+                        totalCount: 1,
+                        nodes: [pullRequest(1, 'sha-0')],
+                      }
+                    : { totalCount: 0, nodes: [] },
+              }
+            }),
+          }
+        }
+        if (query.includes('findRecentMergedPullRequests')) {
+          return {
+            repository: {
+              pullRequests: { nodes: [pullRequest(1, 'sha-0')] },
+            },
+          }
+        }
+        if (query.includes('probePullRequestStacks')) {
+          return { repository: { pr0: { stack: null } } }
+        }
+        if (query.includes('pollCommitAssociations')) {
+          const ids = (variables?.ids as string[] | undefined) ?? []
+          return {
+            nodes: ids.map((id) => ({
               id,
-              oid: `sha-${index}`,
-              associatedPullRequests:
-                index === '0'
-                  ? {
-                      totalCount: 1,
-                      nodes: [pullRequest(1, 'sha-0')],
-                    }
-                  : { totalCount: 0, nodes: [] },
-            }
-          }),
+              associatedPullRequests: { totalCount: 0, nodes: [] },
+            })),
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return {
-          repository: {
-            pullRequests: { nodes: [pullRequest(1, 'sha-0')] },
-          },
-        }
-      }
-      if (query.includes('probePullRequestStacks')) {
-        return { repository: { pr0: { stack: null } } }
-      }
-      if (query.includes('pollCommitAssociations')) {
-        const ids = (variables?.ids as string[]) ?? []
-        return {
-          nodes: ids.map((id) => ({
-            id,
-            associatedPullRequests: { totalCount: 0, nodes: [] },
-          })),
-        }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     await adapter(octokit).findChanges(
       findChangesRequest({
@@ -2458,52 +2448,52 @@ describe('GitHub adapter response boundaries', () => {
         }
       })() as never,
     )
-    vi.mocked(octokitFallback.graphql).mockImplementation((async (
-      query: string,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        return {
-          nodes: [
-            {
-              __typename: 'Commit',
-              id: 'C_1',
-              oid: 'sha-1',
-              associatedPullRequests: { totalCount: 0, nodes: [] },
-            },
-            null,
-            { __typename: 'Tree', id: 'C_3', oid: 'sha-3' },
-          ],
+    vi.mocked(octokitFallback.graphql).mockImplementation(
+      async (query: string) => {
+        if (query.includes('hydrateComparisonCommitsByIds')) {
+          return {
+            nodes: [
+              {
+                __typename: 'Commit',
+                id: 'C_1',
+                oid: 'sha-1',
+                associatedPullRequests: { totalCount: 0, nodes: [] },
+              },
+              null,
+              { __typename: 'Tree', id: 'C_3', oid: 'sha-3' },
+            ],
+          }
         }
-      }
-      if (query.includes('hydrateComparisonCommits(')) {
-        return {
-          repository: {
-            object: {
-              __typename: 'Commit',
-              history: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [
-                  {
-                    id: 'C_2',
-                    oid: 'sha-2',
-                    associatedPullRequests: { totalCount: 0, nodes: [] },
-                  },
-                  {
-                    id: 'C_3',
-                    oid: 'sha-3',
-                    associatedPullRequests: { totalCount: 0, nodes: [] },
-                  },
-                ],
+        if (query.includes('hydrateComparisonCommits(')) {
+          return {
+            repository: {
+              object: {
+                __typename: 'Commit',
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      id: 'C_2',
+                      oid: 'sha-2',
+                      associatedPullRequests: { totalCount: 0, nodes: [] },
+                    },
+                    {
+                      id: 'C_3',
+                      oid: 'sha-3',
+                      associatedPullRequests: { totalCount: 0, nodes: [] },
+                    },
+                  ],
+                },
               },
             },
-          },
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const fallbackResult =
       await adapter(octokitFallback).findChanges(findChangesRequest())
@@ -2685,56 +2675,56 @@ describe('GitHub adapter response boundaries', () => {
         }
       })() as never,
     )
-    vi.mocked(octokitPartial.graphql).mockImplementation((async (
-      query: string,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        throw Object.assign(new Error('Could not resolve to a node'), {
-          errors: [
-            {
-              type: 'NOT_FOUND',
-              path: ['nodes', 1],
-              message:
-                'Could not resolve to a node with the global id of C_missing',
-            },
-          ],
-          data: {
-            nodes: [
+    vi.mocked(octokitPartial.graphql).mockImplementation(
+      async (query: string) => {
+        if (query.includes('hydrateComparisonCommitsByIds')) {
+          throw Object.assign(new Error('Could not resolve to a node'), {
+            errors: [
               {
-                __typename: 'Commit',
-                id: 'C_1',
-                oid: 'sha-1',
-                associatedPullRequests: { totalCount: 0, nodes: [] },
+                type: 'NOT_FOUND',
+                path: ['nodes', 1],
+                message:
+                  'Could not resolve to a node with the global id of C_missing',
               },
-              null,
             ],
-          },
-        })
-      }
-      if (query.includes('hydrateComparisonCommits(')) {
-        return {
-          repository: {
-            object: {
-              __typename: 'Commit',
-              history: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [
-                  {
-                    id: 'C_2',
-                    oid: 'sha-2',
-                    associatedPullRequests: { totalCount: 0, nodes: [] },
-                  },
-                ],
+            data: {
+              nodes: [
+                {
+                  __typename: 'Commit',
+                  id: 'C_1',
+                  oid: 'sha-1',
+                  associatedPullRequests: { totalCount: 0, nodes: [] },
+                },
+                null,
+              ],
+            },
+          })
+        }
+        if (query.includes('hydrateComparisonCommits(')) {
+          return {
+            repository: {
+              object: {
+                __typename: 'Commit',
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      id: 'C_2',
+                      oid: 'sha-2',
+                      associatedPullRequests: { totalCount: 0, nodes: [] },
+                    },
+                  ],
+                },
               },
             },
-          },
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const recovered =
       await adapter(octokitPartial).findChanges(findChangesRequest())
@@ -2775,7 +2765,7 @@ describe('GitHub adapter response boundaries', () => {
         yield { data: { commits: [{ sha: 'merge-sha' }] } }
       })() as never,
     )
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits(')) {
         return {
           repository: {
@@ -2808,7 +2798,7 @@ describe('GitHub adapter response boundaries', () => {
         return { repository: { pr0: { stack: null } } }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',

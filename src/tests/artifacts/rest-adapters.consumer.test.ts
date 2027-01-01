@@ -66,21 +66,18 @@ describe('built REST adapter declarations', { concurrent: false }, () => {
         import {
           ForgejoAdapter,
           GiteaAdapter,
-          defaultRestAdapterLimits,
-          type RestAdapterLimits,
           type RestAdapterOptions,
         } from '@release-drafter/rest-adapter'
         import {
           GitLabAdapter,
-          type GitLabAdapterLimits,
           type GitLabAdapterOptions,
         } from '@release-drafter/gitlab-adapter'
 
-        const options: RestAdapterOptions = { token: 'token' }
-        const limits: RestAdapterLimits = defaultRestAdapterLimits
+        const limits: RestAdapterOptions['limits'] = { maxPages: 5 }
+        const options: RestAdapterOptions = { token: 'token', limits }
         const gitea = new GiteaAdapter(options)
         const forgejo = new ForgejoAdapter(options)
-        const gitlabLimits: Partial<GitLabAdapterLimits> = { maxPages: 5 }
+        const gitlabLimits: GitLabAdapterOptions['limits'] = { maxPages: 5 }
         const gitlabOptions: GitLabAdapterOptions = {
           token: 'token',
           limits: gitlabLimits,

@@ -46,13 +46,13 @@ export async function run(): Promise<void> {
       `Running for event "${context.eventName || '[undefined]'}.${context.payload.action || '[undefined]'}"`,
     )
     const explicitPrNumber = input['pr-number']
-    const eventPullRequest =
-      explicitPrNumber === undefined
-        ? parseAutolabelerPullRequestEvent(
+    const pullRequestOrNumber =
+      explicitPrNumber !== undefined
+        ? explicitPrNumber
+        : parseAutolabelerPullRequestEvent(
             context.eventName ?? '',
             context.payload,
           )
-        : undefined
 
     const { octokit, graphql } = createActionGitHubClient(input.token)
     const ref =
@@ -65,8 +65,9 @@ export async function run(): Promise<void> {
       octokit,
     )
     const pullRequest =
-      eventPullRequest ??
-      (await fetchPullRequestByNumber(octokit, explicitPrNumber!))
+      typeof pullRequestOrNumber === 'number'
+        ? await fetchPullRequestByNumber(octokit, pullRequestOrNumber)
+        : pullRequestOrNumber
     const needsFiles = config.autolabeler.some((rule) => rule.files.length > 0)
     const [filesResult, currentLabelsResult] = await Promise.allSettled([
       needsFiles

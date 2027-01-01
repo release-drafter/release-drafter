@@ -41,7 +41,9 @@ const buildPayload = (
               'compare/$PREVIOUS_TAG...$RESOLVED_TAG; version=$RESOLVED_VERSION',
             'tag-template': '$RESOLVED_VERSION',
             ...params.config,
-          }).filter(([, value]) => value !== undefined),
+          } as Record<string, unknown>).filter(
+            ([, value]) => value !== undefined,
+          ),
         ),
       ),
       input: {},

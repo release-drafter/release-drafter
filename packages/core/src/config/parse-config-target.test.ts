@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { type ConfigTarget, parseConfigTarget } from './load-config.ts'
+import { type ConfigTarget, parseConfigTarget } from './parse-config-target.ts'
 
 const SERVER_URL = 'https://github.com'
 

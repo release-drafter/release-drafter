@@ -235,7 +235,7 @@ const fetchLinkedIssuesBatch = async (params: {
   }
   return numbers.map((number, index) => {
     const closingIssues =
-      data?.repository?.[`pr${index}`]?.closingIssuesReferences
+      data.repository?.[`pr${index}`]?.closingIssuesReferences
     if (!closingIssues) {
       throw wrapPullRequestResourceError(
         'linked issues',

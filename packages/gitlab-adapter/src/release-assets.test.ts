@@ -4,12 +4,11 @@ import path from 'node:path'
 import type { Logger, Release, Repository } from '@release-drafter/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { requestBody, requestUrl } from '../../../src/tests/fetch.ts'
+import { GitLabAdapter, sanitizeGitLabPackageFileName } from './index.ts'
 import {
-  GitLabAdapter,
-  sanitizeGitLabPackageFileName,
+  extractDirectAssetPath,
   sanitizeGitLabPackageVersion,
-} from './index.ts'
-import { extractDirectAssetPath } from './package-naming.ts'
+} from './package-naming.ts'
 
 const repository: Repository = {
   owner: 'group/subgroup',

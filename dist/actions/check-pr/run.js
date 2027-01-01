@@ -1,15 +1,18 @@
 import { C as checkFacts, H as ThrownIssues, L as siteOf, M as failsKeyWith, O as describeShape, P as failsWith, Q as copyOf, S as checkDigest, T as checkInput, V as Issues, bt as info, et as failsVal, j as failsIn, rt as missingTextOf, tt as keepOwn, vt as error, xt as setFailed } from "../../chunks/vendor.js";
-import { $ as formatErrorMessage, C as mergeInputAndConfig, F as intersection5et56k08qt8isAllows, H as evaluateCategories, J as matchesCategoryCondition, N as create1u4lwxh08sz9pd, j as intersectionjwoce80uu70f1Allows } from "../../chunks/core.js";
+import { C as mergeInputAndConfig, F as intersection5et56k08qt8isAllows, H as evaluateCategories, J as matchesCategoryCondition, N as create1u4lwxh08sz9pd, Q as formatErrorMessage, j as intersectionjwoce80uu70f1Allows } from "../../chunks/core.js";
 import { c as context, d as writeActionOutputs, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, l as ConfigError, o as createActionGitHubClient, t as getReleaseDrafterConfig, u as parseActionInputs } from "../../chunks/gh-actions.js";
 import { t as intersectionaop45s176mvzrAllows } from "../../chunks/shared.js";
 // packages/core/src/pull-request-validation.ts
-var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), classifyPullRequestValidationCondition = (categoryType, condition) => {
+var excludesPullRequests = (condition) => {
+	let changeTypes = condition["change-types"];
+	return !(!changeTypes?.length || changeTypes.includes("pull-request"));
+}, classifyPullRequestValidationCondition = (categoryType, condition) => {
 	let excludeLabels = condition["exclude-labels"] ?? [], hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || excludeLabels.length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0;
 	return hasPullRequestMetadata ? "evaluate" : excludesPullRequests(condition) ? "non-pull-request" : (categoryType === "pre-include" || categoryType === "pre-exclude") && hasChangeTypes && condition.paths.length === 0 ? "evaluate" : excludeLabels.length > 0 && condition.paths.length > 0 ? "ignored-path-gated-exclude" : hasChangeTypes && condition.paths.length === 0 ? "ignored-change-type-only" : "ignored-path-only";
 }, diagnosePullRequestValidationCondition = (categoryType, condition, pullRequest) => {
 	let disposition = classifyPullRequestValidationCondition(categoryType, condition);
 	if (disposition !== "evaluate") return { disposition };
-	let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
+	let changeTypes = condition["change-types"], hasChangeTypes = (changeTypes?.length ?? 0) > 0, changeTypeMatches = !changeTypes?.length || changeTypes.includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
 	return !condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0 ? {
 		disposition: "evaluate",
 		changeTypeOnly: !0,
@@ -127,7 +130,7 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	}, {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}], configResults = await Promise.allSettled(snapshots.map(async (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
+	}], configResults = await Promise.allSettled(snapshots.map(async (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), await dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
 	for (let [index, snapshot] of snapshots.entries()) try {
 		let result = configResults[index];
 		if (result.status === "rejected") throw result.reason;

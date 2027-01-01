@@ -45,7 +45,7 @@ export const resolveAdapterLimits = <T extends { [K in keyof T]: number }>(
         `${key} must be ${minimum === 0 ? 'a non-negative' : 'a positive'} safe integer`,
       )
     }
-    resolved[key] = value as T[typeof key]
+    resolved[key] = value
   }
   return resolved
 }

@@ -75,8 +75,8 @@ export class GiteaRestAdapter
       repository: params.repository,
       path: `${base}/compare/${encoded(`${params.comparison.baseRef}...${params.comparison.headRef}`)}`,
     })
-    const rawCommits = comparison?.commits
-    const totalValue = comparison?.total_commits
+    const rawCommits = comparison.commits
+    const totalValue = comparison.total_commits
     if (
       !Array.isArray(rawCommits) ||
       typeof totalValue !== 'number' ||
@@ -96,7 +96,7 @@ export class GiteaRestAdapter
         `Comparison was incomplete or truncated: expected ${totalValue} commits but received ${rawCommits.length}`,
       )
     }
-    const baseCommitDate = commitTimestamp(comparison?.base_commit)
+    const baseCommitDate = commitTimestamp(comparison.base_commit)
     const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
       const issues = params.includeIssues
@@ -125,10 +125,7 @@ export class GiteaRestAdapter
     const advertisedChangedFiles = new Map<number, number | null | undefined>()
     for (const [index, rawPullRequest] of associated.entries()) {
       const commit = commits[index]
-      if (commit)
-        commit.associationStatus = rawPullRequest
-          ? 'associated'
-          : 'unassociated'
+      commit.associationStatus = rawPullRequest ? 'associated' : 'unassociated'
       if (!rawPullRequest) continue
       if (rawPullRequest.merged === false || !rawPullRequest.merged_at) continue
       const normalized = normalizePullRequest(
@@ -142,14 +139,12 @@ export class GiteaRestAdapter
         normalized.number,
         rawPullRequest.changed_files,
       )
-      if (commit) {
-        commit.associatedPullRequests = [
-          {
-            number: normalized.number,
-            baseRepository: normalized.baseRepository,
-          },
-        ]
-      }
+      commit.associatedPullRequests = [
+        {
+          number: normalized.number,
+          baseRepository: normalized.baseRepository,
+        },
+      ]
     }
 
     const pullRequests = [...pullRequestsByNumber.values()].sort(
@@ -171,7 +166,7 @@ export class GiteaRestAdapter
           }
           const files = await this.client.paginate<{
             filename?: string | null
-          }>({
+          } | null>({
             repository: params.repository,
             path: `${base}/pulls/${encoded(pullRequest.number)}/files`,
             maxItems: this.client.limits.maxChangedFiles,
@@ -229,11 +224,11 @@ export class GiteaRestAdapter
     return validatePullRequestMetadata({
       label: `Pull request #${number}`,
       number,
-      verifyNumber: { actual: pullRequest?.number },
-      title: pullRequest?.title,
-      baseRefName: pullRequest?.base?.ref,
+      verifyNumber: { actual: pullRequest.number },
+      title: pullRequest.title,
+      baseRefName: pullRequest.base?.ref,
       baseFieldLabel: 'base branch',
-      labels: pullRequest?.labels,
+      labels: pullRequest.labels,
     })
   }
 
@@ -242,7 +237,7 @@ export class GiteaRestAdapter
       repository,
       path: repoPath(repository),
     })
-    const branch = response.data?.default_branch?.trim()
+    const branch = response.data.default_branch?.trim()
     if (!branch) throw new Error('Forge returned a blank default branch')
     return branch
   }
@@ -262,7 +257,7 @@ export class GiteaRestAdapter
       path: `${repoPath(repository)}/contents/${encodedPath}`,
       query: ref ? { ref } : undefined,
     })
-    if (response.data?.encoding !== 'base64' || !response.data.content) {
+    if (response.data.encoding !== 'base64' || !response.data.content) {
       throw new Error('Forge repository config response was not base64 content')
     }
     return decodeBase64Content(response.data.content)
@@ -292,8 +287,8 @@ export class GiteaRestAdapter
         })
         const sha =
           pullMatch[2] === 'head'
-            ? response.data?.head?.sha
-            : response.data?.merge_commit_sha
+            ? response.data.head?.sha
+            : response.data.merge_commit_sha
         if (!sha)
           throw new Error('Pull request response omitted the requested SHA')
         return sha
@@ -311,7 +306,7 @@ export class GiteaRestAdapter
         repository,
         path: `${repoPath(repository)}/git/commits/${encoded(stripTagRefPrefix(commitish))}`,
       })
-      if (!response.data?.sha)
+      if (!response.data.sha)
         throw new Error(`${commitish} did not resolve to a commit`)
       return response.data.sha
     } catch {
@@ -339,7 +334,7 @@ export class GiteaRestAdapter
         target_commitish: payload.targetCommitish,
       },
     })
-    return normalizeRelease(response.data ?? {})
+    return normalizeRelease(response.data)
   }
 
   async updateRelease({
@@ -360,7 +355,7 @@ export class GiteaRestAdapter
         target_commitish: payload.targetCommitish,
       },
     })
-    return normalizeRelease(response.data ?? {})
+    return normalizeRelease(response.data)
   }
 
   async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
@@ -380,5 +375,4 @@ export class ForgejoAdapter extends GiteaRestAdapter {
   }
 }
 
-export { defaultRestAdapterLimits } from './client.ts'
-export type { RestAdapterLimits, RestAdapterOptions } from './types.ts'
+export type { RestAdapterOptions } from './types.ts'

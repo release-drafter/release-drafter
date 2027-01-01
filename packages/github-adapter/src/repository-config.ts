@@ -43,20 +43,20 @@ export const fetchGitHubRepositoryConfig = async (
       ? new Error(message, { cause: error })
       : new ForgeHttpError(message, status, {}, { cause: error })
   }
-  if (response.data == null)
+  const data: unknown = response.data
+  if (data == null)
     throw new Error(
       `Fetched content is null, expected a file. (target: ${target})`,
     )
-  if (Array.isArray(response.data))
+  if (Array.isArray(data))
     throw new Error(
       `Fetched content is a directory (array), expected a file. (target: ${target})`,
     )
-  const contentType = response.headers?.['content-type']
-  const isContentObject =
-    typeof response.data === 'object' &&
-    response.data !== null &&
-    !Array.isArray(response.data) &&
-    'content' in response.data
+  const headers = response.headers as
+    | Record<string, string | undefined>
+    | undefined
+  const contentType = headers?.['content-type']
+  const isContentObject = typeof data === 'object' && 'content' in data
   if (
     contentType &&
     !contentType.startsWith('application/vnd.github.v3.raw') &&
@@ -67,18 +67,25 @@ export const fetchGitHubRepositoryConfig = async (
       `Fetched content has wrong content-type (${contentType}), expected a raw file. (target: ${target})`,
     )
   }
-  if (typeof response.data === 'string') {
-    return response.data
+  if (typeof data === 'string') {
+    return data
   }
-  if ('type' in response.data && response.data.type !== 'file') {
-    throw new Error(
-      `Fetched content has wrong type (${response.data.type}), expected a file. (target: ${target})`,
-    )
-  }
-  if ('content' in response.data && typeof response.data.content === 'string') {
-    return response.data.encoding === 'base64'
-      ? decodeBase64Content(response.data.content)
-      : response.data.content
+  if (typeof data === 'object') {
+    const file = data as {
+      type?: unknown
+      content?: unknown
+      encoding?: unknown
+    }
+    if ('type' in file && file.type !== 'file') {
+      throw new Error(
+        `Fetched content has wrong type (${String(file.type)}), expected a file. (target: ${target})`,
+      )
+    }
+    if (typeof file.content === 'string') {
+      return file.encoding === 'base64'
+        ? decodeBase64Content(file.content)
+        : file.content
+    }
   }
   throw new Error(`Fetched content is not a string. (target: ${target})`)
 }

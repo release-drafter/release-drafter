@@ -99,7 +99,6 @@ describe('workspace foundation', () => {
       publicPackageConfig.pack.plugins?.some(
         (plugin) =>
           typeof plugin === 'object' &&
-          plugin !== null &&
           'name' in plugin &&
           plugin.name === 'release-drafter:third-party-notices',
       ),

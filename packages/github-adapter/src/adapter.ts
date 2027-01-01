@@ -62,6 +62,7 @@ import {
   deriveEndpoints,
   type GitHubOctokit,
 } from './utils/octokit.ts'
+import { getErrorStatus } from './utils/retry.ts'
 
 const RELEASE_COUNT_LIMIT = 1000
 const DEFAULT_CONCURRENCY = 5
@@ -87,7 +88,7 @@ export class GitHubAdapter
   private stackQuerySupported: boolean | undefined = undefined
 
   constructor(options: GitHubAdapterOptions) {
-    if (!options.token?.trim())
+    if (!options.token.trim())
       throw new Error('GitHub authentication token is required')
     const endpoints = deriveEndpoints(options)
     this.serverUrl = endpoints.serverUrl
@@ -148,12 +149,7 @@ export class GitHubAdapter
       )
       return normalizeRelease(response.data)
     } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'status' in error &&
-        (error as { status?: unknown }).status === 404
-      ) {
+      if (getErrorStatus(error) === 404) {
         return undefined
       }
       throw error
@@ -165,7 +161,8 @@ export class GitHubAdapter
       owner: repository.owner,
       repo: repository.name,
     })
-    const branch = response.data.default_branch?.trim()
+    const rawBranch: unknown = response.data.default_branch
+    const branch = typeof rawBranch === 'string' ? rawBranch.trim() : ''
     if (!branch) throw new Error('GitHub returned a blank default branch')
     return branch
   }
@@ -547,7 +544,7 @@ export class GitHubAdapter
       label: `Pull request #${number}`,
       number,
       title: response.data.title,
-      baseRefName: response.data.base?.ref,
+      baseRefName: response.data.base.ref,
       baseFieldLabel: 'base branch',
       labels: response.data.labels,
     })
@@ -715,7 +712,7 @@ export class GitHubAdapter
     return categoryName
   }
 
-  async getRepositoryConfig(request: RepositoryConfigRequest): Promise<string> {
+  getRepositoryConfig(request: RepositoryConfigRequest): Promise<string> {
     return fetchGitHubRepositoryConfig(this.octokit, request)
   }
 }

@@ -278,10 +278,10 @@ const recoverPartialClosingIssuesData = (
   recoverPartialGraphqlData<ClosingIssuesQueryData>(
     error,
     ({ type, path }, data) =>
-      Boolean(data) &&
+      data != null &&
       Array.isArray(path) &&
-      (isMissingPullRequestError(data as ClosingIssuesQueryData, type, path) ||
-        isSkippedClosingIssueError(data as ClosingIssuesQueryData, type, path)),
+      (isMissingPullRequestError(data, type, path) ||
+        isSkippedClosingIssueError(data, type, path)),
   )?.data ?? undefined
 
 const isCompletedCloseReason = (reason: unknown): boolean =>
@@ -303,7 +303,7 @@ const findSameRepoClosedIssuesForPullRequest = async (
   let cursor: string | null = null
   let skippedInaccessible = 0
 
-  while (true) {
+  for (;;) {
     let data: ClosingIssuesQueryData
     try {
       data = await graphql<ClosingIssuesQueryData>(

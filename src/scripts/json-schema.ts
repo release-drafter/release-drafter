@@ -48,7 +48,7 @@ const applyJsonSchemaDefaults = (
 const applyConditionSchemaDefaults = (conditionSchema: SchemaNode) => {
   applyJsonSchemaDefaults(conditionSchema, changeConditionSchemaDefaults)
   const properties = conditionSchema.properties as
-    | Record<string, SchemaNode>
+    | Record<string, SchemaNode | undefined>
     | undefined
   const conventionalBranches = properties?.conventional?.anyOf as
     | SchemaNode[]
@@ -77,9 +77,9 @@ export function generateDrafterJSONSchema(): JsonSchema.Object {
       fallback: jsonSchemaFallback,
     }) as JsonSchema.Object
 
-  applyJsonSchemaDefaults(schema as SchemaNode, configSchemaDefaults)
+  applyJsonSchemaDefaults(schema, configSchemaDefaults)
 
-  const properties = schema.properties as Record<string, SchemaNode>
+  const properties = schema.properties as Record<string, SchemaNode | undefined>
   applyJsonSchemaDefaults(
     properties['version-resolver'],
     versionResolverDefaults,
@@ -89,7 +89,7 @@ export function generateDrafterJSONSchema(): JsonSchema.Object {
   applyJsonSchemaDefaults(categoryItems, categorySchemaDefaults)
 
   const categoryProperties = categoryItems?.properties as
-    | Record<string, SchemaNode>
+    | Record<string, SchemaNode | undefined>
     | undefined
   const whenBranches = categoryProperties?.when?.anyOf as
     | SchemaNode[]
@@ -119,7 +119,7 @@ export function generateAutolabelerJSONSchema(): JsonSchema.Object {
       fallback: jsonSchemaFallback,
     }) as JsonSchema.Object
 
-  applyJsonSchemaDefaults(schema as SchemaNode, autolabelerConfigDefaults)
+  applyJsonSchemaDefaults(schema, autolabelerConfigDefaults)
 
   const autolabeler = schema.properties?.autolabeler as
     | { items?: SchemaNode }

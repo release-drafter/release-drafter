@@ -1,5 +1,5 @@
 import { F as freeze, K as addMorphErrs, L as siteOf, P as failsWith, Q as copyOf, W as Traversal, Z as computeDefaultValueMorph, bt as info, et as failsVal, j as failsIn, lt as setOwnValue, mt as transformsValid, pt as transformedInApply, rt as missingTextOf, st as runtimeConfig, tt as keepOwn, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { $ as formatErrorMessage, k as create1qlp00v14uo0jp } from "../../chunks/core.js";
+import { Q as formatErrorMessage, k as create1qlp00v14uo0jp } from "../../chunks/core.js";
 import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, T as union70lvwf156dqqyNode, c as context, d as writeActionOutputs, g as intersectionva77sf1b4nkweAllows, i as actionLogger, o as createActionGitHubClient, u as parseActionInputs, w as union70lvwf156dqqyApply } from "../../chunks/gh-actions.js";
 import { n as create1qjpmal167q2ol, r as apply1h50d5w1il1ihl } from "../../chunks/shared.js";
 import { s as recoverPartialGraphqlData } from "../../chunks/github-adapter.js";
@@ -104,7 +104,7 @@ ${rendered}`;
 	if (type !== "FORBIDDEN" && type !== "NOT_FOUND" || path.length < 5 || path[0] !== "repository" || path[1] !== "pullRequest" || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
 	let nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes;
 	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
-}, recoverPartialClosingIssuesData = (error) => recoverPartialGraphqlData(error, ({ type, path }, data) => !!data && Array.isArray(path) && (isMissingPullRequestError(data, type, path) || isSkippedClosingIssueError(data, type, path)))?.data ?? void 0, isCompletedCloseReason = (reason) => reason == null || typeof reason == "string" && reason.toUpperCase() === "COMPLETED", findSameRepoClosedIssuesForPullRequest = async (graphql, options) => {
+}, recoverPartialClosingIssuesData = (error) => recoverPartialGraphqlData(error, ({ type, path }, data) => data != null && Array.isArray(path) && (isMissingPullRequestError(data, type, path) || isSkippedClosingIssueError(data, type, path)))?.data ?? void 0, isCompletedCloseReason = (reason) => reason == null || typeof reason == "string" && reason.toUpperCase() === "COMPLETED", findSameRepoClosedIssuesForPullRequest = async (graphql, options) => {
 	let { owner, repo, pullRequestNumber, logger } = options, expectedRepo = `${owner}/${repo}`.toLowerCase(), issues = new Set(), cursor = null, skippedInaccessible = 0;
 	for (;;) {
 		let data;

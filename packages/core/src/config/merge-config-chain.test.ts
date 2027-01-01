@@ -2,7 +2,8 @@ import { TraversalError } from 'arktype'
 import { describe, expect, it } from 'vite-plus/test'
 import { noopLogger } from '../ports.ts'
 import { configFileSchema, extendsDeclarationSchema } from './extends.schema.ts'
-import { type ConfigTarget, mergeConfigChain } from './load-config.ts'
+import { mergeConfigChain } from './merge-config-chain.ts'
+import type { ConfigTarget } from './parse-config-target.ts'
 
 const target = (path: string): ConfigTarget => ({
   scheme: 'github',

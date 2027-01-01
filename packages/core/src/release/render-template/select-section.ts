@@ -3,7 +3,7 @@ const parseHeading = (line: string) => {
   if (!match) return undefined
   return {
     depth: match[1].length,
-    text: (match[2] ?? '').replace(/(?:^|[ \t]+)#+[ \t]*$/, '').trim(),
+    text: (match.at(2) ?? '').replace(/(?:^|[ \t]+)#+[ \t]*$/, '').trim(),
   }
 }
 

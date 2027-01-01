@@ -33,10 +33,10 @@ export const nockGetPrFiles = (params: {
     })
 }
 
-export const nockPostPrLabels = (params: {
+export const nockPostPrLabels = (params?: {
   pr?: { owner: string; repo: string; number: number }
 }) => {
-  const { pr } = params || {}
+  const { pr } = params ?? {}
 
   return nock('https://api.github.com')
     .post(

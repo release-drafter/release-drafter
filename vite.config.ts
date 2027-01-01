@@ -148,10 +148,39 @@ export default defineConfig({
           ],
         },
       ],
+      'eslint/no-useless-assignment': 'error',
+      'typescript/no-deprecated': 'error',
+      'typescript/no-non-null-assertion': 'error',
+      'typescript/no-unnecessary-boolean-literal-compare': 'error',
+      'typescript/no-unnecessary-condition': 'error',
+      'typescript/no-unnecessary-type-assertion': 'error',
+      'typescript/require-await': 'error',
+      'unicorn/no-useless-collection-argument': 'error',
       'vitest/no-focused-tests': 'error',
       // Vitest accepts an optional assertion message as its second argument.
       'vitest/valid-expect': ['error', { maxArgs: 2 }],
     },
+    overrides: [
+      {
+        files: ['**/*.test.ts', 'src/tests/**'],
+        rules: {
+          'typescript/no-deprecated': 'off',
+          'typescript/require-await': 'off',
+        },
+      },
+      {
+        // These modules intentionally define and migrate deprecated user config keys.
+        files: [
+          'packages/core/src/config/config.schema.ts',
+          'packages/core/src/config/config-defaults.ts',
+          'packages/core/src/config/parse-categories.ts',
+          'packages/core/src/label-matcher.ts',
+        ],
+        rules: {
+          'typescript/no-deprecated': 'off',
+        },
+      },
+    ],
     options: { typeAware: true, typeCheck: true, denyWarnings: true },
   },
   fmt: {

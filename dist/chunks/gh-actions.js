@@ -238,8 +238,9 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 		let file = await nodeLocalConfigReader(configPath, workspaceRoot);
 		return info(`Loading from file: ${configPath}`), file;
 	} catch (error) {
-		if (error?.code === "ENOENT") {
-			let failedPath = error.path;
+		let errno = error;
+		if (errno?.code === "ENOENT") {
+			let failedPath = errno.path;
 			throw failedPath && path.resolve(failedPath) === path.resolve(workspaceRoot) ? Error(`Root repo path does not exist: ${workspaceRoot}`, { cause: error }) : Error(`Config file not found: ${configPath}. Did you clone your sources ? (ex: using @actions/checkout)`, { cause: error });
 		}
 		throw error;

@@ -88,7 +88,7 @@ const fetchChangedFilesBatch = async (
     )
   }
   return numbers.map((number, index) => {
-    const files = data?.repository?.[`pr${index}`]?.files
+    const files = data.repository?.[`pr${index}`]?.files
     if (!files) {
       throw wrapPullRequestResourceError(
         'changed files',
