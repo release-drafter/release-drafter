@@ -1,6 +1,6 @@
 import { B as unreadErrors, Ct as warning, D as deepFreeze, F as freeze, G as addErrors, I as own, P as failsWith, R as type, St as setOutput, U as TransformErrors, W as Traversal, X as callMorph, _ as lowercaseString, _t as debug, bt as info, ft as throwOnDefault, it as pipeApplied, ot as pipeTransformed, st as runtimeConfig, v as parseBoolean, vt as error, x as applyNodeErrors, y as parseInteger, yt as getInput } from "./vendor.js";
-import { I as unionmzsp1a11bklzeAllows, O as intersectionjwoce80uu70f1Node, T as create1qlp00v14uo0jp, _ as validateDrafterConfig, g as loadConfigChain, v as ConfigLoadError, x as createNodeLocalConfigFileReader } from "./core.js";
-import { i as fetchGitHubRepositoryConfig, n as createGitHubOctokit, r as deriveEndpoints, t as createGitHubGraphql } from "./github-adapter.js";
+import { A as create1qlp00v14uo0jp, C as ConfigLoadError, E as createNodeLocalConfigFileReader, N as intersectionjwoce80uu70f1Node, S as validateDrafterConfig, V as unionmzsp1a11bklzeAllows, x as loadConfigChain } from "./core.js";
+import { a as fetchGitHubRepositoryConfig, i as deriveEndpoints, n as createGitHubGraphql, r as createGitHubOctokit, t as createGitHubAdapter } from "./github-adapter.js";
 import http from "node:http";
 import path from "node:path";
 import process from "node:process";
@@ -136,7 +136,7 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 }, actionBooleanSchema = create1qlp00v14uo0jp(apply1tv5vp70qflprr, union70lvwf156dqqyNode), actionLatestSchema = create1qlp00v14uo0jp(apply1qz7ve0zds40j, union1k1fv9g0ordwelNode), actionPositiveIntegerSchema = create1qlp00v14uo0jp(apply1nns1t06akv40, union1m1vc7z0yvd7npNode), sharedActionInputDefinition = {
 	"config-name": "string = 'release-drafter.yml'",
 	token: created3
-}, defineActionInputNames = () => (names, ..._missing) => names, readActionInputs = (names) => {
+}, readActionInputs = (names) => {
 	let inputs = {};
 	for (let name of names) {
 		let value = getInput(name);
@@ -147,6 +147,23 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	for (let name of names) {
 		let value = values[name];
 		value !== void 0 && setOutput(name, value);
+	}
+}, describeConfigTarget = (target) => `${target.scheme}:${target.path} (${target.repository.owner}/${target.repository.name}${target.ref ? `@${target.ref}` : ""})`, ConfigError = class extends Error {
+	targets;
+	position;
+	constructor(message, targets, position, options) {
+		super(message, options), this.targets = targets, this.position = position, this.name = "ConfigError";
+	}
+	annotation(repo, headRef) {
+		let target = this.targets.length === 1 ? this.targets[0] : void 0, isLocal = target && (target.scheme === "file" || target.repository.owner === repo.owner && target.repository.name === repo.repo && target.ref === headRef);
+		return {
+			title: "Invalid Release Drafter configuration",
+			...isLocal ? { file: target.path } : {},
+			...isLocal && this.position ? {
+				startLine: this.position.line,
+				startColumn: this.position.col
+			} : {}
+		};
 	}
 }, readEventPayload = (env) => {
 	let eventPath = env.GITHUB_EVENT_PATH;
@@ -210,57 +227,13 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	logger: actionLogger,
 	octokit,
 	...graphql ? { graphql } : {}
-}), getGitHubClientCacheKey = (options) => {
-	let { serverUrl, apiUrl, graphqlUrl } = deriveEndpoints(options);
-	return `${options.token} ${serverUrl} ${apiUrl} ${graphqlUrl}`;
-}, defaultClient, getDefaultGitHubClient = (token) => {
-	let options = getGitHubAdapterOptions(token), key = getGitHubClientCacheKey(options);
-	if (defaultClient?.key !== key) {
-		let octokit = createGitHubOctokit(options), { graphqlUrl } = deriveEndpoints(options);
-		defaultClient = {
-			key,
-			octokit,
-			graphql: createGitHubGraphql(octokit, graphqlUrl)
-		};
-	}
-	return defaultClient;
-}, getCachedGitHubAdapter = (token, create) => {
-	let client = getDefaultGitHubClient(token);
-	return client.adapter ??= create(getGitHubAdapterOptions(token, client.octokit, client.graphql)), client.adapter;
-}, getGitHubOctokit = (token, factory = createGitHubOctokit) => factory === createGitHubOctokit ? getDefaultGitHubClient(token).octokit : factory(getGitHubAdapterOptions(token)), getGitHubGraphql = (token) => getDefaultGitHubClient(token).graphql, describeConfigTarget = (target) => `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ""})` : ""}`, ConfigError = class extends Error {
-	targets;
-	position;
-	constructor(message, targets, position, options) {
-		super(message, options), this.targets = targets, this.position = position, this.name = "ConfigError";
-	}
-	annotation(repo, headRef) {
-		let target = this.targets.length === 1 ? this.targets[0] : void 0, isLocal = target && (target.scheme === "file" || target.repo.owner === repo.owner && target.repo.repo === repo.repo && target.ref === headRef);
-		return {
-			title: "Invalid Release Drafter configuration",
-			...isLocal ? { file: target.filepath } : {},
-			...isLocal && this.position ? {
-				startLine: this.position.line,
-				startColumn: this.position.col
-			} : {}
-		};
-	}
-}, getConfigFileFromRepo = async (configTarget, token = process.env.GITHUB_TOKEN ?? "") => fetchGitHubRepositoryConfig(getGitHubOctokit(token), {
-	repository: {
-		owner: configTarget.repo.owner,
-		name: configTarget.repo.repo,
-		serverUrl: process.env.GITHUB_SERVER_URL ?? "https://github.com"
-	},
-	path: configTarget.filepath,
-	ref: configTarget.ref
-}), toActionConfigTarget = (target) => ({
-	scheme: target.scheme,
-	filepath: target.path,
-	ref: target.ref,
-	repo: {
-		owner: target.repository.owner,
-		repo: target.repository.name
-	}
-}), nodeLocalConfigReader = createNodeLocalConfigFileReader(), readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
+}), createActionGitHubClient = (token) => {
+	let options = getGitHubAdapterOptions(token), octokit = createGitHubOctokit(options), { graphqlUrl } = deriveEndpoints(options);
+	return {
+		octokit,
+		graphql: createGitHubGraphql(octokit, graphqlUrl)
+	};
+}, createActionGitHubAdapter = (token, octokit, factory = createGitHubAdapter) => factory(getGitHubAdapterOptions(token, octokit)), nodeLocalConfigReader = createNodeLocalConfigFileReader(), readWorkspaceConfigFile = async (configPath, workspaceRoot) => {
 	if (!workspaceRoot) throw Error("env GITHUB_WORKSPACE is not set. Cannot resolve local repo path.");
 	info(`Looking for config locally at ${configPath}...`);
 	try {
@@ -274,9 +247,9 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 		throw error;
 	}
 };
-async function composeConfigGet(configFilename, currentContext, token) {
+async function composeConfigGet(configFilename, currentContext, token, octokit) {
 	debug(`composeConfigGet: Starting config composition with filename: ${configFilename}`), debug(`composeConfigGet: Current context - repo: ${currentContext.repo.owner}/${currentContext.repo.repo}, ref: ${currentContext.ref}`);
-	let serverUrl = process.env.GITHUB_SERVER_URL ?? "https://github.com";
+	let serverUrl = process.env.GITHUB_SERVER_URL ?? "https://github.com", resolvedOctokit = octokit;
 	try {
 		let { config, files } = await loadConfigChain({
 			target: configFilename,
@@ -290,25 +263,17 @@ async function composeConfigGet(configFilename, currentContext, token) {
 			localPathMode: "repository",
 			logger: actionLogger,
 			readLocalFile: readWorkspaceConfigFile,
-			reader: { getRepositoryConfig: ({ repository, path: filepath, ref }) => getConfigFileFromRepo({
-				scheme: "github",
-				filepath,
-				ref,
-				repo: {
-					owner: repository.owner,
-					repo: repository.name
-				}
-			}, token) }
-		}), contexts = files.map((file) => toActionConfigTarget(file.target));
+			reader: { getRepositoryConfig: (request) => (resolvedOctokit ??= createActionGitHubClient(token ?? process.env.GITHUB_TOKEN ?? "").octokit, fetchGitHubRepositoryConfig(resolvedOctokit, request)) }
+		}), contexts = files.map((file) => file.target);
 		return debug(`composeConfigGet: Resolved ${contexts.length} context(s)`), contexts.forEach((ctx, idx) => {
-			debug(`composeConfigGet: Context[${idx}] - scheme: ${ctx.scheme}, filepath: ${ctx.filepath}${ctx.repo ? `, repo: ${ctx.repo.owner}/${ctx.repo.repo}` : ""}`);
+			debug(`composeConfigGet: Context[${idx}] - scheme: ${ctx.scheme}, filepath: ${ctx.path}, repo: ${ctx.repository.owner}/${ctx.repository.name}`);
 		}), debug(`composeConfigGet: Config composition complete with ${Object.keys(config).length} keys`), {
 			contexts,
 			config
 		};
 	} catch (error) {
 		if (error instanceof ConfigLoadError) {
-			let targets = error.targets.map(toActionConfigTarget), detail = error.detail ?? error.message;
+			let targets = error.targets, detail = error.detail ?? error.message;
 			if (error.kind === "read-local") throw Error(`Local load failed. ${detail}`, { cause: error.cause });
 			if (error.kind === "read-repo") throw Error(`Repo load failed. ${detail}`, { cause: error.cause });
 			if (error.kind === "syntax" || error.kind === "envelope" || error.kind === "unsafe-key") throw new ConfigError(`Invalid config in ${targets.length > 0 ? targets.map(describeConfigTarget).join(", ") : configFilename}:
@@ -319,12 +284,12 @@ ${detail}`, targets, error.position, { cause: error.cause ?? error });
 }
 // packages/gh-actions/src/common/config/get-release-drafter-config.ts
 var logFetchedConfigs = (contexts) => {
-	for (let { filepath, ref, repo, scheme } of contexts) {
-		let remotePath = `${repo.owner}/${repo.repo}/${filepath}${ref ? `@${ref}` : ""}`, location = scheme === "file" ? `locally from "${filepath}"` : `from "${remotePath}"${ref ? "" : " on the default branch"}`;
+	for (let { path: filepath, ref, repository, scheme } of contexts) {
+		let remotePath = `${repository.owner}/${repository.name}/${filepath}${ref ? `@${ref}` : ""}`, location = scheme === "file" ? `locally from "${filepath}"` : `from "${remotePath}"${ref ? "" : " on the default branch"}`;
 		info(`Config fetched ${location}.`);
 	}
-}, getReleaseDrafterConfig = async (configName, currentContext, token) => {
-	let { config, contexts } = await composeConfigGet(configName, currentContext, token);
+}, getReleaseDrafterConfig = async (configName, currentContext, token, octokit) => {
+	let { config, contexts } = await composeConfigGet(configName, currentContext, token, octokit);
 	logFetchedConfigs(contexts);
 	try {
 		return validateDrafterConfig(config);
@@ -333,4 +298,4 @@ var logFetchedConfigs = (contexts) => {
 ${error.detail ?? error.message}`, contexts, void 0, error.cause === void 0 ? void 0 : { cause: error.cause }) : error;
 	}
 };
-export { union1k1fv9g0ordwelAllows as C, union70lvwf156dqqyApply as D, union70lvwf156dqqyAllows as E, union70lvwf156dqqyNode as O, union1m1vc7z0yvd7npTransform as S, union1k1fv9g0ordwelTransform as T, actionPositiveIntegerSchema as _, actionLogger as a, union1m1vc7z0yvd7npAllows as b, getGitHubGraphql as c, context as d, defineActionInputNames as f, actionLatestSchema as g, actionBooleanSchema as h, ConfigError as i, union70lvwf156dqqyTransform as k, getGitHubOctokit as l, writeActionOutputs as m, logFetchedConfigs as n, getCachedGitHubAdapter as o, parseActionInputs as p, composeConfigGet as r, getGitHubAdapterOptions as s, getReleaseDrafterConfig as t, getRepository as u, sharedActionInputDefinition as v, union1k1fv9g0ordwelApply as w, union1m1vc7z0yvd7npApply as x, intersectionva77sf1b4nkweAllows as y };
+export { union70lvwf156dqqyAllows as C, union70lvwf156dqqyTransform as E, union1k1fv9g0ordwelTransform as S, union70lvwf156dqqyNode as T, union1m1vc7z0yvd7npAllows as _, createActionGitHubAdapter as a, union1k1fv9g0ordwelAllows as b, context as c, writeActionOutputs as d, actionBooleanSchema as f, intersectionva77sf1b4nkweAllows as g, sharedActionInputDefinition as h, actionLogger as i, ConfigError as l, actionPositiveIntegerSchema as m, logFetchedConfigs as n, createActionGitHubClient as o, actionLatestSchema as p, composeConfigGet as r, getRepository as s, getReleaseDrafterConfig as t, parseActionInputs as u, union1m1vc7z0yvd7npApply as v, union70lvwf156dqqyApply as w, union1k1fv9g0ordwelApply as x, union1m1vc7z0yvd7npTransform as y };

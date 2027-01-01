@@ -1,5 +1,5 @@
 import { $ as describePredicate, A as failsBranches, B as unreadErrors, F as freeze, H as ThrownIssues, J as allowsUntracked, K as addMorphErrs, L as siteOf, M as failsKeyWith, N as failsListed, P as failsWith, Q as copyOf, R as type, S as checkDigest, U as TransformErrors, V as Issues, W as Traversal, Y as arrayPathKeyOf, a as normalizeRange, at as pipeChecked, b as applyErrors, ct as runtimeScope, dt as silentCtx, et as failsVal, ft as throwOnDefault, gt as CommitParser, ht as $, i as load, j as failsIn, k as failsAt, lt as setOwnValue, mt as transformsValid, nt as listedIssue, pt as transformedInApply, q as allowsInContext, r as YAMLException, st as runtimeConfig, w as checkHeld, x as applyNodeErrors } from "./vendor.js";
-import { readFile, realpath } from "node:fs/promises";
+import { open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 // packages/core/src/timestamps.ts
 var subMillisecondRemainder = (timestamp) => {
@@ -203,25 +203,21 @@ var subMillisecondRemainder = (timestamp) => {
 	patch: 1,
 	minor: 2,
 	major: 3
-}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), pathMatcherCache = new WeakMap(), labelMatcherCache = new WeakMap(), excludeLabelMatcherCache = new WeakMap(), getCachedMatchers = (cache, condition, patterns, compile) => {
-	let cached = cache.get(condition);
-	if (cached && cached.patterns.length === patterns.length && cached.patterns.every((pattern, index) => pattern === patterns[index])) return cached.matchers;
-	let snapshot = [...patterns], matchers = unique(snapshot).map(compile);
-	return cache.set(condition, {
-		patterns: snapshot,
-		matchers
-	}), matchers;
-}, compilePathMatcher = (path) => createPathMatcher([path]), getPathMatchers = (condition) => getCachedMatchers(pathMatcherCache, condition, condition.paths, compilePathMatcher), getLabelMatchers = (condition) => getCachedMatchers(labelMatcherCache, condition, condition.labels, createLabelMatcher), getExcludeLabelMatchers = (condition) => getCachedMatchers(excludeLabelMatcherCache, condition, condition["exclude-labels"] ?? [], createLabelMatcher), matchesMode = (values, matchers, mode) => {
+}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), compilePathMatcher = (path) => createPathMatcher([path]), compileConditionMatchers = (condition) => ({
+	labels: unique(condition.labels).map(createLabelMatcher),
+	excludeLabels: unique(condition["exclude-labels"] ?? []).map(createLabelMatcher),
+	paths: unique(condition.paths).map(compilePathMatcher)
+}), getConditionMatchers = (condition, cache) => cache?.get(condition) ?? compileConditionMatchers(condition), matchesMode = (values, matchers, mode) => {
 	switch (mode) {
 		case "all": return matchers.every((matcher) => values.some(matcher));
 		case "only": return values.every((value) => matchers.some((matcher) => matcher(value)));
 		case "exactly": return matchers.every((matcher) => values.some(matcher)) && values.every((value) => matchers.some((matcher) => matcher(value)));
 		default: return values.some((value) => matchers.some((matcher) => matcher(value)));
 	}
-}, matchesPullRequestLabels = (condition, actualLabels) => condition.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, getLabelMatchers(condition), condition["labels-mode"]), matchesExcludedLabels = (condition, actualLabels) => (condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, getExcludeLabelMatchers(condition), condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (condition, pullRequest) => {
+}, matchesPullRequestLabels = (condition, actualLabels, matchers) => condition.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, matchers.labels, condition["labels-mode"]), matchesExcludedLabels = (condition, actualLabels, matchers) => (condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, matchers.excludeLabels, condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (condition, pullRequest, matchers) => {
 	if (condition.paths.length === 0) return !0;
 	let changedFiles = unique(pullRequest.changedFiles ?? []);
-	return changedFiles.length !== 0 && matchesMode(changedFiles, getPathMatchers(condition), condition["paths-mode"]);
+	return changedFiles.length !== 0 && matchesMode(changedFiles, matchers.paths, condition["paths-mode"]);
 }, parseConventionalTitle = (title) => {
 	if (!title) return;
 	let parsed = conventionalParser.parse(title);
@@ -241,27 +237,27 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!expectedTypes || expectedTypes.length === 0) return !0;
 	let actualType = pullRequest.changeType ?? "pull-request";
 	return expectedTypes.includes(actualType);
-}, matchesCategoryCondition = (condition, pullRequest) => {
-	let actualLabels = unique(getPullRequestLabels(pullRequest));
-	return matchesChangeType(condition, pullRequest) && matchesPullRequestLabels(condition, actualLabels) && matchesExcludedLabels(condition, actualLabels) && matchesPullRequestPaths(condition, pullRequest) && matchesConventionalTitle(condition, pullRequest);
-}, matchCategoryConditions = (category, pullRequest) => {
+}, matchesConditionWithMatchers = (condition, pullRequest, cache) => {
+	let actualLabels = unique(getPullRequestLabels(pullRequest)), matchers = getConditionMatchers(condition, cache);
+	return matchesChangeType(condition, pullRequest) && matchesPullRequestLabels(condition, actualLabels, matchers) && matchesExcludedLabels(condition, actualLabels, matchers) && matchesPullRequestPaths(condition, pullRequest, matchers) && matchesConventionalTitle(condition, pullRequest);
+}, matchesCategoryCondition = (condition, pullRequest) => matchesConditionWithMatchers(condition, pullRequest), matchCategoryConditions = (category, pullRequest, cache) => {
 	if (category.when.length === 0) return {
 		matched: !0,
 		matchedConditions: []
 	};
-	let matchedConditions = category.when.filter((condition) => matchesCategoryCondition(condition, pullRequest));
+	let matchedConditions = category.when.filter((condition) => matchesConditionWithMatchers(condition, pullRequest, cache));
 	return {
 		matched: matchedConditions.length > 0,
 		matchedConditions
 	};
-}, selectCategories = (categories, pullRequest) => {
+}, selectCategories = (categories, pullRequest, cache) => {
 	let matched = [], matchedConditions = [], fallback;
 	for (let category of categories) {
 		if (category.when.length === 0) {
 			fallback ??= category;
 			continue;
 		}
-		let result = matchCategoryConditions(category, pullRequest);
+		let result = matchCategoryConditions(category, pullRequest, cache);
 		if (result.matched && (matched.push(category), matchedConditions.push(...result.matchedConditions), category.exclusive)) break;
 	}
 	return {
@@ -270,23 +266,27 @@ var subMillisecondRemainder = (timestamp) => {
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
 }, partitionCategories = (categories) => {
-	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
-	for (let category of categories) category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
+	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [], compiledMatchers = new Map();
+	for (let category of categories) {
+		for (let condition of category.when) compiledMatchers.has(condition) || compiledMatchers.set(condition, compileConditionMatchers(condition));
+		category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
+	}
 	return {
 		preIncludes,
 		preExcludes,
 		changelogCategories,
-		versionResolverCategories
+		versionResolverCategories,
+		compiledMatchers
 	};
-}, evaluatePreCategories = (pullRequest, preIncludes, preExcludes) => {
+}, evaluatePreCategories = (pullRequest, preIncludes, preExcludes, cache) => {
 	let matchedConditions = [], matchedPreIncludeCount = 0;
 	for (let category of preIncludes) {
-		let result = matchCategoryConditions(category, pullRequest);
+		let result = matchCategoryConditions(category, pullRequest, cache);
 		result.matched && (matchedPreIncludeCount += 1, matchedConditions.push(...result.matchedConditions));
 	}
 	let includedByPrecondition = preIncludes.length === 0 || matchedPreIncludeCount > 0, excluded = !1;
 	if (includedByPrecondition) for (let category of preExcludes) {
-		let result = matchCategoryConditions(category, pullRequest);
+		let result = matchCategoryConditions(category, pullRequest, cache);
 		result.matched && (excluded = !0, matchedConditions.push(...result.matchedConditions));
 	}
 	return {
@@ -295,11 +295,11 @@ var subMillisecondRemainder = (timestamp) => {
 		matchedConditions
 	};
 }, evaluatePartitionedCategories = (pullRequest, partitioned) => {
-	let { preIncludes, preExcludes, changelogCategories, versionResolverCategories } = partitioned, { included, excluded, matchedConditions } = evaluatePreCategories(pullRequest, preIncludes, preExcludes), changelog = included ? selectCategories(changelogCategories, pullRequest) : {
+	let { preIncludes, preExcludes, changelogCategories, versionResolverCategories, compiledMatchers } = partitioned, { included, excluded, matchedConditions } = evaluatePreCategories(pullRequest, preIncludes, preExcludes, compiledMatchers), changelog = included ? selectCategories(changelogCategories, pullRequest, compiledMatchers) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
-	}, version = included ? selectCategories(versionResolverCategories, pullRequest) : {
+	}, version = included ? selectCategories(versionResolverCategories, pullRequest, compiledMatchers) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
@@ -311,7 +311,7 @@ var subMillisecondRemainder = (timestamp) => {
 		excluded,
 		matchedLabels: unique(matchedConditions.flatMap((condition) => {
 			if (condition.labels.length === 0) return [];
-			let matchers = getLabelMatchers(condition);
+			let matchers = getConditionMatchers(condition, compiledMatchers).labels;
 			return actualLabels.filter((label) => matchers.some((matcher) => matcher(label)));
 		})).sort(),
 		changelogCategories: changelog.categories,
@@ -325,9 +325,12 @@ var subMillisecondRemainder = (timestamp) => {
 	let partitioned = partitionCategories(categories);
 	return new Map(changes.map((change) => [change, evaluatePartitionedCategories(changeForCategory(change), partitioned)]));
 }, isIncludedByPreCategories = (pullRequest, categories) => {
-	let { preIncludes, preExcludes } = partitionCategories(categories);
-	return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included;
-}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => isIncludedByPreCategories(changeForCategory(change), categories)), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), hole1rmk9hu1qbyv9h, unionp8batl0sdnsnhAllows = (data, ctx) => {
+	let { preIncludes, preExcludes, compiledMatchers } = partitionCategories(categories);
+	return evaluatePreCategories(pullRequest, preIncludes, preExcludes, compiledMatchers).included;
+}, filterChangesByPreCategories = (changes, categories) => {
+	let { preIncludes, preExcludes, compiledMatchers } = partitionCategories(categories);
+	return changes.filter((change) => evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes, compiledMatchers).included);
+}, needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), hole1rmk9hu1qbyv9h, unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
 		case "legacy":
 		case !1:
@@ -1321,6 +1324,52 @@ var noopLogger = {
 	info() {},
 	warning() {},
 	error() {}
+}, getReadableFileSize = async (file) => {
+	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+	let handle = await open(file, "r");
+	try {
+		let fileStat = await handle.stat();
+		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+		return fileStat.size;
+	} finally {
+		await handle.close();
+	}
+}, sanitizeAssetFilename = (name, options) => {
+	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !options.allowedCharPattern.test(normalized.slice(0, firstDot)), value = normalized.replace(options.disallowedRunsPattern, ".");
+	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? (value = needsDefaultPrefix ? `default.${value}` : value, options.maxLength !== void 0 && value.length > options.maxLength && (value = value.slice(0, options.maxLength).replace(/\.+$/g, "")), value || "default") : "default";
+}, sanitizeReleaseAssetName = (name) => sanitizeAssetFilename(name, {
+	allowedCharPattern: /[a-zA-Z0-9\-_+@]/,
+	disallowedRunsPattern: /[^a-zA-Z0-9\-_+@]+/g
+}), formatAssetCollisionError = (params) => {
+	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
+	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
+}, registerUniqueAssetName = (seen, params) => {
+	let sanitizedName = params.sanitizeName(params.name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
+	if (existing) {
+		if (params.canonical !== void 0 && existing.canonical === params.canonical) return !1;
+		throw Error(formatAssetCollisionError({
+			existingFile: existing.file,
+			existingName: existing.name,
+			existingSanitizedName: existing.sanitizedName,
+			file: params.file,
+			name: params.name,
+			sanitizedName,
+			normalizedKey
+		}));
+	}
+	return seen.set(normalizedKey, {
+		name: params.name,
+		sanitizedName,
+		file: params.file,
+		canonical: params.canonical
+	}), !0;
+}, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
+	let seen = new Map();
+	for (let [name, file] of entries) registerUniqueAssetName(seen, {
+		name,
+		file,
+		sanitizeName
+	});
 }, decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), getHeaderValue = (headers, headerName) => {
 	if (!headers) return;
 	let lower = headerName.toLowerCase();
@@ -1384,5 +1433,166 @@ var noopLogger = {
 		}
 	});
 	return await Promise.all(workers), outputs;
+}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), compareIssuesStably = (left, right) => {
+	let leftMs = parseTimestampMs(left.closedAt), rightMs = parseTimestampMs(right.closedAt);
+	return leftMs !== void 0 == (rightMs !== void 0) ? leftMs !== void 0 && rightMs !== void 0 && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftMs === void 0 ? 1 : -1;
+}, createEmptyChangeSet = (options) => ({
+	commits: [],
+	pullRequests: [],
+	...options.includeIssues ? { issues: options.issues ?? [] } : {},
+	newContributorLogins: new Set(),
+	...options.includeEmptyNewCommitContributors ? { newCommitContributors: [] } : {}
+}), collectClosedIssuesInWindow = async (params) => {
+	let { since, until, baseRef, logger, loadIssues, getClosedAt, normalize } = params;
+	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${baseRef}.`), [];
+	let window = {
+		since,
+		until
+	};
+	if (isEmptyTimestampWindow(window)) return [];
+	let rawIssues = await loadIssues(window), issuesByNumber = new Map();
+	for (let rawIssue of rawIssues) {
+		if (!isTimestampInWindow(getClosedAt(rawIssue), window)) continue;
+		let issue = normalize(rawIssue);
+		issue && (issuesByNumber.has(issue.number) || issuesByNumber.set(issue.number, issue));
+	}
+	return [...issuesByNumber.values()].sort(compareIssuesStably);
+}, validatePullRequestMetadata = (params) => {
+	if (params.verifyNumber && params.returnedNumber !== params.number) throw Error(`${params.label} returned a different ${params.numberFieldLabel ?? "number"}`);
+	let title = params.title?.trim(), baseRefName = params.baseRefName?.trim();
+	if (!title) throw Error(`${params.label} returned a blank title`);
+	if (!baseRefName) throw Error(`${params.label} returned a blank ${params.baseFieldLabel}`);
+	return {
+		number: params.number,
+		title,
+		baseRefName,
+		labels: extractLabelNames(params.labels)
+	};
+}, DEFAULT_UPLOAD_CONCURRENCY = 5, DEFAULT_UPLOAD_RETRIES = 3, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
+	400,
+	401,
+	403,
+	404,
+	410,
+	422,
+	451
+]), isRetryableUploadStatus = (status, headers) => status === void 0 || status < 400 ? !1 : status === 403 ? parseRateLimitDelayMs(headers, status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status), waitForRetry = async (delayMs, signal) => {
+	try {
+		return await waitWithAbort(delayMs, signal), !signal.aborted;
+	} catch {
+		return !1;
+	}
+}, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo, operation, onRetry, transformFinalError } = params;
+	for (let attempt = 0;; attempt += 1) try {
+		await operation(attempt);
+		return;
+	} catch (error) {
+		let isTransport = !isAbortError(error) && error instanceof ForgeTransportError && error.retryable, retryInfo = isAbortError(error) || isTransport ? void 0 : getRetryInfo(error);
+		if (!(isTransport || retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		if (signal.aborted) return;
+		let rateLimitDelayMs = retryInfo ? parseRateLimitDelayMs(retryInfo.headers, retryInfo.status) : void 0;
+		if (rateLimitDelayMs !== void 0 && rateLimitDelayMs > maxRetryDelayMs) throw logger.warning(`${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`), transformFinalError ? transformFinalError(error) : error;
+		let delayMs = computeRetryDelayMs({
+			attempt,
+			retryAfterMs: rateLimitDelayMs,
+			baseDelayMs: retryBaseDelayMs,
+			maxDelayMs: maxRetryDelayMs
+		}), reason = isTransport ? "transport error" : `status ${retryInfo?.status}`;
+		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), signal.aborted)) return;
+	}
+}, runConcurrentAssetUploads = async (params) => {
+	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
+	if (items.length === 0) return;
+	if (signal?.aborted) throw createAbortError(signal);
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, failed = !1, retryController = new AbortController(), onExternalAbort = () => {
+		failed = !0, retryController.abort(signal?.reason);
+	};
+	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
+	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), runWorker = async () => {
+		for (; !failed && !retryController.signal.aborted;) {
+			let index = nextIndex;
+			if (index >= items.length) return;
+			nextIndex += 1;
+			try {
+				await worker(items[index], index, {
+					isFailed: () => failed || retryController.signal.aborted,
+					signal: retryController.signal
+				});
+			} catch (error) {
+				if (failed && retryController.signal.aborted && !signal?.aborted && (error === retryController.signal.reason || isAbortError(error))) return;
+				failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
+			}
+		}
+	};
+	try {
+		await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+	} finally {
+		signal?.removeEventListener("abort", onExternalAbort);
+	}
+	let firstErrorIndex = hasError.indexOf(!0);
+	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
+	if (signal?.aborted) throw createAbortError(signal);
+}, uploadSinglePhaseReleaseAssets = async (params) => {
+	let { assets, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
+	if (entries.length === 0) return;
+	if (signal?.aborted) throw createAbortError(signal);
+	assertUniqueUploadAssetNames(entries, sanitizeName);
+	let existingAssetIds = new Map();
+	if (!isNewRelease) {
+		let existingAssets = await listAssets({ signal });
+		for (let asset of existingAssets) {
+			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
+			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
+		}
+	}
+	let collectMatchingIds = (name) => {
+		let matched = new Set();
+		for (let key of getMatchingKeys(name)) for (let id of existingAssetIds.get(key) ?? []) matched.add(id);
+		return [...matched];
+	}, deleteAssetsByName = async (name, retrySignal) => {
+		let targetNames = getMatchingKeys(name), currentAssets = await listAssets({ signal: retrySignal });
+		for (let asset of currentAssets) {
+			if (retrySignal.aborted) return;
+			targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404(asset.id, retrySignal);
+		}
+	};
+	await runConcurrentAssetUploads({
+		items: entries,
+		concurrency,
+		signal,
+		worker: async ([name, file], _index, context) => {
+			let size = await getReadableFileSize(file);
+			if (context.isFailed()) return;
+			let matchingIds = collectMatchingIds(name);
+			if (matchingIds.length > 0) {
+				logger.info(`Replacing release asset ${name}...`);
+				for (let assetId of matchingIds) {
+					if (context.isFailed()) return;
+					await deleteAssetIgnoring404(assetId, context.signal);
+				}
+			}
+			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
+				description: `Uploading release asset ${name}`,
+				maxRetries,
+				retryBaseDelayMs,
+				signal: context.signal,
+				logger,
+				getRetryInfo,
+				operation: async () => {
+					let response = await uploadAsset({
+						name,
+						file,
+						size,
+						signal
+					});
+					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
+				},
+				onRetry: async () => {
+					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
+				}
+			}));
+		}
+	});
 };
-export { changeReference as $, intersectionovbqhc0t5nbksAllows as A, filterChangesByPreCategories as B, stripTagRefPrefix as C, intersectionjwoce80uu70f1Allows as D, domainahiy0c0rn7cmrAllows as E, create1vh395w0jelxgl as F, matchesCategoryCondition as G, getVersionResolverCategories as H, unionmzsp1a11bklzeAllows as I, createPathMatcher as J, needsPullRequestChangedFiles as K, hole1rmk9hu1qbyv9h as L, commonConfigDefinition as M, plainObject as N, intersectionjwoce80uu70f1Node as O, held as P, changeForCategory as Q, evaluateCategories as R, stripBranchRefPrefix as S, create1qlp00v14uo0jp as T, highestSemverIncrement as U, getChangelogCategories as V, isIncludedByPreCategories as W, formatErrorMessage as X, stringToRegex as Y, changeDate as Z, validateDrafterConfig as _, createAbortError as a, issueKey as at, mergeSingularAndPlural as b, normalizeRetries as c, splitCommitMessage as ct, waitWithAbort as d, isTimestampInWindow as dt, changeTitle as et, getHeaderValue as f, parseTimestampMs as ft, loadConfigChain as g, noopLogger as h, computeRetryDelayMs as i, comparePullRequestsByMergeOrder as it, intersection5et56k08qt8isAllows as j, create1u4lwxh08sz9pd as k, parseRateLimitDelayMs as l, compareOptionalTimestamps as lt, decodeBase64Content as m, ForgeHttpError as n, commitAuthorKey as nt, isAbortError as o, pullRequestKey as ot, getNextLinkUrl as p, semverIncrementPriority as q, ForgeTransportError as r, commitAuthors as rt, normalizeDelayMs as s, pullRequestsForChange as st, mapConcurrent as t, changeUrl as tt, parseRetryAfterMs as u, isEmptyTimestampWindow as ut, ConfigLoadError as v, trimTrailingSlashes as w, createNodeLocalConfigFileReader as x, mergeInputAndConfig as y, evaluateChanges as z };
+export { createPathMatcher as $, create1qlp00v14uo0jp as A, create1vh395w0jelxgl as B, ConfigLoadError as C, stripBranchRefPrefix as D, createNodeLocalConfigFileReader as E, intersectionovbqhc0t5nbksAllows as F, filterChangesByPreCategories as G, hole1rmk9hu1qbyv9h as H, intersection5et56k08qt8isAllows as I, highestSemverIncrement as J, getChangelogCategories as K, commonConfigDefinition as L, intersectionjwoce80uu70f1Allows as M, intersectionjwoce80uu70f1Node as N, stripTagRefPrefix as O, create1u4lwxh08sz9pd as P, semverIncrementPriority as Q, plainObject as R, validateDrafterConfig as S, mergeSingularAndPlural as T, evaluateCategories as U, unionmzsp1a11bklzeAllows as V, evaluateChanges as W, matchesCategoryCondition as X, isIncludedByPreCategories as Y, needsPullRequestChangedFiles as Z, decodeBase64Content as _, validatePullRequestMetadata as a, changeTitle as at, noopLogger as b, computeRetryDelayMs as c, commitAuthors as ct, normalizeRetries as d, pullRequestKey as dt, stringToRegex as et, parseRateLimitDelayMs as f, pullRequestsForChange as ft, getNextLinkUrl as g, getHeaderValue as h, parseTimestampMs as ht, extractLabelNames as i, changeReference as it, domainahiy0c0rn7cmrAllows as j, trimTrailingSlashes as k, isAbortError as l, comparePullRequestsByMergeOrder as lt, waitWithAbort as m, compareOptionalTimestamps as mt, collectClosedIssuesInWindow as n, changeDate as nt, mapConcurrent as o, changeUrl as ot, parseRetryAfterMs as p, splitCommitMessage as pt, getVersionResolverCategories as q, createEmptyChangeSet as r, changeForCategory as rt, ForgeHttpError as s, commitAuthorKey as st, uploadSinglePhaseReleaseAssets as t, formatErrorMessage as tt, normalizeDelayMs as u, issueKey as ut, registerUniqueAssetName as v, mergeInputAndConfig as w, loadConfigChain as x, sanitizeReleaseAssetName as y, held as z };

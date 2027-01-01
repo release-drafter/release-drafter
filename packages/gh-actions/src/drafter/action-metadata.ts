@@ -1,7 +1,4 @@
-import { defineActionInputNames } from '../common/action-contract.ts'
-import type { ActionInput } from './action-input.schema.ts'
-
-export const actionInputNames = defineActionInputNames<ActionInput>()([
+export const actionInputNames = [
   'config-name',
   'token',
   'name',
@@ -21,7 +18,7 @@ export const actionInputNames = defineActionInputNames<ActionInput>()([
   'filter-by-range',
   'files',
   'if-no-files-found',
-])
+] as const
 
 export const actionOutputNames = [
   'id',

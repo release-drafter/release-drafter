@@ -4,13 +4,12 @@ import type {
   GitHubAdapterOptions,
 } from '@release-drafter/github-adapter'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { getGitHubAdapter } from '../drafter/github-adapter.ts'
-import {
-  getGitHubAdapterOptions,
-  getGitHubGraphql,
-  getGitHubOctokit,
-} from './github.ts'
 import { resetEnvProxy } from './env-proxy.ts'
+import {
+  createActionGitHubAdapter,
+  createActionGitHubClient,
+  getGitHubAdapterOptions,
+} from './github.ts'
 
 describe('Action GitHub adapter composition', () => {
   beforeEach(() => {
@@ -40,7 +39,7 @@ describe('Action GitHub adapter composition', () => {
       (_options: GitHubAdapterOptions) => ({}) as GitHubAdapter,
     )
 
-    getGitHubAdapter('explicit-action-token', undefined, factory)
+    createActionGitHubAdapter('explicit-action-token', undefined, factory)
 
     expect(factory).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -52,25 +51,26 @@ describe('Action GitHub adapter composition', () => {
     )
   })
 
-  it('reuses cached Octokit/GraphQL clients for one token+endpoint and invalidates on endpoint change', () => {
-    const firstOctokit = getGitHubOctokit('shared-octokit-token')
-    const secondOctokit = getGitHubOctokit('shared-octokit-token')
-    const firstGraphql = getGitHubGraphql('shared-octokit-token')
-    const adapter = getGitHubAdapter('shared-octokit-token')
+  it('creates fresh stateless Octokit/GraphQL clients and adapters using the current environment', () => {
+    const defaultClient = createActionGitHubClient('action-token')
+    const defaultAdapter = createActionGitHubAdapter(
+      'action-token',
+      defaultClient.octokit,
+    )
 
-    expect(secondOctokit).toBe(firstOctokit)
-    expect(adapter.octokit).toBe(firstOctokit)
-    expect(getGitHubGraphql('shared-octokit-token')).toBe(firstGraphql)
+    expect(defaultAdapter.octokit).toBe(defaultClient.octokit)
+    expect(defaultAdapter.serverUrl).toBe('https://github.com')
 
     vi.stubEnv('GITHUB_SERVER_URL', 'https://github.example.test')
-    const ghesOctokit = getGitHubOctokit('shared-octokit-token')
-    const ghesGraphql = getGitHubGraphql('shared-octokit-token')
-    const ghesAdapter = getGitHubAdapter('shared-octokit-token')
+    const ghesClient = createActionGitHubClient('action-token')
+    const ghesAdapter = createActionGitHubAdapter(
+      'action-token',
+      ghesClient.octokit,
+    )
 
-    expect(ghesOctokit).not.toBe(firstOctokit)
-    expect(ghesGraphql).not.toBe(firstGraphql)
-    expect(ghesAdapter).not.toBe(adapter)
-    expect(ghesAdapter.octokit).toBe(ghesOctokit)
+    expect(ghesClient.octokit).not.toBe(defaultClient.octokit)
+    expect(ghesClient.graphql).not.toBe(defaultClient.graphql)
+    expect(ghesAdapter.octokit).toBe(ghesClient.octokit)
     expect(ghesAdapter.serverUrl).toBe('https://github.example.test')
   })
 })

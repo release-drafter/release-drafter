@@ -19,8 +19,10 @@ import {
 import { getVersionInfo } from './get-version-info.ts'
 import { lastReleaseNotFoundTemplate } from './last-release-not-found.ts'
 import { mergeManualContent } from './preserve-manual-content.ts'
-import { renderReleaseName } from './render-release-name.ts'
-import { renderTagName } from './render-tag-name.ts'
+import {
+  renderReleaseName,
+  renderTagName,
+} from './render-versioned-template.ts'
 import { renderTemplate } from './render-template/index.ts'
 import { resolveVersionKeyIncrement } from './resolve-version-increment.ts'
 import { selectChanges } from './select-changes.ts'
@@ -67,14 +69,6 @@ export const buildReleasePayloadWithMetadata = async (
     repository,
   } = params
   logger.info('Building release payload and body...')
-  const targetCommitishPromise =
-    params.targetCommitish !== undefined
-      ? Promise.resolve(params.targetCommitish)
-      : adapter.resolveCommitish({
-          repository,
-          commitish: config.commitish,
-        })
-  targetCommitishPromise.catch(() => {})
   const changes = sortChanges({
     changes: selectChanges({
       commits,
@@ -196,7 +190,12 @@ export const buildReleasePayloadWithMetadata = async (
     }),
     tag,
     body,
-    targetCommitish: await targetCommitishPromise,
+    targetCommitish:
+      params.targetCommitish ??
+      (await adapter.resolveCommitish({
+        repository,
+        commitish: config.commitish,
+      })),
     prerelease: config.prerelease,
     makeLatest: config.latest,
     draft,

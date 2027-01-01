@@ -1,7 +1,6 @@
 import type {
   ForgeAdapter,
   PullRequestReader,
-  Repository,
   RepositoryConfigReader,
 } from '@release-drafter/core'
 import {
@@ -46,22 +45,18 @@ export type CreateForgeAdapterParams =
   | {
       forge: 'github'
       options: GitHubAdapterOptions
-      repository?: Repository
     }
   | {
       forge: 'gitea'
       options: RestAdapterOptions
-      repository?: Repository
     }
   | {
       forge: 'forgejo'
       options: RestAdapterOptions
-      repository?: Repository
     }
   | {
       forge: 'gitlab'
       options: GitLabAdapterOptions
-      repository?: Repository
     }
 
 export const DEFAULT_SERVER_URLS: Record<ForgeName, string> = {

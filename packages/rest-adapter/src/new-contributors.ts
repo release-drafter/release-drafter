@@ -5,35 +5,27 @@ import {
   formatErrorMessage,
   type Repository,
 } from '@release-drafter/core'
-import { mapConcurrent, type RestClient } from './client.ts'
+import { mapConcurrent } from '@release-drafter/core/adapter'
+import { type RestClient, repoPath } from './client.ts'
 import { normalizeCommit, pullRequestKey } from './normalize.ts'
-import type {
-  PullRequestEntry,
-  RestCommit,
-  RestForgeProfile,
-  RestPullRequest,
-} from './types.ts'
+import type { PullRequestEntry, RestCommit, RestPullRequest } from './types.ts'
 
 const hasPriorMergedPullRequest = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: {
     repository: Repository
     login: string
-    budget: ReturnType<RestClient['newBudget']>
     isPriorMerged: (pullRequest: RestPullRequest | null) => boolean
   },
 ): Promise<boolean> => {
-  const list = profile.response.pullRequestList
   let foundPrior = false
   await client.paginate<RestPullRequest | null>({
     repository: params.repository,
-    path: profile.endpoints.pulls(params.repository),
-    budget: params.budget,
+    path: `${repoPath(params.repository)}/pulls`,
     query: {
-      [list.authorParameter]: params.login,
-      [list.stateParameter]: list.closedState,
-      [list.sortParameter]: list.oldestSort,
+      poster: params.login,
+      state: 'closed',
+      sort: 'oldest',
     },
     shouldStop: (pageItems) => {
       if (pageItems.some(params.isPriorMerged)) {
@@ -48,10 +40,8 @@ const hasPriorMergedPullRequest = async (
 
 export const findRestNewCommitContributors = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: FindChangesRequest,
   commits: Commit[],
-  budget: ReturnType<RestClient['newBudget']>,
 ) => {
   const candidates = new Map<
     string,
@@ -78,8 +68,7 @@ export const findRestNewCommitContributors = async (
     const remaining = new Set(candidates.keys())
     await client.paginate<RestCommit>({
       repository: params.repository,
-      path: profile.endpoints.commits(params.repository),
-      budget,
+      path: `${repoPath(params.repository)}/commits`,
       query: {
         sha: params.comparison.baseRef,
         stat: false,
@@ -106,10 +95,9 @@ export const findRestNewCommitContributors = async (
       async ([key, candidate]) => {
         const login = candidate.author.login
         if (!login) return key
-        const priorMerged = await hasPriorMergedPullRequest(client, profile, {
+        const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
-          budget,
           isPriorMerged: (pullRequest) =>
             Boolean(
               pullRequest?.merged_at &&
@@ -133,10 +121,8 @@ export const findRestNewCommitContributors = async (
 
 export const findRestNewContributors = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: FindChangesRequest,
   entries: PullRequestEntry[],
-  budget: ReturnType<RestClient['newBudget']>,
 ) => {
   const earliestByLogin = new Map<string, PullRequestEntry>()
   for (const entry of entries) {
@@ -156,10 +142,9 @@ export const findRestNewContributors = async (
     client.limits.concurrency,
     async ([login, earliest]) => {
       try {
-        const priorMerged = await hasPriorMergedPullRequest(client, profile, {
+        const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
-          budget,
           isPriorMerged: (pullRequest) => {
             if (!pullRequest?.merged_at || !pullRequest.number) return false
             return (

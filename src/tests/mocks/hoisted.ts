@@ -30,10 +30,14 @@ const mocks = vi.hoisted(() => {
       () => Awaited<ReturnType<typeof composeConfigGet>>['contexts']
     >(() => [
       {
-        filepath: 'oui',
+        path: 'oui',
         scheme: 'github',
         ref: 'main',
-        repo: { owner: 'cchanche', repo: 'proj' },
+        repository: {
+          owner: 'cchanche',
+          name: 'proj',
+          serverUrl: 'https://github.com',
+        },
       },
     ]),
     core: {

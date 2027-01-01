@@ -241,7 +241,6 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
   sanitizeName?: (name: string) => string
   getMatchingKeys?: (name: string) => ReadonlySet<string>
   listAssets: (options: {
-    allowTotalChange?: boolean
     signal?: AbortSignal
   }) => Promise<Array<SinglePhaseReleaseAsset<Id>>>
   deleteAssetIgnoring404: (assetId: Id, signal: AbortSignal) => Promise<void>
@@ -306,7 +305,6 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
   ): Promise<void> => {
     const targetNames = getMatchingKeys(name)
     const currentAssets = await listAssets({
-      allowTotalChange: true,
       signal: retrySignal,
     })
     for (const asset of currentAssets) {

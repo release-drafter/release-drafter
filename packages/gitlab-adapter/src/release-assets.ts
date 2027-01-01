@@ -19,7 +19,6 @@ import {
   toGitLabDirectAssetPath,
 } from './package-naming.ts'
 import {
-  type GitLabRequestBudget,
   getGitLabRetryInfo,
   listExistingPackageFilesByName,
   type PackageFileRef,
@@ -76,10 +75,10 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
   packageUrls: ReadonlySet<string>
   directAssetPath?: string
   existingLinks: readonly GitLabReleaseAssetLink[]
-  budget: GitLabRequestBudget
   maxRetries: number
   retryBaseDelayMs: number
   maxRetryDelayMs: number
+  serverUrl?: string
   externalSignal?: AbortSignal
   retrySignal: AbortSignal
   isFailed: () => boolean
@@ -103,8 +102,8 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
         params.project,
         params.tagName,
         linkId,
-        params.budget,
         params.retrySignal,
+        params.serverUrl,
       )
     }
   }
@@ -130,8 +129,8 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
             ? {}
             : { direct_asset_path: params.directAssetPath }),
         },
-        params.budget,
         params.externalSignal,
+        params.serverUrl,
       )
       if (response.status !== 201) {
         throw new Error(
@@ -143,9 +142,8 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
       const currentLinks = await params.client.releaseAssetLinks(
         params.project,
         params.tagName,
-        params.budget,
         params.retrySignal,
-        true,
+        params.serverUrl,
       )
       for (const linkId of findMatchingLinkIds(currentLinks, linkTarget)) {
         if (params.retrySignal.aborted) return
@@ -153,8 +151,8 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
           params.project,
           params.tagName,
           linkId,
-          params.budget,
           params.retrySignal,
+          params.serverUrl,
         )
       }
     },
@@ -168,12 +166,14 @@ export const uploadGitLabReleaseAssets = async (
   const { assets, release, repository, isNewRelease = false, signal } = params
   const entries = [...assets]
   if (entries.length === 0) return
+  if (signal?.aborted) throw createAbortError(signal)
   assertUniqueUploadAssetNames(entries, sanitizeGitLabPackageFileName)
+  // Validate all local files and abort status before any network call.
+  await Promise.all(entries.map(([, file]) => getReadableFileSize(file)))
+  if (signal?.aborted) throw createAbortError(signal)
 
   const project = client.project(repository)
-  const budget = client.budget(
-    client.limits.maxRequestsPerOperation + (entries.length - 1) * 10,
-  )
+  const serverUrl = repository.serverUrl
   const packageName = GITLAB_RELEASE_ASSETS_PACKAGE_NAME
   const packageVersion = sanitizeGitLabPackageVersion(release.tagName)
   const concurrency = params.concurrency ?? client.limits.concurrency
@@ -183,11 +183,6 @@ export const uploadGitLabReleaseAssets = async (
     client.limits.retryBaseDelayMs,
   )
   const maxRetryDelayMs = client.limits.maxRetryDelayMs
-
-  // Validate all local files and abort status before any network call.
-  if (signal?.aborted) throw createAbortError(signal)
-  await Promise.all(entries.map(([, file]) => getReadableFileSize(file)))
-  if (signal?.aborted) throw createAbortError(signal)
 
   // GitLab Workhorse only intercepts Generic Package PUT uploads reliably
   // when the route uses the numeric project ID (URL-encoded slashes in
@@ -205,7 +200,7 @@ export const uploadGitLabReleaseAssets = async (
     ;[[packageProject, existingPackageFiles], existingLinks] =
       await Promise.all([
         client
-          .projectDetails(project, budget, startupSignal)
+          .projectDetails(project, startupSignal, serverUrl)
           .then(async (response) => {
             const projectId = response.data.id
             if (!Number.isSafeInteger(projectId) || (projectId ?? 0) <= 0) {
@@ -219,7 +214,7 @@ export const uploadGitLabReleaseAssets = async (
               project: numericProject,
               packageName,
               packageVersion,
-              budget,
+              serverUrl,
               signal: startupSignal,
             })
             return [numericProject, files] as const
@@ -229,8 +224,8 @@ export const uploadGitLabReleaseAssets = async (
           : client.releaseAssetLinks(
               project,
               release.tagName,
-              budget,
               startupSignal,
+              serverUrl,
             ),
       ])
   } catch (error) {
@@ -244,13 +239,13 @@ export const uploadGitLabReleaseAssets = async (
     signal,
     worker: async ([name, file], _index, context) => {
       if (context.isFailed()) return
-
       const fileName = sanitizeGitLabPackageFileName(name)
       const packageUrl = client.genericPackageUrl(
         packageProject,
         packageName,
         packageVersion,
         fileName,
+        serverUrl,
       )
       const packageUrls = new Set([
         packageUrl,
@@ -259,6 +254,7 @@ export const uploadGitLabReleaseAssets = async (
           packageName,
           packageVersion,
           fileName,
+          serverUrl,
         ),
       ])
       const directAssetPath = toGitLabDirectAssetPath(fileName)
@@ -273,10 +269,10 @@ export const uploadGitLabReleaseAssets = async (
         file,
         initialPackageFiles:
           existingPackageFiles.get(fileName.toLowerCase()) ?? [],
-        budget,
         maxRetries,
         retryBaseDelayMs,
         maxRetryDelayMs,
+        serverUrl,
         externalSignal: signal,
         retrySignal: context.signal,
         isFailed: context.isFailed,
@@ -293,10 +289,10 @@ export const uploadGitLabReleaseAssets = async (
         packageUrls,
         directAssetPath,
         existingLinks,
-        budget,
         maxRetries,
         retryBaseDelayMs,
         maxRetryDelayMs,
+        serverUrl,
         externalSignal: signal,
         retrySignal: context.signal,
         isFailed: context.isFailed,

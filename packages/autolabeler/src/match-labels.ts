@@ -13,25 +13,6 @@ export type AutolabelMatch = {
   matcher: 'files' | 'branch' | 'title' | 'body' | 'fallback'
 }
 
-const pathMatcherCache = new WeakMap<
-  readonly string[],
-  { snapshot: readonly string[]; matcher: (path: string) => boolean }
->()
-
-const getPathMatcher = (patterns: readonly string[]) => {
-  const cached = pathMatcherCache.get(patterns)
-  if (
-    cached &&
-    cached.snapshot.length === patterns.length &&
-    cached.snapshot.every((pattern, index) => pattern === patterns[index])
-  ) {
-    return cached.matcher
-  }
-  const matcher = createPathMatcher(patterns)
-  pathMatcherCache.set(patterns, { snapshot: [...patterns], matcher })
-  return matcher
-}
-
 const test = (matcher: RegExp, value: string) => {
   if (matcher.global || matcher.sticky) matcher.lastIndex = 0
   return matcher.test(value)
@@ -42,7 +23,7 @@ const matchesFiles = (
   files: readonly string[],
 ) => {
   if (patterns.length === 0 || files.length === 0) return false
-  return files.some(getPathMatcher(patterns))
+  return files.some(createPathMatcher(patterns))
 }
 
 /** Evaluates rules in configuration order, stopping on request or adding a fallback. */

@@ -7,7 +7,6 @@ import { applyAutolabelerDefaults, type RawConfig } from './config.schema.ts'
 import { validateConfig } from './validate-config.ts'
 
 type AutolabelerLogger = Pick<CoreLogger, 'warning'>
-
 /** Normalizes defaults, label shorthand, and compiles configured regex matchers. */
 export const parseConfig = (params: {
   config: RawConfig

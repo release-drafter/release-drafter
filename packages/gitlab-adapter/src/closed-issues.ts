@@ -16,13 +16,13 @@ const resolveGitLabBaseTimestamp = async (
   client: GitLabClient,
   project: string,
   baseRef: string,
-  budget: ReturnType<GitLabClient['budget']>,
+  serverUrl?: string,
   signal?: AbortSignal,
 ): Promise<string | undefined> => {
   try {
     if (baseRef.startsWith('refs/tags/')) {
       const tag = (
-        await client.tag(project, stripTagRefPrefix(baseRef), budget, signal)
+        await client.tag(project, stripTagRefPrefix(baseRef), serverUrl, signal)
       ).data
       return commitTimestamp(tag.commit)
     }
@@ -30,7 +30,7 @@ const resolveGitLabBaseTimestamp = async (
       await client.commit(
         project,
         stripBranchRefPrefix(baseRef),
-        budget,
+        serverUrl,
         signal,
       )
     ).data
@@ -50,16 +50,16 @@ export const findGitLabClosedIssues = async (
   client: GitLabClient,
   project: string,
   request: FindChangesRequest,
-  budget: ReturnType<GitLabClient['budget']>,
   signal?: AbortSignal,
 ): Promise<Issue[]> => {
+  const serverUrl = request.repository.serverUrl
   const since =
     request.since ??
     (await resolveGitLabBaseTimestamp(
       client,
       project,
       request.comparison.baseRef,
-      budget,
+      serverUrl,
       signal,
     ))
   return collectClosedIssuesInWindow({
@@ -68,8 +68,9 @@ export const findGitLabClosedIssues = async (
     baseRef: request.comparison.baseRef,
     logger: client.logger,
     loadIssues: async (window) => {
-      const rawIssues = await client.issues(project, budget, {
+      const rawIssues = await client.issues(project, {
         updatedAfter: window.since,
+        serverUrl,
         signal,
       })
       return rawIssues.filter(

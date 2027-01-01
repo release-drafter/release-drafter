@@ -8,12 +8,15 @@ import {
   resolveReleaseAssets,
 } from '@release-drafter/core'
 import { parseActionInputs } from '../common/action-contract.ts'
+import { getReleaseDrafterConfig } from '../common/config/get-release-drafter-config.ts'
 import { context } from '../common/context.ts'
-import { actionLogger, getRepository } from '../common/github.ts'
+import {
+  actionLogger,
+  createActionGitHubAdapter,
+  getRepository,
+} from '../common/github.ts'
 import { type ActionInput, actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames } from './action-metadata.ts'
-import { getConfig } from './get-config.ts'
-import { getGitHubAdapter } from './github-adapter.ts'
 import { setActionOutput } from './set-action-output.ts'
 
 export const toReleaseInput = (input: ActionInput): ReleaseInput => ({
@@ -30,13 +33,18 @@ export async function run(): Promise<void> {
   try {
     core.info('Parsing inputs and configuration...')
     const input = parseActionInputs(actionInputNames, actionInputSchema)
+    const adapter = createActionGitHubAdapter(input.token)
     const config = mergeInputAndConfig({
-      config: await getConfig(input['config-name'], input.token),
+      config: await getReleaseDrafterConfig(
+        input['config-name'],
+        context,
+        input.token,
+        adapter.octokit,
+      ),
       input,
       defaultCommitish: context.ref || (context.payload.ref as string),
       logger: actionLogger,
     })
-    const adapter = getGitHubAdapter(input.token)
     const repository = getRepository()
     const releaseInput = toReleaseInput(input)
     const assets = await resolveReleaseAssets(

@@ -1,6 +1,5 @@
 import { formatErrorMessage } from '../errors.ts'
 import { redactToken } from './encoding.ts'
-import { readBoundedBody } from './http.ts'
 import { createAbortError } from './retry.ts'
 
 export class ForgeHttpError extends Error {
@@ -32,36 +31,23 @@ export class ForgeTransportError extends Error {
   }
 }
 
-export class RequestBudget {
-  private used = 0
-
-  constructor(
-    private readonly maximum: number,
-    private readonly label = 'REST',
-    private readonly formatExceeded?: (
-      maximum: number,
-      requests: number,
-    ) => string,
-  ) {}
-
-  take() {
-    this.ensureAvailable(1)
-    this.used += 1
-  }
-
-  ensureAvailable(requests: number) {
-    if (!Number.isSafeInteger(requests) || requests < 0) {
+export const resolveAdapterLimits = <T extends Record<string, number>>(
+  defaults: T,
+  overrides?: Partial<Record<string, number>>,
+  nonNegativeKeys?: ReadonlySet<string>,
+): T => {
+  const resolved = { ...defaults }
+  for (const key of Object.keys(defaults) as Array<keyof T & string>) {
+    const value = overrides?.[key] ?? defaults[key]
+    const minimum = nonNegativeKeys?.has(key) ? 0 : 1
+    if (!Number.isSafeInteger(value) || value < minimum) {
       throw new Error(
-        `${this.label} request reservation must be a non-negative integer`,
+        `${key} must be ${minimum === 0 ? 'a non-negative' : 'a positive'} safe integer`,
       )
     }
-    if (this.used + requests > this.maximum) {
-      throw new Error(
-        this.formatExceeded?.(this.maximum, requests) ??
-          `${this.label} request limit of ${this.maximum} cannot satisfy ${requests} more requests for one operation`,
-      )
-    }
+    resolved[key] = value as T[typeof key]
   }
+  return resolved
 }
 
 export type BoundedHttpResult = {
@@ -81,9 +67,7 @@ export const executeBoundedHttpRequest = async (params: {
   body?: NonNullable<Parameters<typeof globalThis.fetch>[1]>['body']
   redirect?: NonNullable<Parameters<typeof globalThis.fetch>[1]>['redirect']
   token: string
-  budget: RequestBudget
   timeoutMs: number
-  maxBytes: number
   notFound?: 'return-undefined' | 'throw'
   signal?: AbortSignal
   formatErrorMetadata?: (headers: Record<string, string>) => string
@@ -97,9 +81,7 @@ export const executeBoundedHttpRequest = async (params: {
     body,
     redirect,
     token,
-    budget,
     timeoutMs,
-    maxBytes,
     notFound,
     signal,
     formatErrorMetadata,
@@ -108,7 +90,6 @@ export const executeBoundedHttpRequest = async (params: {
   if (signal?.aborted) {
     throw createAbortError(signal)
   }
-  budget.take()
 
   const timeoutController = new AbortController()
   const timeout = setTimeout(() => timeoutController.abort(), timeoutMs)
@@ -124,8 +105,7 @@ export const executeBoundedHttpRequest = async (params: {
       headers,
       ...(body === undefined ? {} : { body }),
     })
-    const bytes = await readBoundedBody(response, maxBytes, label)
-    const text = new TextDecoder().decode(bytes)
+    const text = await response.text()
     const headersRecord = Object.fromEntries(response.headers.entries())
     if (response.status === 404 && notFound === 'return-undefined') {
       return {

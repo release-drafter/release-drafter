@@ -23,16 +23,24 @@ describe('drafter e2e', () => {
     mocks.config.mockReturnValue('config')
     mocks.getContextsConfigWasFetchedFrom.mockReturnValue([
       {
-        filepath: '.github/release-drafter.yml',
+        path: '.github/release-drafter.yml',
         scheme: 'github',
         ref: 'master',
-        repo: { owner: 'toolmantim', repo: 'release-drafter' },
+        repository: {
+          owner: 'toolmantim',
+          name: 'release-drafter',
+          serverUrl: 'https://github.com',
+        },
       },
       {
-        filepath: '.github/release-drafter-base.yml',
+        path: '.github/release-drafter-base.yml',
         scheme: 'github',
         ref: undefined,
-        repo: { owner: 'toolmantim', repo: '.github' },
+        repository: {
+          owner: 'toolmantim',
+          name: '.github',
+          serverUrl: 'https://github.com',
+        },
       },
     ])
 

@@ -7,26 +7,21 @@ import {
   ForgeHttpError,
   uploadSinglePhaseReleaseAssets,
 } from '@release-drafter/core/adapter'
-import type { RestClient } from './client.ts'
-import type { RestForgeProfile, RestReleaseAsset } from './types.ts'
+import { encoded, type RestClient, repoPath } from './client.ts'
+import type { RestReleaseAsset } from './types.ts'
 
 const listReleaseAssets = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: {
     repository: Repository
     releaseId: string | number
-    budget: ReturnType<RestClient['newBudget']>
-    allowTotalChange?: boolean
     signal?: AbortSignal
   },
 ): Promise<Array<{ id: string | number; name: string }>> => {
   const seenIds = new Set<string>()
   const rawAssets = await client.paginate<RestReleaseAsset>({
     repository: params.repository,
-    path: profile.endpoints.releaseAssets(params.repository, params.releaseId),
-    budget: params.budget,
-    allowTotalChange: params.allowTotalChange,
+    path: `${repoPath(params.repository)}/releases/${encoded(params.releaseId)}/assets`,
     signal: params.signal,
     shouldStop: (pageItems, _allItems, pageInfo) => {
       if (pageInfo.totalHeader?.trim()) return false
@@ -59,14 +54,11 @@ const listReleaseAssets = async (
 
 export const uploadRestReleaseAssets = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: UploadReleaseAssetsRequest,
 ): Promise<void> => {
   const { assets, release, repository } = params
   if (assets.size === 0) return
-  const budget = client.newBudget(
-    client.limits.maxRequestsPerOperation + (assets.size - 1) * 10,
-  )
+  const releaseAssetsPath = `${repoPath(repository)}/releases/${encoded(release.id)}/assets`
 
   await uploadSinglePhaseReleaseAssets<string | number>({
     assets,
@@ -76,19 +68,16 @@ export const uploadRestReleaseAssets = async (
     retryBaseDelayMs: params.retryBaseDelayMs,
     signal: params.signal,
     logger: client.logger,
-    listAssets: ({ allowTotalChange, signal }) =>
-      listReleaseAssets(client, profile, {
+    listAssets: ({ signal }) =>
+      listReleaseAssets(client, {
         repository,
         releaseId: release.id,
-        budget,
-        allowTotalChange,
         signal,
       }),
     deleteAssetIgnoring404: async (assetId, signal) => {
       await client.requestJson({
         repository,
-        path: profile.endpoints.releaseAsset(repository, release.id, assetId),
-        budget,
+        path: `${releaseAssetsPath}/${encoded(assetId)}`,
         method: 'DELETE',
         notFound: 'return-undefined',
         signal,
@@ -102,8 +91,7 @@ export const uploadRestReleaseAssets = async (
       formData.append('attachment', blob, name)
       return client.uploadFormData<RestReleaseAsset>({
         repository,
-        path: profile.endpoints.releaseAssets(repository, release.id),
-        budget,
+        path: releaseAssetsPath,
         query: { name },
         formData,
         signal,

@@ -6,8 +6,7 @@ import {
 } from '../common/action-contract.ts'
 import {
   actionLogger,
-  getGitHubGraphql,
-  getGitHubOctokit,
+  createActionGitHubClient,
   getRepository,
 } from '../common/github.ts'
 import { actionInputSchema } from './action-input.schema.ts'
@@ -27,10 +26,7 @@ export async function run(): Promise<void> {
       input.issues === undefined ? undefined : parseIssueNumbers(input.issues)
     const repository = getRepository()
     const result = await commentOnResolvedIssues(
-      {
-        octokit: getGitHubOctokit(input.token),
-        graphql: getGitHubGraphql(input.token),
-      },
+      createActionGitHubClient(input.token),
       {
         owner: repository.owner,
         repo: repository.name,

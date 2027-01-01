@@ -2,22 +2,28 @@ import type { Logger } from '@release-drafter/core'
 
 export type GitLabFetch = typeof globalThis.fetch
 
-export type GitLabAdapterLimits = {
+export type ActiveGitLabAdapterLimits = {
   timeoutMs: number
   uploadTimeoutMs: number
-  maxResponseBytes: number
-  maxComparisonBytes: number
   maxComparisonCommits: number
   maxPages: number
   pageSize: number
   maxItemsPerList: number
   maxChangedFiles: number
-  maxRequestsPerOperation: number
   maxAssociatedMergeRequests: number
   concurrency: number
   retries: number
   retryBaseDelayMs: number
   maxRetryDelayMs: number
+}
+
+export interface GitLabAdapterLimits extends ActiveGitLabAdapterLimits {
+  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
+  maxResponseBytes?: number
+  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
+  maxComparisonBytes?: number
+  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
+  maxRequestsPerOperation?: number
 }
 
 export type GitLabAdapterOptions = {
@@ -29,17 +35,14 @@ export type GitLabAdapterOptions = {
   limits?: Partial<GitLabAdapterLimits>
 }
 
-export const defaultGitLabAdapterLimits: GitLabAdapterLimits = {
+export const defaultGitLabAdapterLimits: ActiveGitLabAdapterLimits = {
   timeoutMs: 10_000,
   uploadTimeoutMs: 300_000,
-  maxResponseBytes: 2 * 1024 * 1024,
-  maxComparisonBytes: 10 * 1024 * 1024,
   maxComparisonCommits: 499,
   maxPages: 20,
   pageSize: 100,
   maxItemsPerList: 1_000,
   maxChangedFiles: 1_000,
-  maxRequestsPerOperation: 500,
   maxAssociatedMergeRequests: 100,
   concurrency: 4,
   retries: 2,

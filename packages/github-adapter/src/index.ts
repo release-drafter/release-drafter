@@ -11,6 +11,7 @@ export type {
   GitHubFetch,
   RepositoryConfigRequest,
 } from './types/github.ts'
+export { recoverPartialGraphqlData } from './utils/graphql.ts'
 export {
   createGitHubGraphql,
   createGitHubOctokit,

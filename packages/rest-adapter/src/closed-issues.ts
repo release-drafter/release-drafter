@@ -7,23 +7,20 @@ import {
   stripTagRefPrefix,
 } from '@release-drafter/core'
 import { collectClosedIssuesInWindow } from '@release-drafter/core/adapter'
-import type { RestClient } from './client.ts'
+import { encoded, type RestClient, repoPath } from './client.ts'
 import { commitTimestamp, normalizeIssue } from './normalize.ts'
-import type { RestCommit, RestForgeProfile, RestIssue } from './types.ts'
+import type { RestCommit, RestIssue } from './types.ts'
 
 const resolveRestBaseTimestamp = async (
   client: RestClient,
-  profile: RestForgeProfile,
   repository: Repository,
   baseRef: string,
-  budget: ReturnType<RestClient['newBudget']>,
 ): Promise<string | undefined> => {
   try {
     const normalizedRef = stripBranchRefPrefix(stripTagRefPrefix(baseRef))
     const response = await client.requestJson<RestCommit>({
       repository,
-      path: profile.endpoints.gitCommit(repository, normalizedRef),
-      budget,
+      path: `${repoPath(repository)}/git/commits/${encoded(normalizedRef)}`,
     })
     return commitTimestamp(response?.data)
   } catch (error) {
@@ -36,9 +33,7 @@ const resolveRestBaseTimestamp = async (
 
 export const findRestClosedIssues = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: FindChangesRequest,
-  budget: ReturnType<RestClient['newBudget']>,
   baseCommitDate: string | undefined,
 ): Promise<Issue[]> => {
   const since =
@@ -46,10 +41,8 @@ export const findRestClosedIssues = async (
     baseCommitDate ??
     (await resolveRestBaseTimestamp(
       client,
-      profile,
       params.repository,
       params.comparison.baseRef,
-      budget,
     ))
   return collectClosedIssuesInWindow({
     since,
@@ -59,8 +52,7 @@ export const findRestClosedIssues = async (
     loadIssues: async (window) => {
       const rawIssues = await client.paginate<RestIssue>({
         repository: params.repository,
-        path: profile.endpoints.issues(params.repository),
-        budget,
+        path: `${repoPath(params.repository)}/issues`,
         query: {
           state: 'closed',
           type: 'issues',

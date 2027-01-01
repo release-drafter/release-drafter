@@ -309,6 +309,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       const commitsWithEmptyAssociations = orderedGraphCommits.filter(
         (commit) => !hasPullRequestAssociation(commit),
       )
+      let refreshedAssociations = false
       if (contradictoryAssociations.length === 0) {
         if (
           params.includeCommits &&
@@ -320,6 +321,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
               commit.id ? ([[commit.id, commit]] as const) : [],
             ),
           )
+          refreshedAssociations = true
           emptyAssociationsCanBeClassifiedAsUnassociated =
             await performFinalAssociationRefresh({
               graphql: this.graphql,
@@ -341,6 +343,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           'Skipping commit association polling because individual commits are disabled.',
         )
       } else {
+        refreshedAssociations = true
         emptyAssociationsCanBeClassifiedAsUnassociated =
           await waitForCommitAssociations({
             graphql: this.graphql,
@@ -351,17 +354,19 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           })
       }
 
-      const postRefreshStackDiscovery = await this.discoverStackPullRequests({
-        params,
-        repositoryName,
-        comparisonOidSet,
-        pullRequests: this.collectRepositoryMergedPullRequests(
-          orderedGraphCommits,
+      if (refreshedAssociations) {
+        const postRefreshStackDiscovery = await this.discoverStackPullRequests({
+          params,
           repositoryName,
-        ),
-        checkedNumbers: checkedStackPullRequestNumbers,
-      })
-      stackPullRequests.push(...postRefreshStackDiscovery.pullRequests)
+          comparisonOidSet,
+          pullRequests: this.collectRepositoryMergedPullRequests(
+            orderedGraphCommits,
+            repositoryName,
+          ),
+          checkedNumbers: checkedStackPullRequestNumbers,
+        })
+        stackPullRequests.push(...postRefreshStackDiscovery.pullRequests)
+      }
     }
 
     const initiallyEmptyCommitOids = new Set(

@@ -24,7 +24,6 @@ describe('GitLab query parameter serialization', () => {
       'owner/repo',
       '.github/release.yml',
       'stable',
-      client.budget(),
     )
     expect(result.data).toEqual(file)
     expect(result.status).toBe(200)
@@ -43,12 +42,9 @@ describe('GitLab query parameter serialization', () => {
     )
 
     await expect(
-      client.repositoryFile(
-        'owner/repo',
-        '.github/release.yml',
-        { nested: 'stable' } as unknown as string,
-        client.budget(),
-      ),
+      client.repositoryFile('owner/repo', '.github/release.yml', {
+        nested: 'stable',
+      } as unknown as string),
     ).rejects.toThrow(
       'GitLab query parameter "ref" must be a primitive value or array',
     )
@@ -72,7 +68,7 @@ describe('GitLabClient response handling and retries', () => {
       repository,
     )
     const htmlError = await htmlClient
-      .projectDetails('owner/repo', htmlClient.budget())
+      .projectDetails('owner/repo')
       .catch((error: unknown) => error)
     expect(htmlError).toBeInstanceOf(Error)
     expect((htmlError as Error).message).toBe(
@@ -108,10 +104,7 @@ describe('GitLabClient response handling and retries', () => {
         },
         repository,
       )
-      const promise = ordinaryClient.projectDetails(
-        'owner/repo',
-        ordinaryClient.budget(),
-      )
+      const promise = ordinaryClient.projectDetails('owner/repo')
       await vi.advanceTimersByTimeAsync(5_999)
       expect(ordinaryFetch).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(1)
@@ -137,7 +130,7 @@ describe('GitLabClient response handling and retries', () => {
         repository,
       )
       await expect(
-        excessiveClient.projectDetails('owner/repo', excessiveClient.budget()),
+        excessiveClient.projectDetails('owner/repo'),
       ).rejects.toThrow('429')
       expect(excessiveFetch).toHaveBeenCalledTimes(1)
     } finally {

@@ -17,16 +17,13 @@ type DeprecatedCategoryConfig = Pick<
   | 'version-resolver'
 >
 type MutableConfig = Omit<Config, keyof DeprecatedCategoryConfig>
-type SharedConfigKey = keyof CommonConfig & keyof MutableConfig
-type SharedKeysByValue<Value> = {
-  [Key in SharedConfigKey]: Exclude<CommonConfig[Key], undefined> extends Value
-    ? Exclude<MutableConfig[Key], undefined> extends Value
-      ? Key
-      : never
-    : never
-}[SharedConfigKey]
-type SharedStringKey = SharedKeysByValue<string>
-type SharedBooleanKey = SharedKeysByValue<boolean>
+type SharedStringKey =
+  | 'commitish'
+  | 'header'
+  | 'footer'
+  | 'prerelease-identifier'
+  | 'filter-by-range'
+type SharedBooleanKey = 'prerelease' | 'include-pre-releases'
 
 export const mergeInputAndConfig = (params: {
   config: RawConfig

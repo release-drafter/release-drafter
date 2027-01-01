@@ -7,63 +7,68 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { GitHubOctokit } from '@release-drafter/github-adapter'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from './config-error.ts'
-import { getConfigFileFromRepo } from './get-config-file-from-repo.ts'
 import { composeConfigGet } from './index.ts'
 
 vi.unmock(import('./index.ts'))
-vi.mock(import('./get-config-file-from-repo.ts'), () => ({
-  getConfigFileFromRepo: vi.fn<typeof getConfigFileFromRepo>(),
-}))
 
 const context = {
   repo: { owner: 'acme', repo: 'widgets' },
   ref: 'refs/pull/42/head',
 }
 
+const mockOctokit = (content: string) =>
+  ({
+    request: vi.fn<() => Promise<{ data: string }>>(async () => ({
+      data: content,
+    })),
+  }) as unknown as GitHubOctokit
+
 describe('config parsing diagnostics', () => {
   it('retains YAML syntax positions and the resolved source ref', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue('categories: [\n')
-    const error = await composeConfigGet('release-drafter.yml', context).catch(
-      (error: unknown) => error,
-    )
+    const error = await composeConfigGet(
+      'release-drafter.yml',
+      context,
+      'token',
+      mockOctokit('categories: [\n'),
+    ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     const diagnostic = error as ConfigError
     expect(diagnostic.message).toContain('acme/widgets@refs/pull/42/head')
-    expect(diagnostic.targets[0].filepath).toBe('.github/release-drafter.yml')
+    expect(diagnostic.targets[0].path).toBe('.github/release-drafter.yml')
     expect(diagnostic.position).toEqual({ line: 2, col: 1 })
   })
 
   it('maps 0-based YAML error line and column marks to 1-based annotation positions', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue(
-      "change-template: - #$NUMBER '$TITLE' @$AUTHOR\n",
-    )
-    const error = await composeConfigGet('release-drafter.yml', context).catch(
-      (error: unknown) => error,
-    )
+    const error = await composeConfigGet(
+      'release-drafter.yml',
+      context,
+      'token',
+      mockOctokit("change-template: - #$NUMBER '$TITLE' @$AUTHOR\n"),
+    ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     expect((error as ConfigError).position).toEqual({ line: 1, col: 18 })
   })
 
   it('leaves position undefined for YAML errors without a source mark', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue(
-      'template: a\n---\ntemplate: b\n',
-    )
-    const error = await composeConfigGet('release-drafter.yml', context).catch(
-      (error: unknown) => error,
-    )
+    const error = await composeConfigGet(
+      'release-drafter.yml',
+      context,
+      'token',
+      mockOctokit('template: a\n---\ntemplate: b\n'),
+    ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     expect((error as ConfigError).position).toBeUndefined()
   })
 
   it('rejects unsafe YAML tags and excessive alias counts with positions', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue(
-      'template: !!js/function "function() { return 1 }"\n',
-    )
     const tagError = await composeConfigGet(
       'release-drafter.yml',
       context,
+      'token',
+      mockOctokit('template: !!js/function "function() { return 1 }"\n'),
     ).catch((error: unknown) => error)
     expect(tagError).toBeInstanceOf(ConfigError)
     expect((tagError as ConfigError).position?.line).toBe(1)
@@ -72,10 +77,11 @@ describe('config parsing diagnostics', () => {
       { length: 26 },
       () => '  - *a',
     ).join('\n')}\n`
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue(excessiveAliases)
     const aliasError = await composeConfigGet(
       'release-drafter.yml',
       context,
+      'token',
+      mockOctokit(excessiveAliases),
     ).catch((error: unknown) => error)
     expect(aliasError).toBeInstanceOf(ConfigError)
     expect((aliasError as ConfigError).message).toContain('maxAliases')
@@ -83,36 +89,40 @@ describe('config parsing diagnostics', () => {
   })
 
   it('names the source of invalid JSON without inventing a line number', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue('{')
-    const error = await composeConfigGet('config.json', context).catch(
-      (error: unknown) => error,
-    )
+    const error = await composeConfigGet(
+      'config.json',
+      context,
+      'token',
+      mockOctokit('{'),
+    ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     expect((error as ConfigError).message).toContain('.github/config.json')
     expect((error as ConfigError).position).toBeUndefined()
   })
 
   it('reports invalid inheritance with the source and schema issue', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue(
-      '_extends:\n  from: ""\n',
-    )
     await expect(
-      composeConfigGet('release-drafter.yml', context),
+      composeConfigGet(
+        'release-drafter.yml',
+        context,
+        'token',
+        mockOctokit('_extends:\n  from: ""\n'),
+      ),
     ).rejects.toThrow("'from' must not be blank")
   })
 
   it('rejects unsafe prototype-polluting keys as a ConfigError', async () => {
-    vi.mocked(getConfigFileFromRepo).mockResolvedValue(
-      'template: safe\n__proto__:\n  polluted: true\n',
-    )
-    const error = await composeConfigGet('release-drafter.yml', context).catch(
-      (error: unknown) => error,
-    )
+    const error = await composeConfigGet(
+      'release-drafter.yml',
+      context,
+      'token',
+      mockOctokit('template: safe\n__proto__:\n  polluted: true\n'),
+    ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
     expect((error as ConfigError).message).toContain(
       "Unsafe config key '__proto__'",
     )
-    expect((error as ConfigError).targets[0].filepath).toBe(
+    expect((error as ConfigError).targets[0].path).toBe(
       '.github/release-drafter.yml',
     )
   })
@@ -131,7 +141,7 @@ describe('config parsing diagnostics', () => {
       )
       expect(loaded.contexts[0]).toMatchObject({
         scheme: 'file',
-        filepath: 'configs/release-drafter.yml',
+        path: 'configs/release-drafter.yml',
       })
       expect(loaded.config).toEqual({ template: 'local-template' })
 
@@ -165,13 +175,22 @@ describe('config parsing diagnostics', () => {
         'Local load failed. env GITHUB_WORKSPACE is not set. Cannot resolve local repo path.',
       )
 
-      vi.mocked(getConfigFileFromRepo).mockRejectedValueOnce(
-        new Error('Config file not found with error 404.'),
-      )
+      const failingOctokit = {
+        request: vi
+          .fn<() => Promise<never>>()
+          .mockRejectedValueOnce(
+            Object.assign(new Error('Not Found'), { status: 404 }),
+          ),
+      } as unknown as GitHubOctokit
       await expect(
-        composeConfigGet('hello-world:release-drafter.yml', {
-          repo: { owner: 'octocat', repo: 'hello-world' },
-        }),
+        composeConfigGet(
+          'hello-world:release-drafter.yml',
+          {
+            repo: { owner: 'octocat', repo: 'hello-world' },
+          },
+          'token',
+          failingOctokit,
+        ),
       ).rejects.toThrow(
         'Repo load failed. Config file not found with error 404.',
       )

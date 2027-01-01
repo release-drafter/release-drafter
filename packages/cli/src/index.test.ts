@@ -203,7 +203,8 @@ describe('usage and informational commands', () => {
       const stdout = capture()
       const stderr = capture()
 
-      const code = await runCli(argv, 'test-version', {
+      const code = await runCli(argv, {
+        version: 'test-version',
         stdout: stdout.stream,
         stderr: stderr.stream,
         env: {},

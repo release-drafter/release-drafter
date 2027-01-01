@@ -18,48 +18,26 @@ export type * from './types.ts'
 export const createForgeAdapter = (
   options: CreateForgeAdapterOptions,
 ): BundledForgeAdapter => {
-  switch (options.forge) {
-    case 'github': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'github',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.github,
-        },
-      })
-    }
-    case 'gitea': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'gitea',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.gitea,
-        },
-      })
-    }
-    case 'forgejo': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'forgejo',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.forgejo,
-        },
-      })
-    }
-    case 'gitlab': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'gitlab',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.gitlab,
-        },
-      })
-    }
+  const serverUrl = options.serverUrl ?? DEFAULT_SERVER_URLS[options.forge]
+  if (options.forge === 'github') {
+    const { forge: _forge, ...adapterOptions } = options
+    return createCliForgeAdapter({
+      forge: 'github',
+      options: { ...adapterOptions, serverUrl },
+    })
   }
+  if (options.forge === 'gitlab') {
+    const { forge: _forge, ...adapterOptions } = options
+    return createCliForgeAdapter({
+      forge: 'gitlab',
+      options: { ...adapterOptions, serverUrl },
+    })
+  }
+  const { forge, ...adapterOptions } = options
+  return createCliForgeAdapter({
+    forge,
+    options: { ...adapterOptions, serverUrl },
+  })
 }
 
 /** Loads, validates, and normalizes standard configuration using the selected forge. */

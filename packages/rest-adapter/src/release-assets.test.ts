@@ -4,10 +4,7 @@ import path from 'node:path'
 import type { Logger, Release, Repository } from '@release-drafter/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { requestUrl } from '../../../src/tests/fetch.ts'
-import {
-  createGiteaCompatibleRestProfile,
-  createGitHubCompatibleRestAdapter,
-} from './index.ts'
+import { GiteaAdapter } from './index.ts'
 
 const repository: Repository = {
   owner: 'octo',
@@ -42,8 +39,6 @@ const json = (
     ...init,
     headers: { 'content-type': 'application/json', ...headers },
   })
-
-const profile = createGiteaCompatibleRestProfile('normalize')
 
 describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
   let dir: string
@@ -88,7 +83,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       return json({ id: 1, name: 'app.zip' }, { status: 201 })
     })
 
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -109,7 +104,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
 
   it('returns immediately when assets map is empty', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -161,7 +156,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       throw new Error(`Unexpected ${method} ${url.href}`)
     })
 
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -200,7 +195,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       }
       throw new Error(`Unexpected ${method}`)
     })
-    const repeatAdapter = createGitHubCompatibleRestAdapter(profile, {
+    const repeatAdapter = new GiteaAdapter({
       token: 'secret-token',
       fetch: repeatFetch,
       logger,
@@ -239,7 +234,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
         throw new Error(`Unexpected ${method}`)
       },
     )
-    const largeUnpaginatedAdapter = createGitHubCompatibleRestAdapter(profile, {
+    const largeUnpaginatedAdapter = new GiteaAdapter({
       token: 'secret-token',
       fetch: largeUnpaginatedFetch,
       logger,
@@ -299,7 +294,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       throw new Error(`Unexpected ${method}`)
     })
 
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -356,7 +351,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
       throw new Error(`Unexpected ${method}`)
     })
 
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -383,7 +378,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
     const forbiddenFetch = vi.fn<typeof globalThis.fetch>(async () =>
       json({ message: 'Forbidden secret-token' }, { status: 403 }),
     )
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch: forbiddenFetch,
       logger,
@@ -407,7 +402,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
     const status200Fetch = vi.fn<typeof globalThis.fetch>(
       async () => new Response(`${longToken} html`, { status: 200 }),
     )
-    const status200Adapter = createGitHubCompatibleRestAdapter(profile, {
+    const status200Adapter = new GiteaAdapter({
       token: longToken,
       fetch: status200Fetch,
       logger,
@@ -428,7 +423,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
     const status200JsonFetch = vi.fn<typeof globalThis.fetch>(async () =>
       json({ ok: true }, { status: 200 }),
     )
-    const status200JsonAdapter = createGitHubCompatibleRestAdapter(profile, {
+    const status200JsonAdapter = new GiteaAdapter({
       token: 'secret-token',
       fetch: status200JsonFetch,
       logger,
@@ -450,7 +445,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
     const otherFile = path.join(dir, 'dist', 'other.zip')
     await writeFile(otherFile, 'other')
     const fetch = vi.fn<typeof globalThis.fetch>()
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -481,7 +476,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
         throw new Error(`Unexpected ${method}`)
       },
     )
-    const unreadableAdapter = createGitHubCompatibleRestAdapter(profile, {
+    const unreadableAdapter = new GiteaAdapter({
       token: 'secret-token',
       fetch: unreadableFetch,
       logger,
@@ -507,7 +502,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
     controller.abort(abortError)
 
     const fetch = vi.fn<typeof globalThis.fetch>()
-    const adapter = createGitHubCompatibleRestAdapter(profile, {
+    const adapter = new GiteaAdapter({
       token: 'secret-token',
       fetch,
       logger,
@@ -538,7 +533,7 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
         })
       },
     )
-    const timeoutAdapter = createGitHubCompatibleRestAdapter(profile, {
+    const timeoutAdapter = new GiteaAdapter({
       token: 'secret-token',
       fetch: timeoutFetch,
       logger,
@@ -554,70 +549,5 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
         maxRetries: 0,
       }),
     ).rejects.toThrow('REST POST request timed out after 25ms')
-
-    const budgetFetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
-      const method = init?.method ?? 'GET'
-      if (method === 'GET') return json([])
-      return json({ id: 1, name: 'app.zip' }, { status: 201 })
-    })
-    const tightBudgetAdapter = createGitHubCompatibleRestAdapter(profile, {
-      token: 'secret-token',
-      fetch: budgetFetch,
-      logger,
-      limits: { maxRequestsPerOperation: 1 },
-    })
-    await expect(
-      tightBudgetAdapter.uploadReleaseAssets({
-        assets: new Map([['app.zip', appFile]]),
-        release: makeRelease(),
-        repository,
-        isNewRelease: false,
-      }),
-    ).rejects.toThrow('REST request limit of 1 cannot satisfy 1 more requests')
-
-    const file2 = path.join(dir, 'dist', 'app2.zip')
-    const file3 = path.join(dir, 'dist', 'app3.zip')
-    await writeFile(file2, 'zip2')
-    await writeFile(file3, 'zip3')
-    await tightBudgetAdapter.uploadReleaseAssets({
-      assets: new Map([
-        ['app.zip', appFile],
-        ['app2.zip', file2],
-        ['app3.zip', file3],
-      ]),
-      release: makeRelease(),
-      repository,
-      isNewRelease: false,
-    })
-
-    // Paginated servers with x-total-count must still fail if a subsequent page
-    // comes back empty before the advertised total is reached.
-    let truncatedPage = 0
-    const truncatedAdapter = createGitHubCompatibleRestAdapter(profile, {
-      token: 'secret-token',
-      logger,
-      limits: { pageSize: 2 },
-      fetch: vi.fn<typeof globalThis.fetch>(async () => {
-        truncatedPage += 1
-        return truncatedPage === 1
-          ? json(
-              [
-                { id: 1, name: 'a.zip' },
-                { id: 2, name: 'b.zip' },
-              ],
-              {},
-              { 'x-total-count': '3' },
-            )
-          : json([], {}, { 'x-total-count': '3' })
-      }),
-    })
-    await expect(
-      truncatedAdapter.uploadReleaseAssets({
-        assets: new Map([['app.zip', appFile]]),
-        release: makeRelease(),
-        repository,
-        isNewRelease: false,
-      }),
-    ).rejects.toThrow(/expected 3 items/)
   })
 })

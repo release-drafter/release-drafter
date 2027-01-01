@@ -1,17 +1,16 @@
 import * as core from '@actions/core'
 import { matchLabels } from '@release-drafter/autolabeler'
 import { formatErrorMessage } from '@release-drafter/core'
-import { findGitHubPullRequestChangedFiles } from '@release-drafter/github-adapter'
+import {
+  findGitHubPullRequestChangedFiles,
+  type GitHubOctokit,
+} from '@release-drafter/github-adapter'
 import {
   parseActionInputs,
   writeActionOutputs,
 } from '../common/action-contract.ts'
 import { context } from '../common/context.ts'
-import {
-  getGitHubGraphql,
-  getGitHubOctokit,
-  getRepository,
-} from '../common/github.ts'
+import { createActionGitHubClient, getRepository } from '../common/github.ts'
 import { actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import {
@@ -21,7 +20,7 @@ import {
 import { getConfig } from './get-config.ts'
 
 const fetchPullRequestByNumber = async (
-  octokit: ReturnType<typeof getGitHubOctokit>,
+  octokit: GitHubOctokit,
   prNumber: number,
 ): Promise<AutolabelerPullRequest> => {
   const { data: pullRequest } = await octokit.request(
@@ -52,23 +51,23 @@ export async function run(): Promise<void> {
         ? parseAutolabelerPullRequestEvent(context.eventName, context.payload)
         : undefined
 
+    const { octokit, graphql } = createActionGitHubClient(input.token)
     const configOptions =
       explicitPrNumber !== undefined && context.ref?.startsWith('refs/pull/')
-        ? { ref: undefined }
-        : undefined
+        ? { ref: undefined, octokit }
+        : { octokit }
     const config = await getConfig(
       input['config-name'],
       input.token,
       configOptions,
     )
-    const octokit = getGitHubOctokit(input.token)
     const pullRequest =
       eventPullRequest ??
       (await fetchPullRequestByNumber(octokit, explicitPrNumber!))
     const needsFiles = config.autolabeler.some((rule) => rule.files.length > 0)
     const [filesResult, currentLabelsResult] = await Promise.allSettled([
       needsFiles
-        ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+        ? findGitHubPullRequestChangedFiles(graphql, {
             repository: getRepository(),
             number: pullRequest.number,
           })

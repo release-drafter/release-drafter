@@ -146,28 +146,11 @@ const pullRequestResultDocument = (
  * consulted after this function is called, and every external boundary can be
  * injected for deterministic tests.
  */
-export function runCli(
-  argv: readonly string[],
-  injected?: CliDependencies,
-): Promise<number>
-export function runCli(
-  argv: readonly string[],
-  version?: string,
-  injected?: CliDependencies,
-): Promise<number>
 export async function runCli(
   argv: readonly string[],
-  versionOrDependencies: string | CliDependencies = CLI_VERSION,
-  dependencies: CliDependencies = {},
+  injected: CliDependencies = {},
 ): Promise<number> {
-  const version =
-    typeof versionOrDependencies === 'string'
-      ? versionOrDependencies
-      : (versionOrDependencies.version ?? CLI_VERSION)
-  const injected =
-    typeof versionOrDependencies === 'string'
-      ? dependencies
-      : versionOrDependencies
+  const version = injected.version ?? CLI_VERSION
   const stdout = injected.stdout ?? process.stdout
   const stderr = injected.stderr ?? process.stderr
   const cliArgv = /(?:^|[/\\])node(?:\.exe)?$/iu.test(argv[0] ?? '')

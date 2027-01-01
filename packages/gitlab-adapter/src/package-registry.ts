@@ -6,7 +6,6 @@ import {
 import type { GitLabClient } from './gitlab-client.ts'
 import type { GitLabPackage, GitLabPackageFile } from './types.ts'
 
-export type GitLabRequestBudget = ReturnType<GitLabClient['budget']>
 export type PackageFileRef = { packageId: number; fileId: number }
 
 export const getGitLabRetryInfo = (error: unknown) =>
@@ -19,9 +18,8 @@ export const listExistingPackageFilesByName = async (params: {
   project: string
   packageName: string
   packageVersion: string
-  budget: GitLabRequestBudget
+  serverUrl?: string
   signal?: AbortSignal
-  allowTotalChange?: boolean
 }): Promise<Map<string, PackageFileRef[]>> => {
   const byName = new Map<string, PackageFileRef[]>()
   let packages: GitLabPackage[]
@@ -30,9 +28,8 @@ export const listExistingPackageFilesByName = async (params: {
       params.project,
       params.packageName,
       params.packageVersion,
-      params.budget,
       params.signal,
-      params.allowTotalChange,
+      params.serverUrl,
     )
   } catch (error) {
     if (error instanceof ForgeHttpError && error.status === 404) {
@@ -54,9 +51,8 @@ export const listExistingPackageFilesByName = async (params: {
       files = await params.client.packageFiles(
         params.project,
         pkg.id,
-        params.budget,
         params.signal,
-        params.allowTotalChange,
+        params.serverUrl,
       )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 404) {
@@ -90,7 +86,7 @@ const deletePackageFilesIgnoring403And404 = async (params: {
   project: string
   name: string
   entries: readonly PackageFileRef[]
-  budget: GitLabRequestBudget
+  serverUrl?: string
   signal?: AbortSignal
 }): Promise<void> => {
   for (const entry of params.entries) {
@@ -100,8 +96,8 @@ const deletePackageFilesIgnoring403And404 = async (params: {
         params.project,
         entry.packageId,
         entry.fileId,
-        params.budget,
         params.signal,
+        params.serverUrl,
       )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 403) {
@@ -143,10 +139,10 @@ export const uploadPackageFileWithCleanup = async (params: {
   fileName: string
   file: string
   initialPackageFiles: readonly PackageFileRef[]
-  budget: GitLabRequestBudget
   maxRetries: number
   retryBaseDelayMs: number
   maxRetryDelayMs: number
+  serverUrl?: string
   externalSignal?: AbortSignal
   retrySignal: AbortSignal
   isFailed: () => boolean
@@ -157,7 +153,7 @@ export const uploadPackageFileWithCleanup = async (params: {
       project: params.packageProject,
       name: params.name,
       entries: params.initialPackageFiles,
-      budget: params.budget,
+      serverUrl: params.serverUrl,
       signal: params.retrySignal,
     })
   }
@@ -185,7 +181,7 @@ export const uploadPackageFileWithCleanup = async (params: {
         packageVersion: params.packageVersion,
         fileName: params.fileName,
         file: params.file,
-        budget: params.budget,
+        serverUrl: params.serverUrl,
         signal: params.externalSignal,
       })
       if (response.status !== 201) {
@@ -202,9 +198,8 @@ export const uploadPackageFileWithCleanup = async (params: {
         project: params.packageProject,
         packageName: params.packageName,
         packageVersion: params.packageVersion,
-        budget: params.budget,
+        serverUrl: params.serverUrl,
         signal: params.retrySignal,
-        allowTotalChange: true,
       })
       if (params.retrySignal.aborted) return
       await deletePackageFilesIgnoring403And404({
@@ -212,7 +207,7 @@ export const uploadPackageFileWithCleanup = async (params: {
         project: params.packageProject,
         name: params.name,
         entries: currentPackageFiles.get(params.fileName.toLowerCase()) ?? [],
-        budget: params.budget,
+        serverUrl: params.serverUrl,
         signal: params.retrySignal,
       })
     },
