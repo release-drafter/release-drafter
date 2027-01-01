@@ -17,53 +17,14 @@ export type * from './types.ts'
 /** Constructs a bundled forge adapter from a stable structural option shape. */
 export const createForgeAdapter = (
   options: CreateForgeAdapterOptions,
-): BundledForgeAdapter => {
-  switch (options.forge) {
-    case 'github': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'github',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.github,
-        },
-      })
-    }
-    case 'gitea': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'gitea',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.gitea,
-        },
-      })
-    }
-    case 'forgejo': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'forgejo',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.forgejo,
-        },
-      })
-    }
-    case 'gitlab': {
-      const { forge: _forge, ...adapterOptions } = options
-      return createCliForgeAdapter({
-        forge: 'gitlab',
-        options: {
-          ...adapterOptions,
-          serverUrl: adapterOptions.serverUrl ?? DEFAULT_SERVER_URLS.gitlab,
-        },
-      })
-    }
-  }
-}
+): BundledForgeAdapter =>
+  createCliForgeAdapter({
+    ...options,
+    serverUrl: options.serverUrl ?? DEFAULT_SERVER_URLS[options.forge],
+  })
 
 /** Loads, validates, and normalizes standard configuration using the selected forge. */
-export const loadConfig = async (
+export const loadConfig = (
   options: LoadConfigOptions,
 ): Promise<DraftReleaseConfig> =>
   releaseDrafterCore.loadAndMergeConfig({
@@ -81,10 +42,10 @@ export const loadConfig = async (
  * Calculates and optionally creates or updates a release through an injected
  * forge adapter.
  */
-export const draftRelease = async (
+export const draftRelease = (
   options: DraftReleaseOptions,
-): Promise<DraftReleaseResult> => {
-  const result = await releaseDrafterCore.draftRelease({
+): Promise<DraftReleaseResult> =>
+  releaseDrafterCore.draftRelease({
     adapter: options.adapter,
     config: options.config,
     input: options.input,
@@ -92,16 +53,6 @@ export const draftRelease = async (
     repository: options.repository,
     ...(options.assets ? { assets: options.assets } : {}),
   })
-
-  return {
-    plan: result.plan,
-    release: result.release,
-    releasePayload: result.releasePayload,
-    labels: result.labels,
-    pullRequests: result.pullRequests,
-    issues: result.issues,
-  }
-}
 
 /** Package identity for the public Release Drafter facade. */
 export const RELEASE_DRAFTER_PACKAGE_NAME = 'release-drafter' as const

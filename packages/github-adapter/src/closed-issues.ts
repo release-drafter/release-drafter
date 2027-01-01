@@ -12,7 +12,7 @@ const CLOSED_ISSUES_PAGE_SIZE = Math.min(
 )
 const CLOSED_ISSUES_MAX_PAGES = 20
 
-export const findGitHubClosedIssues = async (params: {
+export const findGitHubClosedIssues = (params: {
   graphql: GitHubOctokit['graphql']
   logger: Logger
   request: FindChangesRequest

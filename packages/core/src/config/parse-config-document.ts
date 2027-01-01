@@ -18,18 +18,26 @@ type ConfigLoadErrorKind =
   | 'schema'
 
 export class ConfigLoadError extends Error {
+  readonly kind: ConfigLoadErrorKind
+  readonly targets: ConfigTarget[]
+  readonly position?: ConfigSourcePosition
+  readonly detail?: string
   readonly configNotFound?: boolean
 
   constructor(
     message: string,
-    readonly kind: ConfigLoadErrorKind,
-    readonly targets: ConfigTarget[],
-    readonly position?: ConfigSourcePosition,
-    readonly detail?: string,
+    kind: ConfigLoadErrorKind,
+    targets: ConfigTarget[],
+    position?: ConfigSourcePosition,
+    detail?: string,
     options?: ErrorOptions & { configNotFound?: boolean },
   ) {
     super(message, options)
     this.name = 'ConfigLoadError'
+    this.kind = kind
+    this.targets = targets
+    this.position = position
+    this.detail = detail
     this.configNotFound = options?.configNotFound
   }
 }

@@ -1,7 +1,8 @@
 import { F as freeze, K as addMorphErrs, L as siteOf, P as failsWith, Q as copyOf, W as Traversal, Z as computeDefaultValueMorph, bt as info, et as failsVal, j as failsIn, lt as setOwnValue, mt as transformsValid, pt as transformedInApply, rt as missingTextOf, st as runtimeConfig, tt as keepOwn, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { T as create1qlp00v14uo0jp, X as formatErrorMessage } from "../../chunks/core.js";
-import { D as union70lvwf156dqqyApply, E as union70lvwf156dqqyAllows, O as union70lvwf156dqqyNode, a as actionLogger, c as getGitHubGraphql, f as defineActionInputNames, k as union70lvwf156dqqyTransform, l as getGitHubOctokit, m as writeActionOutputs, p as parseActionInputs, u as getRepository, y as intersectionva77sf1b4nkweAllows } from "../../chunks/gh-actions.js";
+import { Q as formatErrorMessage, k as create1qlp00v14uo0jp } from "../../chunks/core.js";
+import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, T as union70lvwf156dqqyNode, c as context, d as writeActionOutputs, g as intersectionva77sf1b4nkweAllows, i as actionLogger, o as createActionGitHubClient, u as parseActionInputs, w as union70lvwf156dqqyApply } from "../../chunks/gh-actions.js";
 import { n as create1qjpmal167q2ol, r as apply1h50d5w1il1ihl } from "../../chunks/shared.js";
+import { s as recoverPartialGraphqlData } from "../../chunks/github-adapter.js";
 // \0~arktype/defaultyrn90004f0c3o
 var defaultyrn90004f0c3o = computeDefaultValueMorph("dry-run", create1qjpmal167q2ol(apply1h50d5w1il1ihl, union70lvwf156dqqyNode), !1, {
 	alters: !0,
@@ -36,7 +37,7 @@ var defaultyrn90004f0c3o = computeDefaultValueMorph("dry-run", create1qjpmal167q
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersectionils3g60n32bdeNode), actionInputNames = defineActionInputNames()([
+}, intersectionils3g60n32bdeNode), actionInputNames = [
 	"token",
 	"pull-requests",
 	"issues",
@@ -44,7 +45,7 @@ var defaultyrn90004f0c3o = computeDefaultValueMorph("dry-run", create1qjpmal167q
 	"release-url",
 	"comment-template",
 	"dry-run"
-]), actionOutputNames = [
+], actionOutputNames = [
 	"resolved_issues",
 	"commented_issues",
 	"skipped_issues"
@@ -103,17 +104,9 @@ ${rendered}`;
 	if (type !== "FORBIDDEN" && type !== "NOT_FOUND" || path.length < 5 || path[0] !== "repository" || path[1] !== "pullRequest" || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
 	let nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes;
 	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
-}, recoverPartialClosingIssuesData = (error) => {
-	if (typeof error != "object" || !error || !("errors" in error)) return;
-	let { errors, data } = error;
-	if (Array.isArray(errors) && errors.length !== 0 && data) return errors.every((entry) => {
-		if (typeof entry != "object" || !entry) return !1;
-		let { type, path } = entry;
-		return Array.isArray(path) && (isMissingPullRequestError(data, type, path) || isSkippedClosingIssueError(data, type, path));
-	}) ? data : void 0;
-}, isCompletedCloseReason = (reason) => reason == null || typeof reason == "string" && reason.toUpperCase() === "COMPLETED", findSameRepoClosedIssuesForPullRequest = async (graphql, options) => {
-	let { owner, repo, pullRequestNumber, logger } = options, expectedRepo = `${owner}/${repo}`.toLowerCase(), issues = new Set(), cursor = null, skippedInaccessible = 0;
-	for (;;) {
+}, recoverPartialClosingIssuesData = (error) => recoverPartialGraphqlData(error, ({ type, path }, data) => data != null && Array.isArray(path) && (isMissingPullRequestError(data, type, path) || isSkippedClosingIssueError(data, type, path)))?.data ?? void 0, isCompletedCloseReason = (reason) => reason == null || typeof reason == "string" && reason.toUpperCase() === "COMPLETED", findSameRepoClosedIssuesForPullRequest = async (graphql, options) => {
+	let { owner, repo, pullRequestNumber, logger } = options, expectedRepo = `${owner}/${repo}`.toLowerCase(), issues = new Set(), cursor = null, hasNextPage = !0, skippedInaccessible = 0;
+	for (; hasNextPage;) {
 		let data;
 		try {
 			data = await graphql(FIND_PULL_REQUEST_CLOSING_ISSUES_QUERY, {
@@ -141,10 +134,11 @@ ${rendered}`;
 			let nameWithOwner = node.repository?.nameWithOwner;
 			typeof nameWithOwner == "string" && nameWithOwner.toLowerCase() === expectedRepo && node.state === "CLOSED" && isCompletedCloseReason(node.stateReason) && issues.add(node.number);
 		}
-		if (!connection.pageInfo.hasNextPage) break;
-		let nextCursor = connection.pageInfo.endCursor ?? null;
-		if (!nextCursor || nextCursor === cursor) throw Error(`Query returned no advancing end cursor for pull request #${pullRequestNumber}`);
-		cursor = nextCursor;
+		if (hasNextPage = connection.pageInfo.hasNextPage) {
+			let nextCursor = connection.pageInfo.endCursor ?? null;
+			if (!nextCursor || nextCursor === cursor) throw Error(`Query returned no advancing end cursor for pull request #${pullRequestNumber}`);
+			cursor = nextCursor;
+		}
 	}
 	return skippedInaccessible > 0 && logger?.warning?.(`Skipped ${skippedInaccessible} inaccessible linked issue${skippedInaccessible === 1 ? "" : "s"} for pull request #${pullRequestNumber}.`), [...issues];
 }, isNotFoundOrGone = (error) => {
@@ -286,12 +280,8 @@ ${rendered}`;
 // packages/gh-actions/src/comment/run.ts
 await async function() {
 	try {
-		let input = parseActionInputs(actionInputNames, actionInputSchema), pullRequests = parsePullRequestNumbers(input["pull-requests"]), issues = input.issues === void 0 ? void 0 : parseIssueNumbers(input.issues), repository = getRepository(), result = await commentOnResolvedIssues({
-			octokit: getGitHubOctokit(input.token),
-			graphql: getGitHubGraphql(input.token)
-		}, {
-			owner: repository.owner,
-			repo: repository.name,
+		let input = parseActionInputs(actionInputNames, actionInputSchema), pullRequests = parsePullRequestNumbers(input["pull-requests"]), issues = input.issues === void 0 ? void 0 : parseIssueNumbers(input.issues), result = await commentOnResolvedIssues(createActionGitHubClient(input.token), {
+			...context.repo,
 			tagName: input["tag-name"],
 			releaseUrl: input["release-url"],
 			pullRequests,

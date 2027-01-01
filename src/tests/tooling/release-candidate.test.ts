@@ -74,7 +74,9 @@ const fixture = (pages = [[pull()]]) => {
     request: vi.fn<
       (route: keyof typeof routes, params: Record<string, unknown>) => unknown
     >((route, params) => {
-      const handler = routes[route]
+      const handler = routes[route] as
+        | ((params: Record<string, unknown>) => unknown)
+        | undefined
       if (!handler) throw new Error(`Unexpected route: ${route}`)
       return handler(params)
     }),
@@ -289,7 +291,7 @@ describe('release candidate discovery', () => {
       const { github, find } = fixture()
       github.routes[
         'GET /repos/{owner}/{repo}/contents/{path}'
-      ].mockResolvedValue({ data } as ReturnType<typeof content>)
+      ].mockResolvedValue({ data })
       await expect(find()).rejects.toThrow('no readable package.json')
     }
 

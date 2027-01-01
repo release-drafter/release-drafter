@@ -1,72 +1,15 @@
-import type {
-  ForgeCapabilities,
-  Logger,
-  PullRequest,
-  Repository,
-} from '@release-drafter/core'
+import type { Logger } from '@release-drafter/core'
 
 export type Fetch = typeof globalThis.fetch
 
-type RestEndpointProfile = {
-  repository(repository: Repository): string
-  contents(repository: Repository, path: string): string
-  compare(repository: Repository, baseHead: string): string
-  commits(repository: Repository): string
-  commitPull(repository: Repository, sha: string): string
-  pullFiles(repository: Repository, number: number): string
-  pulls(repository: Repository): string
-  issues(repository: Repository): string
-  gitCommit(repository: Repository, ref: string): string
-  pull(repository: Repository, number: number): string
-  releases(repository: Repository): string
-  release(repository: Repository, id: string | number): string
-  releaseAssets(repository: Repository, releaseId: string | number): string
-  releaseAsset(
-    repository: Repository,
-    releaseId: string | number,
-    assetId: string | number,
-  ): string
-}
-
-type RestResponseProfile = {
-  comparison: {
-    commits: string
-    totalCommits: string
-  }
-  pagination: {
-    pageParameter: string
-    limitParameter: string
-    totalCountHeader: string
-  }
-  pullRequestList: {
-    authorParameter: string
-    stateParameter: string
-    closedState: string
-    sortParameter: string
-    oldestSort: string
-  }
-}
-
-export type RestForgeProfile = {
-  readonly capabilities: ForgeCapabilities
-  readonly qualifiedRefMode: 'normalize' | 'preserve'
-  readonly apiPath: string
-  readonly authHeader: (token: string) => string
-  readonly endpoints: RestEndpointProfile
-  readonly response: RestResponseProfile
-}
-
-export type RestAdapterLimits = {
+export interface RestAdapterLimits {
   timeoutMs: number
   uploadTimeoutMs: number
-  maxResponseBytes: number
-  maxComparisonBytes: number
   maxComparisonCommits: number
   maxPages: number
   pageSize: number
   maxItemsPerList: number
   maxChangedFiles: number
-  maxRequestsPerOperation: number
   concurrency: number
 }
 
@@ -77,6 +20,12 @@ export type RestAdapterOptions = {
   serverUrl?: string
   apiUrl?: string
   limits?: Partial<RestAdapterLimits>
+}
+
+export type RestComparison = {
+  commits?: RestCommit[]
+  total_commits?: number
+  base_commit?: RestCommit
 }
 
 export type RestUser = {
@@ -169,10 +118,4 @@ export type RestRepository = {
 export type RestRepositoryContents = {
   content?: string | null
   encoding?: string | null
-}
-
-export type PullRequestEntry = {
-  raw: RestPullRequest
-  normalized: PullRequest
-  key: string
 }

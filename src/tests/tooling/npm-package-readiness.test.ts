@@ -131,12 +131,12 @@ describe('npm package readiness', () => {
       contents: 'read',
       'id-token': 'write',
     })
-    expect(workflow.jobs.publish?.environment).toBe('npm')
-    const publishSteps = workflow.jobs.publish?.steps.filter(({ run }) =>
+    expect(workflow.jobs.publish.environment).toBe('npm')
+    const publishSteps = workflow.jobs.publish.steps.filter(({ run }) =>
       /\bnpm (?:stage )?publish\b/u.test(run ?? ''),
     )
     expect(publishSteps).toHaveLength(1)
-    expect(publishSteps?.[0]?.['working-directory']).toBe(
+    expect(publishSteps[0]['working-directory']).toBe(
       'packages/release-drafter',
     )
     expect(contents).not.toMatch(/NODE_AUTH_TOKEN|NPM_TOKEN|secrets\./u)

@@ -31,13 +31,8 @@ import {
 } from './parse-config-target.ts'
 import { validateDrafterConfig } from './validate-config.ts'
 
-export { mergeConfigChain } from './merge-config-chain.ts'
 export { ConfigLoadError } from './parse-config-document.ts'
-export {
-  type ConfigTarget,
-  normalizeRepositoryPath,
-  parseConfigTarget,
-} from './parse-config-target.ts'
+export type { ConfigTarget } from './parse-config-target.ts'
 
 const SUPPORTED_EXTENSIONS = ['json', 'yml', 'yaml'] as const
 const MAX_EXTENDS_DEPTH = 33
@@ -203,6 +198,7 @@ const loadSingleConfigFile = async (
       if (error instanceof LocalConfigFileBoundaryError) {
         throw new Error(
           `Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`,
+          { cause: error },
         )
       }
       const detail = formatErrorMessage(error)

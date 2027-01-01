@@ -1,25 +1,24 @@
 import type { AnnotationProperties } from '@actions/core'
-
-export type ConfigTarget = {
-  scheme: 'file' | 'github'
-  repo: { owner: string; repo: string }
-  ref?: string
-  filepath: string
-}
+import type { ConfigTarget } from '@release-drafter/core'
 
 export const describeConfigTarget = (target: ConfigTarget) =>
-  `${target.scheme}:${target.filepath}${target.repo ? ` (${target.repo.owner}/${target.repo.repo}${target.ref ? `@${target.ref}` : ''})` : ''}`
+  `${target.scheme}:${target.path} (${target.repository.owner}/${target.repository.name}${target.ref ? `@${target.ref}` : ''})`
 
 /** Carries source locations without attaching external config to local files. */
 export class ConfigError extends Error {
+  readonly targets: ConfigTarget[]
+  readonly position?: { line: number; col: number }
+
   constructor(
     message: string,
-    readonly targets: ConfigTarget[],
-    readonly position?: { line: number; col: number },
+    targets: ConfigTarget[],
+    position?: { line: number; col: number },
     options?: ErrorOptions,
   ) {
     super(message, options)
     this.name = 'ConfigError'
+    this.targets = targets
+    this.position = position
   }
 
   /** Only annotate a single local source or one at the PR head being checked. */
@@ -31,12 +30,12 @@ export class ConfigError extends Error {
     const isLocal =
       target &&
       (target.scheme === 'file' ||
-        (target.repo.owner === repo.owner &&
-          target.repo.repo === repo.repo &&
+        (target.repository.owner === repo.owner &&
+          target.repository.name === repo.repo &&
           target.ref === headRef))
     return {
       title: 'Invalid Release Drafter configuration',
-      ...(isLocal ? { file: target.filepath } : {}),
+      ...(isLocal ? { file: target.path } : {}),
       ...(isLocal && this.position
         ? { startLine: this.position.line, startColumn: this.position.col }
         : {}),

@@ -1,11 +1,9 @@
 import { CommitParser } from 'conventional-commits-parser'
-import type { IncrementType } from 'verkit'
 import { changeForCategory } from './change.ts'
 import { createLabelMatcher, type LabelMatcher } from './label-matcher.ts'
 import { createPathMatcher } from './path-matcher.ts'
 import type { Change, ParsedConfig, PullRequest } from './types.ts'
 
-type ReleaseType = Exclude<IncrementType, 'release'>
 type ParsedCategory = ParsedConfig['categories'][number]
 type ParsedCondition = ParsedCategory['when'][number]
 
@@ -25,7 +23,7 @@ const conventionalParser = new CommitParser({
   breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/,
 })
 
-export const semverIncrementPriority = {
+const semverIncrementPriority = {
   patch: 1,
   minor: 2,
   major: 3,
@@ -49,60 +47,32 @@ const getPullRequestLabels = (pullRequest: PullRequestLike) =>
   (pullRequest.labels ?? []).filter((label) => label.length > 0)
 
 type Matcher = (value: string) => boolean
-type CachedMatchers = {
-  patterns: readonly string[]
-  matchers: Matcher[]
+type CompiledCondition = {
+  condition: ParsedCondition
+  labels: LabelMatcher[]
+  excludeLabels: LabelMatcher[]
+  paths: Matcher[]
+}
+type PreparedCategory<Category extends ParsedCategory = ParsedCategory> = {
+  category: Category
+  when: CompiledCondition[]
 }
 
-const pathMatcherCache = new WeakMap<ParsedCondition, CachedMatchers>()
-const labelMatcherCache = new WeakMap<ParsedCondition, CachedMatchers>()
-const excludeLabelMatcherCache = new WeakMap<ParsedCondition, CachedMatchers>()
-
-const getCachedMatchers = (
-  cache: WeakMap<ParsedCondition, CachedMatchers>,
-  condition: ParsedCondition,
-  patterns: readonly string[],
-  compile: (pattern: string) => Matcher,
-): Matcher[] => {
-  const cached = cache.get(condition)
-  if (
-    cached &&
-    cached.patterns.length === patterns.length &&
-    cached.patterns.every((pattern, index) => pattern === patterns[index])
-  ) {
-    return cached.matchers
-  }
-  const snapshot = [...patterns]
-  const matchers = unique(snapshot).map(compile)
-  cache.set(condition, { patterns: snapshot, matchers })
-  return matchers
-}
-
-const compilePathMatcher = (path: string) => createPathMatcher([path])
-
-const getPathMatchers = (condition: ParsedCondition): Matcher[] =>
-  getCachedMatchers(
-    pathMatcherCache,
-    condition,
-    condition.paths,
-    compilePathMatcher,
-  )
-
-const getLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
-  getCachedMatchers(
-    labelMatcherCache,
-    condition,
-    condition.labels,
+const compileCondition = (condition: ParsedCondition): CompiledCondition => ({
+  condition,
+  labels: unique(condition.labels).map(createLabelMatcher),
+  excludeLabels: unique(condition['exclude-labels'] ?? []).map(
     createLabelMatcher,
-  )
+  ),
+  paths: unique(condition.paths).map((path) => createPathMatcher([path])),
+})
 
-const getExcludeLabelMatchers = (condition: ParsedCondition): LabelMatcher[] =>
-  getCachedMatchers(
-    excludeLabelMatcherCache,
-    condition,
-    condition['exclude-labels'] ?? [],
-    createLabelMatcher,
-  )
+const prepareCategory = <Category extends ParsedCategory>(
+  category: Category,
+): PreparedCategory<Category> => ({
+  category,
+  when: category.when.map(compileCondition),
+})
 
 const matchesMode = (
   values: readonly string[],
@@ -119,48 +89,48 @@ const matchesMode = (
         matchers.every((matcher) => values.some(matcher)) &&
         values.every((value) => matchers.some((matcher) => matcher(value)))
       )
-    default:
+    case 'any':
       return values.some((value) => matchers.some((matcher) => matcher(value)))
   }
 }
 
 const matchesPullRequestLabels = (
-  condition: ParsedCondition,
+  compiled: CompiledCondition,
   actualLabels: readonly string[],
 ) => {
-  if (condition.labels.length === 0) return true
+  if (compiled.labels.length === 0) return true
   if (actualLabels.length === 0) return false
   return matchesMode(
     actualLabels,
-    getLabelMatchers(condition),
-    condition['labels-mode'],
+    compiled.labels,
+    compiled.condition['labels-mode'],
   )
 }
 
 const matchesExcludedLabels = (
-  condition: ParsedCondition,
+  compiled: CompiledCondition,
   actualLabels: readonly string[],
 ) => {
-  const excludedLabels = condition['exclude-labels'] ?? []
-  if (excludedLabels.length === 0 || actualLabels.length === 0) return true
+  if (compiled.excludeLabels.length === 0 || actualLabels.length === 0)
+    return true
   return !matchesMode(
     actualLabels,
-    getExcludeLabelMatchers(condition),
-    condition['exclude-labels-mode'] ?? 'any',
+    compiled.excludeLabels,
+    compiled.condition['exclude-labels-mode'] ?? 'any',
   )
 }
 
 const matchesPullRequestPaths = (
-  condition: ParsedCondition,
+  compiled: CompiledCondition,
   pullRequest: PullRequestLike,
 ) => {
-  if (condition.paths.length === 0) return true
+  if (compiled.paths.length === 0) return true
   const changedFiles = unique(pullRequest.changedFiles ?? [])
   if (changedFiles.length === 0) return false
   return matchesMode(
     changedFiles,
-    getPathMatchers(condition),
-    condition['paths-mode'],
+    compiled.paths,
+    compiled.condition['paths-mode'],
   )
 }
 
@@ -201,29 +171,34 @@ const matchesChangeType = (
   return expectedTypes.includes(actualType)
 }
 
-export const matchesCategoryCondition = (
-  condition: ParsedCondition,
+const matchesCompiledCondition = (
+  compiled: CompiledCondition,
   pullRequest: PullRequestLike,
 ) => {
   const actualLabels = unique(getPullRequestLabels(pullRequest))
   return (
-    matchesChangeType(condition, pullRequest) &&
-    matchesPullRequestLabels(condition, actualLabels) &&
-    matchesExcludedLabels(condition, actualLabels) &&
-    matchesPullRequestPaths(condition, pullRequest) &&
-    matchesConventionalTitle(condition, pullRequest)
+    matchesChangeType(compiled.condition, pullRequest) &&
+    matchesPullRequestLabels(compiled, actualLabels) &&
+    matchesExcludedLabels(compiled, actualLabels) &&
+    matchesPullRequestPaths(compiled, pullRequest) &&
+    matchesConventionalTitle(compiled.condition, pullRequest)
   )
 }
 
+export const matchesCategoryCondition = (
+  condition: ParsedCondition,
+  pullRequest: PullRequestLike,
+) => matchesCompiledCondition(compileCondition(condition), pullRequest)
+
 const matchCategoryConditions = (
-  category: ParsedCategory,
+  prepared: PreparedCategory,
   pullRequest: PullRequestLike,
 ) => {
-  if (category.when.length === 0) {
-    return { matched: true, matchedConditions: [] as ParsedCondition[] }
+  if (prepared.when.length === 0) {
+    return { matched: true, matchedConditions: [] as CompiledCondition[] }
   }
-  const matchedConditions = category.when.filter((condition) =>
-    matchesCategoryCondition(condition, pullRequest),
+  const matchedConditions = prepared.when.filter((compiled) =>
+    matchesCompiledCondition(compiled, pullRequest),
   )
   return { matched: matchedConditions.length > 0, matchedConditions }
 }
@@ -231,23 +206,23 @@ const matchCategoryConditions = (
 const selectCategories = <
   Category extends ChangelogCategory | VersionResolverCategory,
 >(
-  categories: Category[],
+  categories: readonly PreparedCategory<Category>[],
   pullRequest: PullRequestLike,
 ) => {
   const matched: Category[] = []
-  const matchedConditions: ParsedCondition[] = []
+  const matchedConditions: CompiledCondition[] = []
   let fallback: Category | undefined
 
-  for (const category of categories) {
-    if (category.when.length === 0) {
-      fallback ??= category
+  for (const prepared of categories) {
+    if (prepared.when.length === 0) {
+      fallback ??= prepared.category
       continue
     }
-    const result = matchCategoryConditions(category, pullRequest)
+    const result = matchCategoryConditions(prepared, pullRequest)
     if (!result.matched) continue
-    matched.push(category)
+    matched.push(prepared.category)
     matchedConditions.push(...result.matchedConditions)
-    if (category.exclusive) break
+    if (prepared.category.exclusive) break
   }
 
   return {
@@ -258,26 +233,31 @@ const selectCategories = <
 }
 
 type PartitionedCategories = {
-  preIncludes: ParsedCategory[]
-  preExcludes: ParsedCategory[]
-  changelogCategories: ChangelogCategory[]
-  versionResolverCategories: VersionResolverCategory[]
+  preIncludes: PreparedCategory[]
+  preExcludes: PreparedCategory[]
+  changelogCategories: PreparedCategory<ChangelogCategory>[]
+  versionResolverCategories: PreparedCategory<VersionResolverCategory>[]
 }
 
 const partitionCategories = (
   categories: ParsedConfig['categories'],
+  preOnly = false,
 ): PartitionedCategories => {
-  const preIncludes: ParsedCategory[] = []
-  const preExcludes: ParsedCategory[] = []
-  const changelogCategories: ChangelogCategory[] = []
-  const versionResolverCategories: VersionResolverCategory[] = []
+  const preIncludes: PreparedCategory[] = []
+  const preExcludes: PreparedCategory[] = []
+  const changelogCategories: PreparedCategory<ChangelogCategory>[] = []
+  const versionResolverCategories: PreparedCategory<VersionResolverCategory>[] =
+    []
 
   for (const category of categories) {
-    if (category.type === 'pre-include') preIncludes.push(category)
-    else if (category.type === 'pre-exclude') preExcludes.push(category)
-    else if (category.type === 'changelog') changelogCategories.push(category)
-    else if (category.type === 'version-resolver')
-      versionResolverCategories.push(category)
+    if (category.type === 'pre-include')
+      preIncludes.push(prepareCategory(category))
+    else if (category.type === 'pre-exclude')
+      preExcludes.push(prepareCategory(category))
+    else if (!preOnly && category.type === 'changelog')
+      changelogCategories.push(prepareCategory(category))
+    else if (!preOnly && category.type === 'version-resolver')
+      versionResolverCategories.push(prepareCategory(category))
   }
 
   return {
@@ -290,10 +270,10 @@ const partitionCategories = (
 
 const evaluatePreCategories = (
   pullRequest: PullRequestLike,
-  preIncludes: readonly ParsedCategory[],
-  preExcludes: readonly ParsedCategory[],
+  preIncludes: readonly PreparedCategory[],
+  preExcludes: readonly PreparedCategory[],
 ) => {
-  const matchedConditions: ParsedCondition[] = []
+  const matchedConditions: CompiledCondition[] = []
   let matchedPreIncludeCount = 0
   for (const category of preIncludes) {
     const result = matchCategoryConditions(category, pullRequest)
@@ -351,21 +331,17 @@ const evaluatePartitionedCategories = (
     ...version.matchedConditions,
   )
 
-  const increments = [...changelog.categories, ...version.categories]
-    .map((category) => category['semver-increment'])
-    .filter(
-      (increment): increment is SemverIncrement =>
-        increment in semverIncrementPriority,
-    )
+  const increments = [...changelog.categories, ...version.categories].map(
+    (category) => category['semver-increment'],
+  )
   const highest = highestSemverIncrement(increments)
 
   const actualLabels = unique(getPullRequestLabels(pullRequest))
   const matchedLabels = unique(
-    matchedConditions.flatMap((condition) => {
-      if (condition.labels.length === 0) return []
-      const matchers = getLabelMatchers(condition)
+    matchedConditions.flatMap((compiled) => {
+      if (compiled.labels.length === 0) return []
       return actualLabels.filter((label) =>
-        matchers.some((matcher) => matcher(label)),
+        compiled.labels.some((matcher) => matcher(label)),
       )
     }),
   ).sort()
@@ -383,7 +359,7 @@ const evaluatePartitionedCategories = (
       (changelog.categories.length > 0 || version.categories.length > 0) &&
       changelog.categories.every((category) => category.when.length === 0) &&
       version.categories.every((category) => category.when.length === 0),
-    versionIncrement: highest as ReleaseType | undefined,
+    versionIncrement: highest,
   }
 }
 
@@ -410,21 +386,17 @@ export const evaluateChanges = (
   )
 }
 
-export const isIncludedByPreCategories = (
-  pullRequest: PullRequestLike,
-  categories: ParsedConfig['categories'],
-): boolean => {
-  const { preIncludes, preExcludes } = partitionCategories(categories)
-  return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included
-}
-
 export const filterChangesByPreCategories = (
   changes: Change[],
   categories: ParsedConfig['categories'],
-) =>
-  changes.filter((change) =>
-    isIncludedByPreCategories(changeForCategory(change), categories),
+) => {
+  const { preIncludes, preExcludes } = partitionCategories(categories, true)
+  return changes.filter(
+    (change) =>
+      evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes)
+        .included,
   )
+}
 
 export const needsPullRequestChangedFiles = (
   categories: ParsedConfig['categories'],

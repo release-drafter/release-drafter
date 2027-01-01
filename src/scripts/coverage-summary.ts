@@ -26,7 +26,7 @@ const coverageSummary = JSON.parse(coverageSummaryContent) as CoverageSummary
 const total = coverageSummary.total
 if (
   typeof total?.statements?.pct !== 'number' ||
-  typeof total?.branches?.pct !== 'number' ||
+  typeof total.branches?.pct !== 'number' ||
   !Number.isFinite(total.statements.pct) ||
   !Number.isFinite(total.branches.pct)
 ) {

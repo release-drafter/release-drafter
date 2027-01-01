@@ -5,6 +5,7 @@ import type { GraphPullRequest } from './types/github.ts'
 import {
   buildBatchedPullRequestQuery,
   chunkItems,
+  pullRequestKey,
   recoverPartialGraphqlData,
   toPullRequestFieldVariables,
 } from './utils/graphql.ts'
@@ -53,9 +54,6 @@ type StackPageResponse = {
     } | null
   } | null
 }
-
-export const pullRequestKey = (pullRequest: GraphPullRequest) =>
-  `${pullRequest.baseRepository?.nameWithOwner}#${pullRequest.number}`
 
 const isUnsupportedStackGraphqlErrorEntry = (entry: unknown): boolean => {
   if (typeof entry !== 'object' || entry === null) return false
@@ -179,7 +177,10 @@ const probePullRequestStacksBatch = async (
 
   let repositoryData: StackProbeResponse['repository']
   try {
-    const data = await graphql<StackProbeResponse>(query, variables)
+    const data = await graphql<StackProbeResponse | null | undefined>(
+      query,
+      variables,
+    )
     repositoryData = data?.repository
   } catch (error) {
     const partialRepository = recoverPartialStackProbeRepository(error)
@@ -209,7 +210,7 @@ const fetchPullRequestStackEntries = async (
   let cursor: string | null = null
   let shouldContinue = true
   while (shouldContinue) {
-    const data: StackPageResponse = await graphql(
+    const data: StackPageResponse | null | undefined = await graphql(
       FindPullRequestStackDocument.toString(),
       {
         owner: request.repository.owner,
@@ -219,11 +220,13 @@ const fetchPullRequestStackEntries = async (
         ...toPullRequestFieldVariables(request.pullRequestFields),
       },
     )
-    const stack = data?.repository?.pullRequest?.stack
+    const stack: PullRequestStackNode | null | undefined =
+      data?.repository?.pullRequest?.stack
     if (stack?.id && !stackId) {
       stackId = stack.id
     }
-    const connection = stack?.entries
+    const connection: PullRequestStackConnection | null | undefined =
+      stack?.entries
     if (!connection) break
     for (const node of connection.nodes ?? []) {
       if (node) entries.push(node)
@@ -246,7 +249,6 @@ export type DiscoverPullRequestStacksParams = {
   graphql: GitHubOctokit['graphql']
   logger: Logger
   request: FindChangesRequest
-  repositoryName: string
   comparisonOidSet: ReadonlySet<string>
   pullRequests: readonly GraphPullRequest[]
   checkedNumbers: Set<number>
@@ -272,13 +274,13 @@ export const discoverGitHubPullRequestStacks = async ({
   graphql,
   logger,
   request,
-  repositoryName,
   comparisonOidSet,
   pullRequests,
   checkedNumbers,
   concurrency,
   stackQuerySupported,
 }: DiscoverPullRequestStacksParams): Promise<DiscoverPullRequestStacksResult> => {
+  const repositoryName = `${request.repository.owner}/${request.repository.name}`
   if (stackQuerySupported === false) {
     return {
       pullRequests: [],

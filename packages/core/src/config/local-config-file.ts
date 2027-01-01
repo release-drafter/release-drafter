@@ -24,12 +24,12 @@ export type LocalConfigFileReader = (
 ) => Promise<LocalConfigFile>
 
 export class LocalConfigFileBoundaryError extends Error {
-  constructor(
-    message: string,
-    readonly reason: 'outside-cwd' = 'outside-cwd',
-  ) {
+  readonly reason: 'outside-cwd'
+
+  constructor(message: string, reason: 'outside-cwd' = 'outside-cwd') {
     super(message)
     this.name = 'LocalConfigFileBoundaryError'
+    this.reason = reason
   }
 }
 

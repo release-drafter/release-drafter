@@ -1,28 +1,35 @@
 import * as core from '@actions/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { ConfigError } from './config-error.ts'
-import {
-  getReleaseDrafterConfig,
-  logFetchedConfigs,
-} from './get-release-drafter-config.ts'
-import { composeConfigGet } from './index.ts'
+import { getReleaseDrafterConfig } from './get-release-drafter-config.ts'
+import { composeConfigGet, logFetchedConfigs } from './index.ts'
 
-vi.mock(import('./index.ts'), () => ({
+vi.mock(import('./index.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
   composeConfigGet: vi.fn<typeof composeConfigGet>(),
 }))
 
 const currentContext = { repo: { owner: 'acme', repo: 'widgets' }, ref: 'main' }
 const contexts = [
   {
-    ...currentContext,
+    repository: {
+      owner: 'acme',
+      name: 'widgets',
+      serverUrl: 'https://github.com',
+    },
+    ref: 'main',
     scheme: 'github' as const,
-    filepath: '.github/release-drafter.yml',
+    path: '.github/release-drafter.yml',
   },
   {
-    repo: { owner: 'acme', repo: '.github' },
+    repository: {
+      owner: 'acme',
+      name: '.github',
+      serverUrl: 'https://github.com',
+    },
     ref: 'v1',
     scheme: 'github' as const,
-    filepath: '.github/base.yml',
+    path: '.github/base.yml',
   },
 ]
 
@@ -63,27 +70,56 @@ describe('composed config diagnostics', () => {
     expect(
       (error as ConfigError).annotation(currentContext.repo, 'main').file,
     ).toBe('.github/release-drafter.yml')
+
+    vi.mocked(composeConfigGet).mockResolvedValue({
+      config: { 'change-template': '* $TITLE' },
+      contexts: [contexts[0]],
+    })
+    const templateError = await getReleaseDrafterConfig(
+      'release-drafter.yml',
+      currentContext,
+    ).catch((err: unknown) => err)
+    expect(templateError).toBeInstanceOf(ConfigError)
+    expect((templateError as ConfigError).message).toContain(
+      "'change-template' uses variables removed from change-entry templates: $TITLE",
+    )
+    expect(
+      (templateError as ConfigError).annotation(currentContext.repo, 'main')
+        .file,
+    ).toBe('.github/release-drafter.yml')
   })
 
   it('logs local, ref-pinned remote, and default-branch remote config sources', () => {
     logFetchedConfigs([
       {
-        filepath: 'config/release-drafter.yml',
+        path: 'config/release-drafter.yml',
         scheme: 'file',
         ref: 'main',
-        repo: { owner: 'octocat', repo: 'hello-world' },
+        repository: {
+          owner: 'octocat',
+          name: 'hello-world',
+          serverUrl: 'https://github.com',
+        },
       },
       {
-        filepath: '.github/release-drafter.yml',
+        path: '.github/release-drafter.yml',
         scheme: 'github',
         ref: 'main',
-        repo: { owner: 'octocat', repo: 'hello-world' },
+        repository: {
+          owner: 'octocat',
+          name: 'hello-world',
+          serverUrl: 'https://github.com',
+        },
       },
       {
-        filepath: '.github/base.yml',
+        path: '.github/base.yml',
         scheme: 'github',
         ref: undefined,
-        repo: { owner: 'octocat', repo: '.github' },
+        repository: {
+          owner: 'octocat',
+          name: '.github',
+          serverUrl: 'https://github.com',
+        },
       },
     ])
 

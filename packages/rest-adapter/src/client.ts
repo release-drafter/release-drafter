@@ -6,42 +6,38 @@ import {
 } from '@release-drafter/core'
 import {
   type BoundedPageInfo,
-  executeBoundedHttpRequest,
-  mapConcurrent,
+  executeHttpRequest,
   paginateBounded,
-  RequestBudget,
+  resolveAdapterLimits,
 } from '@release-drafter/core/adapter'
-import type {
-  Fetch,
-  RestAdapterLimits,
-  RestAdapterOptions,
-  RestForgeProfile,
-} from './types.ts'
-
-export { mapConcurrent }
+import type { Fetch, RestAdapterLimits, RestAdapterOptions } from './types.ts'
 
 export const defaultRestAdapterLimits: RestAdapterLimits = {
   timeoutMs: 10_000,
   uploadTimeoutMs: 300_000,
-  maxResponseBytes: 2 * 1024 * 1024,
-  maxComparisonBytes: 10 * 1024 * 1024,
   maxComparisonCommits: 499,
   maxPages: 20,
   pageSize: 50,
   maxItemsPerList: 1_000,
   maxChangedFiles: 1_000,
-  maxRequestsPerOperation: 500,
   concurrency: 4,
 }
 
-const deriveApiUrl = (
-  profile: RestForgeProfile,
-  options: RestAdapterOptions,
-  repository: Repository,
-) => {
-  if (options.apiUrl) return trimTrailingSlashes(options.apiUrl)
-  const serverUrl = options.serverUrl ?? repository.serverUrl
-  return `${trimTrailingSlashes(serverUrl)}${profile.apiPath}`
+export const encoded = (value: string | number) =>
+  encodeURIComponent(String(value))
+
+export const repoPath = (repository: Repository) =>
+  `/repos/${encoded(repository.owner)}/${encoded(repository.name)}`
+
+type HeadersRecord = Record<string, string>
+type RequestJsonParams = {
+  repository: Repository
+  path: string
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  query?: Record<string, string | number | boolean | undefined>
+  body?: unknown
+  notFound?: 'return-undefined' | 'throw'
+  signal?: AbortSignal
 }
 
 export class RestClient {
@@ -49,11 +45,10 @@ export class RestClient {
   readonly logger: Logger
   private readonly fetch: Fetch
   private readonly token: string
+  private readonly configuredApiUrl?: string
+  private readonly configuredServerUrl?: string
 
-  constructor(
-    private readonly profile: RestForgeProfile,
-    private readonly options: RestAdapterOptions,
-  ) {
+  constructor(options: RestAdapterOptions) {
     if (!options.token.trim())
       throw new Error('REST authentication token is required')
     this.fetch = options.fetch ?? globalThis.fetch
@@ -61,69 +56,68 @@ export class RestClient {
       throw new Error('An injected native fetch implementation is required')
     }
     this.token = options.token
+    this.configuredApiUrl = options.apiUrl
+      ? trimTrailingSlashes(options.apiUrl)
+      : undefined
+    this.configuredServerUrl = options.serverUrl
+      ? trimTrailingSlashes(options.serverUrl)
+      : undefined
     this.logger = options.logger ?? noopLogger
-    this.limits = { ...defaultRestAdapterLimits, ...options.limits }
-    for (const [name, value] of Object.entries(this.limits)) {
-      if (!Number.isSafeInteger(value) || value <= 0) {
-        throw new Error(`${name} must be a positive safe integer`)
-      }
-    }
-  }
-
-  newBudget(maximum = this.limits.maxRequestsPerOperation) {
-    return new RequestBudget(maximum, 'REST')
+    this.limits = resolveAdapterLimits(defaultRestAdapterLimits, options.limits)
   }
 
   url(repository: Repository, path: string) {
-    return `${deriveApiUrl(this.profile, this.options, repository)}${path}`
+    const apiUrl =
+      this.configuredApiUrl ??
+      `${this.configuredServerUrl ?? trimTrailingSlashes(repository.serverUrl)}/api/v1`
+    return `${apiUrl}${path}`
   }
 
   private async executeRequest<T>(params: {
     repository: Repository
     path: string
-    budget: RequestBudget
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
     query?: Record<string, string | number | boolean | undefined>
     headers?: Record<string, string>
     body?: string | FormData
     timeoutMs: number
-    maxBytes?: number
     notFound?: 'return-undefined' | 'throw'
     signal?: AbortSignal
-  }): Promise<{ data: T; headers: Headers; status: number } | undefined> {
+  }): Promise<
+    | { data: T | null | undefined; headers: HeadersRecord; status: number }
+    | undefined
+  > {
     const url = new URL(this.url(params.repository, params.path))
     for (const [name, value] of Object.entries(params.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value))
     }
-    const result = await executeBoundedHttpRequest({
+    const result = await executeHttpRequest({
       label: 'REST',
       fetch: this.fetch,
       url,
       method: params.method,
       headers: {
         Accept: 'application/json',
-        Authorization: this.profile.authHeader(this.token),
+        Authorization: `token ${this.token}`,
         ...params.headers,
       },
       body: params.body,
       token: this.token,
-      budget: params.budget,
       timeoutMs: params.timeoutMs,
-      maxBytes: params.maxBytes ?? this.limits.maxResponseBytes,
       notFound: params.notFound,
       signal: params.signal,
     })
     if (result.notFound) return undefined
     if (!result.text) {
       return {
-        data: undefined as T,
+        data: undefined,
         headers: result.headers,
         status: result.status,
       }
     }
     try {
       return {
-        data: JSON.parse(result.text) as T,
+        data: JSON.parse(result.text) as T | null | undefined,
         headers: result.headers,
         status: result.status,
       }
@@ -132,21 +126,20 @@ export class RestClient {
     }
   }
 
-  async requestJson<T>(params: {
-    repository: Repository
-    path: string
-    budget: RequestBudget
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
-    query?: Record<string, string | number | boolean | undefined>
-    body?: unknown
-    maxBytes?: number
-    notFound?: 'return-undefined' | 'throw'
-    signal?: AbortSignal
-  }): Promise<{ data: T; headers: Headers } | undefined> {
+  requestJson<T>(
+    params: RequestJsonParams & { notFound: 'return-undefined' },
+  ): Promise<{ data: T | null | undefined; headers: HeadersRecord } | undefined>
+  requestJson<T>(
+    params: RequestJsonParams & { notFound?: 'throw' },
+  ): Promise<{ data: T | null | undefined; headers: HeadersRecord }>
+  async requestJson<T>(
+    params: RequestJsonParams,
+  ): Promise<
+    { data: T | null | undefined; headers: HeadersRecord } | undefined
+  > {
     const result = await this.executeRequest<T>({
       repository: params.repository,
       path: params.path,
-      budget: params.budget,
       method: params.method ?? 'GET',
       query: params.query,
       headers:
@@ -155,7 +148,6 @@ export class RestClient {
           : { 'Content-Type': 'application/json' },
       body: params.body === undefined ? undefined : JSON.stringify(params.body),
       timeoutMs: this.limits.timeoutMs,
-      maxBytes: params.maxBytes,
       notFound: params.notFound,
       signal: params.signal,
     })
@@ -165,33 +157,34 @@ export class RestClient {
   async uploadFormData<T>(params: {
     repository: Repository
     path: string
-    budget: RequestBudget
     query?: Record<string, string | number | boolean | undefined>
     formData: FormData
-    maxBytes?: number
     signal?: AbortSignal
-  }): Promise<{ data: T; headers: Headers; status: number }> {
+  }): Promise<{
+    data: T | null | undefined
+    headers: HeadersRecord
+    status: number
+  }> {
     return (await this.executeRequest<T>({
       repository: params.repository,
       path: params.path,
-      budget: params.budget,
       method: 'POST',
       query: params.query,
       body: params.formData,
       timeoutMs: this.limits.uploadTimeoutMs,
-      maxBytes: params.maxBytes,
       signal: params.signal,
-    })) as { data: T; headers: Headers; status: number }
+    })) as {
+      data: T | null | undefined
+      headers: HeadersRecord
+      status: number
+    }
   }
 
-  async paginate<T>(params: {
+  paginate<T>(params: {
     repository: Repository
     path: string
-    budget: RequestBudget
     query?: Record<string, string | number | boolean | undefined>
     maxItems?: number
-    pageSize?: number
-    allowTotalChange?: boolean
     signal?: AbortSignal
     shouldStop?: (
       items: readonly T[],
@@ -199,39 +192,30 @@ export class RestClient {
       pageInfo: BoundedPageInfo,
     ) => boolean
   }): Promise<T[]> {
-    const maximum = params.maxItems ?? this.limits.maxItemsPerList
-    const pageSize = params.pageSize ?? this.limits.pageSize
-    if (!Number.isSafeInteger(pageSize) || pageSize <= 0) {
-      throw new Error(
-        'REST pagination page size must be a positive safe integer',
-      )
-    }
-    const pagination = this.profile.response.pagination
+    const pageSize = this.limits.pageSize
     return paginateBounded({
       label: 'REST',
       maxPages: this.limits.maxPages,
-      maxItems: maximum,
+      maxItems: params.maxItems ?? this.limits.maxItemsPerList,
       pageSize,
-      allowTotalChange: params.allowTotalChange,
       shouldStop: params.shouldStop,
       fetchPage: async (page) => {
         const response = await this.requestJson<T[]>({
           repository: params.repository,
           path: params.path,
-          budget: params.budget,
           signal: params.signal,
           query: {
             ...params.query,
-            [pagination.pageParameter]: page,
-            [pagination.limitParameter]: pageSize,
+            page,
+            limit: pageSize,
           },
         })
-        if (!response || !Array.isArray(response.data)) {
+        if (!Array.isArray(response.data)) {
           throw new Error('REST paginated response was not an array')
         }
         return {
           items: response.data,
-          totalHeader: response.headers.get(pagination.totalCountHeader),
+          totalHeader: response.headers['x-total-count'],
         }
       },
     })

@@ -1,3 +1,4 @@
+export { compareTimestamps } from '../timestamps.ts'
 export * from './encoding.ts'
 export * from './http.ts'
 export * from './http-client.ts'

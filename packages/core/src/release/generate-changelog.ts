@@ -57,6 +57,7 @@ export const generateChangeLog = (params: {
   // Grouping is applied per bucket so that a pull request matching several
   // categories is grouped with the other changes of each category separately.
   const toGroupedChanges = (changes: Change[]): ChangelogChange[] => {
+    if (!config['group-changes']?.length) return changes
     const groups = groupChanges({
       pullRequests: changes.flatMap((change) =>
         change.type === 'pull-request' ? [change.pullRequest] : [],

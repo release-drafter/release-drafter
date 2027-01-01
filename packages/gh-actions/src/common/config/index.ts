@@ -3,28 +3,17 @@ import process from 'node:process'
 import * as core from '@actions/core'
 import {
   ConfigLoadError,
-  type ConfigTarget as CoreConfigTarget,
+  type ConfigTarget,
   createNodeLocalConfigFileReader,
   type LocalConfigFileReader,
   loadConfigChain,
 } from '@release-drafter/core'
-import { actionLogger } from '../github.ts'
 import {
-  ConfigError,
-  type ConfigTarget,
-  describeConfigTarget,
-} from './config-error.ts'
-import { getConfigFileFromRepo } from './get-config-file-from-repo.ts'
-
-const toActionConfigTarget = (target: CoreConfigTarget): ConfigTarget => ({
-  scheme: target.scheme,
-  filepath: target.path,
-  ref: target.ref,
-  repo: {
-    owner: target.repository.owner,
-    repo: target.repository.name,
-  },
-})
+  fetchGitHubRepositoryConfig,
+  type GitHubOctokit,
+} from '@release-drafter/github-adapter'
+import { actionLogger, createActionGitHubClient } from '../github.ts'
+import { ConfigError, describeConfigTarget } from './config-error.ts'
 
 const nodeLocalConfigReader = createNodeLocalConfigFileReader()
 
@@ -43,8 +32,9 @@ const readWorkspaceConfigFile: LocalConfigFileReader = async (
     core.info(`Loading from file: ${configPath}`)
     return file
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      const failedPath = (error as NodeJS.ErrnoException).path
+    const errno = error as NodeJS.ErrnoException | null | undefined
+    if (errno?.code === 'ENOENT') {
+      const failedPath = errno.path
       if (
         failedPath &&
         path.resolve(failedPath) === path.resolve(workspaceRoot)
@@ -62,6 +52,18 @@ const readWorkspaceConfigFile: LocalConfigFileReader = async (
   }
 }
 
+/** Log each resolved configuration source fetched for an action run. */
+export const logFetchedConfigs = (contexts: readonly ConfigTarget[]): void => {
+  for (const { path: filepath, ref, repository, scheme } of contexts) {
+    const remotePath = `${repository.owner}/${repository.name}/${filepath}${ref ? `@${ref}` : ''}`
+    const location =
+      scheme === 'file'
+        ? `locally from "${filepath}"`
+        : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
+    core.info(`Config fetched ${location}.`)
+  }
+}
+
 /**
  * Loads configuration from one or multiple files and resolves with
  * the combined configuration as well as the list of contexts the configuration
@@ -73,7 +75,7 @@ export async function composeConfigGet(
     repo: { owner: string; repo: string }
     ref?: string
   },
-  token?: string,
+  auth?: string | GitHubOctokit,
 ) {
   core.debug(
     `composeConfigGet: Starting config composition with filename: ${configFilename}`,
@@ -83,6 +85,8 @@ export async function composeConfigGet(
   )
 
   const serverUrl = process.env.GITHUB_SERVER_URL ?? 'https://github.com'
+  let resolvedOctokit = typeof auth === 'string' ? undefined : auth
+  const token = typeof auth === 'string' ? auth : undefined
 
   try {
     const { config, files } = await loadConfigChain({
@@ -98,24 +102,20 @@ export async function composeConfigGet(
       logger: actionLogger,
       readLocalFile: readWorkspaceConfigFile,
       reader: {
-        getRepositoryConfig: ({ repository, path: filepath, ref }) =>
-          getConfigFileFromRepo(
-            {
-              scheme: 'github',
-              filepath,
-              ref,
-              repo: { owner: repository.owner, repo: repository.name },
-            },
-            token,
-          ),
+        getRepositoryConfig: (request) => {
+          resolvedOctokit ??= createActionGitHubClient(
+            token ?? process.env.GITHUB_TOKEN ?? '',
+          ).octokit
+          return fetchGitHubRepositoryConfig(resolvedOctokit, request)
+        },
       },
     })
 
-    const contexts = files.map((file) => toActionConfigTarget(file.target))
+    const contexts = files.map((file) => file.target)
     core.debug(`composeConfigGet: Resolved ${contexts.length} context(s)`)
     contexts.forEach((ctx, idx) => {
       core.debug(
-        `composeConfigGet: Context[${idx}] - scheme: ${ctx.scheme}, filepath: ${ctx.filepath}${ctx.repo ? `, repo: ${ctx.repo.owner}/${ctx.repo.repo}` : ''}`,
+        `composeConfigGet: Context[${idx}] - scheme: ${ctx.scheme}, filepath: ${ctx.path}, repo: ${ctx.repository.owner}/${ctx.repository.name}`,
       )
     })
 
@@ -125,13 +125,13 @@ export async function composeConfigGet(
     return { contexts, config }
   } catch (error) {
     if (error instanceof ConfigLoadError) {
-      const targets = error.targets.map(toActionConfigTarget)
+      const targets = error.targets
       const detail = error.detail ?? error.message
       if (error.kind === 'read-local') {
-        throw new Error(`Local load failed. ${detail}`, { cause: error.cause })
+        throw new Error(`Local load failed. ${detail}`, { cause: error })
       }
       if (error.kind === 'read-repo') {
-        throw new Error(`Repo load failed. ${detail}`, { cause: error.cause })
+        throw new Error(`Repo load failed. ${detail}`, { cause: error })
       }
       if (
         error.kind === 'syntax' ||

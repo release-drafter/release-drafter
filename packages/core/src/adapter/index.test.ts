@@ -8,9 +8,8 @@ import {
   comparePullRequestsStably,
   computeRetryDelayMs,
   createAbortError,
-  createConcurrencyLimiter,
   decodeBase64Content,
-  executeBoundedHttpRequest,
+  executeHttpRequest,
   extractLabelNames,
   getHeaderValue,
   getNextLinkUrl,
@@ -21,8 +20,6 @@ import {
   paginateBounded,
   parseRateLimitDelayMs,
   parseRetryAfterMs,
-  RequestBudget,
-  readBoundedBody,
   redactToken,
   uploadSinglePhaseReleaseAssets,
   waitWithAbort,
@@ -49,41 +46,7 @@ describe('adapter utilities', () => {
     expect(formatErrorMessage('plain')).toBe('plain')
   })
 
-  it('reads bounded response bodies and enforces both advertised and streamed limits', async () => {
-    const ok = new Response('hello')
-    expect(
-      new TextDecoder().decode(await readBoundedBody(ok, 10, 'Test')),
-    ).toBe('hello')
-    const empty = new Response(null)
-    expect(await readBoundedBody(empty, 10, 'Test')).toEqual(new Uint8Array())
-
-    const advertisedTooLarge = new Response('x', {
-      headers: { 'content-length': '20' },
-    })
-    await expect(
-      readBoundedBody(advertisedTooLarge, 10, 'Test'),
-    ).rejects.toThrow('Test response exceeded the 10 byte response-size limit')
-
-    const streamedTooLarge = new Response('0123456789extra')
-    await expect(readBoundedBody(streamedTooLarge, 10, 'Test')).rejects.toThrow(
-      'Test response exceeded the 10 byte response-size limit',
-    )
-
-    await expect(
-      executeBoundedHttpRequest({
-        fetch: async () =>
-          new Response('x', { headers: { 'content-length': '20' } }),
-        url: new URL('https://forge.example/api'),
-        method: 'GET',
-        label: 'Test',
-        headers: {},
-        token: '',
-        budget: new RequestBudget(2),
-        timeoutMs: 1_000,
-        maxBytes: 10,
-      }),
-    ).rejects.toThrow('Test response exceeded the 10 byte response-size limit')
-
+  it('returns early when uploading an empty single-phase release asset map', async () => {
     await expect(
       uploadSinglePhaseReleaseAssets({
         assets: new Map(),
@@ -226,54 +189,6 @@ describe('adapter utilities', () => {
     )
   })
 
-  it('hands off active slots directly in createConcurrencyLimiter without microtask overshoot', async () => {
-    expect(() => createConcurrencyLimiter(0)).toThrow(
-      'Concurrency must be a positive safe integer',
-    )
-    const limit = createConcurrencyLimiter(1)
-    let active = 0
-    let peakActive = 0
-    let releaseFirst!: () => void
-    const firstReady = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
-
-    const track = async (work: () => Promise<void>) => {
-      active += 1
-      peakActive = Math.max(peakActive, active)
-      try {
-        await work()
-      } finally {
-        active -= 1
-      }
-    }
-
-    const firstWork = track(() => firstReady)
-    const task1 = limit(() => firstWork)
-    const task2 = limit(() =>
-      track(async () => {
-        await Promise.resolve()
-      }),
-    )
-
-    // Attach to firstWork after limit() registers its await continuation so
-    // task3 submits right after task1's finally wakes task2, before task2
-    // resumes; peak in-flight count must stay <= 1.
-    let task3: Promise<void> | undefined
-    const scheduleTask3 = firstWork.then(() => {
-      task3 = limit(() =>
-        track(async () => {
-          await Promise.resolve()
-        }),
-      )
-    })
-    releaseFirst()
-    await scheduleTask3
-    await Promise.all([task1, task2, task3])
-
-    expect(peakActive).toBe(1)
-  })
-
   it('extracts label names, decodes base64 with whitespace, and orders commits/PRs stably', () => {
     expect(
       extractLabelNames(['bug', '', { name: 'feat' }, { name: null }, null]),
@@ -339,19 +254,6 @@ describe('adapter utilities', () => {
       paginateBounded({
         label: 'Test',
         maxPages: 3,
-        maxItems: 10,
-        pageSize: 2,
-        fetchPage: async (page) =>
-          page === 1
-            ? { items: ['a'], totalHeader: '3' }
-            : { items: ['b'], totalHeader: '4' },
-      }),
-    ).rejects.toThrow('Test pagination total changed from 3 to 4')
-
-    await expect(
-      paginateBounded({
-        label: 'Test',
-        maxPages: 3,
         maxItems: 2,
         pageSize: 2,
         overflowMessage: 'custom overflow',
@@ -376,37 +278,10 @@ describe('adapter utilities', () => {
         label: 'Test',
         maxPages: 3,
         maxItems: 1,
-        pageSize: 1,
+        pageSize: 2,
         fetchPage: async () => ({ items: ['a', 'b'] }),
       }),
     ).rejects.toThrow('Test pagination exceeded the 1 item limit')
-
-    await expect(
-      paginateBounded({
-        label: 'Test',
-        maxPages: 3,
-        maxItems: 10,
-        pageSize: 2,
-        fetchPage: async () => ({ items: ['a', 'b'], totalHeader: '1' }),
-      }),
-    ).rejects.toThrow(
-      'Test pagination received 2 items, above the advertised total of 1',
-    )
-
-    await expect(
-      paginateBounded({
-        label: 'Test',
-        maxPages: 3,
-        maxItems: 10,
-        pageSize: 2,
-        fetchPage: async (page) =>
-          page === 1
-            ? { items: ['a'], totalHeader: '2' }
-            : { items: [], totalHeader: '2' },
-      }),
-    ).rejects.toThrow(
-      'Test pagination was incomplete: expected 2 items but received 1',
-    )
 
     await expect(
       paginateBounded({
@@ -457,13 +332,12 @@ describe('adapter utilities', () => {
     )
   })
 
-  it('allows total count drift across pages when allowTotalChange is enabled', async () => {
+  it('handles total count changes and empty pages gracefully across live forge pagination', async () => {
     const grown = await paginateBounded({
       label: 'Test',
       maxPages: 5,
       maxItems: 10,
       pageSize: 2,
-      allowTotalChange: true,
       fetchPage: async (page) =>
         page === 1
           ? { items: ['a', 'b'], totalHeader: '3' }
@@ -476,7 +350,6 @@ describe('adapter utilities', () => {
       maxPages: 5,
       maxItems: 10,
       pageSize: 2,
-      allowTotalChange: true,
       fetchPage: async (page) =>
         page === 1
           ? { items: ['a', 'b'], totalHeader: '4' }
@@ -489,7 +362,6 @@ describe('adapter utilities', () => {
       maxPages: 5,
       maxItems: 10,
       pageSize: 2,
-      allowTotalChange: true,
       fetchPage: async (page) =>
         page === 1
           ? { items: ['a'], totalHeader: '3' }
@@ -519,9 +391,9 @@ describe('adapter utilities', () => {
     expect(started).toEqual([0, 1])
   })
 
-  it('redacts tokens in error metadata headers from executeBoundedHttpRequest', async () => {
+  it('redacts tokens in error metadata headers from executeHttpRequest', async () => {
     await expect(
-      executeBoundedHttpRequest({
+      executeHttpRequest({
         label: 'GitLab',
         fetch: async () =>
           new Response('secret-tok in body', {
@@ -532,9 +404,7 @@ describe('adapter utilities', () => {
         method: 'GET',
         headers: {},
         token: 'secret-tok',
-        budget: new RequestBudget(5),
         timeoutMs: 1_000,
-        maxBytes: 1_024,
         formatErrorMetadata: (headers) =>
           `request id: ${headers['x-request-id']}`,
       }),

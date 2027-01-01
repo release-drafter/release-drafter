@@ -1,7 +1,6 @@
 import type {
   ForgeAdapter,
   PullRequestReader,
-  Repository,
   RepositoryConfigReader,
 } from '@release-drafter/core'
 import {
@@ -15,24 +14,14 @@ import {
 } from '@release-drafter/github-adapter'
 import {
   GitLabAdapter,
-  type GitLabAdapterLimits,
   type GitLabAdapterOptions,
   sanitizeGitLabPackageFileName,
 } from '@release-drafter/gitlab-adapter'
 import {
   ForgejoAdapter,
   GiteaAdapter,
-  type RestAdapterLimits,
   type RestAdapterOptions,
 } from '@release-drafter/rest-adapter'
-
-export type {
-  GitHubAdapterOptions,
-  GitLabAdapterLimits,
-  GitLabAdapterOptions,
-  RestAdapterLimits,
-  RestAdapterOptions,
-}
 
 export class UsageError extends Error {}
 
@@ -43,26 +32,10 @@ export type CliAdapter = ForgeAdapter &
   RepositoryConfigReader
 
 export type CreateForgeAdapterParams =
-  | {
-      forge: 'github'
-      options: GitHubAdapterOptions
-      repository?: Repository
-    }
-  | {
-      forge: 'gitea'
-      options: RestAdapterOptions
-      repository?: Repository
-    }
-  | {
-      forge: 'forgejo'
-      options: RestAdapterOptions
-      repository?: Repository
-    }
-  | {
-      forge: 'gitlab'
-      options: GitLabAdapterOptions
-      repository?: Repository
-    }
+  | ({ forge: 'github' } & GitHubAdapterOptions)
+  | ({ forge: 'gitea' } & RestAdapterOptions)
+  | ({ forge: 'forgejo' } & RestAdapterOptions)
+  | ({ forge: 'gitlab' } & GitLabAdapterOptions)
 
 export const DEFAULT_SERVER_URLS: Record<ForgeName, string> = {
   github: 'https://github.com',
@@ -186,29 +159,6 @@ export const resolveToken = (params: {
   )
 }
 
-export const resolveForgeEndpoints = (params: {
-  forge: ForgeName
-  serverUrl: string
-  apiUrl?: string
-  graphqlUrl?: string
-}): { apiUrl?: string; graphqlUrl?: string } => {
-  const hostedGitHubApiOrigin =
-    params.forge === 'github'
-      ? getGitHubHostedApiOrigin(params.serverUrl)
-      : undefined
-  const isGheCom =
-    hostedGitHubApiOrigin !== undefined &&
-    new URL(params.serverUrl).hostname.toLowerCase() !== 'github.com'
-  return {
-    apiUrl: params.apiUrl ?? (isGheCom ? hostedGitHubApiOrigin : undefined),
-    graphqlUrl:
-      params.graphqlUrl ??
-      (isGheCom && hostedGitHubApiOrigin
-        ? `${hostedGitHubApiOrigin}/graphql`
-        : undefined),
-  }
-}
-
 export const getForgeAssetNameSanitizer = (
   forge: ForgeName,
 ): ((name: string) => string) =>
@@ -222,13 +172,21 @@ export const createForgeAdapter = (
   params: CreateForgeAdapterParams,
 ): CliAdapter => {
   switch (params.forge) {
-    case 'github':
-      return new GitHubAdapter(params.options)
-    case 'gitea':
-      return new GiteaAdapter(params.options)
-    case 'forgejo':
-      return new ForgejoAdapter(params.options)
-    case 'gitlab':
-      return new GitLabAdapter(params.options)
+    case 'github': {
+      const { forge: _forge, ...options } = params
+      return new GitHubAdapter(options)
+    }
+    case 'gitea': {
+      const { forge: _forge, ...options } = params
+      return new GiteaAdapter(options)
+    }
+    case 'forgejo': {
+      const { forge: _forge, ...options } = params
+      return new ForgejoAdapter(options)
+    }
+    case 'gitlab': {
+      const { forge: _forge, ...options } = params
+      return new GitLabAdapter(options)
+    }
   }
 }

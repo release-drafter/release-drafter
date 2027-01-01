@@ -1,10 +1,10 @@
-import { formatErrorMessage } from '@release-drafter/core'
-import type { GitHubOctokit } from '@release-drafter/github-adapter'
+import { formatErrorMessage, type Logger } from '@release-drafter/core'
+import {
+  type GitHubOctokit,
+  recoverPartialGraphqlData,
+} from '@release-drafter/github-adapter'
 
-export type ReleaseCommentLogger = {
-  info?: (message: string) => void
-  warning?: (message: string) => void
-}
+export type ReleaseCommentLogger = Partial<Pick<Logger, 'info' | 'warning'>>
 
 export type ReleaseCommentClient = {
   octokit: GitHubOctokit
@@ -274,26 +274,15 @@ const isSkippedClosingIssueError = (
  */
 const recoverPartialClosingIssuesData = (
   error: unknown,
-): ClosingIssuesQueryData | undefined => {
-  if (typeof error !== 'object' || error === null || !('errors' in error)) {
-    return undefined
-  }
-  const { errors, data } = error as {
-    errors?: unknown
-    data?: ClosingIssuesQueryData | null
-  }
-  if (!Array.isArray(errors) || errors.length === 0 || !data) return undefined
-  const onlyRecoverableErrors = errors.every((entry) => {
-    if (typeof entry !== 'object' || entry === null) return false
-    const { type, path } = entry as { type?: unknown; path?: unknown }
-    return (
+): ClosingIssuesQueryData | undefined =>
+  recoverPartialGraphqlData<ClosingIssuesQueryData>(
+    error,
+    ({ type, path }, data) =>
+      data != null &&
       Array.isArray(path) &&
       (isMissingPullRequestError(data, type, path) ||
-        isSkippedClosingIssueError(data, type, path))
-    )
-  })
-  return onlyRecoverableErrors ? data : undefined
-}
+        isSkippedClosingIssueError(data, type, path)),
+  )?.data ?? undefined
 
 const isCompletedCloseReason = (reason: unknown): boolean =>
   reason == null ||
@@ -312,9 +301,10 @@ const findSameRepoClosedIssuesForPullRequest = async (
   const expectedRepo = `${owner}/${repo}`.toLowerCase()
   const issues = new Set<number>()
   let cursor: string | null = null
+  let hasNextPage = true
   let skippedInaccessible = 0
 
-  while (true) {
+  while (hasNextPage) {
     let data: ClosingIssuesQueryData
     try {
       data = await graphql<ClosingIssuesQueryData>(
@@ -381,14 +371,16 @@ const findSameRepoClosedIssuesForPullRequest = async (
       issues.add(node.number)
     }
 
-    if (!connection.pageInfo.hasNextPage) break
-    const nextCursor = connection.pageInfo.endCursor ?? null
-    if (!nextCursor || nextCursor === cursor) {
-      throw new Error(
-        `Query returned no advancing end cursor for pull request #${pullRequestNumber}`,
-      )
+    hasNextPage = connection.pageInfo.hasNextPage
+    if (hasNextPage) {
+      const nextCursor = connection.pageInfo.endCursor ?? null
+      if (!nextCursor || nextCursor === cursor) {
+        throw new Error(
+          `Query returned no advancing end cursor for pull request #${pullRequestNumber}`,
+        )
+      }
+      cursor = nextCursor
     }
-    cursor = nextCursor
   }
 
   if (skippedInaccessible > 0) {

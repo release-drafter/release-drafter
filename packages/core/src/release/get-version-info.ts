@@ -3,7 +3,12 @@ import type { Config } from '../config/config-defaults.ts'
 import type { Logger } from '../ports.ts'
 import type { Release, ReleaseInput } from '../types.ts'
 import { hasTemplateVariable } from './render-template/index.ts'
-import { VersionDescriptor } from './version-descriptor.ts'
+import {
+  incrementVersion,
+  type ParsedVersion,
+  parseVersion,
+  renderVersion,
+} from './version-descriptor.ts'
 
 type ReleaseType = Exclude<IncrementType, 'release'>
 
@@ -90,27 +95,20 @@ export const getVersionInfo = (params: {
 
   let localIncrement: ReleaseType | 'no_increment' = _versionKeyIncrement
 
+  const parseOptions = { logger, tagPrefix: config['tag-prefix'] }
   logger.info(`Coerce and parse versions from last release...`)
-  const versionFromLastRelease = new VersionDescriptor(lastRelease, {
-    logger,
-    tagPrefix: config['tag-prefix'],
-    preReleaseIdentifier: config['prerelease-identifier'],
-  })
+  const versionFromLastRelease = parseVersion(lastRelease, parseOptions)
   logger.info(
     `Parsed version from last release: ${normalize(versionFromLastRelease.version ?? '') || 'none'}.`,
   )
 
   logger.info(`Coerce and parse versions from input...`)
-  const versionFromInput = new VersionDescriptor(versionInput, {
-    logger,
-    tagPrefix: config['tag-prefix'],
-    preReleaseIdentifier: config['prerelease-identifier'],
-  })
+  const versionFromInput = parseVersion(versionInput, parseOptions)
   logger.info(
     `Parsed version from input: ${normalize(versionFromInput.version ?? '') || 'none'}.`,
   )
 
-  let referenceVersion: VersionDescriptor
+  let referenceVersion: ParsedVersion
   if (versionFromInput.version) {
     // Use version input
     localIncrement = 'no_increment' // use that exact input version
@@ -143,36 +141,53 @@ export const getVersionInfo = (params: {
     }
   } else {
     // No previous release and no input version
-    referenceVersion = new VersionDescriptor('0.0.0', {
-      logger,
-      preReleaseIdentifier: config['prerelease-identifier'],
-      tagPrefix: config['tag-prefix'],
-    })
+    referenceVersion = parseVersion('0.0.0', parseOptions)
   }
 
   const versionTemplate = config['version-template']
-  const nextMajor = referenceVersion.incremented('major')
-  const nextMinor = referenceVersion.incremented('minor')
-  const nextPatch = referenceVersion.incremented('patch')
-  const nextPrerelease = referenceVersion.incremented('prerelease')
-  const resolved = referenceVersion.incremented(localIncrement)
+  const preReleaseIdentifier = config['prerelease-identifier']
+  const nextMajor = incrementVersion(
+    referenceVersion,
+    'major',
+    preReleaseIdentifier,
+  )
+  const nextMinor = incrementVersion(
+    referenceVersion,
+    'minor',
+    preReleaseIdentifier,
+  )
+  const nextPatch = incrementVersion(
+    referenceVersion,
+    'patch',
+    preReleaseIdentifier,
+  )
+  const nextPrerelease = incrementVersion(
+    referenceVersion,
+    'prerelease',
+    preReleaseIdentifier,
+  )
+  const resolved = incrementVersion(
+    referenceVersion,
+    localIncrement,
+    preReleaseIdentifier,
+  )
 
   return {
-    $NEXT_MAJOR_VERSION: nextMajor.rendered(versionTemplate),
+    $NEXT_MAJOR_VERSION: renderVersion(nextMajor, versionTemplate),
     $NEXT_MAJOR_VERSION_MAJOR: nextMajor.major,
     $NEXT_MAJOR_VERSION_MINOR: nextMajor.minor,
     $NEXT_MAJOR_VERSION_PATCH: nextMajor.patch,
-    $NEXT_MINOR_VERSION: nextMinor.rendered(versionTemplate),
+    $NEXT_MINOR_VERSION: renderVersion(nextMinor, versionTemplate),
     $NEXT_MINOR_VERSION_MAJOR: nextMinor.major,
     $NEXT_MINOR_VERSION_MINOR: nextMinor.minor,
     $NEXT_MINOR_VERSION_PATCH: nextMinor.patch,
-    $NEXT_PATCH_VERSION: nextPatch.rendered(versionTemplate),
+    $NEXT_PATCH_VERSION: renderVersion(nextPatch, versionTemplate),
     $NEXT_PATCH_VERSION_MAJOR: nextPatch.major,
     $NEXT_PATCH_VERSION_MINOR: nextPatch.minor,
     $NEXT_PATCH_VERSION_PATCH: nextPatch.patch,
-    $NEXT_PRERELEASE_VERSION: nextPrerelease.rendered(versionTemplate),
+    $NEXT_PRERELEASE_VERSION: renderVersion(nextPrerelease, versionTemplate),
     $NEXT_PRERELEASE_VERSION_PRERELEASE: nextPrerelease.prerelease,
-    $RESOLVED_VERSION: resolved.rendered(versionTemplate),
+    $RESOLVED_VERSION: renderVersion(resolved, versionTemplate),
     $RESOLVED_VERSION_MAJOR: resolved.major,
     $RESOLVED_VERSION_MINOR: resolved.minor,
     $RESOLVED_VERSION_PATCH: resolved.patch,

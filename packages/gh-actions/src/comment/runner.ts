@@ -4,12 +4,8 @@ import {
   parseActionInputs,
   writeActionOutputs,
 } from '../common/action-contract.ts'
-import {
-  actionLogger,
-  getGitHubGraphql,
-  getGitHubOctokit,
-  getRepository,
-} from '../common/github.ts'
+import { context } from '../common/context.ts'
+import { actionLogger, createActionGitHubClient } from '../common/github.ts'
 import { actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import {
@@ -25,15 +21,10 @@ export async function run(): Promise<void> {
     const pullRequests = parsePullRequestNumbers(input['pull-requests'])
     const issues =
       input.issues === undefined ? undefined : parseIssueNumbers(input.issues)
-    const repository = getRepository()
     const result = await commentOnResolvedIssues(
+      createActionGitHubClient(input.token),
       {
-        octokit: getGitHubOctokit(input.token),
-        graphql: getGitHubGraphql(input.token),
-      },
-      {
-        owner: repository.owner,
-        repo: repository.name,
+        ...context.repo,
         tagName: input['tag-name'],
         releaseUrl: input['release-url'],
         pullRequests,

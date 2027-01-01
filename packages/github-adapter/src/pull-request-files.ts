@@ -71,12 +71,15 @@ const fetchChangedFilesBatch = async (
     selection:
       'files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } }',
   })
-  let data: {
-    repository?: Record<
-      string,
-      { files?: PullRequestFilesConnection | null } | null
-    > | null
-  }
+  let data:
+    | {
+        repository?: Record<
+          string,
+          { files?: PullRequestFilesConnection | null } | null
+        > | null
+      }
+    | null
+    | undefined
   try {
     data = await graphql(query, variables)
   } catch (error) {
@@ -120,9 +123,8 @@ export const loadGitHubChangedFiles = (params: {
   repository: Repository
   pullRequests: readonly GraphPullRequest[]
   concurrency: number
-}): Promise<Map<string, string[]>> =>
+}): Promise<Map<number, string[]>> =>
   loadPullRequestConnection({
-    repository: params.repository,
     pullRequests: params.pullRequests,
     batchSize: CHANGED_FILES_BATCH_SIZE,
     concurrency: params.concurrency,

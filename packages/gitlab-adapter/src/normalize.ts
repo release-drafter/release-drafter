@@ -4,6 +4,7 @@ import {
   type Issue,
   type PullRequest,
   type Release,
+  type Repository,
   trimTrailingSlashes,
 } from '@release-drafter/core'
 import { extractLabelNames } from '@release-drafter/core/adapter'
@@ -14,11 +15,8 @@ import type {
   GitLabRelease,
 } from './types.ts'
 
-export const repositoryKey = (request: FindChangesRequest) =>
-  `${request.repository.owner}/${request.repository.name}`
-
-export const mergeRequestKey = (repository: string, iid: number) =>
-  `${repository}#${iid}`
+export const repositoryKey = (repository: Repository) =>
+  `${repository.owner}/${repository.name}`
 
 export const commitTimestamp = (commit: GitLabCommit | null | undefined) =>
   commit?.committed_date ?? commit?.created_at
@@ -34,14 +32,14 @@ const normalizeGitLabAuthor = (author: GitLabMergeRequest['author']) => {
 }
 
 export const normalizeCommit = (
-  repository: FindChangesRequest['repository'],
+  repository: Repository,
   commit: GitLabCommit,
 ): Commit => {
   if (!commit.id)
     throw new Error('GitLab comparison contained a commit without an id')
   const committedAt = commitTimestamp(commit)
   const serverUrl = trimTrailingSlashes(repository.serverUrl)
-  const repositoryPath = `${repository.owner}/${repository.name}`
+  const repositoryPath = repositoryKey(repository)
   return {
     id: commit.id,
     oid: commit.id,
@@ -53,7 +51,7 @@ export const normalizeCommit = (
         .join('/')}/-/commit/${encodeURIComponent(commit.id)}`,
     ...(commit.authored_date ? { authoredAt: commit.authored_date } : {}),
     ...(commit.message || commit.title
-      ? { message: commit.message ?? commit.title }
+      ? { message: commit.message || commit.title }
       : {}),
     ...(committedAt ? { committedAt } : {}),
     ...(Array.isArray(commit.parent_ids)
@@ -84,7 +82,7 @@ export const normalizeMergeRequest = (
     )
   }
   const author = normalizeGitLabAuthor(mergeRequest.author)
-  const baseRepository = repositoryKey(request)
+  const baseRepository = repositoryKey(request.repository)
   return {
     number: mergeRequest.iid as number,
     title: mergeRequest.title,
@@ -129,7 +127,7 @@ export const normalizeIssue = (
   return {
     number: issue.iid as number,
     title: issue.title,
-    repository: repositoryKey(request),
+    repository: repositoryKey(request.repository),
     createdAt: issue.created_at ?? null,
     closedAt: issue.closed_at ?? null,
     labels: extractLabelNames(issue.labels),
@@ -149,13 +147,13 @@ export const normalizeRelease = (release: GitLabRelease): Release => {
     ...(release.description !== undefined ? { body: release.description } : {}),
     ...(release.commit?.id ? { targetCommitish: release.commit.id } : {}),
     ...(release.released_at || release.created_at
-      ? { createdAt: release.released_at ?? release.created_at }
+      ? { createdAt: release.released_at || release.created_at }
       : {}),
     ...(release.released_at ? { publishedAt: release.released_at } : {}),
     draft: false,
     prerelease: false,
     ...(release._links?.self || release.tag_path
-      ? { url: release._links?.self ?? release.tag_path }
+      ? { url: release._links?.self || release.tag_path }
       : {}),
   }
 }

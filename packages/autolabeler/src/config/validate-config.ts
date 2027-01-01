@@ -11,14 +11,14 @@ export const validateConfig = (config: Config): void => {
   if (fallbacks.length > 1) {
     throw new Error('Only one Autolabeler fallback rule is supported.')
   }
-  const fallback = fallbacks[0]
-  if (fallback?.['stop-on-match']) {
+  const fallback = fallbacks.at(0)
+  if (!fallback) return
+  if (fallback['stop-on-match']) {
     throw new Error(
       "An Autolabeler rule cannot enable both 'fallback' and 'stop-on-match'.",
     )
   }
   if (
-    fallback &&
     [fallback.files, fallback.branch, fallback.title, fallback.body].some(
       (matchers) => matchers.length > 0,
     )

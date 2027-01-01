@@ -97,7 +97,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -194,7 +194,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -294,78 +294,93 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommits')) {
-        return {
-          repository: {
-            object: {
-              __typename: 'Commit',
-              history: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [
-                  {
-                    id: 'C_1',
-                    oid: mergeOid1,
-                    associatedPullRequests: { totalCount: 1, nodes: [pr1] },
-                  },
-                  {
-                    id: 'C_2',
-                    oid: mergeOid2,
-                    associatedPullRequests: { totalCount: 1, nodes: [pr4] },
-                  },
-                  {
-                    id: 'C_ord',
-                    oid: 'ordinary-oid',
-                    associatedPullRequests: {
-                      totalCount: ordinaryPrs.length,
-                      nodes: ordinaryPrs,
+    vi.mocked(octokit.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommits')) {
+          return {
+            repository: {
+              object: {
+                __typename: 'Commit',
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      id: 'C_1',
+                      oid: mergeOid1,
+                      associatedPullRequests: { totalCount: 1, nodes: [pr1] },
                     },
-                  },
-                ],
+                    {
+                      id: 'C_2',
+                      oid: mergeOid2,
+                      associatedPullRequests: { totalCount: 1, nodes: [pr4] },
+                    },
+                    {
+                      id: 'C_ord',
+                      oid: 'ordinary-oid',
+                      associatedPullRequests: {
+                        totalCount: ordinaryPrs.length,
+                        nodes: ordinaryPrs,
+                      },
+                    },
+                  ],
+                },
               },
             },
-          },
-        }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return {
-          repository: {
-            pullRequests: { nodes: [pr3, pr2, pr5] },
-          },
-        }
-      }
-      if (query.includes('query probePullRequestStacks')) {
-        const repoData: Record<string, { stack: { id: string } | null }> = {}
-        for (const [key, value] of Object.entries(variables ?? {})) {
-          const match = /^number(\d+)$/.exec(key)
-          if (!match) continue
-          const prNumber = Number(value)
-          if (prNumber >= 1 && prNumber <= 3) {
-            repoData[`pr${match[1]}`] = { stack: { id: 'ST_1' } }
-          } else if (prNumber === 4 || prNumber === 5) {
-            repoData[`pr${match[1]}`] = { stack: { id: 'ST_2' } }
-          } else {
-            repoData[`pr${match[1]}`] = { stack: null }
           }
         }
-        return { repository: repoData }
-      }
-      if (query.includes('query findPullRequestStack(')) {
-        if (variables?.number === 1) {
+        if (query.includes('findRecentMergedPullRequests')) {
+          return {
+            repository: {
+              pullRequests: { nodes: [pr3, pr2, pr5] },
+            },
+          }
+        }
+        if (query.includes('query probePullRequestStacks')) {
+          const repoData: Record<string, { stack: { id: string } | null }> = {}
+          for (const [key, value] of Object.entries(variables ?? {})) {
+            const match = /^number(\d+)$/.exec(key)
+            if (!match) continue
+            const prNumber = Number(value)
+            if (prNumber >= 1 && prNumber <= 3) {
+              repoData[`pr${match[1]}`] = { stack: { id: 'ST_1' } }
+            } else if (prNumber === 4 || prNumber === 5) {
+              repoData[`pr${match[1]}`] = { stack: { id: 'ST_2' } }
+            } else {
+              repoData[`pr${match[1]}`] = { stack: null }
+            }
+          }
+          return { repository: repoData }
+        }
+        if (query.includes('query findPullRequestStack(')) {
+          if (variables?.number === 1) {
+            return {
+              repository: {
+                pullRequest: {
+                  stack: {
+                    id: 'ST_1',
+                    entries: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [
+                        { position: 1, pullRequest: pr1 },
+                        { position: 2, pullRequest: pr2 },
+                        { position: 3, pullRequest: pr3 },
+                      ],
+                    },
+                  },
+                },
+              },
+            }
+          }
           return {
             repository: {
               pullRequest: {
                 stack: {
-                  id: 'ST_1',
+                  id: 'ST_2',
                   entries: {
                     pageInfo: { hasNextPage: false, endCursor: null },
                     nodes: [
-                      { position: 1, pullRequest: pr1 },
-                      { position: 2, pullRequest: pr2 },
-                      { position: 3, pullRequest: pr3 },
+                      { position: 1, pullRequest: pr4 },
+                      { position: 2, pullRequest: pr5 },
                     ],
                   },
                 },
@@ -373,25 +388,9 @@ describe('GitHubAdapter stacked pull requests', () => {
             },
           }
         }
-        return {
-          repository: {
-            pullRequest: {
-              stack: {
-                id: 'ST_2',
-                entries: {
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                  nodes: [
-                    { position: 1, pullRequest: pr4 },
-                    { position: 2, pullRequest: pr5 },
-                  ],
-                },
-              },
-            },
-          },
-        }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -447,7 +446,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -500,7 +499,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -527,7 +526,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -589,7 +588,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -625,7 +624,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -682,7 +681,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -708,7 +707,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -779,7 +778,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -816,7 +815,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -852,7 +851,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -890,7 +889,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -924,7 +923,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         return { repository: { pr0: { stack: null } } }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -954,7 +953,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1010,7 +1009,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1037,7 +1036,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1091,7 +1090,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1121,7 +1120,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1187,7 +1186,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const info = vi.fn<Logger['info']>()
     const result = await new GitHubAdapter({
@@ -1223,7 +1222,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1260,7 +1259,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         )
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const github = new GitHubAdapter({
       token: 'token',
@@ -1296,7 +1295,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1366,7 +1365,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         )
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1390,7 +1389,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1417,7 +1416,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         return { repository: { pr0: { stack: null } } }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1451,87 +1450,87 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommits')) {
-        return {
-          repository: {
-            object: {
-              __typename: 'Commit',
-              history: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [
-                  {
-                    id: 'C_merge',
-                    oid: mergeOid,
-                    associatedPullRequests: {
-                      totalCount: 2,
-                      nodes: [prA, prMissing],
+    vi.mocked(octokit.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommits')) {
+          return {
+            repository: {
+              object: {
+                __typename: 'Commit',
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      id: 'C_merge',
+                      oid: mergeOid,
+                      associatedPullRequests: {
+                        totalCount: 2,
+                        nodes: [prA, prMissing],
+                      },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
+          }
         }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      if (query.includes('query probePullRequestStacks')) {
-        throw Object.assign(new Error('Could not resolve PR #99'), {
-          errors: [
-            {
-              type: 'NOT_FOUND',
-              path: ['repository', 'pr1'],
-              message: 'Could not resolve to a PullRequest with the number 99.',
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        if (query.includes('query probePullRequestStacks')) {
+          throw Object.assign(new Error('Could not resolve PR #99'), {
+            errors: [
+              {
+                type: 'NOT_FOUND',
+                path: ['repository', 'pr1'],
+                message:
+                  'Could not resolve to a PullRequest with the number 99.',
+              },
+            ],
+            data: {
+              repository: {
+                pr0: { stack: { id: 'ST_paginated' } },
+                pr1: null,
+              },
             },
-          ],
-          data: {
-            repository: {
-              pr0: { stack: { id: 'ST_paginated' } },
-              pr1: null,
-            },
-          },
-        })
-      }
-      if (query.includes('query findPullRequestStack(')) {
-        if (variables?.cursor === null) {
+          })
+        }
+        if (query.includes('query findPullRequestStack(')) {
+          if (variables?.cursor === null) {
+            return {
+              repository: {
+                pullRequest: {
+                  stack: {
+                    id: 'ST_paginated',
+                    entries: {
+                      pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+                      nodes: [
+                        { position: 1, pullRequest: prA },
+                        { position: 2, pullRequest: prB },
+                      ],
+                    },
+                  },
+                },
+              },
+            }
+          }
           return {
             repository: {
               pullRequest: {
                 stack: {
                   id: 'ST_paginated',
                   entries: {
-                    pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
-                    nodes: [
-                      { position: 1, pullRequest: prA },
-                      { position: 2, pullRequest: prB },
-                    ],
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [{ position: 3, pullRequest: prC }],
                   },
                 },
               },
             },
           }
         }
-        return {
-          repository: {
-            pullRequest: {
-              stack: {
-                id: 'ST_paginated',
-                entries: {
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                  nodes: [{ position: 3, pullRequest: prC }],
-                },
-              },
-            },
-          },
-        }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1562,7 +1561,7 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (query: string) => {
+    vi.mocked(octokit.graphql).mockImplementation(async (query: string) => {
       if (query.includes('hydrateComparisonCommits')) {
         return {
           repository: {
@@ -1606,7 +1605,7 @@ describe('GitHubAdapter stacked pull requests', () => {
         }
       }
       throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+    })
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1678,81 +1677,80 @@ describe('GitHubAdapter stacked pull requests', () => {
       })() as never,
     )
 
-    vi.mocked(octokit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommits')) {
-        return {
-          repository: {
-            object: {
-              __typename: 'Commit',
-              history: {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [
-                  {
-                    id: 'C_stack',
-                    oid: stackMergeOid,
-                    associatedPullRequests: { totalCount: 0, nodes: [] },
-                  },
-                  {
-                    id: 'C_recent',
-                    oid: recentOid,
-                    associatedPullRequests: {
-                      totalCount: 1,
-                      nodes: [prRecent],
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return {
-          repository: {
-            pullRequests: { nodes: [prRecent] },
-          },
-        }
-      }
-      if (query.includes('query probePullRequestStacks')) {
-        if (variables?.number0 === 50) {
-          return { repository: { pr0: { stack: null } } }
-        }
-        return { repository: { pr0: { stack: { id: 'ST_post_refresh' } } } }
-      }
-      if (query.includes('query findPullRequestStack(')) {
-        return {
-          repository: {
-            pullRequest: {
-              stack: {
-                id: 'ST_post_refresh',
-                entries: {
+    vi.mocked(octokit.graphql).mockImplementation(
+      async (query: string, variables?: Record<string, unknown>) => {
+        if (query.includes('hydrateComparisonCommits')) {
+          return {
+            repository: {
+              object: {
+                __typename: 'Commit',
+                history: {
                   pageInfo: { hasNextPage: false, endCursor: null },
                   nodes: [
-                    { position: 1, pullRequest: prA },
-                    { position: 2, pullRequest: prB },
-                    { position: 3, pullRequest: prC },
+                    {
+                      id: 'C_stack',
+                      oid: stackMergeOid,
+                      associatedPullRequests: { totalCount: 0, nodes: [] },
+                    },
+                    {
+                      id: 'C_recent',
+                      oid: recentOid,
+                      associatedPullRequests: {
+                        totalCount: 1,
+                        nodes: [prRecent],
+                      },
+                    },
                   ],
                 },
               },
             },
-          },
+          }
         }
-      }
-      if (query.includes('pollCommitAssociations')) {
-        return {
-          nodes: [
-            {
-              id: 'C_stack',
-              associatedPullRequests: { totalCount: 1, nodes: [prA] },
+        if (query.includes('findRecentMergedPullRequests')) {
+          return {
+            repository: {
+              pullRequests: { nodes: [prRecent] },
             },
-          ],
+          }
         }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
+        if (query.includes('query probePullRequestStacks')) {
+          if (variables?.number0 === 50) {
+            return { repository: { pr0: { stack: null } } }
+          }
+          return { repository: { pr0: { stack: { id: 'ST_post_refresh' } } } }
+        }
+        if (query.includes('query findPullRequestStack(')) {
+          return {
+            repository: {
+              pullRequest: {
+                stack: {
+                  id: 'ST_post_refresh',
+                  entries: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [
+                      { position: 1, pullRequest: prA },
+                      { position: 2, pullRequest: prB },
+                      { position: 3, pullRequest: prC },
+                    ],
+                  },
+                },
+              },
+            },
+          }
+        }
+        if (query.includes('pollCommitAssociations')) {
+          return {
+            nodes: [
+              {
+                id: 'C_stack',
+                associatedPullRequests: { totalCount: 1, nodes: [prA] },
+              },
+            ],
+          }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
 
     const result = await new GitHubAdapter({
       token: 'token',
@@ -1769,8 +1767,8 @@ describe('GitHubAdapter stacked pull requests', () => {
     expect(probeCalls[0]?.[1]).toMatchObject({ number0: 50 })
     expect(probeCalls[1]?.[1]).toMatchObject({ number0: 10 })
     expect(
-      Object.keys((probeCalls[1]?.[1] as Record<string, unknown>) ?? {}).filter(
-        (key) => key.startsWith('number'),
+      Object.keys(probeCalls[1]?.[1] ?? {}).filter((key) =>
+        key.startsWith('number'),
       ),
     ).toEqual(['number0'])
   })

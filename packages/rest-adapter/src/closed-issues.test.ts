@@ -1,10 +1,7 @@
 import type { FindChangesRequest, Repository } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { requestUrl } from '../../../src/tests/fetch.ts'
-import {
-  createGiteaCompatibleRestProfile,
-  createGitHubCompatibleRestAdapter,
-} from './index.ts'
+import { ForgejoAdapter, GiteaAdapter } from './index.ts'
 
 const repository: Repository = {
   owner: 'octo',
@@ -40,12 +37,11 @@ const createAdapter = (
   fetch: typeof globalThis.fetch,
   qualifiedRefMode: 'normalize' | 'preserve' = 'normalize',
 ) =>
-  createGitHubCompatibleRestAdapter(
-    createGiteaCompatibleRestProfile(qualifiedRefMode),
-    { token: 'token', fetch },
-  )
+  qualifiedRefMode === 'preserve'
+    ? new ForgejoAdapter({ token: 'token', fetch })
+    : new GiteaAdapter({ token: 'token', fetch })
 
-describe('GitHubCompatibleRestAdapter closed issues', () => {
+describe('GiteaRestAdapter closed issues', () => {
   it('makes zero issue requests when includeIssues is false or omitted', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       json({ total_commits: 0, commits: [] }),
@@ -277,14 +273,11 @@ describe('GitHubCompatibleRestAdapter closed issues', () => {
       throw new Error(`Unexpected URL: ${url.toString()}`)
     })
     const warning = vi.fn<(error: string | Error) => void>()
-    const adapter = createGitHubCompatibleRestAdapter(
-      createGiteaCompatibleRestProfile('normalize'),
-      {
-        token: 'token',
-        fetch,
-        logger: { debug() {}, info() {}, warning, error() {} },
-      },
-    )
+    const adapter = new GiteaAdapter({
+      token: 'token',
+      fetch,
+      logger: { debug() {}, info() {}, warning, error() {} },
+    })
 
     const result = await adapter.findChanges(
       findChangesRequest({ includeIssues: true }),
@@ -296,7 +289,7 @@ describe('GitHubCompatibleRestAdapter closed issues', () => {
     )
   })
 
-  it('does not reserve extra request budget for provably empty issue windows', async () => {
+  it('skips issue requests for provably empty issue windows', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const url = new URL(requestUrl(input))
       if (url.pathname.includes('/compare/')) {
@@ -310,14 +303,10 @@ describe('GitHubCompatibleRestAdapter closed issues', () => {
       }
       throw new Error(`Unexpected URL: ${url.toString()}`)
     })
-    const adapter = createGitHubCompatibleRestAdapter(
-      createGiteaCompatibleRestProfile('normalize'),
-      {
-        token: 'token',
-        fetch,
-        limits: { maxRequestsPerOperation: 2 },
-      },
-    )
+    const adapter = new GiteaAdapter({
+      token: 'token',
+      fetch,
+    })
 
     const result = await adapter.findChanges(
       findChangesRequest({

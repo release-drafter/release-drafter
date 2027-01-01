@@ -42,7 +42,7 @@
     "check:package-readiness": "node src/scripts/check-package-readiness.ts",
     "ci": "node src/scripts/run-ci.ts",
     "check:clean": "node src/scripts/check-clean.ts",
-    "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json packages/cli/src/index.ts",
+    "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json",
     "prepare": "vp config",
     "fix": "vp check --fix"
   },

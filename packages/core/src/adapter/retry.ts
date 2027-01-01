@@ -68,9 +68,13 @@ export const computeRetryDelayMs = (params: {
   retryAfterMs: number | undefined
   baseDelayMs: number
   maxDelayMs: number
+  backoff?: 'quadratic' | 'exponential'
 }): number => {
-  const rawDelay =
-    params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs
+  const backoffDelay =
+    params.backoff === 'exponential'
+      ? params.baseDelayMs * 2 ** params.attempt
+      : (params.attempt + 1) ** 2 * params.baseDelayMs
+  const rawDelay = params.retryAfterMs ?? backoffDelay
   return Math.min(Math.max(0, rawDelay), params.maxDelayMs)
 }
 
@@ -93,14 +97,18 @@ export const waitWithAbort = (
   }
   if (delayMs <= 0) return Promise.resolve()
   return new Promise((resolve, reject) => {
+    if (!signal) {
+      setTimeout(resolve, delayMs)
+      return
+    }
     const onAbort = () => {
       clearTimeout(timer)
-      reject(signal ? createAbortError(signal) : new Error('Aborted'))
+      reject(createAbortError(signal))
     }
     const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
+      signal.removeEventListener('abort', onAbort)
       resolve()
     }, delayMs)
-    signal?.addEventListener('abort', onAbort, { once: true })
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }

@@ -5,13 +5,7 @@ import {
   changeConditionSchemaDefaults,
   versionResolverDefaults,
 } from './config-defaults.ts'
-import type {
-  CategoryConfig,
-  ChangeConditionConfig,
-  RawConfig,
-} from './config.schema.ts'
-
-type RawCategory = CategoryConfig
+import type { ChangeConditionConfig, RawConfig } from './config.schema.ts'
 
 const categoryMigrationDocumentationUrl =
   'https://github.com/release-drafter/release-drafter/pull/1558'
@@ -67,13 +61,13 @@ const normalizeConventional = (
  *
  * Accepts both fully-typed and partial category objects for flexibility.
  *
- * @param categories - Categories from the raw config
+ * @param config - Raw config fields used to build parsed categories
  * @returns Array of fully parsed categories with normalized conditions
  */
 export function parseCategories(
-  categories: { categories?: RawCategory[] },
-  deprecatedConfig: Pick<
+  config: Pick<
     RawConfig,
+    | 'categories'
     | 'exclude-labels'
     | 'include-labels'
     | 'include-paths'
@@ -82,7 +76,7 @@ export function parseCategories(
   >,
   logger: Logger,
 ) {
-  const parsedCategories = (categories.categories ?? []).map((cat) => {
+  const parsedCategories = (config.categories ?? []).map((cat) => {
     const {
       // Deprecated fields
       labels,
@@ -259,8 +253,8 @@ export function parseCategories(
   ] as const
 
   for (const { type, labelsKey, pathsKey } of deprecatedPreFilters) {
-    const labels = deprecatedConfig[labelsKey] ?? []
-    const paths = deprecatedConfig[pathsKey] ?? []
+    const labels = config[labelsKey] ?? []
+    const paths = config[pathsKey] ?? []
     if (labels.length === 0 && paths.length === 0) continue
 
     logger.warning(
@@ -288,8 +282,7 @@ export function parseCategories(
     })
   }
   const versionResolverDefault =
-    deprecatedConfig['version-resolver']?.default ??
-    versionResolverDefaults.default
+    config['version-resolver']?.default ?? versionResolverDefaults.default
   if (versionResolverDefault !== versionResolverDefaults.default) {
     logger.warning(
       withMigrationDocumentationLink(
@@ -313,8 +306,7 @@ export function parseCategories(
     })
   }
   for (const increment of ['major', 'minor', 'patch'] as const) {
-    const labels =
-      deprecatedConfig['version-resolver']?.[increment]?.labels ?? []
+    const labels = config['version-resolver']?.[increment]?.labels ?? []
     if (labels.length === 0) continue
     logger.warning(
       withMigrationDocumentationLink(

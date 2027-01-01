@@ -4,8 +4,8 @@ import {
   type FindChangesRequest,
   type ForgeAdapter,
   type GetPullRequestRequest,
-  isEmptyTimestampWindow,
   type ListReleasesRequest,
+  type PullRequest,
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
@@ -22,9 +22,10 @@ import {
   comparePullRequestsStably,
   createEmptyChangeSet,
   decodeBase64Content,
+  mapConcurrent,
   validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
-import { mapConcurrent, RestClient } from './client.ts'
+import { encoded, RestClient, repoPath } from './client.ts'
 import { findRestClosedIssues } from './closed-issues.ts'
 import {
   findRestNewCommitContributors,
@@ -37,55 +38,47 @@ import {
   normalizeRelease,
   repositoryKey,
 } from './normalize.ts'
-import { createGiteaCompatibleRestProfile } from './profile.ts'
 import { uploadRestReleaseAssets } from './release-assets.ts'
 import type {
-  PullRequestEntry,
   RestAdapterOptions,
   RestCommit,
-  RestForgeProfile,
+  RestComparison,
   RestPullRequest,
   RestRelease,
   RestRepository,
   RestRepositoryContents,
 } from './types.ts'
 
-export interface GitHubCompatibleRestAdapterRuntime
-  extends ForgeAdapter, PullRequestReader, RepositoryConfigReader {
-  uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void>
-}
-
-export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterRuntime {
-  readonly capabilities: RestForgeProfile['capabilities']
+export class GiteaRestAdapter
+  implements ForgeAdapter, PullRequestReader, RepositoryConfigReader
+{
+  readonly capabilities = {
+    draftReleases: true,
+    releaseAssets: true,
+    releaseDiscussions: false,
+    linkedIssues: false,
+    issues: true,
+  } as const
   private readonly client: RestClient
+  private readonly preserveQualifiedRefs: boolean
 
   constructor(
-    private readonly profile: RestForgeProfile,
-    options: RestAdapterOptions,
+    options: RestAdapterOptions & { preserveQualifiedRefs?: boolean },
   ) {
-    this.capabilities = profile.capabilities
-    this.client = new RestClient(profile, options)
+    this.preserveQualifiedRefs = options.preserveQualifiedRefs ?? false
+    this.client = new RestClient(options)
   }
 
   async findChanges(params: FindChangesRequest): Promise<ChangeSet> {
-    const budget = this.client.newBudget()
-    const comparisonResponse = await this.client.requestJson<
-      Record<string, unknown>
-    >({
+    const base = repoPath(params.repository)
+    const { data: comparison } = await this.client.requestJson<RestComparison>({
       repository: params.repository,
-      path: this.profile.endpoints.compare(
-        params.repository,
-        `${params.comparison.baseRef}...${params.comparison.headRef}`,
-      ),
-      budget,
-      maxBytes: this.client.limits.maxComparisonBytes,
+      path: `${base}/compare/${encoded(`${params.comparison.baseRef}...${params.comparison.headRef}`)}`,
     })
-    const comparison = comparisonResponse?.data
-    const commitsValue = comparison?.[this.profile.response.comparison.commits]
-    const totalValue =
-      comparison?.[this.profile.response.comparison.totalCommits]
+    const rawCommits = comparison?.commits
+    const totalValue = comparison?.total_commits
     if (
-      !Array.isArray(commitsValue) ||
+      !Array.isArray(rawCommits) ||
       typeof totalValue !== 'number' ||
       !Number.isSafeInteger(totalValue)
     ) {
@@ -98,106 +91,84 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
         `Comparison contains ${totalValue} commits, above the ${this.client.limits.maxComparisonCommits} commit limit`,
       )
     }
-    if (commitsValue.length !== totalValue) {
+    if (rawCommits.length !== totalValue) {
       throw new Error(
-        `Comparison was incomplete or truncated: expected ${totalValue} commits but received ${commitsValue.length}`,
+        `Comparison was incomplete or truncated: expected ${totalValue} commits but received ${rawCommits.length}`,
       )
     }
-    const rawCommits = commitsValue as RestCommit[]
-    const baseCommitDate = commitTimestamp(
-      comparison?.base_commit as RestCommit | undefined,
-    )
+    const baseCommitDate = commitTimestamp(comparison?.base_commit)
     const commits = rawCommits.map(normalizeCommit).sort(compareCommitsStably)
     if (commits.length === 0) {
       const issues = params.includeIssues
-        ? await findRestClosedIssues(
-            this.client,
-            this.profile,
-            params,
-            budget,
-            baseCommitDate,
-          )
+        ? await findRestClosedIssues(this.client, params, baseCommitDate)
         : undefined
       return createEmptyChangeSet({
         includeIssues: params.includeIssues,
         issues,
-        includeEmptyNewCommitContributors: params.includeIssues,
       })
     }
 
-    const needsIssueRequest =
-      Boolean(params.includeIssues) &&
-      !isEmptyTimestampWindow({
-        since: params.since ?? baseCommitDate,
-        until: params.until,
-      })
-    budget.ensureAvailable(
-      commits.length +
-        (params.includeChangedFiles ? 1 : 0) +
-        (needsIssueRequest ? 1 : 0),
-    )
     const associated = await mapConcurrent(
       commits,
       this.client.limits.concurrency,
       async (commit) => {
         const response = await this.client.requestJson<RestPullRequest>({
           repository: params.repository,
-          path: this.profile.endpoints.commitPull(
-            params.repository,
-            commit.oid,
-          ),
-          budget,
+          path: `${base}/commits/${encoded(commit.oid)}/pull`,
           notFound: 'return-undefined',
         })
         return response?.data
       },
     )
-    const entriesByKey = new Map<string, PullRequestEntry>()
-    const entryByCommit = new Map<string, PullRequestEntry>()
-    for (const [index, pullRequest] of associated.entries()) {
+    const repoKey = repositoryKey(params.repository)
+    const pullRequestsByNumber = new Map<number, PullRequest>()
+    const advertisedChangedFiles = new Map<number, number | null | undefined>()
+    for (const [index, rawPullRequest] of associated.entries()) {
       const commit = commits[index]
-      if (commit)
-        commit.associationStatus = pullRequest ? 'associated' : 'unassociated'
-      if (!pullRequest) continue
-      if (pullRequest.merged === false || !pullRequest.merged_at) continue
-      const entry = normalizePullRequest(
+      commit.associationStatus = rawPullRequest ? 'associated' : 'unassociated'
+      if (!rawPullRequest) continue
+      if (rawPullRequest.merged === false || !rawPullRequest.merged_at) continue
+      const normalized = normalizePullRequest(
         params.repository,
-        pullRequest,
+        rawPullRequest,
         params.pullRequestFields,
       )
-      if (
-        entry.normalized.baseRepository !== repositoryKey(params.repository)
-      ) {
-        continue
-      }
-      entriesByKey.set(entry.key, entry)
-      entryByCommit.set(commits[index]?.oid ?? '', entry)
+      if (normalized.baseRepository !== repoKey) continue
+      pullRequestsByNumber.set(normalized.number, normalized)
+      advertisedChangedFiles.set(
+        normalized.number,
+        rawPullRequest.changed_files,
+      )
+      commit.associatedPullRequests = [
+        {
+          number: normalized.number,
+          baseRepository: normalized.baseRepository,
+        },
+      ]
     }
 
-    const entries = [...entriesByKey.values()]
+    const pullRequests = [...pullRequestsByNumber.values()].sort(
+      comparePullRequestsStably,
+    )
     if (params.includeChangedFiles) {
       await mapConcurrent(
-        entries,
+        pullRequests,
         this.client.limits.concurrency,
-        async (entry) => {
-          const advertised = entry.raw.changed_files
+        async (pullRequest) => {
+          const advertised = advertisedChangedFiles.get(pullRequest.number)
           if (
             Number.isSafeInteger(advertised) &&
             (advertised as number) > this.client.limits.maxChangedFiles
           ) {
             throw new Error(
-              `Pull request #${entry.normalized.number} advertises ${advertised} changed files, above the ${this.client.limits.maxChangedFiles} file limit`,
+              `Pull request #${pullRequest.number} advertises ${advertised} changed files, above the ${this.client.limits.maxChangedFiles} file limit`,
             )
           }
           const files = await this.client.paginate<{
             filename?: string | null
-          }>({
+          } | null>({
             repository: params.repository,
-            path: this.profile.endpoints.pullFiles(
-              params.repository,
-              entry.normalized.number,
-            ),
-            budget,
+            path: `${base}/pulls/${encoded(pullRequest.number)}/files`,
             maxItems: this.client.limits.maxChangedFiles,
           })
           const paths = files.flatMap((file) =>
@@ -205,55 +176,23 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
           )
           if (Number.isSafeInteger(advertised) && paths.length !== advertised) {
             throw new Error(
-              `Changed-file response for pull request #${entry.normalized.number} was incomplete: expected ${advertised} files but received ${paths.length}`,
+              `Changed-file response for pull request #${pullRequest.number} was incomplete: expected ${advertised} files but received ${paths.length}`,
             )
           }
-          entry.normalized.changedFiles = [...new Set(paths)].sort()
+          pullRequest.changedFiles = [...new Set(paths)].sort()
         },
       )
     }
 
-    for (const commit of commits) {
-      const entry = entryByCommit.get(commit.oid)
-      if (!entry) continue
-      commit.associatedPullRequests = [
-        {
-          number: entry.normalized.number,
-          baseRepository: entry.normalized.baseRepository,
-        },
-      ]
-    }
-
-    const pullRequests = entries
-      .map((entry) => entry.normalized)
-      .sort(comparePullRequestsStably)
     const newContributorLogins = params.includeNewContributors
-      ? await findRestNewContributors(
-          this.client,
-          this.profile,
-          params,
-          entries,
-          budget,
-        )
+      ? await findRestNewContributors(this.client, params, pullRequests)
       : new Set<string>()
     const newCommitContributors =
       params.includeCommits && params.includeNewContributors
-        ? await findRestNewCommitContributors(
-            this.client,
-            this.profile,
-            params,
-            commits,
-            budget,
-          )
+        ? await findRestNewCommitContributors(this.client, params, commits)
         : []
     const issues = params.includeIssues
-      ? await findRestClosedIssues(
-          this.client,
-          this.profile,
-          params,
-          budget,
-          baseCommitDate,
-        )
+      ? await findRestClosedIssues(this.client, params, baseCommitDate)
       : undefined
 
     return {
@@ -268,8 +207,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
     const releases = await this.client.paginate<RestRelease>({
       repository,
-      path: this.profile.endpoints.releases(repository),
-      budget: this.client.newBudget(),
+      path: `${repoPath(repository)}/releases`,
     })
     return releases.map(normalizeRelease)
   }
@@ -278,17 +216,15 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     repository,
     number,
   }: GetPullRequestRequest): Promise<PullRequestValidationData> {
-    const response = await this.client.requestJson<RestPullRequest>({
-      repository,
-      path: this.profile.endpoints.pull(repository, number),
-      budget: this.client.newBudget(),
-    })
-    const pullRequest = response?.data
+    const { data: pullRequest } =
+      await this.client.requestJson<RestPullRequest>({
+        repository,
+        path: `${repoPath(repository)}/pulls/${encoded(number)}`,
+      })
     return validatePullRequestMetadata({
       label: `Pull request #${number}`,
       number,
-      returnedNumber: pullRequest?.number,
-      verifyNumber: true,
+      verifyNumber: { actual: pullRequest?.number },
       title: pullRequest?.title,
       baseRefName: pullRequest?.base?.ref,
       baseFieldLabel: 'base branch',
@@ -299,10 +235,9 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
   async getDefaultBranch(repository: Repository): Promise<string> {
     const response = await this.client.requestJson<RestRepository>({
       repository,
-      path: this.profile.endpoints.repository(repository),
-      budget: this.client.newBudget(),
+      path: repoPath(repository),
     })
-    const branch = response?.data.default_branch?.trim()
+    const branch = response.data?.default_branch?.trim()
     if (!branch) throw new Error('Forge returned a blank default branch')
     return branch
   }
@@ -316,13 +251,13 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     path: string
     ref?: string
   }): Promise<string> {
+    const encodedPath = path.split('/').map(encoded).join('/')
     const response = await this.client.requestJson<RestRepositoryContents>({
       repository,
-      path: this.profile.endpoints.contents(repository, path),
-      budget: this.client.newBudget(),
+      path: `${repoPath(repository)}/contents/${encodedPath}`,
       query: ref ? { ref } : undefined,
     })
-    if (response?.data.encoding !== 'base64' || !response.data.content) {
+    if (response.data?.encoding !== 'base64' || !response.data.content) {
       throw new Error('Forge repository config response was not base64 content')
     }
     return decodeBase64Content(response.data.content)
@@ -333,7 +268,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     commitish,
   }: ResolveCommitishRequest): Promise<string> {
     if (commitish.startsWith('refs/heads/')) {
-      return this.profile.qualifiedRefMode === 'preserve'
+      return this.preserveQualifiedRefs
         ? commitish
         : stripBranchRefPrefix(commitish)
     }
@@ -348,13 +283,12 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       try {
         const response = await this.client.requestJson<RestPullRequest>({
           repository,
-          path: this.profile.endpoints.pull(repository, Number(pullMatch[1])),
-          budget: this.client.newBudget(),
+          path: `${repoPath(repository)}/pulls/${encoded(Number(pullMatch[1]))}`,
         })
         const sha =
           pullMatch[2] === 'head'
-            ? response?.data.head?.sha
-            : response?.data.merge_commit_sha
+            ? response.data?.head?.sha
+            : response.data?.merge_commit_sha
         if (!sha)
           throw new Error('Pull request response omitted the requested SHA')
         return sha
@@ -366,13 +300,15 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
       }
     }
     if (!commitish.startsWith('refs/tags/')) return commitish
-    if (this.profile.qualifiedRefMode === 'preserve') return commitish
+    if (this.preserveQualifiedRefs) return commitish
     try {
-      return await this.resolveTag(
+      const response = await this.client.requestJson<RestCommit>({
         repository,
-        commitish,
-        this.client.newBudget(),
-      )
+        path: `${repoPath(repository)}/git/commits/${encoded(stripTagRefPrefix(commitish))}`,
+      })
+      if (!response.data?.sha)
+        throw new Error(`${commitish} did not resolve to a commit`)
+      return response.data.sha
     } catch {
       this.client.logger.warning(
         `${commitish} could not be resolved to a commit SHA, falling back to default branch`,
@@ -381,32 +317,13 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
     }
   }
 
-  private async resolveTag(
-    repository: Repository,
-    ref: string,
-    budget: ReturnType<RestClient['newBudget']>,
-  ) {
-    const response = await this.client.requestJson<RestCommit>({
-      repository,
-      path: this.profile.endpoints.gitCommit(
-        repository,
-        stripTagRefPrefix(ref),
-      ),
-      budget,
-    })
-    if (!response?.data.sha)
-      throw new Error(`${ref} did not resolve to a commit`)
-    return response.data.sha
-  }
-
   async createRelease({
     repository,
     payload,
   }: CreateReleaseRequest): Promise<Release> {
     const response = await this.client.requestJson<RestRelease>({
       repository,
-      path: this.profile.endpoints.releases(repository),
-      budget: this.client.newBudget(),
+      path: `${repoPath(repository)}/releases`,
       method: 'POST',
       body: {
         body: payload.body,
@@ -417,7 +334,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
         target_commitish: payload.targetCommitish,
       },
     })
-    return normalizeRelease(response?.data ?? {})
+    return normalizeRelease(response.data ?? {})
   }
 
   async updateRelease({
@@ -427,8 +344,7 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
   }: UpdateReleaseRequest): Promise<Release> {
     const response = await this.client.requestJson<RestRelease>({
       repository,
-      path: this.profile.endpoints.release(repository, release.id),
-      budget: this.client.newBudget(),
+      path: `${repoPath(repository)}/releases/${encoded(release.id)}`,
       method: 'PATCH',
       body: {
         body: payload.body,
@@ -439,46 +355,24 @@ export class GitHubCompatibleRestAdapter implements GitHubCompatibleRestAdapterR
         target_commitish: payload.targetCommitish,
       },
     })
-    return normalizeRelease(response?.data ?? {})
+    return normalizeRelease(response.data ?? {})
   }
 
   async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
-    await uploadRestReleaseAssets(this.client, this.profile, params)
+    await uploadRestReleaseAssets(this.client, params)
   }
 }
 
-/** Creates a bounded REST adapter from an explicit forge protocol profile. */
-export const createGitHubCompatibleRestAdapter = (
-  profile: RestForgeProfile,
-  options: RestAdapterOptions,
-): GitHubCompatibleRestAdapterRuntime =>
-  new GitHubCompatibleRestAdapter(profile, options)
-
-/** Explicit Gitea REST protocol profile. */
-export const giteaProfile = createGiteaCompatibleRestProfile('normalize')
-
-export class GiteaAdapter extends GitHubCompatibleRestAdapter {
+export class GiteaAdapter extends GiteaRestAdapter {
   constructor(options: RestAdapterOptions) {
-    super(giteaProfile, options)
+    super({ ...options, preserveQualifiedRefs: false })
   }
 }
 
-/** Forgejo implements the shared REST profile while accepting full refs. */
-export const forgejoProfile = createGiteaCompatibleRestProfile('preserve')
-
-export class ForgejoAdapter extends GitHubCompatibleRestAdapter {
+export class ForgejoAdapter extends GiteaRestAdapter {
   constructor(options: RestAdapterOptions) {
-    super(forgejoProfile, options)
+    super({ ...options, preserveQualifiedRefs: true })
   }
 }
 
-export { defaultRestAdapterLimits } from './client.ts'
-export {
-  createGiteaCompatibleRestProfile,
-  createRestEndpoints,
-} from './profile.ts'
-export type {
-  RestAdapterLimits,
-  RestAdapterOptions,
-  RestForgeProfile,
-} from './types.ts'
+export type { RestAdapterOptions } from './types.ts'

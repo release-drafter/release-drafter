@@ -126,17 +126,25 @@ export default defineConfig({
     '*': 'vp check --fix',
   },
   lint: {
-    ignorePatterns: [
-      '**/dist/**',
-      'coverage/**',
-      '**/*.generated.ts',
-      'linter/**',
-      'logs/**',
+    ignorePatterns: ['**/dist/**', 'coverage/**', '**/*.generated.ts'],
+    plugins: [
+      'typescript',
+      'unicorn',
+      'oxc',
+      'vitest',
+      'import',
+      'node',
+      'promise',
     ],
-    plugins: ['typescript', 'unicorn', 'oxc', 'vitest'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
+    categories: {
+      correctness: 'error',
+    },
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      'eslint/no-extra-bind': 'error',
+      'eslint/no-fallthrough': 'error',
+      'eslint/no-prototype-builtins': 'error',
       'eslint/no-restricted-imports': [
         'error',
         {
@@ -148,11 +156,69 @@ export default defineConfig({
           ],
         },
       ],
+      'eslint/no-unmodified-loop-condition': 'error',
+      'eslint/no-unneeded-ternary': 'error',
+      'eslint/no-useless-assignment': 'error',
+      'eslint/no-useless-concat': 'error',
+      'eslint/no-useless-constructor': 'error',
+      'eslint/preserve-caught-error': 'error',
+      'import/no-duplicates': 'error',
+      'import/no-empty-named-blocks': 'error',
+      'import/no-self-import': 'error',
+      'node/no-path-concat': 'error',
+      'oxc/misrefactored-assign-op': 'error',
+      'oxc/no-this-in-exported-function': 'error',
+      'promise/no-multiple-resolved': 'error',
+      'promise/no-return-in-finally': 'error',
+      'typescript/no-deprecated': 'error',
+      'typescript/no-empty-object-type': 'error',
+      'typescript/no-extraneous-class': 'error',
+      'typescript/no-misused-promises': 'error',
+      'typescript/no-non-null-assertion': 'error',
+      'typescript/no-unnecessary-boolean-literal-compare': 'error',
+      'typescript/no-unnecessary-condition': 'error',
+      'typescript/no-unnecessary-template-expression': 'error',
+      'typescript/no-unnecessary-type-arguments': 'error',
+      'typescript/no-unnecessary-type-assertion': 'error',
+      'typescript/no-unnecessary-type-constraint': 'error',
+      'typescript/only-throw-error': 'error',
+      'typescript/require-await': 'error',
+      'typescript/return-await': ['error', 'in-try-catch'],
+      'typescript/switch-exhaustiveness-check': 'error',
+      'unicorn/no-useless-collection-argument': 'error',
+      'unicorn/prefer-node-protocol': 'error',
       'vitest/no-focused-tests': 'error',
       // Vitest accepts an optional assertion message as its second argument.
       'vitest/valid-expect': ['error', { maxArgs: 2 }],
     },
-    options: { typeAware: true, typeCheck: true, denyWarnings: true },
+    overrides: [
+      {
+        files: ['**/*.test.ts', 'src/tests/**'],
+        rules: {
+          'typescript/no-deprecated': 'off',
+          'typescript/only-throw-error': 'off',
+          'typescript/require-await': 'off',
+        },
+      },
+      {
+        // These modules intentionally define and migrate deprecated user config keys.
+        files: [
+          'packages/core/src/config/config.schema.ts',
+          'packages/core/src/config/config-defaults.ts',
+          'packages/core/src/config/parse-categories.ts',
+          'packages/core/src/label-matcher.ts',
+        ],
+        rules: {
+          'typescript/no-deprecated': 'off',
+        },
+      },
+    ],
+    options: {
+      typeAware: true,
+      typeCheck: true,
+      denyWarnings: true,
+      reportUnusedDisableDirectives: 'error',
+    },
   },
   fmt: {
     printWidth: 80,
@@ -170,13 +236,7 @@ export default defineConfig({
         options: { trailingComma: 'none' },
       },
     ],
-    ignorePatterns: [
-      '**/dist/**',
-      'coverage/**',
-      '**/*.generated.ts',
-      'linter/**',
-      'logs/**',
-    ],
+    ignorePatterns: ['**/dist/**', 'coverage/**', '**/*.generated.ts'],
   },
   // Run @ark/aot only for production builds. Running it inside Vitest loads
   // and retains the full module graph in memory alongside test workers and

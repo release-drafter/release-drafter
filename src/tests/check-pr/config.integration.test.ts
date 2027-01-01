@@ -1,7 +1,8 @@
 import * as core from '@actions/core'
 import nock from 'nock'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { getConfig } from '#gh-actions/check-pr/get-config.ts'
+import { getReleaseDrafterConfig } from '#gh-actions/common/config/get-release-drafter-config.ts'
+import { context } from '#gh-actions/common/context.ts'
 import { checkPullRequest } from '#gh-actions/check-pr/runner.ts'
 
 // Exercise the real composition and GitHub API reads, rather than config fixtures.
@@ -20,7 +21,8 @@ const request = (eventName: string) => ({
     },
   },
   getInput: () => ({ 'config-name': 'release-drafter.yml', token: 'test' }),
-  getConfig,
+  getConfig: (configName: string, token?: string, ref = context.ref) =>
+    getReleaseDrafterConfig(configName, { ref, repo: context.repo }, token),
 })
 const validConfig =
   'categories:\n  - title: Features\n    when:\n      conventional:\n        type: feat\n'

@@ -53,7 +53,7 @@ export function collectWorkflowFailures(rootDir = '.') {
         if (
           setupAction &&
           (step.with?.['node-version-file'] !== '.node-version' ||
-            step.with?.['node-version'] !== undefined)
+            step.with['node-version'] !== undefined)
         ) {
           failures.push(
             `${workflow} ${setupAction.split('/')[1]} step ${jobName}/${stepIndex + 1} must select Node through .node-version`,
@@ -62,7 +62,7 @@ export function collectWorkflowFailures(rootDir = '.') {
         if (
           setupAction === 'voidzero-dev/setup-vp' &&
           (step.with?.['version-file'] !== 'package.json' ||
-            step.with?.version !== undefined)
+            step.with.version !== undefined)
         ) {
           failures.push(
             `${workflow} setup-vp step ${jobName}/${stepIndex + 1} must select Vite+ through package.json`,
@@ -148,11 +148,6 @@ export function collectPackageFailures(rootDir = '.') {
         failures.push('facade package must be unscoped release-drafter')
       if (manifest.private === true)
         failures.push('facade package must be structurally publishable')
-    } else {
-      if (manifest.private !== true)
-        failures.push(`${manifest.name} must be private`)
-    }
-    if (dir === 'release-drafter') {
       const publishConfig = manifest.publishConfig as
         | { access?: string }
         | undefined
@@ -160,10 +155,13 @@ export function collectPackageFailures(rootDir = '.') {
         failures.push(
           'facade package must declare public publishConfig for structural eligibility',
         )
-    } else if (manifest.publishConfig) {
-      failures.push(
-        `${manifest.name} must not declare publishConfig; only release-drafter is publishable`,
-      )
+    } else {
+      if (manifest.private !== true)
+        failures.push(`${manifest.name} must be private`)
+      if (manifest.publishConfig)
+        failures.push(
+          `${manifest.name} must not declare publishConfig; only release-drafter is publishable`,
+        )
     }
   }
   failures.push(...collectWorkflowFailures(rootDir))

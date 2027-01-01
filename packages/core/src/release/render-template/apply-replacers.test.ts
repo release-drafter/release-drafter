@@ -108,4 +108,31 @@ describe('applyReplacers', () => {
     search.compile('OLD', 'g')
     expect(applyReplacers('old OLD old', replacers)).toBe('old new old')
   })
+
+  it('supports escapes, case modifiers, capture fallbacks, and literal edge cases', () => {
+    expect(
+      applyReplacers('hELLO', [{ search: /(hELLO)/, replace: '\\u\\L$1' }]),
+    ).toBe('Hello')
+    expect(
+      applyReplacers('hello', [{ search: /(hello)/, replace: '\\l\\U$1' }]),
+    ).toBe('hELLO')
+    expect(
+      applyReplacers('abcd', [{ search: /(abcd)/, replace: '\\u\\u\\E$1' }]),
+    ).toBe('ABcd')
+    expect(applyReplacers('foo', [{ search: /(foo)/, replace: '\\$1' }])).toBe(
+      '\\$1',
+    )
+    expect(applyReplacers('foo', [{ search: /(foo)/, replace: '$1\\u' }])).toBe(
+      'foo',
+    )
+    expect(
+      applyReplacers('foo', [{ search: /(foo)/, replace: '$$&$0$&' }]),
+    ).toBe('$&foofoo')
+    expect(
+      applyReplacers('foo', [{ search: /(foo)/, replace: '$12:$9:$' }]),
+    ).toBe('foo2:$9:$')
+    expect(
+      applyReplacers('foo', [{ search: /(foo)/, replace: 'a\\nb\\tc\\\\d\\' }]),
+    ).toBe('a\nb\tc\\d\\')
+  })
 })

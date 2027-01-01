@@ -1,5 +1,6 @@
 import * as core from '@actions/core'
 import {
+  type Config,
   diagnosePullRequestValidationCondition,
   evaluatePullRequest,
   formatErrorMessage,
@@ -7,31 +8,48 @@ import {
   type ParsedConfig,
   type PullRequestEvaluation,
 } from '@release-drafter/core'
+import type { GitHubOctokit } from '@release-drafter/github-adapter'
 import {
   parseActionInputs,
   writeActionOutputs,
 } from '../common/action-contract.ts'
 import { ConfigError } from '../common/config/config-error.ts'
+import { getReleaseDrafterConfig } from '../common/config/get-release-drafter-config.ts'
 import { context } from '../common/context.ts'
-import { actionLogger } from '../common/github.ts'
+import { actionLogger, createActionGitHubClient } from '../common/github.ts'
 import { type ActionInput, actionInputSchema } from './action-input.schema.ts'
 import { actionInputNames, actionOutputNames } from './action-metadata.ts'
 import { parsePullRequestEvent } from './event.ts'
-import { getConfig } from './get-config.ts'
 
 export type RunnerDependencies = {
   eventName: string
   payload: unknown
   getInput: () => ActionInput
-  getConfig: typeof getConfig
+  getConfig: (
+    configName: string,
+    token?: string,
+    ref?: string,
+  ) => Promise<Config>
 }
 
-const defaultDependencies = (): RunnerDependencies => ({
-  eventName: context.eventName,
-  payload: context.payload,
-  getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
-  getConfig,
-})
+const defaultDependencies = (): RunnerDependencies => {
+  let octokit: GitHubOctokit | undefined
+  return {
+    eventName: context.eventName ?? '',
+    payload: context.payload,
+    getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
+    getConfig: (configName, token, ref = context.ref) => {
+      if (!octokit && token) {
+        octokit = createActionGitHubClient(token).octokit
+      }
+      return getReleaseDrafterConfig(
+        configName,
+        { ref, repo: context.repo },
+        octokit ?? token,
+      )
+    },
+  }
+}
 
 /** Check the current pull request without performing any write operation. */
 export async function checkPullRequest(
@@ -50,7 +68,7 @@ export async function checkPullRequest(
     },
   ] as const
   const configResults = await Promise.allSettled(
-    snapshots.map(async (snapshot) => {
+    snapshots.map((snapshot) => {
       core.info(
         `${snapshot.name}: loading ${input['config-name']} (repository ref: ${snapshot.ref}).`,
       )

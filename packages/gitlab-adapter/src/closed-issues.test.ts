@@ -344,7 +344,7 @@ describe('GitLabAdapter closed issues', () => {
       }
       if (url.pathname.endsWith('/repository/tags/v1.0.0')) {
         notifyBaselineStarted()
-        return await new Promise<Response>((_resolve, reject) => {
+        return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
             () => {

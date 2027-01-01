@@ -154,11 +154,7 @@ const invoke = async (
     cwd: '/workspace',
     readLocalFile: localConfigReader(),
     adapterFactory: (params) => {
-      adapterFactory({
-        ...params.options,
-        forge: params.forge,
-        repository: params.repository,
-      })
+      adapterFactory(params)
       return adapterState.adapter
     },
     draft,
@@ -203,7 +199,8 @@ describe('usage and informational commands', () => {
       const stdout = capture()
       const stderr = capture()
 
-      const code = await runCli(argv, 'test-version', {
+      const code = await runCli(argv, {
+        version: 'test-version',
         stdout: stdout.stream,
         stderr: stderr.stream,
         env: {},
@@ -219,6 +216,27 @@ describe('usage and informational commands', () => {
       expect(readLocalFile).not.toHaveBeenCalled()
       expect(draft).not.toHaveBeenCalled()
     }
+
+    const stdout = capture()
+    const stderr = capture()
+    const code = await runCli(
+      [process.execPath, '/usr/bin/release-drafter', '--version'],
+      { stdout: stdout.stream, stderr: stderr.stream, env: {} },
+    )
+    expect(code).toBe(0)
+    expect(stdout.text()).toMatch(/^release-drafter \d+\.\d+\.\d+/u)
+    expect(stderr.text()).toBe('')
+
+    const nodeRepoState = createAdapter({ getConfig: async () => LABEL_CONFIG })
+    const nodeRepoResult = await invoke(['nodejs/node', '--dry-run'], {
+      adapter: nodeRepoState.adapter,
+    })
+    expect(nodeRepoResult.code).toBe(0)
+    expect(nodeRepoResult.draft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repository: expect.objectContaining({ owner: 'nodejs', name: 'node' }),
+      }),
+    )
   })
 
   it('returns usage code 2 for invalid repositories, unknown options, and invalid flag values', async () => {
@@ -289,7 +307,14 @@ describe('check-pr', () => {
       },
     })
     const result = await invoke(
-      ['node', 'release-drafter', 'check-pr', 'acme/widgets', '18', '--json'],
+      [
+        process.execPath,
+        'release-drafter',
+        'check-pr',
+        'acme/widgets',
+        '18',
+        '--json',
+      ],
       { adapter: state.adapter },
     )
 
@@ -382,11 +407,6 @@ describe('check-pr', () => {
     expect(result.adapterFactory).toHaveBeenCalledWith(
       expect.objectContaining({
         forge: 'gitlab',
-        repository: {
-          owner: 'group/subgroup',
-          name: 'project',
-          serverUrl: 'https://gitlab.com',
-        },
       }),
     )
     expect(state.getPullRequest).toHaveBeenCalledWith({
@@ -723,13 +743,13 @@ describe('forge and endpoint selection', () => {
     expect(result.adapterFactory).toHaveBeenCalledWith(
       expect.objectContaining({
         forge: 'gitlab',
-        repository: {
-          owner: 'group/subgroup',
-          name: 'project',
-          serverUrl: 'https://gitlab.com',
-        },
       }),
     )
+    expect(result.draft.mock.calls[0][0].repository).toEqual({
+      owner: 'group/subgroup',
+      name: 'project',
+      serverUrl: 'https://gitlab.com',
+    })
   })
 
   it('rejects malformed GitLab repository paths and nested namespaces on non-GitLab forges', async () => {

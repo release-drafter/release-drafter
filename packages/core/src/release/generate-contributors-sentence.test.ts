@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { PullRequest } from '../types.ts'
 import {
-  generateAuthorsSentence,
+  formatChangeAuthors,
+  generateContributorsSentence,
   generateNewContributorsList,
 } from './generate-contributors-sentence.ts'
 
@@ -20,39 +21,51 @@ const pullRequest = (
 
 describe('contributor rendering', () => {
   it('retains named commit authors and orders PR authors before coauthors and bots', () => {
-    const params = {
-      serverUrl: 'https://github.com/',
-      pullRequests: [
-        { ...pullRequest(1, 'alice', '2026-01-01'), mergeCommitOid: 'merge' },
-        {
-          ...pullRequest(2, 'robot', '2026-01-02'),
-          author: { login: 'robot', type: 'Bot' },
-        },
-      ],
-      commits: [
-        {
-          oid: 'merge',
-          associationStatus: 'associated' as const,
-          authors: [
-            { name: 'Named Author' },
-            { login: 'zoe' },
-            { login: 'worker[bot]' },
-            null,
-          ],
-        },
-        {
-          oid: 'unrelated',
-          associationStatus: 'unassociated' as const,
-          author: { name: 'Excluded Author' },
-        },
+    const pullRequests = [
+      { ...pullRequest(1, 'alice', '2026-01-01'), mergeCommitOid: 'merge' },
+      {
+        ...pullRequest(2, 'robot', '2026-01-02'),
+        author: { login: 'robot', type: 'Bot' },
+      },
+    ]
+    const mergeCommit = {
+      oid: 'merge',
+      associationStatus: 'associated' as const,
+      authors: [
+        { name: 'Named Author' },
+        { login: 'zoe' },
+        { login: 'worker[bot]' },
+        null,
       ],
     }
-    expect(generateAuthorsSentence(params)).toBe(
+    const unrelatedCommit = {
+      oid: 'unrelated',
+      associationStatus: 'unassociated' as const,
+      author: { name: 'Excluded Author' },
+    }
+    expect(
+      generateContributorsSentence({
+        serverUrl: 'https://github.com/',
+        changes: pullRequests.map((pullRequest) => ({
+          type: 'pull-request',
+          pullRequest,
+        })),
+        commits: [mergeCommit, unrelatedCommit],
+        config: {
+          categories: [],
+          'exclude-contributors': [],
+          'no-contributors-template': 'None',
+        },
+      }),
+    ).toBe(
       '@alice, [@robot[bot]](https://github.com/apps/robot), Named Author, @zoe and [@worker[bot]](https://github.com/apps/worker)',
     )
     expect(
-      generateAuthorsSentence({
-        ...params,
+      formatChangeAuthors({
+        serverUrl: 'https://github.com/',
+        pullRequests,
+        commits: [mergeCommit],
+        noAuthorsTemplate: '@ghost',
         authorTemplate: '$AUTHOR_MENTION',
         authorsSeparator: ' | ',
         authorsFinalSeparator: ' + ',

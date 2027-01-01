@@ -3,23 +3,28 @@ import { configSchema } from '../config/config.schema.ts'
 import { mergeInputAndConfig } from '../config/merge-input-and-config.ts'
 import { noopLogger } from '../ports.ts'
 import { getVersionInfo } from './get-version-info.ts'
-import { VersionDescriptor } from './version-descriptor.ts'
+import {
+  incrementVersion,
+  type ParsedVersion,
+  parseVersion,
+  renderVersion,
+} from './version-descriptor.ts'
 
 const versionTemplate = '$MAJOR.$MINOR.$PATCH$PRERELEASE'
 
 type ReleaseType = Parameters<typeof getVersionInfo>[0]['versionKeyIncrement']
 
 const describeVersion = (
-  from: ConstructorParameters<typeof VersionDescriptor>[0],
-  options: Partial<ConstructorParameters<typeof VersionDescriptor>[1]> = {},
+  from: Parameters<typeof parseVersion>[0],
+  options: Partial<Parameters<typeof parseVersion>[1]> = {},
 ) =>
-  new VersionDescriptor(from, {
+  parseVersion(from, {
     logger: noopLogger,
     ...options,
   })
 
-const renderedVersion = (descriptor: VersionDescriptor) =>
-  descriptor.rendered(versionTemplate)
+const renderedVersion = (parsed: ParsedVersion) =>
+  renderVersion(parsed, versionTemplate)
 
 describe('version semantic parity', () => {
   describe('Release Drafter parsing and coercion', () => {
@@ -56,7 +61,7 @@ describe('version semantic parity', () => {
     it('keeps nullable outputs and logs warnings for unparseable inputs and invalid release objects', () => {
       for (const input of [undefined, '', 'not-a-version', '*']) {
         const warning = vi.fn<(message: string | Error) => void>()
-        const descriptor = new VersionDescriptor(input, {
+        const descriptor = parseVersion(input, {
           logger: { ...noopLogger, warning },
         })
 
@@ -70,7 +75,7 @@ describe('version semantic parity', () => {
 
       const warning = vi.fn<typeof noopLogger.warning>()
       const release = { tagName: 'not-a-version', name: 'invalid' }
-      const descriptor = new VersionDescriptor(release, {
+      const descriptor = parseVersion(release, {
         logger: { ...noopLogger, warning },
       })
       expect(descriptor.version).toBeNull()
@@ -152,12 +157,12 @@ describe('version semantic parity', () => {
         ['beta', '1.2.4-beta.0'],
         ['rc', '1.2.4-rc.0'],
       ] as const) {
-        const descriptor = describeVersion('1.2.3', {
-          preReleaseIdentifier: identifier,
-        })
-        expect(renderedVersion(descriptor.incremented('prerelease'))).toBe(
-          expected,
-        )
+        const descriptor = describeVersion('1.2.3')
+        expect(
+          renderedVersion(
+            incrementVersion(descriptor, 'prerelease', identifier),
+          ),
+        ).toBe(expected)
       }
     })
 
@@ -178,13 +183,12 @@ describe('version semantic parity', () => {
     })
   })
 
-  describe('VersionDescriptor outputs and mutation boundaries', () => {
-    it('exposes rendered parts without mutating the source descriptor', () => {
+  describe('ParsedVersion outputs and immutability', () => {
+    it('exposes rendered parts without mutating the source version', () => {
       const original = describeVersion('v1.2.3-beta.2', {
-        preReleaseIdentifier: 'beta',
         tagPrefix: 'v',
       })
-      const incremented = original.incremented('prerelease')
+      const incremented = incrementVersion(original, 'prerelease', 'beta')
 
       expect(incremented).not.toBe(original)
       expect(renderedVersion(original)).toBe('1.2.3-beta.2')
@@ -194,15 +198,13 @@ describe('version semantic parity', () => {
         minor: '2',
         patch: '3',
         prerelease: '-beta.3',
-        preReleaseIdentifier: 'beta',
-        tagPrefix: 'v',
       })
     })
 
     it('uses the exact input version and leaves increment selection unmodified', () => {
       const original = describeVersion('2.3.4-rc.5')
 
-      expect(original.incremented('no_increment')).toBe(original)
+      expect(incrementVersion(original, 'no_increment')).toBe(original)
 
       const info = getVersionInfo({
         lastRelease: { tagName: 'v1.0.0', name: 'Old release' },

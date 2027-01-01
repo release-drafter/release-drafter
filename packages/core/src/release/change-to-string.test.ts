@@ -12,7 +12,9 @@ const config = (overrides: Record<string, unknown> = {}) =>
           template: '$CHANGES',
           commitish: 'main',
           ...overrides,
-        }).filter(([, value]) => value !== undefined),
+        } as Record<string, unknown>).filter(
+          ([, value]) => value !== undefined,
+        ),
       ),
     ),
     input: {},

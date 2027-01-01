@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { type ConfigTarget, normalizeRepositoryPath } from './load-config.ts'
+import {
+  type ConfigTarget,
+  normalizeRepositoryPath,
+} from './parse-config-target.ts'
 
 const target = (
   path: string,

@@ -13,5 +13,4 @@ export {
 export * from './release-assets.ts'
 export * from './release-orchestration.ts'
 export { stringToRegex } from './string-to-regex.ts'
-export { isEmptyTimestampWindow } from './timestamps.ts'
 export * from './types.ts'

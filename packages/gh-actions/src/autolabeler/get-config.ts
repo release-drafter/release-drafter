@@ -3,24 +3,22 @@ import {
   type ParsedConfig,
   parseConfig,
 } from '@release-drafter/autolabeler'
-import { logFetchedConfigs } from '../common/config/get-release-drafter-config.ts'
-import { composeConfigGet } from '../common/config/index.ts'
-import { context } from '../common/context.ts'
+import type { GitHubOctokit } from '@release-drafter/github-adapter'
+import { composeConfigGet, logFetchedConfigs } from '../common/config/index.ts'
 import { actionLogger } from '../common/github.ts'
 
 export const getConfig = async (
   configName: string,
-  token?: string,
-  options?: { ref?: string },
+  currentContext: {
+    repo: { owner: string; repo: string }
+    ref?: string
+  },
+  auth?: string | GitHubOctokit,
 ): Promise<ParsedConfig> => {
-  const currentContext =
-    options && 'ref' in options
-      ? { repo: context.repo, ref: options.ref }
-      : context
   const { config, contexts } = await composeConfigGet(
     configName,
     currentContext,
-    token,
+    auth,
   )
   logFetchedConfigs(contexts)
   return parseConfig({

@@ -1,7 +1,7 @@
 import { $ as describePredicate, C as checkFacts, F as freeze, H as ThrownIssues, L as siteOf, M as failsKeyWith, O as describeShape, P as failsWith, Q as copyOf, T as checkInput, V as Issues, W as Traversal, bt as info, dt as silentCtx, et as failsVal, j as failsIn, k as failsAt, lt as setOwnValue, mt as transformsValid, pt as transformedInApply, rt as missingTextOf, st as runtimeConfig, tt as keepOwn, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { A as intersectionovbqhc0t5nbksAllows, D as intersectionjwoce80uu70f1Allows, F as create1vh395w0jelxgl, I as unionmzsp1a11bklzeAllows, J as createPathMatcher, L as hole1rmk9hu1qbyv9h, N as plainObject, P as held, T as create1qlp00v14uo0jp, X as formatErrorMessage, Y as stringToRegex, b as mergeSingularAndPlural, j as intersection5et56k08qt8isAllows, k as create1u4lwxh08sz9pd } from "../../chunks/core.js";
-import { s as findGitHubPullRequestChangedFiles } from "../../chunks/github-adapter.js";
-import { D as union70lvwf156dqqyApply, E as union70lvwf156dqqyAllows, S as union1m1vc7z0yvd7npTransform, _ as actionPositiveIntegerSchema, a as actionLogger, b as union1m1vc7z0yvd7npAllows, c as getGitHubGraphql, d as context, f as defineActionInputNames, h as actionBooleanSchema, k as union70lvwf156dqqyTransform, l as getGitHubOctokit, m as writeActionOutputs, n as logFetchedConfigs, p as parseActionInputs, r as composeConfigGet, u as getRepository, v as sharedActionInputDefinition, x as union1m1vc7z0yvd7npApply, y as intersectionva77sf1b4nkweAllows } from "../../chunks/gh-actions.js";
+import { B as unionmzsp1a11bklzeAllows, F as intersection5et56k08qt8isAllows, L as plainObject, N as create1u4lwxh08sz9pd, P as intersectionovbqhc0t5nbksAllows, Q as formatErrorMessage, R as held, V as hole1rmk9hu1qbyv9h, X as createPathMatcher, Z as stringToRegex, j as intersectionjwoce80uu70f1Allows, k as create1qlp00v14uo0jp, w as mergeSingularAndPlural, z as create1vh395w0jelxgl } from "../../chunks/core.js";
+import { o as findGitHubPullRequestChangedFiles } from "../../chunks/github-adapter.js";
+import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, _ as union1m1vc7z0yvd7npAllows, c as context, d as writeActionOutputs, f as actionBooleanSchema, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, m as actionPositiveIntegerSchema, n as composeConfigGet, o as createActionGitHubClient, r as logFetchedConfigs, s as getRepository, u as parseActionInputs, v as union1m1vc7z0yvd7npApply, w as union70lvwf156dqqyApply, y as union1m1vc7z0yvd7npTransform } from "../../chunks/gh-actions.js";
 import { t as intersectionaop45s176mvzrAllows } from "../../chunks/shared.js";
 // \0~arktype/intersectionqfrh040nqlhnm
 var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? data.length >= 1 || !failsWith(ctx, data, "minLength", "a non-empty string") : !failsWith(ctx, data, "domain", "a non-empty string"), intersectionzelt4x1uc5mh0Allows = (data, ctx) => {
@@ -61,14 +61,16 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 	for (let rule of config.autolabeler) if (!rule.label && !rule.labels?.length) throw Error("An Autolabeler rule must specify 'labels' or 'label'.");
 	let fallbacks = config.autolabeler.filter((rule) => rule.fallback);
 	if (fallbacks.length > 1) throw Error("Only one Autolabeler fallback rule is supported.");
-	let fallback = fallbacks[0];
-	if (fallback?.["stop-on-match"]) throw Error("An Autolabeler rule cannot enable both 'fallback' and 'stop-on-match'.");
-	if (fallback && [
-		fallback.files,
-		fallback.branch,
-		fallback.title,
-		fallback.body
-	].some((matchers) => matchers.length > 0)) throw Error("An Autolabeler fallback rule must not specify matchers.");
+	let fallback = fallbacks.at(0);
+	if (fallback) {
+		if (fallback["stop-on-match"]) throw Error("An Autolabeler rule cannot enable both 'fallback' and 'stop-on-match'.");
+		if ([
+			fallback.files,
+			fallback.branch,
+			fallback.title,
+			fallback.body
+		].some((matchers) => matchers.length > 0)) throw Error("An Autolabeler fallback rule must not specify matchers.");
+	}
 }, parseConfig = (params) => {
 	let config = applyAutolabelerDefaults(params.config);
 	validateConfig(config);
@@ -89,15 +91,7 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		...config,
 		autolabeler
 	};
-}, pathMatcherCache = new WeakMap(), getPathMatcher = (patterns) => {
-	let cached = pathMatcherCache.get(patterns);
-	if (cached && cached.snapshot.length === patterns.length && cached.snapshot.every((pattern, index) => pattern === patterns[index])) return cached.matcher;
-	let matcher = createPathMatcher(patterns);
-	return pathMatcherCache.set(patterns, {
-		snapshot: [...patterns],
-		matcher
-	}), matcher;
-}, test = (matcher, value) => ((matcher.global || matcher.sticky) && (matcher.lastIndex = 0), matcher.test(value)), matchesFiles = (patterns, files) => patterns.length === 0 || files.length === 0 ? !1 : files.some(getPathMatcher(patterns)), matchLabels = (params) => {
+}, test = (matcher, value) => ((matcher.global || matcher.sticky) && (matcher.lastIndex = 0), matcher.test(value)), matchesFiles = (patterns, files) => patterns.length === 0 || files.length === 0 ? !1 : files.some(createPathMatcher(patterns)), matchLabels = (params) => {
 	let { config, pullRequest } = params, labels = new Set(), matches = [];
 	for (let rule of config.autolabeler) {
 		if (rule.fallback) continue;
@@ -151,12 +145,12 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);
 	let ctx = new Traversal(data, runtimeConfig), result = tTransform(data, ctx);
 	return ctx.hasError() ? ctx.fin(onFail) : result;
-}, intersectionzpibuv1el65r9Node), actionInputSchema = ((p0, p1, p2) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition, actionBooleanSchema, actionPositiveIntegerSchema), actionInputNames = defineActionInputNames()([
+}, intersectionzpibuv1el65r9Node), actionInputSchema = ((p0, p1, p2) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition, actionBooleanSchema, actionPositiveIntegerSchema), actionInputNames = [
 	"token",
 	"config-name",
 	"dry-run",
 	"pr-number"
-]), actionOutputNames = ["number", "labels"], unionlz1fvr0j9unknAllows = (data, ctx) => data === null || typeof data == "string" || !failsWith(ctx, data, "discriminant", "a string or null"), intersectionmbpie70k41r0vAllows = (data, ctx) => data instanceof Object || Object(data) === data ? (typeof data.title == "string" || !failsKeyWith(ctx, data, "title", "domain", "a string")) && (!("body" in data) || !failsIn(ctx, unionlz1fvr0j9unknAllows, data, "body")) && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "head", "an object") : !failsWith(ctx, data, "domain", "an object"), pullRequestEventSchema = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersectionmbpie70k41r0vAllows, data, "pull_request", "an object") : !failsWith(ctx, data, "domain", "an object")), parseAutolabelerPullRequestEvent = (eventName, payload) => {
+], actionOutputNames = ["number", "labels"], unionlz1fvr0j9unknAllows = (data, ctx) => data === null || typeof data == "string" || !failsWith(ctx, data, "discriminant", "a string or null"), intersectionmbpie70k41r0vAllows = (data, ctx) => data instanceof Object || Object(data) === data ? (typeof data.title == "string" || !failsKeyWith(ctx, data, "title", "domain", "a string")) && (!("body" in data) || !failsIn(ctx, unionlz1fvr0j9unknAllows, data, "body")) && !failsIn(ctx, intersectionaop45s176mvzrAllows, data, "head", "an object") : !failsWith(ctx, data, "domain", "an object"), pullRequestEventSchema = create1u4lwxh08sz9pd((data, ctx) => data instanceof Object || Object(data) === data ? !failsIn(ctx, intersectionjwoce80uu70f1Allows, data, "number", "a number") && !failsIn(ctx, intersectionmbpie70k41r0vAllows, data, "pull_request", "an object") : !failsWith(ctx, data, "domain", "an object")), parseAutolabelerPullRequestEvent = (eventName, payload) => {
 	if (eventName !== "pull_request" && eventName !== "pull_request_target") throw Error(`Event type is wrong. Expected 'pull_request' or 'pull_request_target', received '${eventName}'`);
 	let result = pullRequestEventSchema(payload);
 	if (result instanceof Issues) throw Error(`Malformed pull request event: ${result.summary}`, { cause: new ThrownIssues(result) });
@@ -166,11 +160,8 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		title: result.pull_request.title,
 		body: result.pull_request.body ?? null
 	};
-}, getConfig = async (configName, token, options) => {
-	let currentContext = options && "ref" in options ? {
-		repo: context.repo,
-		ref: options.ref
-	} : context, { config, contexts } = await composeConfigGet(configName, currentContext, token);
+}, getConfig = async (configName, currentContext, auth) => {
+	let { config, contexts } = await composeConfigGet(configName, currentContext, auth);
 	return logFetchedConfigs(contexts), parseConfig({
 		config: configSchema.assert(config),
 		logger: actionLogger
@@ -192,7 +183,10 @@ await async function() {
 	try {
 		let input = parseActionInputs(actionInputNames, actionInputSchema);
 		info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`);
-		let explicitPrNumber = input["pr-number"], eventPullRequest = explicitPrNumber === void 0 ? parseAutolabelerPullRequestEvent(context.eventName, context.payload) : void 0, configOptions = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? { ref: void 0 } : void 0, config = await getConfig(input["config-name"], input.token, configOptions), octokit = getGitHubOctokit(input.token), pullRequest = eventPullRequest ?? await fetchPullRequestByNumber(octokit, explicitPrNumber), needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(getGitHubGraphql(input.token), {
+		let explicitPrNumber = input["pr-number"], pullRequestOrNumber = explicitPrNumber === void 0 ? parseAutolabelerPullRequestEvent(context.eventName ?? "", context.payload) : explicitPrNumber, { octokit, graphql } = createActionGitHubClient(input.token), ref = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? void 0 : context.ref, config = await getConfig(input["config-name"], {
+			repo: context.repo,
+			ref
+		}, octokit), pullRequest = typeof pullRequestOrNumber == "number" ? await fetchPullRequestByNumber(octokit, pullRequestOrNumber) : pullRequestOrNumber, needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(graphql, {
 			repository: getRepository(),
 			number: pullRequest.number
 		}) : Promise.resolve([]), config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {

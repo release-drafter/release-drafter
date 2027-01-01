@@ -80,7 +80,7 @@ describe('matchLabels', () => {
           { label: 'prior', title: ['/feat/'] },
           {
             labels: ['core', 'prior', 'feature'],
-            [matcher as string]: patterns,
+            [matcher]: patterns,
             'stop-on-match': true,
           },
           { label: 'later', title: ['/feat/'] },
@@ -343,7 +343,7 @@ describe('matchLabels', () => {
     expect(matchLabels({ config, pullRequest: substringPr }).labels).toEqual([])
   })
 
-  it('invalidates cached path matchers when rule.files is mutated in place', () => {
+  it('reflects in-place mutations to rule.files', () => {
     const { config } = compile([{ label: 'area', files: ['src/**'] }])
 
     expect(

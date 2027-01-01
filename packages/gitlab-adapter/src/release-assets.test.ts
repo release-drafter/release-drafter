@@ -4,12 +4,11 @@ import path from 'node:path'
 import type { Logger, Release, Repository } from '@release-drafter/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { requestBody, requestUrl } from '../../../src/tests/fetch.ts'
+import { GitLabAdapter, sanitizeGitLabPackageFileName } from './index.ts'
 import {
-  GitLabAdapter,
-  sanitizeGitLabPackageFileName,
+  extractDirectAssetPath,
   sanitizeGitLabPackageVersion,
-} from './index.ts'
-import { extractDirectAssetPath } from './package-naming.ts'
+} from './package-naming.ts'
 
 const repository: Repository = {
   owner: 'group/subgroup',
@@ -701,7 +700,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
     expect(logger.warning).toHaveBeenCalledTimes(2)
   })
 
-  it('supports 0-byte uploads, uploadTimeoutMs, and proportional request budgets', async () => {
+  it('supports 0-byte uploads and uploadTimeoutMs', async () => {
     const emptyFile = path.join(dir, 'dist', 'empty.bin')
     await writeFile(emptyFile, '')
     let uploadedSize: number | undefined
@@ -741,7 +740,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
             ? json([])
             : json({ id: 42 })
         }
-        return await new Promise<Response>((_resolve, reject) => {
+        return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
             () =>
@@ -761,46 +760,6 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         isNewRelease: true,
       }),
     ).rejects.toThrow('GitLab PUT request timed out after 25ms')
-
-    const budgetAdapter = new GitLabAdapter({
-      token: 'gitlab-token',
-      logger,
-      limits: { maxRequestsPerOperation: 1, retries: 0 },
-      fetch: vi.fn<typeof globalThis.fetch>(async (input, init) => {
-        const url = new URL(requestUrl(input))
-        if ((init?.method ?? 'GET') === 'GET') {
-          return url.pathname.endsWith('/packages')
-            ? json([])
-            : json({ id: 42 })
-        }
-        if (init?.method === 'PUT') {
-          return json({ message: '201 Created' }, { status: 201 })
-        }
-        return json({ id: 1 }, { status: 201 })
-      }),
-    })
-    await expect(
-      budgetAdapter.uploadReleaseAssets({
-        assets: new Map([['empty.bin', emptyFile]]),
-        release: makeRelease(),
-        repository,
-        isNewRelease: true,
-      }),
-    ).rejects.toThrow(
-      'GitLab request limit of 1 was exceeded for one operation',
-    )
-
-    const secondFile = path.join(dir, 'dist', 'second.bin')
-    await writeFile(secondFile, 'data')
-    await budgetAdapter.uploadReleaseAssets({
-      assets: new Map([
-        ['empty.bin', emptyFile],
-        ['second.bin', secondFile],
-      ]),
-      release: makeRelease(),
-      repository,
-      isNewRelease: true,
-    })
   })
 
   it('rejects non-201 statuses, colliding names, unreadable files, and external aborts', async () => {
@@ -1146,7 +1105,7 @@ describe('GitLabAdapter.uploadReleaseAssets', () => {
         }
         if (method === 'GET' && url.pathname.endsWith('/assets/links')) {
           notifyLinksStarted()
-          return await new Promise<Response>((_resolve, reject) => {
+          return new Promise<Response>((_resolve, reject) => {
             init?.signal?.addEventListener(
               'abort',
               () => {

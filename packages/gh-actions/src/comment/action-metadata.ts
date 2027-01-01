@@ -1,7 +1,4 @@
-import { defineActionInputNames } from '../common/action-contract.ts'
-import type { ActionInput } from './action-input.schema.ts'
-
-export const actionInputNames = defineActionInputNames<ActionInput>()([
+export const actionInputNames = [
   'token',
   'pull-requests',
   'issues',
@@ -9,7 +6,7 @@ export const actionInputNames = defineActionInputNames<ActionInput>()([
   'release-url',
   'comment-template',
   'dry-run',
-])
+] as const
 
 export const actionOutputNames = [
   'resolved_issues',

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import {
   type CommonConfig,
@@ -22,7 +23,6 @@ import {
   type CreateForgeAdapterParams,
   createForgeAdapter,
   getForgeAssetNameSanitizer,
-  resolveForgeEndpoints,
   resolveToken,
   UsageError,
 } from './resolve-forge.ts'
@@ -32,14 +32,18 @@ export {
   type CreateForgeAdapterParams,
   createForgeAdapter,
   DEFAULT_SERVER_URLS,
-  type ForgeName,
-  type GitHubAdapterOptions,
-  type GitLabAdapterLimits,
-  type GitLabAdapterOptions,
-  type RestAdapterLimits,
-  type RestAdapterOptions,
 } from './resolve-forge.ts'
-export const CLI_VERSION = '8.1.0'
+
+const readCliPackageVersion = (): string => {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { version?: string }
+    return manifest.version ?? '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
 
 export interface WritableStream {
   write(chunk: string): unknown
@@ -60,9 +64,7 @@ export type CliDependencies = {
   env?: NodeJS.ProcessEnv
   cwd?: string | (() => string)
   readLocalFile?: LocalConfigFileReader
-  adapterFactory?: (
-    params: CreateForgeAdapterParams & { repository: Repository },
-  ) => CliAdapter
+  adapterFactory?: (params: CreateForgeAdapterParams) => CliAdapter
   draft?: DraftFunction
   version?: string
 }
@@ -146,33 +148,13 @@ const pullRequestResultDocument = (
  * consulted after this function is called, and every external boundary can be
  * injected for deterministic tests.
  */
-export function runCli(
-  argv: readonly string[],
-  injected?: CliDependencies,
-): Promise<number>
-export function runCli(
-  argv: readonly string[],
-  version?: string,
-  injected?: CliDependencies,
-): Promise<number>
 export async function runCli(
   argv: readonly string[],
-  versionOrDependencies: string | CliDependencies = CLI_VERSION,
-  dependencies: CliDependencies = {},
+  injected: CliDependencies = {},
 ): Promise<number> {
-  const version =
-    typeof versionOrDependencies === 'string'
-      ? versionOrDependencies
-      : (versionOrDependencies.version ?? CLI_VERSION)
-  const injected =
-    typeof versionOrDependencies === 'string'
-      ? dependencies
-      : versionOrDependencies
   const stdout = injected.stdout ?? process.stdout
   const stderr = injected.stderr ?? process.stderr
-  const cliArgv = /(?:^|[/\\])node(?:\.exe)?$/iu.test(argv[0] ?? '')
-    ? argv.slice(2)
-    : argv
+  const cliArgv = argv[0] === process.execPath ? argv.slice(2) : argv
 
   let command: ReturnType<typeof parseCommandLine>
   try {
@@ -187,7 +169,10 @@ export async function runCli(
     return 0
   }
   if (command.kind === 'version') {
-    writeLine(stdout, `release-drafter ${version}`)
+    writeLine(
+      stdout,
+      `release-drafter ${injected.version ?? readCliPackageVersion()}`,
+    )
     return 0
   }
 
@@ -212,67 +197,41 @@ export async function runCli(
       graphqlUrl: options.graphqlUrl,
       token: options.token,
     })
-    const { apiUrl: adapterApiUrl, graphqlUrl: adapterGraphqlUrl } =
-      resolveForgeEndpoints({
-        forge: options.forge,
-        serverUrl: options.serverUrl,
-        apiUrl: options.apiUrl,
-        graphqlUrl: options.graphqlUrl,
-      })
     const baseAdapterOptions = {
       token,
       serverUrl: options.serverUrl,
-      apiUrl: adapterApiUrl,
+      apiUrl: options.apiUrl,
       logger,
     }
     const adapter =
       options.forge === 'github'
         ? adapterFactory({
             forge: 'github',
-            repository: options.repository,
-            options: { ...baseAdapterOptions, graphqlUrl: adapterGraphqlUrl },
+            ...baseAdapterOptions,
+            graphqlUrl: options.graphqlUrl,
           })
         : adapterFactory({
             forge: options.forge,
-            repository: options.repository,
-            options: baseAdapterOptions,
+            ...baseAdapterOptions,
           })
-    let pullRequest:
-      | Awaited<ReturnType<PullRequestReader['getPullRequest']>>
-      | undefined
     if (command.kind === 'check-pr') {
-      const number = options.pullRequestNumber
-      if (number === undefined)
-        throw new Error('Pull request number was not parsed.')
-      pullRequest = await adapter.getPullRequest({
-        repository: options.repository,
-        number,
+      const pullRequest = await adapter.getPullRequest({
+        repository: command.options.repository,
+        number: command.options.pullRequestNumber,
       })
-    }
-    const inputOverrides: CommonConfig = {
-      ...(options.to !== undefined ? { commitish: options.to } : {}),
-      ...(options.prerelease !== undefined
-        ? { prerelease: options.prerelease }
-        : {}),
-      ...(options.latest !== undefined ? { latest: options.latest } : {}),
-      ...(options.discussionCategoryName !== undefined
-        ? { 'discussion-category-name': options.discussionCategoryName }
-        : {}),
-    }
-    const config = await loadAndMergeConfig({
-      adapter,
-      repository: options.repository,
-      target: options.config,
-      ref: pullRequest?.baseRefName ?? options.to,
-      cwd,
-      overrides: inputOverrides,
-      logger,
-      readLocalFile,
-    })
-    if (pullRequest) {
+      const config = await loadAndMergeConfig({
+        adapter,
+        repository: command.options.repository,
+        target: command.options.config,
+        ref: pullRequest.baseRefName,
+        cwd,
+        overrides: {},
+        logger,
+        readLocalFile,
+      })
       const evaluation = evaluatePullRequest(pullRequest, config.categories)
       const document = pullRequestResultDocument(pullRequest, evaluation)
-      if (options.json) {
+      if (command.options.json) {
         writeLine(stdout, JSON.stringify(document))
       } else {
         writeLine(
@@ -282,36 +241,61 @@ export async function runCli(
       }
       return evaluation.valid ? 0 : 1
     }
+    const runOptions = command.options
+    const inputOverrides: CommonConfig = {
+      ...(runOptions.to !== undefined ? { commitish: runOptions.to } : {}),
+      ...(runOptions.prerelease !== undefined
+        ? { prerelease: runOptions.prerelease }
+        : {}),
+      ...(runOptions.latest !== undefined ? { latest: runOptions.latest } : {}),
+      ...(runOptions.discussionCategoryName !== undefined
+        ? { 'discussion-category-name': runOptions.discussionCategoryName }
+        : {}),
+    }
+    const config = await loadAndMergeConfig({
+      adapter,
+      repository: runOptions.repository,
+      target: runOptions.config,
+      ref: runOptions.to,
+      cwd,
+      overrides: inputOverrides,
+      logger,
+      readLocalFile,
+    })
     const input: ReleaseInput = {
-      publish: options.publish,
-      dryRun: options.dryRun,
-      ...(options.from !== undefined ? { from: options.from } : {}),
-      ...(options.name !== undefined ? { name: options.name } : {}),
-      ...(options.tag !== undefined ? { tag: options.tag } : {}),
-      ...(options.releaseVersion !== undefined
-        ? { version: options.releaseVersion }
+      publish: runOptions.publish,
+      dryRun: runOptions.dryRun,
+      ...(runOptions.from !== undefined ? { from: runOptions.from } : {}),
+      ...(runOptions.name !== undefined ? { name: runOptions.name } : {}),
+      ...(runOptions.tag !== undefined ? { tag: runOptions.tag } : {}),
+      ...(runOptions.releaseVersion !== undefined
+        ? { version: runOptions.releaseVersion }
         : {}),
     }
     const assets =
-      options.files.length > 0
-        ? await resolveReleaseAssets(options.files, options.ifNoFilesFound, {
-            cwd,
-            logger,
-            sanitizeName: getForgeAssetNameSanitizer(options.forge),
-          })
+      runOptions.files.length > 0
+        ? await resolveReleaseAssets(
+            runOptions.files,
+            runOptions.ifNoFilesFound,
+            {
+              cwd,
+              logger,
+              sanitizeName: getForgeAssetNameSanitizer(runOptions.forge),
+            },
+          )
         : new Map<string, string>()
     const result = await draft({
       adapter,
       config,
       input,
       logger,
-      repository: options.repository,
+      repository: runOptions.repository,
       ...(assets.size > 0 ? { assets } : {}),
     })
-    if (options.json) {
-      writeLine(stdout, JSON.stringify(resultDocument(result)))
+    const document = resultDocument(result)
+    if (runOptions.json) {
+      writeLine(stdout, JSON.stringify(document))
     } else {
-      const document = resultDocument(result)
       writeLine(
         stderr,
         `${document.action}: ${document.tag_name}${document.html_url ? ` (${document.html_url})` : ''}`,

@@ -131,8 +131,9 @@ export const defineForgeAdapterConformance = ({
 
     // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
     if (fixture.findClosedIssues) {
+      const closedIssuesFixture = fixture.findClosedIssues
       it('finds normalized closed issues within the requested window', async () => {
-        const { expectedIssues, ...request } = fixture.findClosedIssues!
+        const { expectedIssues, ...request } = closedIssuesFixture
         const changes = await adapter.findChanges({ repository, ...request })
         const issues = changes.issues ?? []
 
@@ -197,6 +198,8 @@ export const defineForgeAdapterConformance = ({
 
     // oxlint-disable-next-line vitest/no-conditional-tests -- Register only capabilities provided by this forge.
     if (extensions.inspectReleaseAssets && adapter.uploadReleaseAssets) {
+      const inspectReleaseAssets = extensions.inspectReleaseAssets
+      const uploadReleaseAssets = adapter.uploadReleaseAssets.bind(adapter)
       it('uploads and replaces release assets', async () => {
         const dir = await mkdtemp(
           path.join(tmpdir(), 'release-drafter-conformance-assets-'),
@@ -213,7 +216,7 @@ export const defineForgeAdapterConformance = ({
             payload: fixture.createPayload,
           })
 
-          await adapter.uploadReleaseAssets!({
+          await uploadReleaseAssets({
             repository,
             release: created,
             assets: new Map([
@@ -223,7 +226,7 @@ export const defineForgeAdapterConformance = ({
             isNewRelease: true,
           })
 
-          const initialAssets = await extensions.inspectReleaseAssets!(created)
+          const initialAssets = await inspectReleaseAssets(created)
           expect(
             [...initialAssets].sort((a, b) => a.name.localeCompare(b.name)),
           ).toEqual([
@@ -232,14 +235,14 @@ export const defineForgeAdapterConformance = ({
           ])
 
           await writeFile(helloFile, 'v2 content')
-          await adapter.uploadReleaseAssets!({
+          await uploadReleaseAssets({
             repository,
             release: created,
             assets: new Map([['hello.txt', helloFile]]),
             isNewRelease: false,
           })
 
-          const replacedAssets = await extensions.inspectReleaseAssets!(created)
+          const replacedAssets = await inspectReleaseAssets(created)
           expect(
             [...replacedAssets].sort((a, b) => a.name.localeCompare(b.name)),
           ).toEqual([

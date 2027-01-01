@@ -136,30 +136,30 @@ type PaginatedLinkedIssuesData = {
   } | null
 }
 
-/** Lists closing linked issues for a pull request using paginated GraphQL. */
-const findGitHubPullRequestLinkedIssues = async (
-  graphql: GitHubOctokit['graphql'],
-  params: {
-    repository: Repository
-    number: number
-    withIssueBody: boolean
-    initialCursor?: string | null
-    logger?: Logger
-  },
-): Promise<Issue[]> => {
+/** Lists remaining closing linked issues for a pull request from a cursor. */
+const fetchRemainingLinkedIssues = async (params: {
+  graphql: GitHubOctokit['graphql']
+  logger: Logger
+  repository: Repository
+  number: number
+  withIssueBody: boolean
+  initialCursor: string
+}): Promise<Issue[]> => {
+  const { graphql, logger, repository, number, withIssueBody, initialCursor } =
+    params
   const issues: Issue[] = []
-  let cursor: string | null = params.initialCursor ?? null
+  let cursor: string | null = initialCursor
   let shouldContinue = true
   let totalSkipped = 0
   while (shouldContinue) {
     let data: PaginatedLinkedIssuesData
     try {
       data = await graphql(FindPullRequestLinkedIssuesDocument.toString(), {
-        name: params.repository.name,
-        owner: params.repository.owner,
-        number: params.number,
+        name: repository.name,
+        owner: repository.owner,
+        number,
         cursor,
-        withIssueBody: params.withIssueBody,
+        withIssueBody,
       })
     } catch (error) {
       const recovered =
@@ -191,8 +191,8 @@ const findGitHubPullRequestLinkedIssues = async (
     shouldContinue = closingIssues.pageInfo.hasNextPage && Boolean(cursor)
   }
   if (totalSkipped > 0) {
-    params.logger?.warning(
-      `Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? '' : 's'} for pull request #${params.number}.`,
+    logger.warning(
+      `Skipped ${totalSkipped} inaccessible or incomplete linked issue${totalSkipped === 1 ? '' : 's'} for pull request #${number}.`,
     )
   }
   return issues
@@ -214,7 +214,7 @@ const fetchLinkedIssuesBatch = async (params: {
     extraVariables: { withIssueBody },
     selection: `closingIssuesReferences(first: ${LINKED_ISSUES_PAGE_SIZE}) { pageInfo { hasNextPage endCursor } nodes { number title url body @include(if: $withIssueBody) createdAt closedAt repository { nameWithOwner } author { __typename login url } labels(first: ${LINKED_ISSUE_LABELS_LIMIT}) { nodes { name } } } }`,
   })
-  let data: BatchedLinkedIssuesData
+  let data: BatchedLinkedIssuesData | null | undefined
   try {
     data = await graphql(query, variables)
   } catch (error) {
@@ -274,9 +274,8 @@ export const loadGitHubLinkedIssues = (params: {
   pullRequests: readonly GraphPullRequest[]
   withIssueBody: boolean
   concurrency: number
-}): Promise<Map<string, Issue[]>> =>
+}): Promise<Map<number, Issue[]>> =>
   loadPullRequestConnection({
-    repository: params.repository,
     pullRequests: params.pullRequests,
     batchSize: LINKED_ISSUES_BATCH_SIZE,
     concurrency: params.concurrency,
@@ -290,11 +289,12 @@ export const loadGitHubLinkedIssues = (params: {
         withIssueBody: params.withIssueBody,
       }),
     fetchRemainingPages: (number, nextCursor) =>
-      findGitHubPullRequestLinkedIssues(params.graphql, {
+      fetchRemainingLinkedIssues({
+        graphql: params.graphql,
+        logger: params.logger,
         repository: params.repository,
         number,
         withIssueBody: params.withIssueBody,
         initialCursor: nextCursor,
-        logger: params.logger,
       }),
   })

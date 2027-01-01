@@ -1,15 +1,18 @@
 import { C as checkFacts, H as ThrownIssues, L as siteOf, M as failsKeyWith, O as describeShape, P as failsWith, Q as copyOf, S as checkDigest, T as checkInput, V as Issues, bt as info, et as failsVal, j as failsIn, rt as missingTextOf, tt as keepOwn, vt as error, xt as setFailed } from "../../chunks/vendor.js";
-import { D as intersectionjwoce80uu70f1Allows, G as matchesCategoryCondition, R as evaluateCategories, X as formatErrorMessage, j as intersection5et56k08qt8isAllows, k as create1u4lwxh08sz9pd, y as mergeInputAndConfig } from "../../chunks/core.js";
-import { a as actionLogger, d as context, f as defineActionInputNames, i as ConfigError, m as writeActionOutputs, p as parseActionInputs, t as getReleaseDrafterConfig, v as sharedActionInputDefinition, y as intersectionva77sf1b4nkweAllows } from "../../chunks/gh-actions.js";
+import { F as intersection5et56k08qt8isAllows, H as evaluateCategories, J as matchesCategoryCondition, N as create1u4lwxh08sz9pd, Q as formatErrorMessage, j as intersectionjwoce80uu70f1Allows, x as mergeInputAndConfig } from "../../chunks/core.js";
+import { c as context, d as writeActionOutputs, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, l as ConfigError, o as createActionGitHubClient, t as getReleaseDrafterConfig, u as parseActionInputs } from "../../chunks/gh-actions.js";
 import { t as intersectionaop45s176mvzrAllows } from "../../chunks/shared.js";
 // packages/core/src/pull-request-validation.ts
-var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 0) > 0 && !condition["change-types"].includes("pull-request"), classifyPullRequestValidationCondition = (categoryType, condition) => {
+var excludesPullRequests = (condition) => {
+	let changeTypes = condition["change-types"];
+	return !(!changeTypes?.length || changeTypes.includes("pull-request"));
+}, classifyPullRequestValidationCondition = (categoryType, condition) => {
 	let excludeLabels = condition["exclude-labels"] ?? [], hasPullRequestMetadata = condition.conventional !== void 0 || condition.labels.length > 0 || excludeLabels.length > 0 && condition.paths.length === 0, hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0;
 	return hasPullRequestMetadata ? "evaluate" : excludesPullRequests(condition) ? "non-pull-request" : (categoryType === "pre-include" || categoryType === "pre-exclude") && hasChangeTypes && condition.paths.length === 0 ? "evaluate" : excludeLabels.length > 0 && condition.paths.length > 0 ? "ignored-path-gated-exclude" : hasChangeTypes && condition.paths.length === 0 ? "ignored-change-type-only" : "ignored-path-only";
 }, diagnosePullRequestValidationCondition = (categoryType, condition, pullRequest) => {
 	let disposition = classifyPullRequestValidationCondition(categoryType, condition);
 	if (disposition !== "evaluate") return { disposition };
-	let hasChangeTypes = (condition["change-types"]?.length ?? 0) > 0, changeTypeMatches = !hasChangeTypes || condition["change-types"].includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
+	let changeTypes = condition["change-types"], hasChangeTypes = (changeTypes?.length ?? 0) > 0, changeTypeMatches = !changeTypes?.length || changeTypes.includes("pull-request"), excludeLabels = condition["exclude-labels"] ?? [];
 	return !condition.conventional && condition.labels.length === 0 && excludeLabels.length === 0 ? {
 		disposition: "evaluate",
 		changeTypeOnly: !0,
@@ -72,7 +75,7 @@ var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 
 }, intersection1u5g4q214g90k9R2 = { m: siteOf("required", "a string", "Unable to find a token. Please see input 'token'.") }, created0 = ((allows, transform) => create1u4lwxh08sz9pd(allows, transform))((data, ctx) => data instanceof Object || Object(data) === data ? (!("config-name" in data) || typeof data["config-name"] == "string" || !!ctx?._e && !failsVal(ctx, data, "config-name", "domain", "a string")) && !failsIn(ctx, intersectionva77sf1b4nkweAllows, data, "token", ...missingTextOf(intersection1u5g4q214g90k9R2.m)) : !failsWith(ctx, data, "domain", "an object"), (data) => {
 	let out = data;
 	return "config-name" in data || (out = copyOf(data), out["config-name"] = "release-drafter.yml"), out !== data && keepOwn(out, data, "config-name", "token"), out;
-}), actionInputSchema = ((p0) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition), actionInputNames = defineActionInputNames()(["config-name", "token"]), actionOutputNames = ["labels"], intersection9437lk1ao10rsAllows = (data, ctx) => typeof data.name == "string" || !failsKeyWith(ctx, data, "name", "domain", "a string"), union5r8vuo03b3os8Allows = (data, ctx) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersection9437lk1ao10rsAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or an object"), union1wnx9rr09njy6zAllows = (data, ctx) => {
+}), actionInputSchema = ((p0) => (checkFacts(describeShape(p0), "an object with keys config-name, token"), checkInput(p0["config-name"], "string = 'release-drafter.yml'"), created0))(sharedActionInputDefinition), actionInputNames = ["config-name", "token"], actionOutputNames = ["labels"], intersection9437lk1ao10rsAllows = (data, ctx) => typeof data.name == "string" || !failsKeyWith(ctx, data, "name", "domain", "a string"), union5r8vuo03b3os8Allows = (data, ctx) => typeof data == "string" ? !0 : (typeof data == "object" ? data !== null : typeof data == "function") ? intersection9437lk1ao10rsAllows(data, ctx) : !failsWith(ctx, data, "discriminant", "a string or an object"), union1wnx9rr09njy6zAllows = (data, ctx) => {
 	switch (data) {
 		case "edited":
 		case "labeled":
@@ -108,15 +111,18 @@ var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 
 		labels: result.pull_request.labels.map((label) => typeof label == "string" ? label : label.name),
 		baseRef: result.pull_request.base.ref
 	};
-}, getConfig = async (configName, token, ref = context.ref) => getReleaseDrafterConfig(configName, {
-	ref,
-	repo: context.repo
-}, token), defaultDependencies = () => ({
-	eventName: context.eventName,
-	payload: context.payload,
-	getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
-	getConfig
-});
+}, defaultDependencies = () => {
+	let octokit;
+	return {
+		eventName: context.eventName ?? "",
+		payload: context.payload,
+		getInput: () => parseActionInputs(actionInputNames, actionInputSchema),
+		getConfig: (configName, token, ref = context.ref) => (!octokit && token && (octokit = createActionGitHubClient(token).octokit), getReleaseDrafterConfig(configName, {
+			ref,
+			repo: context.repo
+		}, octokit ?? token))
+	};
+};
 async function checkPullRequest(dependencies = defaultDependencies()) {
 	let pullRequest = parsePullRequestEvent(dependencies.eventName, dependencies.payload), input = dependencies.getInput(), snapshots = [{
 		name: "Base configuration",
@@ -124,7 +130,7 @@ async function checkPullRequest(dependencies = defaultDependencies()) {
 	}, {
 		name: "Proposed configuration",
 		ref: `refs/pull/${pullRequest.number}/head`
-	}], configResults = await Promise.allSettled(snapshots.map(async (snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
+	}], configResults = await Promise.allSettled(snapshots.map((snapshot) => (info(`${snapshot.name}: loading ${input["config-name"]} (repository ref: ${snapshot.ref}).`), dependencies.getConfig(input["config-name"], input.token, snapshot.ref)))), failures = [], evaluations = [];
 	for (let [index, snapshot] of snapshots.entries()) try {
 		let result = configResults[index];
 		if (result.status === "rejected") throw result.reason;

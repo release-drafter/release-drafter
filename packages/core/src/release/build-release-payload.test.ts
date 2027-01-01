@@ -31,9 +31,6 @@ const buildPayload = (
   const input = { publish: false, ...params.input }
   const logger = params.logger ?? noopLogger
   return buildReleasePayload({
-    adapter: {
-      resolveCommitish: async ({ commitish }) => commitish,
-    },
     commits: params.commits ?? [],
     config: mergeInputAndConfig({
       config: configSchema.assert(
@@ -44,7 +41,9 @@ const buildPayload = (
               'compare/$PREVIOUS_TAG...$RESOLVED_TAG; version=$RESOLVED_VERSION',
             'tag-template': '$RESOLVED_VERSION',
             ...params.config,
-          }).filter(([, value]) => value !== undefined),
+          } as Record<string, unknown>).filter(
+            ([, value]) => value !== undefined,
+          ),
         ),
       ),
       input: {},
@@ -60,17 +59,17 @@ const buildPayload = (
       name: 'repo',
       serverUrl: 'https://github.com',
     },
-  })
+  }).releasePayload
 }
 
 describe('resolved tag in release bodies', () => {
-  it('filters bot co-authors while retaining PR authors and contributor credit', async () => {
+  it('filters bot co-authors while retaining PR authors and contributor credit', () => {
     const bot = {
       login: 'robot',
       type: 'Bot',
       url: 'https://github.com/apps/robot',
     }
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         template: '$CHANGES\n$CONTRIBUTORS',
         'change-template': '$CHANGE_TITLE: $CHANGE_AUTHOR | $CHANGE_AUTHORS',
@@ -109,7 +108,7 @@ describe('resolved tag in release bodies', () => {
   })
 
   it('filters merge commit authors from $CHANGE_AUTHORS while retaining PR authors and contributor credit', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         template: '$CHANGES\n$CONTRIBUTORS',
         'change-template': '$CHANGE_TITLE: $CHANGE_AUTHOR | $CHANGE_AUTHORS',
@@ -149,7 +148,7 @@ describe('resolved tag in release bodies', () => {
   })
 
   it('expands placeholders introduced by scoped replacements only after escaping and global replacements', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         template: '$CHANGES',
         'change-template': '$CHANGE_BODY',
@@ -171,7 +170,7 @@ describe('resolved tag in release bodies', () => {
   })
 
   it('uses original titles for categorization and version resolution before title replacements', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: configSchema.assert({
         template: '$CHANGES',
         'change-template': '$CHANGE_TITLE',
@@ -200,7 +199,7 @@ describe('resolved tag in release bodies', () => {
   it.each([undefined, 'global'] as const)(
     'applies body replacers before escaping and final replacers with target %j',
     async (target) => {
-      const payload = await buildPayload({
+      const payload = buildPayload({
         config: {
           header: '<!-- header -->\n',
           template: '<!-- template -->\n$CHANGES',
@@ -334,7 +333,7 @@ describe('resolved tag in release bodies', () => {
   ])(
     'uses the final tag for $description',
     async ({ config, input, tag, version }) => {
-      const payload = await buildPayload({ config, input })
+      const payload = buildPayload({ config, input })
 
       expect(payload.tag).toBe(tag)
       expect(payload.resolvedVersion).toBe(version)
@@ -343,7 +342,7 @@ describe('resolved tag in release bodies', () => {
   )
 
   it('expands tags and version component helpers in headers, templates, and footers', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         header: 'header=$RESOLVED_TAG ($RESOLVED_VERSION_MAJOR)\n',
         template:
@@ -361,7 +360,7 @@ describe('resolved tag in release bodies', () => {
   })
 
   it('expands tags introduced by changelog templates and replacers in the final pass', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         template: '$CHANGES\nCOMPARE_LINK',
         'change-template':
@@ -385,7 +384,7 @@ describe('resolved tag in release bodies', () => {
   })
 
   it('preserves custom version formatting when rendering a prefixed prerelease tag', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       lastRelease: { id: 1, tagName: 'foobar_v1.2.3-rc.2' },
       config: {
         'tag-prefix': 'foobar_v',
@@ -404,7 +403,7 @@ describe('resolved tag in release bodies', () => {
   })
 
   it('expands the first release tag alongside the no-previous-release notice', async () => {
-    const payload = await buildPayload({ lastRelease: undefined })
+    const payload = buildPayload({ lastRelease: undefined })
 
     expect(payload.tag).toBe('0.0.1')
     expect(payload.body).toContain('compare/...0.0.1; version=0.0.1')
@@ -425,7 +424,7 @@ describe('resolved tag in release bodies', () => {
   ])(
     'keeps calculated version and tag when given $description',
     async ({ inputName, expectedName }) => {
-      const payload = await buildPayload({
+      const payload = buildPayload({
         config: {
           'name-template': 'v$RESOLVED_VERSION 🌈',
           'tag-template': 'v$RESOLVED_VERSION',
@@ -448,7 +447,7 @@ describe('resolved tag in release bodies', () => {
       warning: vi.fn<(error: string | Error) => void>(),
       error: vi.fn<(error: string | Error) => void>(),
     }
-    const published = await buildPayload({
+    const published = buildPayload({
       config: { 'discussion-category-name': 'Announcements' },
       input: { publish: true },
       logger: publishLogger,
@@ -466,7 +465,7 @@ describe('resolved tag in release bodies', () => {
       warning: vi.fn<(error: string | Error) => void>(),
       error: vi.fn<(error: string | Error) => void>(),
     }
-    const drafted = await buildPayload({
+    const drafted = buildPayload({
       config: { 'discussion-category-name': 'Announcements' },
       input: { publish: false },
       logger: draftLogger,
@@ -481,7 +480,7 @@ describe('resolved tag in release bodies', () => {
 
 describe('preserve-manual-content', () => {
   it('leaves generated bodies unwrapped by default when opt-in is not enabled', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: { template: '$CHANGES' },
       existingBody: `Manual top\n\n${MANUAL_CONTENT_START_MARKER}\nOld\n${MANUAL_CONTENT_END_MARKER}`,
       pullRequests: [{ number: 1, title: 'Fix bug' }],
@@ -506,7 +505,7 @@ describe('preserve-manual-content', () => {
       '- [ ] Publish release',
     ].join('\n')
 
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         'preserve-manual-content': true,
         template: '## Changes\n\n$CHANGES\nVersion: $RESOLVED_VERSION',
@@ -555,7 +554,7 @@ describe('preserve-manual-content', () => {
       'Manual outro',
     ].join('\n')
 
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         'preserve-manual-content': true,
         template: '$CHANGES',
@@ -594,7 +593,7 @@ describe('preserve-manual-content', () => {
   })
 
   it('resolves version increments from explicit version-resolver categories', async () => {
-    const payload = await buildPayload({
+    const payload = buildPayload({
       config: {
         template: '$RESOLVED_VERSION',
         'version-resolver': {

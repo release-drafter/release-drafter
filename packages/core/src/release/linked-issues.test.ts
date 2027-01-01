@@ -3,8 +3,8 @@ import { configSchema } from '../config/config.schema.ts'
 import { mergeInputAndConfig } from '../config/merge-input-and-config.ts'
 import { type ForgeAdapter, type Logger, noopLogger } from '../ports.ts'
 import { draftRelease } from '../release-orchestration.ts'
-import type { Commit, Issue, PullRequest, Release } from '../types.ts'
-import { buildReleasePayloadWithMetadata } from './build-release-payload.ts'
+import type { Commit, Issue, PullRequest } from '../types.ts'
+import { buildReleasePayload } from './build-release-payload.ts'
 import { changeToString } from './change-to-string.ts'
 import {
   generateContributorsSentence,
@@ -82,31 +82,29 @@ describe('linked issues', () => {
       ],
     }
 
-    const { releasePayload, labels, pullRequests } =
-      await buildReleasePayloadWithMetadata({
-        adapter: { resolveCommitish: async () => 'main' },
-        commits: [commit],
-        pullRequests: [pr],
-        newContributorLogins: new Set(['code-author']),
-        config: makeConfig({
-          categories: [
-            {
-              title: 'Bug Fixes',
-              'semver-increment': 'patch',
-              when: { label: 'bug' },
-            },
-            {
-              title: 'Features',
-              'semver-increment': 'minor',
-              when: { label: 'pr-label' },
-            },
-          ],
-        }),
-        input: { publish: false },
-        lastRelease: { id: 1, tagName: 'v1.0.0' },
-        logger: noopLogger,
-        repository,
-      })
+    const { releasePayload, labels, pullRequests } = buildReleasePayload({
+      commits: [commit],
+      pullRequests: [pr],
+      newContributorLogins: new Set(['code-author']),
+      config: makeConfig({
+        categories: [
+          {
+            title: 'Bug Fixes',
+            'semver-increment': 'patch',
+            when: { label: 'bug' },
+          },
+          {
+            title: 'Features',
+            'semver-increment': 'minor',
+            when: { label: 'pr-label' },
+          },
+        ],
+      }),
+      input: { publish: false },
+      lastRelease: { id: 1, tagName: 'v1.0.0' },
+      logger: noopLogger,
+      repository,
+    })
 
     expect(releasePayload.body).toContain('## Bug Fixes')
     expect(releasePayload.body).not.toContain('## Features')
@@ -388,38 +386,36 @@ describe('linked issues', () => {
       author: { login: 'web-dev' },
     })
 
-    const { releasePayload, labels, pullRequests } =
-      await buildReleasePayloadWithMetadata({
-        adapter: { resolveCommitish: async () => 'main' },
-        commits: [],
-        pullRequests: [pr1, pr2],
-        config: makeConfig({
-          categories: [
-            {
-              type: 'pre-exclude',
-              when: { label: 'skip-changelog' },
+    const { releasePayload, labels, pullRequests } = buildReleasePayload({
+      commits: [],
+      pullRequests: [pr1, pr2],
+      config: makeConfig({
+        categories: [
+          {
+            type: 'pre-exclude',
+            when: { label: 'skip-changelog' },
+          },
+          {
+            title: 'API Features',
+            'semver-increment': 'minor',
+            when: {
+              label: 'api',
+              path: 'packages/api/**',
+              conventional: { type: 'feat', scope: 'api' },
             },
-            {
-              title: 'API Features',
-              'semver-increment': 'minor',
-              when: {
-                label: 'api',
-                path: 'packages/api/**',
-                conventional: { type: 'feat', scope: 'api' },
-              },
-            },
-            {
-              title: 'Web Fixes',
-              'semver-increment': 'patch',
-              when: { path: 'packages/web/**' },
-            },
-          ],
-        }),
-        input: { publish: false },
-        lastRelease: { id: 1, tagName: 'v1.0.0' },
-        logger: noopLogger,
-        repository,
-      })
+          },
+          {
+            title: 'Web Fixes',
+            'semver-increment': 'patch',
+            when: { path: 'packages/web/**' },
+          },
+        ],
+      }),
+      input: { publish: false },
+      lastRelease: { id: 1, tagName: 'v1.0.0' },
+      logger: noopLogger,
+      repository,
+    })
 
     expect(releasePayload.body).toContain('## API Features')
     expect(releasePayload.body).toContain('feat(api): add batch endpoint (#1)')
@@ -542,8 +538,7 @@ describe('linked issues', () => {
       },
     ]
 
-    const { releasePayload } = await buildReleasePayloadWithMetadata({
-      adapter: { resolveCommitish: async () => 'main' },
+    const { releasePayload } = buildReleasePayload({
       commits,
       pullRequests: [linkedPr, bump1, bump2],
       config: makeConfig({
@@ -589,7 +584,7 @@ describe('linked issues', () => {
       capabilities: { draftReleases: true, linkedIssues: false },
       listReleases: vi
         .fn<ForgeAdapter['listReleases']>()
-        .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' } as Release]),
+        .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' }]),
       findChanges,
       resolveCommitish: vi
         .fn<ForgeAdapter['resolveCommitish']>()
@@ -632,7 +627,7 @@ describe('linked issues', () => {
         capabilities: { draftReleases: true, linkedIssues: true },
         listReleases: vi
           .fn<ForgeAdapter['listReleases']>()
-          .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' } as Release]),
+          .mockResolvedValue([{ id: 1, tagName: 'v1.0.0' }]),
         findChanges,
         resolveCommitish: vi
           .fn<ForgeAdapter['resolveCommitish']>()
@@ -713,30 +708,28 @@ describe('linked issues', () => {
       },
     ]
 
-    const { releasePayload, labels, issues } =
-      await buildReleasePayloadWithMetadata({
-        adapter: { resolveCommitish: async () => 'main' },
-        commits,
-        pullRequests: [pr],
-        config: makeConfig({
-          'change-authors-exclude-merge-commits': true,
-          categories: [
-            {
-              title: 'Observability',
-              'semver-increment': 'minor',
-              when: {
-                labels: ['area/*', '/^type\\/(feature|enhancement)$/'],
-                'labels-mode': 'all',
-                'exclude-label': 'status/*',
-              },
+    const { releasePayload, labels, issues } = buildReleasePayload({
+      commits,
+      pullRequests: [pr],
+      config: makeConfig({
+        'change-authors-exclude-merge-commits': true,
+        categories: [
+          {
+            title: 'Observability',
+            'semver-increment': 'minor',
+            when: {
+              labels: ['area/*', '/^type\\/(feature|enhancement)$/'],
+              'labels-mode': 'all',
+              'exclude-label': 'status/*',
             },
-          ],
-        }),
-        input: { publish: false },
-        lastRelease: { id: 1, tagName: 'v1.0.0' },
-        logger: noopLogger,
-        repository,
-      })
+          },
+        ],
+      }),
+      input: { publish: false },
+      lastRelease: { id: 1, tagName: 'v1.0.0' },
+      logger: noopLogger,
+      repository,
+    })
 
     expect(releasePayload.body).toContain('## Observability')
     expect(releasePayload.body).toContain(
@@ -761,8 +754,7 @@ describe('linked issues', () => {
       title: 'External repo fix',
       repository: 'other/repo',
     })
-    const { issues } = await buildReleasePayloadWithMetadata({
-      adapter: { resolveCommitish: async () => 'main' },
+    const { issues } = buildReleasePayload({
       commits: [],
       pullRequests: [
         makePullRequest({ linkedIssues: [sameRepoIssue, crossRepoIssue] }),

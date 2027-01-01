@@ -1,4 +1,3 @@
-import type { Repository } from '@release-drafter/core'
 import { mapConcurrent } from '@release-drafter/core/adapter'
 import type { GraphPullRequest } from './types/github.ts'
 import { chunkItems, getGraphqlErrorPayload } from './utils/graphql.ts'
@@ -36,7 +35,6 @@ export const wrapPullRequestResourceError = (
   )
 
 export const loadPullRequestConnection = async <Item>(params: {
-  repository: Repository
   pullRequests: readonly GraphPullRequest[]
   batchSize: number
   concurrency: number
@@ -45,9 +43,8 @@ export const loadPullRequestConnection = async <Item>(params: {
     numbers: readonly number[],
   ) => Promise<Array<{ number: number; items: Item[]; nextCursor?: string }>>
   fetchRemainingPages: (number: number, nextCursor: string) => Promise<Item[]>
-}): Promise<Map<string, Item[]>> => {
+}): Promise<Map<number, Item[]>> => {
   const {
-    repository,
     pullRequests,
     batchSize,
     concurrency,
@@ -56,8 +53,6 @@ export const loadPullRequestConnection = async <Item>(params: {
     fetchRemainingPages,
   } = params
   if (pullRequests.length === 0) return new Map()
-  const keyFor = (number: number) =>
-    `${repository.owner}/${repository.name}#${number}`
   const chunks = chunkItems(
     pullRequests.map((pullRequest) => pullRequest.number),
     batchSize,
@@ -66,7 +61,7 @@ export const loadPullRequestConnection = async <Item>(params: {
     await mapConcurrent(chunks, concurrency, fetchFirstPageBatch)
   ).flat()
 
-  const results = new Map<string, Item[]>()
+  const results = new Map<number, Item[]>()
   const paginated: Array<{
     number: number
     items: Item[]
@@ -80,7 +75,7 @@ export const loadPullRequestConnection = async <Item>(params: {
         nextCursor: page.nextCursor,
       })
     } else {
-      results.set(keyFor(page.number), page.items)
+      results.set(page.number, page.items)
     }
   }
 
@@ -91,14 +86,14 @@ export const loadPullRequestConnection = async <Item>(params: {
       async ({ number, items, nextCursor }) => {
         try {
           const moreItems = await fetchRemainingPages(number, nextCursor)
-          return [keyFor(number), [...items, ...moreItems]] as [string, Item[]]
+          return [number, [...items, ...moreItems]] as [number, Item[]]
         } catch (error) {
           throw wrapPullRequestResourceError(resource, [number], error)
         }
       },
     )
-    for (const [key, items] of remaining) {
-      results.set(key, items)
+    for (const [number, items] of remaining) {
+      results.set(number, items)
     }
   }
   return results

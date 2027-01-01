@@ -58,7 +58,7 @@ describe('built REST adapter declarations', { concurrent: false }, () => {
     rmSync(consumerDirectory, { force: true, recursive: true })
   })
 
-  it('type-checks classes, profiles, factories, and public types from package entrypoints', () => {
+  it('type-checks classes and public types from package entrypoints', () => {
     writeFileSync(
       join(consumerDirectory, 'consumer.ts'),
       `
@@ -66,27 +66,18 @@ describe('built REST adapter declarations', { concurrent: false }, () => {
         import {
           ForgejoAdapter,
           GiteaAdapter,
-          createGitHubCompatibleRestAdapter,
-          createRestEndpoints,
-          defaultRestAdapterLimits,
-          forgejoProfile,
-          giteaProfile,
-          type RestAdapterLimits,
           type RestAdapterOptions,
-          type RestForgeProfile,
         } from '@release-drafter/rest-adapter'
         import {
           GitLabAdapter,
-          type GitLabAdapterLimits,
           type GitLabAdapterOptions,
         } from '@release-drafter/gitlab-adapter'
 
-        const options: RestAdapterOptions = { token: 'token' }
-        const limits: RestAdapterLimits = defaultRestAdapterLimits
-        const profiles: RestForgeProfile[] = [giteaProfile, forgejoProfile]
+        const limits: RestAdapterOptions['limits'] = { maxPages: 5 }
+        const options: RestAdapterOptions = { token: 'token', limits }
         const gitea = new GiteaAdapter(options)
         const forgejo = new ForgejoAdapter(options)
-        const gitlabLimits: Partial<GitLabAdapterLimits> = { maxPages: 5 }
+        const gitlabLimits: GitLabAdapterOptions['limits'] = { maxPages: 5 }
         const gitlabOptions: GitLabAdapterOptions = {
           token: 'token',
           limits: gitlabLimits,
@@ -94,14 +85,9 @@ describe('built REST adapter declarations', { concurrent: false }, () => {
         const adapters: ForgeAdapter[] = [
           gitea,
           forgejo,
-          createGitHubCompatibleRestAdapter(
-            { ...giteaProfile, endpoints: createRestEndpoints() },
-            options,
-          ),
           new GitLabAdapter(gitlabOptions),
         ]
         void limits
-        void profiles
         void adapters
         void gitlabLimits
 

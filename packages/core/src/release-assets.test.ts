@@ -10,9 +10,9 @@ import {
   waitForRetry,
 } from './adapter/release-assets.ts'
 import type { Logger } from './ports.ts'
+import { formatAssetCollisionError } from './release-asset-files.ts'
 import {
   assertUniqueUploadAssetNames,
-  formatAssetCollisionError,
   getReadableFileSize,
   parseFilePatterns,
   resolveReleaseAssets,

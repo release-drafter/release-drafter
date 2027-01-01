@@ -1,41 +1,25 @@
-import * as core from '@actions/core'
 import {
   type Config,
   ConfigLoadError,
   validateDrafterConfig,
 } from '@release-drafter/core'
-import {
-  ConfigError,
-  type ConfigTarget,
-  describeConfigTarget,
-} from './config-error.ts'
-import { composeConfigGet } from './index.ts'
-
-/** Log each resolved configuration source fetched for an action run. */
-export const logFetchedConfigs = (contexts: readonly ConfigTarget[]): void => {
-  for (const { filepath, ref, repo, scheme } of contexts) {
-    const remotePath = `${repo.owner}/${repo.repo}/${filepath}${ref ? `@${ref}` : ''}`
-    const location =
-      scheme === 'file'
-        ? `locally from "${filepath}"`
-        : `from "${remotePath}"${ref ? '' : ' on the default branch'}`
-    core.info(`Config fetched ${location}.`)
-  }
-}
+import type { GitHubOctokit } from '@release-drafter/github-adapter'
+import { ConfigError, describeConfigTarget } from './config-error.ts'
+import { composeConfigGet, logFetchedConfigs } from './index.ts'
 
 /** Load and validate the standard Release Drafter configuration. */
 export const getReleaseDrafterConfig = async (
   configName: string,
   currentContext: {
     repo: { owner: string; repo: string }
-    ref: string
+    ref?: string
   },
-  token?: string,
+  auth?: string | GitHubOctokit,
 ): Promise<Config> => {
   const { config, contexts } = await composeConfigGet(
     configName,
     currentContext,
-    token,
+    auth,
   )
   logFetchedConfigs(contexts)
   try {

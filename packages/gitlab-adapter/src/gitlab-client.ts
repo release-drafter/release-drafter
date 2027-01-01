@@ -6,40 +6,49 @@ import {
   trimTrailingSlashes,
 } from '@release-drafter/core'
 import {
+  computeRetryDelayMs,
   createAbortError,
-  executeBoundedHttpRequest,
+  executeHttpRequest,
   ForgeHttpError,
   ForgeTransportError,
   paginateBounded,
   parseRateLimitDelayMs,
-  RequestBudget,
   redactToken,
+  resolveAdapterLimits,
   waitWithAbort,
 } from '@release-drafter/core/adapter'
-import type {
-  GitLabAdapterLimits,
-  GitLabAdapterOptions,
-  GitLabCommit,
-  GitLabComparison,
-  GitLabDiff,
-  GitLabIssue,
-  GitLabMergeRequest,
-  GitLabPackage,
-  GitLabPackageFile,
-  GitLabProjectDetails,
-  GitLabRelease,
-  GitLabReleaseAssetLink,
-  GitLabTag,
+import { GITLAB_RELEASE_ASSETS_PACKAGE_NAME } from './package-naming.ts'
+import {
+  defaultGitLabAdapterLimits,
+  type GitLabAdapterLimits,
+  type GitLabAdapterOptions,
+  type GitLabCommit,
+  type GitLabMergeRequest,
+  type GitLabProjectDetails,
+  type GitLabReleaseAssetLink,
+  type GitLabTag,
 } from './types.ts'
 
 type HeadersRecord = Record<string, string>
-type Expanded<T> = { data: T; headers: HeadersRecord; status: number }
-type RequestOptions = {
+type Expanded<T> = {
+  data: T | null | undefined
+  headers: HeadersRecord
+  status: number
+}
+type CallOptions = {
+  serverUrl?: string
+  signal?: AbortSignal
+}
+type RequestOptions = CallOptions & {
   body?: Record<string, unknown>
-  maxBytes?: number
   notFound?: 'return-undefined' | 'throw'
   searchParams?: Record<string, unknown>
-  signal?: AbortSignal
+}
+type PaginatedOptions = CallOptions & {
+  searchParams?: Record<string, unknown>
+  maxItems?: number
+  pageSize?: number
+  overflowMessage?: string
 }
 
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
@@ -56,63 +65,63 @@ const requestMetadataFromRecord = (headers: HeadersRecord) => {
     .join(', ')
 }
 
-const hasNextPage = (response: Expanded<unknown[]>) =>
+const hasNextPage = (response: Pick<Expanded<unknown>, 'headers'>) =>
   Boolean(response.headers['x-next-page']?.trim())
 
 const GITLAB_MAX_PAGE_SIZE = 100
+const NON_NEGATIVE_GITLAB_LIMITS = new Set(['retries'])
 
 export class GitLabClient {
   readonly limits: GitLabAdapterLimits
   readonly effectivePageSize: number
   readonly logger: Logger
   private readonly fetch: typeof globalThis.fetch
-  private readonly apiUrl: string
+  private readonly configuredApiUrl?: string
+  private readonly configuredServerUrl?: string
   private readonly token: string
 
-  constructor(
-    options: GitLabAdapterOptions & {
-      defaults: GitLabAdapterLimits
-    },
-    repository: Repository,
-  ) {
+  constructor(options: GitLabAdapterOptions) {
     if (!options.token.trim())
       throw new Error('GitLab authentication token is required')
     this.fetch = options.fetch ?? globalThis.fetch
     if (typeof this.fetch !== 'function')
       throw new Error('An injected native fetch implementation is required')
-    const host = trimTrailingSlashes(
-      options.serverUrl ?? repository.serverUrl ?? 'https://gitlab.com',
-    )
-    this.apiUrl = trimTrailingSlashes(options.apiUrl ?? `${host}/api/v4`)
+    this.configuredApiUrl = options.apiUrl
+      ? trimTrailingSlashes(options.apiUrl)
+      : undefined
+    this.configuredServerUrl = options.serverUrl
+      ? trimTrailingSlashes(options.serverUrl)
+      : undefined
     this.token = options.token
     this.logger = options.logger ?? noopLogger
-    this.limits = { ...options.defaults, ...options.limits }
-    for (const [name, value] of Object.entries(this.limits)) {
-      if (
-        !Number.isSafeInteger(value) ||
-        value < (name === 'retries' ? 0 : 1)
-      ) {
-        throw new Error(
-          `${name} must be ${name === 'retries' ? 'a non-negative' : 'a positive'} safe integer`,
-        )
-      }
-    }
+    this.limits = resolveAdapterLimits(
+      defaultGitLabAdapterLimits,
+      options.limits,
+      NON_NEGATIVE_GITLAB_LIMITS,
+    )
     this.effectivePageSize = Math.min(
       this.limits.pageSize,
       GITLAB_MAX_PAGE_SIZE,
     )
   }
 
-  budget(maximum = this.limits.maxRequestsPerOperation): RequestBudget {
-    return new RequestBudget(maximum, 'GitLab', (limit, requests) =>
-      requests === 1
-        ? `GitLab request limit of ${limit} was exceeded for one operation`
-        : `GitLab request limit of ${limit} cannot satisfy ${requests} more requests for one operation`,
+  private apiUrl(serverUrl?: string) {
+    if (this.configuredApiUrl) return this.configuredApiUrl
+    const host = trimTrailingSlashes(
+      this.configuredServerUrl ?? serverUrl ?? 'https://gitlab.com',
     )
+    return `${host}/api/v4`
   }
 
-  project(repository: Repository) {
-    return `${repository.owner}/${repository.name}`
+  forProject(project: string, serverUrl?: string): GitLabProjectClient {
+    return new GitLabProjectClient(this, project, serverUrl)
+  }
+
+  forRepository(repository: Repository): GitLabProjectClient {
+    return this.forProject(
+      `${repository.owner}/${repository.name}`,
+      repository.serverUrl,
+    )
   }
 
   private projectPath(project: string) {
@@ -121,30 +130,23 @@ export class GitLabClient {
 
   genericPackageUrl(
     project: string,
-    packageName: string,
     packageVersion: string,
     fileName: string,
+    serverUrl?: string,
   ): string {
-    return `${this.apiUrl}/${this.projectPath(project)}/packages/generic/${encodeURIComponent(packageName)}/${encodeURIComponent(packageVersion)}/${encodeURIComponent(fileName)}`
+    return `${this.apiUrl(serverUrl)}/${this.projectPath(project)}/packages/generic/${encodeURIComponent(GITLAB_RELEASE_ASSETS_PACKAGE_NAME)}/${encodeURIComponent(packageVersion)}/${encodeURIComponent(fileName)}`
   }
 
-  private async executeAttempt(params: {
+  private executeAttempt(params: {
     method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     url: URL
-    budget: RequestBudget
     headers?: Record<string, string>
     body?: string | Blob
     timeoutMs: number
-    maxBytes?: number
     notFound?: 'return-undefined' | 'throw'
     signal?: AbortSignal
-  }): Promise<{
-    notFound?: true
-    text: string
-    headers: HeadersRecord
-    status: number
-  }> {
-    const result = await executeBoundedHttpRequest({
+  }) {
+    return executeHttpRequest({
       label: 'GitLab',
       fetch: this.fetch,
       url: params.url,
@@ -157,31 +159,24 @@ export class GitLabClient {
       },
       body: params.body,
       token: this.token,
-      budget: params.budget,
       timeoutMs: params.timeoutMs,
-      maxBytes: params.maxBytes ?? this.limits.maxResponseBytes,
       notFound: params.notFound,
       signal: params.signal,
       formatErrorMetadata: requestMetadataFromRecord,
     })
-    return {
-      ...(result.notFound ? { notFound: true as const } : {}),
-      text: result.text,
-      headers: result.headersRecord,
-      status: result.status,
-    }
   }
 
-  private async request<T>(
+  async request<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     endpoint: string,
-    budget: RequestBudget,
     options: RequestOptions = {},
   ): Promise<Expanded<T>> {
     if (options.signal?.aborted) {
       throw createAbortError(options.signal)
     }
-    const url = new URL(`${this.apiUrl}/${endpoint.replace(/^\/+/, '')}`)
+    const url = new URL(
+      `${this.apiUrl(options.serverUrl)}/${endpoint.replace(/^\/+/, '')}`,
+    )
     for (const [key, value] of Object.entries(options.searchParams ?? {})) {
       if (value === undefined || value === null) continue
       if (Array.isArray(value)) {
@@ -205,34 +200,32 @@ export class GitLabClient {
 
     const body =
       options.body === undefined ? undefined : JSON.stringify(options.body)
-    let lastError: unknown
     const retries = method === 'POST' ? 0 : this.limits.retries
-    for (let attempt = 0; attempt <= retries; attempt += 1) {
-      let attemptError: unknown
-      let retryWaitMs: number | undefined
+    for (let attempt = 0; ; attempt += 1) {
+      let retryWaitMs: number
       try {
         const result = await this.executeAttempt({
           method,
           url,
-          budget,
           headers:
             body === undefined ? {} : { 'Content-Type': 'application/json' },
           body,
           timeoutMs: this.limits.timeoutMs,
-          maxBytes: options.maxBytes,
           notFound: options.notFound,
           signal: options.signal,
         })
         if (result.notFound) {
           return {
-            data: undefined as T,
+            data: undefined,
             headers: result.headers,
             status: result.status,
           }
         }
-        let data: T
+        let data: T | null | undefined
         try {
-          data = result.text ? (JSON.parse(result.text) as T) : (null as T)
+          data = result.text
+            ? (JSON.parse(result.text) as T | null | undefined)
+            : null
         } catch {
           throw new Error(`GitLab ${method} response was not valid JSON`)
         }
@@ -257,14 +250,13 @@ export class GitLabClient {
               )
               throw error
             }
-            attemptError = error
-            retryWaitMs =
-              rateLimitDelay !== undefined
-                ? rateLimitDelay
-                : Math.min(
-                    this.limits.retryBaseDelayMs * 2 ** attempt,
-                    this.limits.maxRetryDelayMs,
-                  )
+            retryWaitMs = computeRetryDelayMs({
+              attempt,
+              retryAfterMs: rateLimitDelay,
+              baseDelayMs: this.limits.retryBaseDelayMs,
+              maxDelayMs: this.limits.maxRetryDelayMs,
+              backoff: 'exponential',
+            })
             const metadata = redactToken(
               requestMetadataFromRecord(error.headers),
               this.token,
@@ -279,28 +271,27 @@ export class GitLabClient {
           throw createAbortError(options.signal)
         } else if (error instanceof ForgeTransportError) {
           if (!error.retryable || attempt >= retries) throw error
-          attemptError = error
-          retryWaitMs = Math.min(
-            this.limits.retryBaseDelayMs * 2 ** attempt,
-            this.limits.maxRetryDelayMs,
-          )
+          retryWaitMs = computeRetryDelayMs({
+            attempt,
+            retryAfterMs: undefined,
+            baseDelayMs: this.limits.retryBaseDelayMs,
+            maxDelayMs: this.limits.maxRetryDelayMs,
+            backoff: 'exponential',
+          })
         } else {
           throw error
         }
       }
-      lastError = attemptError
       await waitWithAbort(retryWaitMs, options.signal)
     }
-    throw lastError
   }
 
   async uploadGenericPackageFile(params: {
     project: string
-    packageName: string
     packageVersion: string
     fileName: string
     file: string
-    budget: RequestBudget
+    serverUrl?: string
     signal?: AbortSignal
   }): Promise<{ status: number; headers: HeadersRecord }> {
     if (params.signal?.aborted) {
@@ -309,16 +300,15 @@ export class GitLabClient {
     const url = new URL(
       this.genericPackageUrl(
         params.project,
-        params.packageName,
         params.packageVersion,
         params.fileName,
+        params.serverUrl,
       ),
     )
     const blob = await openAsBlob(params.file)
     const result = await this.executeAttempt({
       method: 'PUT',
       url,
-      budget: params.budget,
       body: blob,
       timeoutMs: this.limits.uploadTimeoutMs,
       signal: params.signal,
@@ -326,83 +316,23 @@ export class GitLabClient {
     return { status: result.status, headers: result.headers }
   }
 
-  projectDetails(
-    project: string,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-  ): Promise<Expanded<GitLabProjectDetails>> {
-    return this.request<GitLabProjectDetails>(
-      'GET',
-      this.projectPath(project),
-      budget,
-      { signal },
-    )
-  }
-
-  repositoryFile(
-    project: string,
-    path: string,
-    ref: string,
-    budget: RequestBudget,
-  ) {
-    return this.request<{ content?: string; encoding?: string }>(
-      'GET',
-      `${this.projectPath(project)}/repository/files/${encodeURIComponent(path)}`,
-      budget,
-      { searchParams: { ref } },
-    )
-  }
-
-  compare(project: string, from: string, to: string, budget: RequestBudget) {
-    return this.request<GitLabComparison>(
-      'GET',
-      `${this.projectPath(project)}/repository/compare`,
-      budget,
-      {
-        searchParams: { from, to },
-        maxBytes: this.limits.maxComparisonBytes,
-      },
-    )
-  }
-
-  async associatedMergeRequests(
-    project: string,
-    sha: string,
-    limit: number,
-    budget: RequestBudget,
-  ) {
-    const limitError = `GitLab commit ${sha} has more than the ${limit} associated merge-request limit`
-    const pageSize = Math.min(this.effectivePageSize, limit)
-    return this.paginated(
-      (page) =>
-        this.request<GitLabMergeRequest[]>(
-          'GET',
-          `${this.projectPath(project)}/repository/commits/${encodeURIComponent(sha)}/merge_requests`,
-          budget,
-          { searchParams: { page, per_page: pageSize } },
-        ),
-      limit,
-      pageSize,
-      limitError,
-    )
-  }
-
-  paginated<T>(
-    fetchPage: (page: number) => Promise<Expanded<T[]>>,
-    maximum = this.limits.maxItemsPerList,
-    pageSize = this.effectivePageSize,
-    overflowMessage?: string,
-    allowTotalChange?: boolean,
-  ) {
+  paginated<T>(endpoint: string, options: PaginatedOptions = {}) {
+    const pageSize = options.pageSize ?? this.effectivePageSize
     return paginateBounded({
       label: 'GitLab',
       maxPages: this.limits.maxPages,
-      maxItems: maximum,
+      maxItems: options.maxItems ?? this.limits.maxItemsPerList,
       pageSize,
-      allowTotalChange,
-      overflowMessage,
+      overflowMessage: options.overflowMessage,
       fetchPage: async (page) => {
-        const response = await fetchPage(page)
+        const response = await this.request<T[]>('GET', endpoint, {
+          serverUrl: options.serverUrl,
+          signal: options.signal,
+          searchParams: { ...options.searchParams, page, per_page: pageSize },
+        })
+        if (!Array.isArray(response.data)) {
+          throw new Error('GitLab paginated response was not an array')
+        }
         return {
           items: response.data,
           totalHeader: response.headers['x-total'],
@@ -411,274 +341,114 @@ export class GitLabClient {
       },
     })
   }
+}
 
-  diffs(
-    project: string,
-    iid: number,
-    budget: RequestBudget,
-    signal?: AbortSignal,
+export class GitLabProjectClient {
+  private readonly client: GitLabClient
+  private readonly project: string
+  private readonly serverUrl?: string
+  private readonly basePath: string
+
+  constructor(client: GitLabClient, project: string, serverUrl?: string) {
+    this.client = client
+    this.project = project
+    this.serverUrl = serverUrl
+    this.basePath = `projects/${encodeURIComponent(project)}`
+  }
+
+  get logger(): Logger {
+    return this.client.logger
+  }
+
+  private endpoint(path: string) {
+    return path ? `${this.basePath}/${path.replace(/^\/+/, '')}` : this.basePath
+  }
+
+  request<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    options: Omit<RequestOptions, 'serverUrl'> = {},
+  ): Promise<Expanded<T>> {
+    return this.client.request<T>(method, this.endpoint(path), {
+      ...options,
+      serverUrl: this.serverUrl,
+    })
+  }
+
+  paginated<T>(
+    path: string,
+    options: Omit<PaginatedOptions, 'serverUrl'> = {},
   ) {
-    return this.paginated(
-      (page) =>
-        this.request<GitLabDiff[]>(
-          'GET',
-          `${this.projectPath(project)}/merge_requests/${encodeURIComponent(String(iid))}/diffs`,
-          budget,
-          { searchParams: { page, per_page: this.effectivePageSize }, signal },
-        ),
-      this.limits.maxChangedFiles,
+    return this.client.paginated<T>(this.endpoint(path), {
+      ...options,
+      serverUrl: this.serverUrl,
+    })
+  }
+
+  genericPackageUrl(packageVersion: string, fileName: string): string {
+    return this.client.genericPackageUrl(
+      this.project,
+      packageVersion,
+      fileName,
+      this.serverUrl,
     )
   }
 
-  mergeRequest(
-    project: string,
-    iid: number,
-    budget: RequestBudget,
+  uploadGenericPackageFile(params: {
+    packageVersion: string
+    fileName: string
+    file: string
+    signal?: AbortSignal
+  }) {
+    return this.client.uploadGenericPackageFile({
+      project: this.project,
+      serverUrl: this.serverUrl,
+      ...params,
+    })
+  }
+
+  projectDetails(
     signal?: AbortSignal,
-  ) {
+  ): Promise<Expanded<GitLabProjectDetails>> {
+    return this.request<GitLabProjectDetails>('GET', '', { signal })
+  }
+
+  mergeRequest(iid: number, signal?: AbortSignal) {
     return this.request<GitLabMergeRequest>(
       'GET',
-      `${this.projectPath(project)}/merge_requests/${encodeURIComponent(String(iid))}`,
-      budget,
+      `merge_requests/${encodeURIComponent(String(iid))}`,
       { signal },
     )
   }
 
-  issues(
-    project: string,
-    budget: RequestBudget,
-    options: { updatedAfter?: string; signal?: AbortSignal } = {},
-  ) {
-    return this.paginated((page) =>
-      this.request<GitLabIssue[]>(
-        'GET',
-        `${this.projectPath(project)}/issues`,
-        budget,
-        {
-          searchParams: {
-            state: 'closed',
-            confidential: false,
-            order_by: 'updated_at',
-            sort: 'desc',
-            ...(options.updatedAfter
-              ? { updated_after: options.updatedAfter }
-              : {}),
-            page,
-            per_page: this.effectivePageSize,
-          },
-          signal: options.signal,
-        },
-      ),
-    )
-  }
-
-  commit(
-    project: string,
-    ref: string,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-  ) {
+  commit(ref: string, signal?: AbortSignal) {
     return this.request<GitLabCommit>(
       'GET',
-      `${this.projectPath(project)}/repository/commits/${encodeURIComponent(ref)}`,
-      budget,
+      `repository/commits/${encodeURIComponent(ref)}`,
       { signal },
     )
   }
 
-  tag(
-    project: string,
-    name: string,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-  ) {
+  tag(name: string, signal?: AbortSignal) {
     return this.request<GitLabTag>(
       'GET',
-      `${this.projectPath(project)}/repository/tags/${encodeURIComponent(name)}`,
-      budget,
+      `repository/tags/${encodeURIComponent(name)}`,
       { signal },
     )
   }
 
-  releases(project: string, budget: RequestBudget) {
-    return this.paginated((page) =>
-      this.request<GitLabRelease[]>(
-        'GET',
-        `${this.projectPath(project)}/releases`,
-        budget,
-        { searchParams: { page, per_page: this.effectivePageSize } },
-      ),
+  releaseAssetLinks(tag: string, signal?: AbortSignal) {
+    return this.paginated<GitLabReleaseAssetLink>(
+      `releases/${encodeURIComponent(tag)}/assets/links`,
+      { signal },
     )
   }
 
-  createRelease(
-    project: string,
-    body: {
-      name?: string
-      tag_name: string
-      description?: string
-      ref?: string
-    },
-    budget: RequestBudget,
-  ) {
-    return this.request<GitLabRelease>(
-      'POST',
-      `${this.projectPath(project)}/releases`,
-      budget,
-      { body },
-    )
-  }
-
-  updateRelease(
-    project: string,
-    tag: string,
-    body: { name?: string; description?: string },
-    budget: RequestBudget,
-  ) {
-    return this.request<GitLabRelease>(
-      'PUT',
-      `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}`,
-      budget,
-      { body },
-    )
-  }
-
-  releaseAssetLinks(
-    project: string,
-    tag: string,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-    allowTotalChange?: boolean,
-  ) {
-    return this.paginated(
-      (page) =>
-        this.request<GitLabReleaseAssetLink[]>(
-          'GET',
-          `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}/assets/links`,
-          budget,
-          {
-            searchParams: { page, per_page: this.effectivePageSize },
-            signal,
-          },
-        ),
-      this.limits.maxItemsPerList,
-      this.effectivePageSize,
-      undefined,
-      allowTotalChange,
-    )
-  }
-
-  async genericPackages(
-    project: string,
-    packageName: string,
-    packageVersion: string,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-    allowTotalChange?: boolean,
-  ): Promise<GitLabPackage[]> {
-    const packages = await this.paginated(
-      (page) =>
-        this.request<GitLabPackage[]>(
-          'GET',
-          `${this.projectPath(project)}/packages`,
-          budget,
-          {
-            searchParams: {
-              package_type: 'generic',
-              package_name: packageName,
-              package_version: packageVersion,
-              page,
-              per_page: this.effectivePageSize,
-            },
-            signal,
-          },
-        ),
-      this.limits.maxItemsPerList,
-      this.effectivePageSize,
-      undefined,
-      allowTotalChange,
-    )
-    return packages.filter(
-      (pkg) =>
-        pkg.id !== undefined &&
-        (pkg.package_type === undefined || pkg.package_type === 'generic') &&
-        pkg.name === packageName &&
-        pkg.version === packageVersion,
-    )
-  }
-
-  packageFiles(
-    project: string,
-    packageId: number,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-    allowTotalChange?: boolean,
-  ) {
-    return this.paginated(
-      (page) =>
-        this.request<GitLabPackageFile[]>(
-          'GET',
-          `${this.projectPath(project)}/packages/${encodeURIComponent(String(packageId))}/package_files`,
-          budget,
-          {
-            searchParams: { page, per_page: this.effectivePageSize },
-            signal,
-          },
-        ),
-      this.limits.maxItemsPerList,
-      this.effectivePageSize,
-      undefined,
-      allowTotalChange,
-    )
-  }
-
-  deletePackageFile(
-    project: string,
-    packageId: number,
-    packageFileId: number,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-  ) {
+  deleteReleaseAssetLink(tag: string, linkId: number, signal?: AbortSignal) {
     return this.request<void>(
       'DELETE',
-      `${this.projectPath(project)}/packages/${encodeURIComponent(String(packageId))}/package_files/${encodeURIComponent(String(packageFileId))}`,
-      budget,
-      { notFound: 'return-undefined', signal },
-    )
-  }
-
-  deleteReleaseAssetLink(
-    project: string,
-    tag: string,
-    linkId: number,
-    budget: RequestBudget,
-    signal?: AbortSignal,
-  ) {
-    return this.request<void>(
-      'DELETE',
-      `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}/assets/links/${encodeURIComponent(String(linkId))}`,
-      budget,
-      { notFound: 'return-undefined', signal },
-    )
-  }
-
-  createReleaseAssetLink(
-    project: string,
-    tag: string,
-    body: {
-      name: string
-      url: string
-      link_type: 'package'
-      direct_asset_path?: string
-    },
-    budget: RequestBudget,
-    signal?: AbortSignal,
-  ) {
-    return this.request<GitLabReleaseAssetLink>(
-      'POST',
-      `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}/assets/links`,
-      budget,
-      { body, signal },
+      `releases/${encodeURIComponent(tag)}/assets/links/${encodeURIComponent(String(linkId))}`,
+      { signal, notFound: 'return-undefined' },
     )
   }
 }

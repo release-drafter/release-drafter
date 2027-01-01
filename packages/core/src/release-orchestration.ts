@@ -1,7 +1,7 @@
 import { needsPullRequestChangedFiles } from './category-matching.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import { stripTagRefPrefix } from './refs.ts'
-import { buildReleasePayloadWithMetadata } from './release/build-release-payload.ts'
+import { buildReleasePayload } from './release/build-release-payload.ts'
 import { hasTemplateVariable } from './release/render-template/render-template.ts'
 import { selectPreviousReleases } from './release/select-previous-releases.ts'
 import type {
@@ -191,25 +191,27 @@ const resolveEffectiveReleaseSettings = (params: {
       `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`,
     )
   }
+  const activeDiscussionCategoryName = unsupportedDiscussionCategory
+    ? undefined
+    : configuredDiscussionCategoryName
   const effectiveConfig =
     useLinkedIssues === Boolean(config['use-linked-issues']) &&
-    !unsupportedDiscussionCategory
+    activeDiscussionCategoryName === config['discussion-category-name']
       ? config
       : {
           ...config,
           'use-linked-issues': useLinkedIssues,
-          ...(unsupportedDiscussionCategory
-            ? { 'discussion-category-name': undefined }
-            : {}),
+          'discussion-category-name': activeDiscussionCategoryName,
         }
 
   return {
     input,
     draftInput: publishAfterUpload ? { ...input, publish: false } : input,
     effectiveConfig,
-    includeIssues,
-    useLinkedIssues,
     publishAfterUpload,
+    publishDiscussionCategoryName: publishAfterUpload
+      ? activeDiscussionCategoryName
+      : undefined,
   }
 }
 
@@ -217,18 +219,11 @@ const buildFindChangesRequest = (params: {
   repository: Repository
   baseRef: string
   config: ParsedConfig
-  includeIssues: boolean
-  useLinkedIssues: boolean
   window?: { since?: string; until?: string }
 }): FindChangesRequest => {
-  const {
-    repository,
-    baseRef,
-    config,
-    includeIssues,
-    useLinkedIssues,
-    window,
-  } = params
+  const { repository, baseRef, config, window } = params
+  const includeIssues = Boolean(config['include-issues'])
+  const useLinkedIssues = Boolean(config['use-linked-issues'])
   const pullRequestTemplate = config['pr-template'] ?? config['change-template']
   const issueTemplate = config['issue-template'] ?? config['change-template']
   return {
@@ -302,10 +297,7 @@ const buildFindChangesRequest = (params: {
 const fetchReleaseContext = async (params: {
   adapter: ForgeAdapter
   config: ParsedConfig
-  effectiveConfig: ParsedConfig
   input: ReleaseInput
-  includeIssues: boolean
-  useLinkedIssues: boolean
   logger: Logger
   repository: Repository
 }): Promise<{
@@ -313,18 +305,10 @@ const fetchReleaseContext = async (params: {
   draftRelease: Release | undefined
   lastRelease: Release | undefined
   changeSet: ChangeSet
-  targetCommitish: string | undefined
+  targetCommitish: string
 }> => {
-  const {
-    adapter,
-    config,
-    effectiveConfig,
-    input,
-    includeIssues,
-    useLinkedIssues,
-    logger,
-    repository,
-  } = params
+  const { adapter, config, input, logger, repository } = params
+  const includeIssues = Boolean(config['include-issues'])
   const findChangesForBase = (
     baseRef: string,
     window?: { since?: string; until?: string },
@@ -333,9 +317,7 @@ const fetchReleaseContext = async (params: {
       buildFindChangesRequest({
         repository,
         baseRef,
-        config: effectiveConfig,
-        includeIssues,
-        useLinkedIssues,
+        config,
         window,
       }),
     )
@@ -364,6 +346,10 @@ const fetchReleaseContext = async (params: {
     input.from || (lastRelease ? `refs/tags/${lastRelease.tagName}` : undefined)
   if (!comparisonBase) {
     logger.warning('A previous (published) release is required to find changes')
+    const targetCommitish = await adapter.resolveCommitish({
+      repository,
+      commitish: config.commitish,
+    })
     return {
       releases,
       draftRelease,
@@ -375,7 +361,7 @@ const fetchReleaseContext = async (params: {
         newCommitContributors: [],
         pullRequests: [],
       },
-      targetCommitish: undefined,
+      targetCommitish,
     }
   }
 
@@ -386,17 +372,16 @@ const fetchReleaseContext = async (params: {
       releases,
       ref,
     })
-  const window = includeIssues
-    ? await (async () => {
-        const [since, until] = await Promise.all([
-          input.from
-            ? resolveTimestamp(input.from)
-            : Promise.resolve(releaseTimestamp(lastRelease)),
-          resolveTimestamp(config.commitish),
-        ])
-        return { since, until }
-      })()
-    : undefined
+  let window: { since?: string; until?: string } | undefined
+  if (includeIssues) {
+    const [since, until] = await Promise.all([
+      input.from
+        ? resolveTimestamp(input.from)
+        : Promise.resolve(releaseTimestamp(lastRelease)),
+      resolveTimestamp(config.commitish),
+    ])
+    window = { since, until }
+  }
   const [changeSet, targetCommitish] = await Promise.all([
     findChangesForBase(comparisonBase, window),
     adapter.resolveCommitish({ repository, commitish: config.commitish }),
@@ -407,11 +392,10 @@ const fetchReleaseContext = async (params: {
 const logDiscoveredChanges = (params: {
   changeSet: ChangeSet
   config: ParsedConfig
-  includeIssues: boolean
   logger: Logger
   repository: Repository
 }) => {
-  const { changeSet, config, includeIssues, logger, repository } = params
+  const { changeSet, config, logger, repository } = params
   const { commits, issues = [], pullRequests } = changeSet
   if (pullRequests.length > 0) {
     logger.info(
@@ -428,7 +412,7 @@ const logDiscoveredChanges = (params: {
       )
     }
   }
-  if (includeIssues && issues.length > 0) {
+  if (config['include-issues'] && issues.length > 0) {
     logger.info(
       `Found ${issues.length} closed issue${issues.length === 1 ? '' : 's'} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(', ')}`,
     )
@@ -438,12 +422,11 @@ const logDiscoveredChanges = (params: {
 const uploadAndFinalizeRelease = async (params: {
   adapter: ForgeAdapter
   assets?: ReadonlyMap<string, string>
-  effectiveConfig: ParsedConfig
   logger: Logger
   plan: ReleasePlan
   publishAfterUpload: boolean
+  publishDiscussionCategoryName?: string
   release: Release | undefined
-  releasePayload: ReleasePayload
   repository: Repository
 }): Promise<{
   finalPlan: ReleasePlan
@@ -453,16 +436,15 @@ const uploadAndFinalizeRelease = async (params: {
   const {
     adapter,
     assets,
-    effectiveConfig,
     logger,
     plan,
     publishAfterUpload,
-    releasePayload,
+    publishDiscussionCategoryName,
     repository,
   } = params
   let { release } = params
   let finalPlan: ReleasePlan = plan
-  let finalReleasePayload = releasePayload
+  let finalReleasePayload = plan.releasePayload
 
   if (!assets || assets.size === 0) {
     return { finalPlan, finalReleasePayload, release }
@@ -474,7 +456,12 @@ const uploadAndFinalizeRelease = async (params: {
     return { finalPlan, finalReleasePayload, release }
   }
 
-  await adapter.uploadReleaseAssets!({
+  if (!adapter.uploadReleaseAssets) {
+    throw new Error(
+      'This forge adapter does not support uploading release assets.',
+    )
+  }
+  await adapter.uploadReleaseAssets({
     assets,
     release,
     repository,
@@ -482,15 +469,17 @@ const uploadAndFinalizeRelease = async (params: {
   })
   if (publishAfterUpload) {
     logger.info('Publishing release...')
-    const discussionCategoryName =
-      effectiveConfig['discussion-category-name']?.trim() || undefined
-    if (discussionCategoryName) {
-      logger.info(`  discussion_category_name:    ${discussionCategoryName}`)
+    if (publishDiscussionCategoryName) {
+      logger.info(
+        `  discussion_category_name:    ${publishDiscussionCategoryName}`,
+      )
     }
     finalReleasePayload = {
-      ...releasePayload,
+      ...plan.releasePayload,
       draft: false,
-      ...(discussionCategoryName ? { discussionCategoryName } : {}),
+      ...(publishDiscussionCategoryName
+        ? { discussionCategoryName: publishDiscussionCategoryName }
+        : {}),
     }
     finalPlan = {
       ...plan,
@@ -519,9 +508,8 @@ export const draftRelease = async (params: {
     input,
     draftInput,
     effectiveConfig,
-    includeIssues,
-    useLinkedIssues,
     publishAfterUpload,
+    publishDiscussionCategoryName,
   } = resolveEffectiveReleaseSettings({
     adapter,
     config,
@@ -532,18 +520,14 @@ export const draftRelease = async (params: {
   const { releases, draftRelease, lastRelease, changeSet, targetCommitish } =
     await fetchReleaseContext({
       adapter,
-      config,
-      effectiveConfig,
+      config: effectiveConfig,
       input,
-      includeIssues,
-      useLinkedIssues,
       logger,
       repository,
     })
   logDiscoveredChanges({
     changeSet,
-    config,
-    includeIssues,
+    config: effectiveConfig,
     logger,
     repository,
   })
@@ -565,10 +549,11 @@ export const draftRelease = async (params: {
     labels,
     pullRequests: includedPullRequests,
     issues: includedIssues,
-  } = await buildReleasePayloadWithMetadata({
-    adapter,
+  } = buildReleasePayload({
     commits,
-    config: effectiveConfig,
+    config: publishAfterUpload
+      ? { ...effectiveConfig, 'discussion-category-name': undefined }
+      : effectiveConfig,
     input: draftInput,
     issues,
     lastRelease,
@@ -577,9 +562,8 @@ export const draftRelease = async (params: {
     newCommitContributors,
     pullRequests,
     repository,
-    resolveExistingBody: (tag) => resolveTargetRelease(tag)?.body,
+    existingBody: (tag) => resolveTargetRelease(tag)?.body,
     targetCommitish,
-    suppressDraftDiscussionCategoryNotice: publishAfterUpload,
   })
   const plan = buildReleasePlan({
     draftRelease: resolveTargetRelease(releasePayload.tag),
@@ -596,12 +580,11 @@ export const draftRelease = async (params: {
     await uploadAndFinalizeRelease({
       adapter,
       assets,
-      effectiveConfig,
       logger,
       plan,
       publishAfterUpload,
+      publishDiscussionCategoryName,
       release: initialRelease,
-      releasePayload,
       repository,
     })
   return {

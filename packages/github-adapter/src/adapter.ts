@@ -11,6 +11,7 @@ import type {
   Release,
   ReleasePayload,
   Repository,
+  RepositoryConfigReader,
   ResolveCommitishRequest,
   UpdateReleaseRequest,
   UploadReleaseAssetsRequest,
@@ -34,15 +35,9 @@ import {
 } from './commit-associations.ts'
 import { hydrateGitHubComparisonCommits } from './commit-hydration.ts'
 import { findGitHubNewContributors } from './new-contributors.ts'
-import {
-  findGitHubPullRequestChangedFiles,
-  loadGitHubChangedFiles,
-} from './pull-request-files.ts'
+import { loadGitHubChangedFiles } from './pull-request-files.ts'
 import { loadGitHubLinkedIssues } from './pull-request-linked-issues.ts'
-import {
-  discoverGitHubPullRequestStacks,
-  pullRequestKey,
-} from './pull-request-stacks.ts'
+import { discoverGitHubPullRequestStacks } from './pull-request-stacks.ts'
 import { uploadGitHubReleaseAssets } from './release-assets.ts'
 import { fetchGitHubRepositoryConfig } from './repository-config.ts'
 import {
@@ -55,6 +50,7 @@ import type {
   GraphPullRequest,
   RepositoryConfigRequest,
 } from './types/github.ts'
+import { pullRequestKey } from './utils/graphql.ts'
 import {
   normalizeCommit,
   normalizePullRequest,
@@ -66,11 +62,14 @@ import {
   deriveEndpoints,
   type GitHubOctokit,
 } from './utils/octokit.ts'
+import { getErrorStatus } from './utils/retry.ts'
 
 const RELEASE_COUNT_LIMIT = 1000
 const DEFAULT_CONCURRENCY = 5
 
-export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
+export class GitHubAdapter
+  implements ForgeAdapter, PullRequestReader, RepositoryConfigReader
+{
   readonly capabilities = {
     draftReleases: true,
     releaseAssets: true,
@@ -89,7 +88,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   private stackQuerySupported: boolean | undefined = undefined
 
   constructor(options: GitHubAdapterOptions) {
-    if (!options.token?.trim())
+    if (!options.token.trim())
       throw new Error('GitHub authentication token is required')
     const endpoints = deriveEndpoints(options)
     this.serverUrl = endpoints.serverUrl
@@ -150,12 +149,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       )
       return normalizeRelease(response.data)
     } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'status' in error &&
-        (error as { status?: unknown }).status === 404
-      ) {
+      if (getErrorStatus(error) === 404) {
         return undefined
       }
       throw error
@@ -167,7 +161,8 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       owner: repository.owner,
       repo: repository.name,
     })
-    const branch = response.data.default_branch?.trim()
+    const rawBranch: unknown = response.data.default_branch
+    const branch = typeof rawBranch === 'string' ? rawBranch.trim() : ''
     if (!branch) throw new Error('GitHub returned a blank default branch')
     return branch
   }
@@ -222,20 +217,16 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       return createEmptyChangeSet({
         includeIssues: params.includeIssues,
         issues,
-        includeEmptyNewCommitContributors: params.includeIssues,
       })
     }
     const comparisonOids = comparisonCommits.map((commit) => commit.sha)
 
-    const graphCommits = await hydrateGitHubComparisonCommits({
+    const commitsByOid = await hydrateGitHubComparisonCommits({
       graphql: this.graphql,
       request: params,
       comparisonCommits,
       concurrency: DEFAULT_CONCURRENCY,
     })
-    const commitsByOid = new Map(
-      graphCommits.map((commit) => [commit.oid, commit]),
-    )
     const missingOids = comparisonOids.filter((oid) => !commitsByOid.has(oid))
     if (missingOids.length > 0) {
       throw new Error(
@@ -259,8 +250,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         `Skipping recent pull request recovery for ephemeral ref ${comparison.headRef}.`,
       )
       const initialStackDiscovery = await this.discoverStackPullRequests({
-        params,
-        repositoryName,
+        request: params,
         comparisonOidSet,
         pullRequests: this.collectRepositoryMergedPullRequests(
           orderedGraphCommits,
@@ -283,8 +273,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
         baseRefName,
       })
       const initialStackDiscovery = await this.discoverStackPullRequests({
-        params,
-        repositoryName,
+        request: params,
         comparisonOidSet,
         pullRequests: [
           ...this.collectRepositoryMergedPullRequests(
@@ -309,24 +298,20 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       const commitsWithEmptyAssociations = orderedGraphCommits.filter(
         (commit) => !hasPullRequestAssociation(commit),
       )
+      let refreshedAssociations = false
       if (contradictoryAssociations.length === 0) {
         if (
           params.includeCommits &&
           matchingRecentPullRequests.length > 0 &&
           commitsWithEmptyAssociations.length > 0
         ) {
-          const commitsById = new Map(
-            orderedGraphCommits.flatMap((commit) =>
-              commit.id ? ([[commit.id, commit]] as const) : [],
-            ),
-          )
+          refreshedAssociations = true
           emptyAssociationsCanBeClassifiedAsUnassociated =
             await performFinalAssociationRefresh({
               graphql: this.graphql,
               logger: this.logger,
               request: params,
               commits: commitsWithEmptyAssociations,
-              commitsById,
               reason:
                 'Recent merged pull requests and empty commit associations were returned together.',
             })
@@ -341,6 +326,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           'Skipping commit association polling because individual commits are disabled.',
         )
       } else {
+        refreshedAssociations = true
         emptyAssociationsCanBeClassifiedAsUnassociated =
           await waitForCommitAssociations({
             graphql: this.graphql,
@@ -351,17 +337,18 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
           })
       }
 
-      const postRefreshStackDiscovery = await this.discoverStackPullRequests({
-        params,
-        repositoryName,
-        comparisonOidSet,
-        pullRequests: this.collectRepositoryMergedPullRequests(
-          orderedGraphCommits,
-          repositoryName,
-        ),
-        checkedNumbers: checkedStackPullRequestNumbers,
-      })
-      stackPullRequests.push(...postRefreshStackDiscovery.pullRequests)
+      if (refreshedAssociations) {
+        const postRefreshStackDiscovery = await this.discoverStackPullRequests({
+          request: params,
+          comparisonOidSet,
+          pullRequests: this.collectRepositoryMergedPullRequests(
+            orderedGraphCommits,
+            repositoryName,
+          ),
+          checkedNumbers: checkedStackPullRequestNumbers,
+        })
+        stackPullRequests.push(...postRefreshStackDiscovery.pullRequests)
+      }
     }
 
     const initiallyEmptyCommitOids = new Set(
@@ -439,7 +426,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
             pullRequests: graphPullRequests,
             concurrency: this.changedFilesConcurrency,
           })
-        : Promise.resolve(new Map<string, string[]>()),
+        : Promise.resolve(new Map<number, string[]>()),
       params.includeLinkedIssues
         ? loadGitHubLinkedIssues({
             graphql: this.graphql,
@@ -449,7 +436,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
             withIssueBody: params.issueFields?.body ?? true,
             concurrency: DEFAULT_CONCURRENCY,
           })
-        : Promise.resolve(new Map<string, Issue[]>()),
+        : Promise.resolve(new Map<number, Issue[]>()),
       params.includeNewContributors
         ? findGitHubNewContributors({
             graphql: this.graphql,
@@ -480,14 +467,12 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       ...normalizePullRequest(pullRequest),
       ...(params.includeChangedFiles
         ? {
-            changedFiles:
-              changedFiles.get(`${repositoryName}#${pullRequest.number}`) ?? [],
+            changedFiles: changedFiles.get(pullRequest.number) ?? [],
           }
         : {}),
       ...(params.includeLinkedIssues
         ? {
-            linkedIssues:
-              linkedIssues.get(`${repositoryName}#${pullRequest.number}`) ?? [],
+            linkedIssues: linkedIssues.get(pullRequest.number) ?? [],
           }
         : {}),
     }))
@@ -521,8 +506,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   private async discoverStackPullRequests(params: {
-    params: FindChangesRequest
-    repositoryName: string
+    request: FindChangesRequest
     comparisonOidSet: ReadonlySet<string>
     pullRequests: readonly GraphPullRequest[]
     checkedNumbers: Set<number>
@@ -530,30 +514,15 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     const result = await discoverGitHubPullRequestStacks({
       graphql: this.graphql,
       logger: this.logger,
-      request: params.params,
-      repositoryName: params.repositoryName,
+      request: params.request,
       comparisonOidSet: params.comparisonOidSet,
       pullRequests: params.pullRequests,
       checkedNumbers: params.checkedNumbers,
       concurrency: DEFAULT_CONCURRENCY,
       stackQuerySupported: this.stackQuerySupported,
     })
-    if (result.stackQuerySupported === false) {
-      this.stackQuerySupported = false
-    } else if (
-      this.stackQuerySupported === undefined &&
-      result.stackQuerySupported === true
-    ) {
-      this.stackQuerySupported = true
-    }
+    this.stackQuerySupported = result.stackQuerySupported
     return result
-  }
-
-  async findPullRequestChangedFiles(params: {
-    repository: Repository
-    number: number
-  }): Promise<string[]> {
-    return findGitHubPullRequestChangedFiles(this.graphql, params)
   }
 
   async getPullRequest({
@@ -575,7 +544,8 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
       label: `Pull request #${number}`,
       number,
       title: response.data.title,
-      baseRefName: response.data.base?.ref,
+      baseRefName: (response.data.base as { ref?: string } | null | undefined)
+        ?.ref,
       baseFieldLabel: 'base branch',
       labels: response.data.labels,
     })
@@ -743,7 +713,7 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
     return categoryName
   }
 
-  async getRepositoryConfig(request: RepositoryConfigRequest): Promise<string> {
+  getRepositoryConfig(request: RepositoryConfigRequest): Promise<string> {
     return fetchGitHubRepositoryConfig(this.octokit, request)
   }
 }

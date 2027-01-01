@@ -6,7 +6,8 @@ import { composeConfigGet } from '../common/config/index.ts'
 import { context } from '../common/context.ts'
 import { checkPullRequest, run, type RunnerDependencies } from './runner.ts'
 
-vi.mock(import('../common/config/index.ts'), () => ({
+vi.mock(import('../common/config/index.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
   composeConfigGet: vi.fn<typeof composeConfigGet>(),
 }))
 
@@ -152,8 +153,12 @@ describe('check PR runner', () => {
               [
                 {
                   scheme: 'github',
-                  filepath: '.github/release-drafter.yml',
-                  repo: { owner: 'acme', repo: 'widgets' },
+                  path: '.github/release-drafter.yml',
+                  repository: {
+                    owner: 'acme',
+                    name: 'widgets',
+                    serverUrl: 'https://github.com',
+                  },
                   ref,
                 },
               ],
@@ -522,10 +527,14 @@ describe('check PR runner', () => {
       },
       contexts: [
         {
-          filepath: '.github/release-drafter.yml',
+          path: '.github/release-drafter.yml',
           scheme: 'github',
           ref: 'main',
-          repo: { owner: 'owner', repo: 'repo' },
+          repository: {
+            owner: 'owner',
+            name: 'repo',
+            serverUrl: 'https://github.com',
+          },
         },
       ],
     })
@@ -545,12 +554,12 @@ describe('check PR runner', () => {
     expect(composeConfigGet).toHaveBeenCalledWith(
       'release-drafter.yml',
       { ref: 'main', repo: { owner: 'owner', repo: 'repo' } },
-      'test',
+      expect.any(Object),
     )
     expect(composeConfigGet).toHaveBeenCalledWith(
       'release-drafter.yml',
       { ref: 'refs/pull/42/head', repo: { owner: 'owner', repo: 'repo' } },
-      'test',
+      expect.any(Object),
     )
     expect(core.setFailed).toHaveBeenCalledWith(
       expect.stringContaining('pull request #42'),

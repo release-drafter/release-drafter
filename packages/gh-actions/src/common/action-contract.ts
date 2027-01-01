@@ -3,17 +3,6 @@ import { resolveActionToken } from './shared-input.schema.ts'
 
 type StringKeyOf<Value> = Extract<keyof Value, string>
 
-/** Define every action input name exactly once and require complete coverage. */
-export const defineActionInputNames =
-  <Input>() =>
-  <const Names extends readonly StringKeyOf<Input>[]>(
-    names: Names,
-    ..._missing: Exclude<StringKeyOf<Input>, Names[number]> extends never
-      ? []
-      : [never]
-  ): Names =>
-    names
-
 type InputValues<Names extends readonly string[]> = Partial<
   Record<Names[number], string>
 >

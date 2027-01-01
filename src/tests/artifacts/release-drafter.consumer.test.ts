@@ -25,7 +25,7 @@ const packageDirectory = join(repositoryRoot, 'packages/release-drafter')
 const typescriptCli = join(repositoryRoot, 'node_modules/typescript/lib/tsc.js')
 const parsePackResult = (output: string): PackResult => {
   const parsed = JSON.parse(output) as PackOutput
-  const result = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0]
+  const result = (Array.isArray(parsed) ? parsed : Object.values(parsed)).at(0)
   if (!result?.filename) {
     throw new Error(`npm pack did not describe an artifact:\n${output}`)
   }
@@ -306,7 +306,7 @@ describe(
       const forgejoOptions = {
         forge: 'forgejo',
         token: 'token',
-        limits: { maxRequestsPerOperation: 3 },
+        limits: { concurrency: 3 },
       } satisfies ForgejoForgeAdapterOptions
       const gitlabOptions = {
         forge: 'gitlab',

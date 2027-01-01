@@ -93,11 +93,12 @@ export const findReleaseCandidate = async (
     },
   )) {
     for (const pull of pulls) {
+      const headRepo = pull.head.repo as { full_name?: string } | null
       if (
         !pull.merged_at ||
         pull.base.ref !== 'main' ||
         pull.base.repo.full_name !== repository ||
-        pull.head.repo?.full_name !== repository ||
+        headRepo?.full_name !== repository ||
         pull.user?.login !== 'release-drafter-releaser[bot]' ||
         !pull.labels.some((label) => label.name === 'autorelease: pending') ||
         pull.head.ref !== `release/${tag}`
@@ -179,8 +180,9 @@ export const findReleaseCandidate = async (
         tagExists = true
       } catch (error) {
         if (!isNotFound(error)) throw error
-        if (published)
-          throw new Error(`Published release ${tag} has no version tag`)
+      }
+      if (!tagExists && published) {
+        throw new Error(`Published release ${tag} has no version tag`)
       }
 
       if (tagExists) {

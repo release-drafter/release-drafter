@@ -7,8 +7,9 @@ import { applyConfigDefaults, type Config } from './config-defaults.ts'
 import type { RawConfig } from './config.schema.ts'
 import { parseCategories } from './parse-categories.ts'
 import { parseGroupChanges } from './parse-group-changes.ts'
+import { collectConfigSemanticErrors } from './validate-config.ts'
 
-type DeprecatedCategoryConfig = Pick<
+type MutableConfig = Omit<
   Config,
   | 'exclude-labels'
   | 'include-labels'
@@ -16,17 +17,14 @@ type DeprecatedCategoryConfig = Pick<
   | 'exclude-paths'
   | 'version-resolver'
 >
-type MutableConfig = Omit<Config, keyof DeprecatedCategoryConfig>
-type SharedConfigKey = keyof CommonConfig & keyof MutableConfig
-type SharedKeysByValue<Value> = {
-  [Key in SharedConfigKey]: Exclude<CommonConfig[Key], undefined> extends Value
-    ? Exclude<MutableConfig[Key], undefined> extends Value
-      ? Key
-      : never
-    : never
-}[SharedConfigKey]
-type SharedStringKey = SharedKeysByValue<string>
-type SharedBooleanKey = SharedKeysByValue<boolean>
+const SHARED_STRING_KEYS = [
+  'commitish',
+  'header',
+  'footer',
+  'prerelease-identifier',
+  'filter-by-range',
+] as const
+const SHARED_BOOLEAN_KEYS = ['prerelease', 'include-pre-releases'] as const
 
 export const mergeInputAndConfig = (params: {
   config: RawConfig
@@ -35,21 +33,16 @@ export const mergeInputAndConfig = (params: {
   logger: Logger
 }): ParsedConfig => {
   const { config: originalConfig, input, defaultCommitish, logger } = params
+  const defaulted = applyConfigDefaults(originalConfig)
+  const categories = parseCategories(defaulted, logger)
   const {
-    'exclude-labels': excludeLabels,
-    'include-labels': includeLabels,
-    'include-paths': includePaths,
-    'exclude-paths': excludePaths,
-    'version-resolver': versionResolver,
+    'exclude-labels': _excludeLabels,
+    'include-labels': _includeLabels,
+    'include-paths': _includePaths,
+    'exclude-paths': _excludePaths,
+    'version-resolver': _versionResolver,
     ...config
-  } = applyConfigDefaults(originalConfig)
-  const deprecatedCategoryConfig: DeprecatedCategoryConfig = {
-    'exclude-labels': excludeLabels,
-    'include-labels': includeLabels,
-    'include-paths': includePaths,
-    'exclude-paths': excludePaths,
-    'version-resolver': versionResolver,
-  }
+  } = defaulted
 
   applyOverrides(config, input, logger)
   const commitish = config.commitish || defaultCommitish || ''
@@ -67,7 +60,6 @@ export const mergeInputAndConfig = (params: {
       }
     })
     .filter((replacer) => !!replacer)
-  const categories = parseCategories(config, deprecatedCategoryConfig, logger)
   const groupChanges = parseGroupChanges({
     groupChanges: config['group-changes'],
     logger,
@@ -86,59 +78,59 @@ export const mergeInputAndConfig = (params: {
   return parsedConfig
 }
 
+const logOverride = (
+  key: string,
+  configValue: string | boolean | undefined,
+  inputValue: string | boolean,
+  logger: Logger,
+) => {
+  if (configValue !== undefined && configValue !== inputValue) {
+    logger.info(
+      `Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`,
+    )
+  }
+}
+
 const applyOverrides = (
   config: MutableConfig,
   input: CommonConfig,
   logger: Logger,
 ) => {
-  applyStringOverride(config, input, 'commitish', logger)
-  applyStringOverride(config, input, 'header', logger)
-  applyStringOverride(config, input, 'footer', logger)
-  applyStringOverride(config, input, 'prerelease-identifier', logger)
-  applyBooleanOverride(config, input, 'prerelease', logger)
-  applyBooleanOverride(config, input, 'include-pre-releases', logger)
-  // Existing override handling for a mixed-type input (`boolean | 'legacy'`).
-  // Generalize if another input needs the same pattern.
-  applyLatestOverride(config, input, logger)
-  applyDiscussionCategoryNameOverride(config, input, logger)
-  applyStringOverride(config, input, 'filter-by-range', logger)
-  applyReleaseModeOverrides(config, input, logger)
-}
-
-const applyLatestOverride = (
-  config: MutableConfig,
-  input: CommonConfig,
-  logger: Logger,
-) => {
-  const inputValue = input.latest
-  if (inputValue === undefined) return
-  const configValue = config.latest
-  if (configValue !== undefined && configValue !== inputValue) {
-    logger.info(
-      `Input's latest "${inputValue}" overrides config's latest "${configValue}"`,
+  for (const key of SHARED_STRING_KEYS) {
+    const inputValue = input[key]
+    if (!inputValue) continue
+    if (config[key]) logOverride(key, config[key], inputValue, logger)
+    config[key] = inputValue
+  }
+  for (const key of SHARED_BOOLEAN_KEYS) {
+    const inputValue = input[key]
+    if (typeof inputValue !== 'boolean') continue
+    if (typeof config[key] === 'boolean') {
+      logOverride(key, config[key], inputValue, logger)
+    }
+    config[key] = inputValue
+  }
+  if (input.latest !== undefined) {
+    logOverride('latest', config.latest, input.latest, logger)
+    config.latest = input.latest
+  }
+  const configCategory = config['discussion-category-name']?.trim() || undefined
+  const inputCategory = input['discussion-category-name']?.trim() || undefined
+  const resolvedCategory = inputCategory ?? configCategory
+  if (inputCategory) {
+    logOverride(
+      'discussion-category-name',
+      configCategory,
+      inputCategory,
+      logger,
     )
   }
-  config.latest = inputValue
-}
-
-const applyDiscussionCategoryNameOverride = (
-  config: MutableConfig,
-  input: CommonConfig,
-  logger: Logger,
-) => {
-  const configValue = config['discussion-category-name']?.trim() || undefined
-  const inputValue = input['discussion-category-name']?.trim() || undefined
-  const resolved = inputValue ?? configValue
-  if (inputValue && configValue && configValue !== inputValue) {
-    logger.info(
-      `Input's discussion-category-name "${inputValue}" overrides config's discussion-category-name "${configValue}"`,
-    )
-  }
-  if (resolved) {
-    config['discussion-category-name'] = resolved
+  if (resolvedCategory) {
+    config['discussion-category-name'] = resolvedCategory
   } else {
     delete config['discussion-category-name']
   }
+  applyReleaseModeOverrides(config, input, logger)
 }
 
 const applyReleaseModeOverrides = (
@@ -172,40 +164,6 @@ const applyReleaseModeOverrides = (
   }
 }
 
-const applyBooleanOverride = (
-  config: MutableConfig,
-  input: CommonConfig,
-  key: SharedBooleanKey,
-  logger: Logger,
-) => {
-  const inputValue = input[key]
-  if (typeof inputValue !== 'boolean') return
-  const configValue = config[key]
-  if (typeof configValue === 'boolean' && configValue !== inputValue) {
-    logger.info(
-      `Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`,
-    )
-  }
-  config[key] = inputValue
-}
-
-const applyStringOverride = (
-  config: MutableConfig,
-  input: CommonConfig,
-  key: SharedStringKey,
-  logger: Logger,
-) => {
-  const inputValue = input[key]
-  if (!inputValue) return
-  const configValue = config[key]
-  if (configValue && configValue !== inputValue) {
-    logger.info(
-      `Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`,
-    )
-  }
-  config[key] = inputValue
-}
-
 const validateParsedConfig = (parsedConfig: {
   commitish: string
   categories: ReturnType<typeof parseCategories>
@@ -221,23 +179,9 @@ const validateParsedConfig = (parsedConfig: {
       "'commitish' is required. Please set 'commitish' to a valid value. (defaults to the current ref, but it seems to be undefined in this context)",
     )
   }
-  if (
-    parsedConfig.categories.some(
-      (category) => category.type === 'changelog' && !category.title,
-    )
-  ) {
-    throw new Error(
-      "Every 'type: \"changelog\"' category must define a non-empty 'title'.",
-    )
-  }
-  if (
-    parsedConfig.categories.filter(
-      (category) => category.type === 'changelog' && category.when.length === 0,
-    ).length > 1
-  ) {
-    throw new Error(
-      "Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.",
-    )
+  const semanticError = collectConfigSemanticErrors(parsedConfig).at(0)
+  if (semanticError) {
+    throw new Error(semanticError)
   }
   if (
     parsedConfig['filter-by-range'] &&
@@ -245,33 +189,6 @@ const validateParsedConfig = (parsedConfig: {
   ) {
     throw new Error(
       `'filter-by-range' value "${parsedConfig['filter-by-range']}" could not be parsed as a valid semver range.`,
-    )
-  }
-  for (const key of [
-    'change-template',
-    'pr-template',
-    'commit-template',
-    'issue-template',
-  ] as const) {
-    const template = parsedConfig[key]
-    if (!template) continue
-    const legacyVariables = [
-      ...template.matchAll(
-        /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g,
-      ),
-    ].map(([variable]) => variable)
-    if (legacyVariables.length > 0) {
-      throw new Error(
-        `'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(', ')}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`,
-      )
-    }
-  }
-  const legacyNewContributorVariables = [
-    ...parsedConfig['new-contributor-template'].matchAll(/\$(?:NUMBER|URL)\b/g),
-  ].map(([variable]) => variable)
-  if (legacyNewContributorVariables.length > 0) {
-    throw new Error(
-      `'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(', ')}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`,
     )
   }
 }

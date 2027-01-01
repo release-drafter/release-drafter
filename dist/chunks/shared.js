@@ -1,5 +1,5 @@
 import { E as contextualValidatorPrototype, P as failsWith, W as Traversal, ft as throwOnDefault, j as failsIn, st as runtimeConfig, ut as setPrototypeOf, x as applyNodeErrors, z as unfrozenMeta } from "./vendor.js";
-import { j as intersection5et56k08qt8isAllows } from "./core.js";
+import { F as intersection5et56k08qt8isAllows } from "./core.js";
 // \0~arktype/apply1h50d5w1il1ihl
 var apply1h50d5w1il1ihl = (node, allows = node.allows, tTransform = node.tTransform) => function(data, onFail) {
 	if (!allows(data)) return applyNodeErrors(node, data, runtimeConfig, onFail, Traversal);

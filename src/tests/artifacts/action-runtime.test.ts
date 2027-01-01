@@ -142,265 +142,267 @@ describe('bundled Action runtime smoke tests (precompiled @ark/aot)', () => {
       '      change-type: pull-request',
     ].join('\n')
 
-    server = createServer(async (req, res) => {
-      const url = new URL(req.url ?? '/', baseUrl)
-      const sendJson = (status: number, body: unknown) => {
-        res.writeHead(status, { 'content-type': 'application/json' })
-        res.end(JSON.stringify(body))
-      }
-
-      if (req.method === 'POST' && url.pathname === '/graphql') {
-        const body = JSON.parse(await readRequestBody(req)) as {
-          query?: string
-          variables?: Record<string, unknown>
+    server = createServer((req, res) => {
+      void (async () => {
+        const url = new URL(req.url ?? '/', baseUrl)
+        const sendJson = (status: number, body: unknown) => {
+          res.writeHead(status, { 'content-type': 'application/json' })
+          res.end(JSON.stringify(body))
         }
-        const query = body.query ?? ''
 
-        if (query.includes('query hydrateComparisonCommits')) {
-          return sendJson(200, {
-            data: {
-              repository: {
-                object: {
-                  __typename: 'Commit',
-                  history: {
-                    pageInfo: { hasNextPage: false, endCursor: null },
-                    nodes: [
-                      {
-                        id: 'commit-10',
-                        oid: 'sha-10',
-                        message: 'feat: resolve #42 (#10)',
-                        committedDate: '2026-02-02T12:00:00Z',
-                        parents: { totalCount: 1 },
-                        author: {
-                          name: 'Ada',
-                          email: 'ada@example.com',
-                          user: {
-                            login: 'ada',
-                            url: 'https://github.com/ada',
+        if (req.method === 'POST' && url.pathname === '/graphql') {
+          const body = JSON.parse(await readRequestBody(req)) as {
+            query?: string
+            variables?: Record<string, unknown>
+          }
+          const query = body.query ?? ''
+
+          if (query.includes('query hydrateComparisonCommits')) {
+            return sendJson(200, {
+              data: {
+                repository: {
+                  object: {
+                    __typename: 'Commit',
+                    history: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [
+                        {
+                          id: 'commit-10',
+                          oid: 'sha-10',
+                          message: 'feat: resolve #42 (#10)',
+                          committedDate: '2026-02-02T12:00:00Z',
+                          parents: { totalCount: 1 },
+                          author: {
+                            name: 'Ada',
+                            email: 'ada@example.com',
+                            user: {
+                              login: 'ada',
+                              url: 'https://github.com/ada',
+                            },
+                          },
+                          associatedPullRequests: {
+                            nodes: [
+                              {
+                                number: 10,
+                                title: 'feat: resolve #42',
+                                merged: true,
+                                mergedAt: '2026-02-02T12:00:00Z',
+                                isCrossRepository: false,
+                                url: 'https://github.com/acme/widgets/pull/10',
+                                baseRepository: {
+                                  nameWithOwner: 'acme/widgets',
+                                },
+                                author: {
+                                  __typename: 'User',
+                                  login: 'ada',
+                                  url: 'https://github.com/ada',
+                                },
+                                labels: {
+                                  nodes: [{ name: 'type/feature' }],
+                                },
+                              },
+                            ],
                           },
                         },
-                        associatedPullRequests: {
-                          nodes: [
-                            {
-                              number: 10,
-                              title: 'feat: resolve #42',
-                              merged: true,
-                              mergedAt: '2026-02-02T12:00:00Z',
-                              isCrossRepository: false,
-                              url: 'https://github.com/acme/widgets/pull/10',
-                              baseRepository: {
-                                nameWithOwner: 'acme/widgets',
-                              },
-                              author: {
-                                __typename: 'User',
-                                login: 'ada',
-                                url: 'https://github.com/ada',
-                              },
-                              labels: {
-                                nodes: [{ name: 'type/feature' }],
-                              },
-                            },
-                          ],
-                        },
-                      },
-                    ],
+                      ],
+                    },
                   },
                 },
               },
-            },
-          })
-        }
+            })
+          }
 
-        if (query.includes('query findRecentMergedPullRequests')) {
-          return sendJson(200, {
-            data: {
-              repository: {
-                pullRequests: {
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                  nodes: [],
+          if (query.includes('query findRecentMergedPullRequests')) {
+            return sendJson(200, {
+              data: {
+                repository: {
+                  pullRequests: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [],
+                  },
                 },
               },
-            },
-          })
-        }
+            })
+          }
 
-        if (query.includes('query probePullRequestStacks')) {
-          return sendJson(200, { data: { repository: {} } })
-        }
+          if (query.includes('query probePullRequestStacks')) {
+            return sendJson(200, { data: { repository: {} } })
+          }
 
-        if (query.includes('query findPullRequestsLinkedIssues')) {
-          return sendJson(200, {
-            data: {
-              repository: {
-                pr0: {
-                  closingIssuesReferences: {
+          if (query.includes('query findPullRequestsLinkedIssues')) {
+            return sendJson(200, {
+              data: {
+                repository: {
+                  pr0: {
+                    closingIssuesReferences: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [
+                        {
+                          number: 42,
+                          title: 'Fix Unicode rendering',
+                          url: 'https://github.com/acme/widgets/issues/42',
+                          closedAt: '2026-02-02T12:00:00Z',
+                          author: {
+                            __typename: 'User',
+                            login: 'grace',
+                            url: 'https://github.com/grace',
+                          },
+                          labels: { nodes: [{ name: 'type/feature' }] },
+                          repository: { nameWithOwner: 'acme/widgets' },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            })
+          }
+
+          if (query.includes('query findClosedIssues')) {
+            return sendJson(200, {
+              data: {
+                repository: {
+                  issues: {
                     pageInfo: { hasNextPage: false, endCursor: null },
                     nodes: [
                       {
-                        number: 42,
-                        title: 'Fix Unicode rendering',
-                        url: 'https://github.com/acme/widgets/issues/42',
-                        closedAt: '2026-02-02T12:00:00Z',
+                        number: 55,
+                        title: 'Standalone closed issue',
+                        url: 'https://github.com/acme/widgets/issues/55',
+                        closedAt: '2026-02-03T12:00:00Z',
+                        stateReason: 'COMPLETED',
                         author: {
                           __typename: 'User',
-                          login: 'grace',
-                          url: 'https://github.com/grace',
+                          login: 'linus',
+                          url: 'https://github.com/linus',
                         },
                         labels: { nodes: [{ name: 'type/feature' }] },
-                        repository: { nameWithOwner: 'acme/widgets' },
                       },
                     ],
                   },
                 },
               },
-            },
-          })
-        }
+            })
+          }
 
-        if (query.includes('query findClosedIssues')) {
-          return sendJson(200, {
-            data: {
-              repository: {
-                issues: {
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                  nodes: [
-                    {
-                      number: 55,
-                      title: 'Standalone closed issue',
-                      url: 'https://github.com/acme/widgets/issues/55',
-                      closedAt: '2026-02-03T12:00:00Z',
-                      stateReason: 'COMPLETED',
-                      author: {
-                        __typename: 'User',
-                        login: 'linus',
-                        url: 'https://github.com/linus',
-                      },
-                      labels: { nodes: [{ name: 'type/feature' }] },
+          if (query.includes('query findPullRequestChangedFiles')) {
+            return sendJson(200, {
+              data: {
+                repository: {
+                  pullRequest: {
+                    files: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [{ path: 'packages/core/src/index.ts' }],
                     },
-                  ],
-                },
-              },
-            },
-          })
-        }
-
-        if (query.includes('query findPullRequestChangedFiles')) {
-          return sendJson(200, {
-            data: {
-              repository: {
-                pullRequest: {
-                  files: {
-                    pageInfo: { hasNextPage: false, endCursor: null },
-                    nodes: [{ path: 'packages/core/src/index.ts' }],
                   },
                 },
               },
-            },
-          })
-        }
+            })
+          }
 
-        if (query.includes('query findPullRequestClosingIssues')) {
-          return sendJson(200, {
-            data: {
-              repository: {
-                pullRequest: {
-                  closingIssuesReferences: {
-                    pageInfo: { hasNextPage: false, endCursor: null },
-                    nodes: [
-                      {
-                        number: 42,
-                        state: 'CLOSED',
-                        stateReason: 'COMPLETED',
-                        repository: { nameWithOwner: 'acme/widgets' },
-                      },
-                    ],
+          if (query.includes('query findPullRequestClosingIssues')) {
+            return sendJson(200, {
+              data: {
+                repository: {
+                  pullRequest: {
+                    closingIssuesReferences: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [
+                        {
+                          number: 42,
+                          state: 'CLOSED',
+                          stateReason: 'COMPLETED',
+                          repository: { nameWithOwner: 'acme/widgets' },
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            })
+          }
+
+          return sendJson(400, {
+            message: `Unhandled GraphQL query: ${query.slice(0, 120)}`,
           })
         }
 
-        return sendJson(400, {
-          message: `Unhandled GraphQL query: ${query.slice(0, 120)}`,
+        if (
+          req.method === 'GET' &&
+          url.pathname === '/repos/acme/widgets/releases'
+        ) {
+          return sendJson(200, [
+            {
+              id: 2,
+              tag_name: 'v1.1.0',
+              name: 'v1.1.0',
+              body: 'Hand-written highlights\n\n<!-- release-drafter:start -->\nOld draft\n<!-- release-drafter:end -->',
+              draft: true,
+              prerelease: false,
+              target_commitish: 'main',
+              created_at: '2026-02-03T00:00:00Z',
+              published_at: null,
+              html_url: 'https://github.com/acme/widgets/releases/tag/v1.1.0',
+            },
+            {
+              id: 1,
+              tag_name: 'v1.0.0',
+              name: 'v1.0.0',
+              body: 'Initial release',
+              draft: false,
+              prerelease: false,
+              target_commitish: 'main',
+              created_at: '2026-02-01T00:00:00Z',
+              published_at: '2026-02-01T00:00:00Z',
+              html_url: 'https://github.com/acme/widgets/releases/tag/v1.0.0',
+            },
+          ])
+        }
+
+        if (
+          req.method === 'GET' &&
+          url.pathname.startsWith('/repos/acme/widgets/compare/')
+        ) {
+          return sendJson(200, {
+            commits: [{ sha: 'sha-10' }],
+          })
+        }
+
+        if (
+          req.method === 'GET' &&
+          url.pathname === '/repos/acme/widgets/pulls/12'
+        ) {
+          return sendJson(200, {
+            number: 12,
+            title: 'feat: improve core parser',
+            body: 'Implements schema updates',
+            head: { ref: 'feat/core-parser' },
+          })
+        }
+
+        if (
+          req.method === 'GET' &&
+          decodeURIComponent(url.pathname) ===
+            '/repos/acme/widgets/contents/.github/release-drafter.yml'
+        ) {
+          return sendJson(200, {
+            type: 'file',
+            encoding: 'base64',
+            content: Buffer.from(checkPrConfig, 'utf8').toString('base64'),
+          })
+        }
+
+        if (
+          req.method === 'GET' &&
+          url.pathname === '/repos/acme/widgets/issues/42/comments'
+        ) {
+          return sendJson(200, [])
+        }
+
+        return sendJson(404, {
+          message: `Unhandled REST route: ${req.method} ${url.pathname}`,
         })
-      }
-
-      if (
-        req.method === 'GET' &&
-        url.pathname === '/repos/acme/widgets/releases'
-      ) {
-        return sendJson(200, [
-          {
-            id: 2,
-            tag_name: 'v1.1.0',
-            name: 'v1.1.0',
-            body: 'Hand-written highlights\n\n<!-- release-drafter:start -->\nOld draft\n<!-- release-drafter:end -->',
-            draft: true,
-            prerelease: false,
-            target_commitish: 'main',
-            created_at: '2026-02-03T00:00:00Z',
-            published_at: null,
-            html_url: 'https://github.com/acme/widgets/releases/tag/v1.1.0',
-          },
-          {
-            id: 1,
-            tag_name: 'v1.0.0',
-            name: 'v1.0.0',
-            body: 'Initial release',
-            draft: false,
-            prerelease: false,
-            target_commitish: 'main',
-            created_at: '2026-02-01T00:00:00Z',
-            published_at: '2026-02-01T00:00:00Z',
-            html_url: 'https://github.com/acme/widgets/releases/tag/v1.0.0',
-          },
-        ])
-      }
-
-      if (
-        req.method === 'GET' &&
-        url.pathname.startsWith('/repos/acme/widgets/compare/')
-      ) {
-        return sendJson(200, {
-          commits: [{ sha: 'sha-10' }],
-        })
-      }
-
-      if (
-        req.method === 'GET' &&
-        url.pathname === '/repos/acme/widgets/pulls/12'
-      ) {
-        return sendJson(200, {
-          number: 12,
-          title: 'feat: improve core parser',
-          body: 'Implements schema updates',
-          head: { ref: 'feat/core-parser' },
-        })
-      }
-
-      if (
-        req.method === 'GET' &&
-        decodeURIComponent(url.pathname) ===
-          '/repos/acme/widgets/contents/.github/release-drafter.yml'
-      ) {
-        return sendJson(200, {
-          type: 'file',
-          encoding: 'base64',
-          content: Buffer.from(checkPrConfig, 'utf8').toString('base64'),
-        })
-      }
-
-      if (
-        req.method === 'GET' &&
-        url.pathname === '/repos/acme/widgets/issues/42/comments'
-      ) {
-        return sendJson(200, [])
-      }
-
-      return sendJson(404, {
-        message: `Unhandled REST route: ${req.method} ${url.pathname}`,
-      })
+      })()
     })
 
     await new Promise<void>((resolveListen) => {

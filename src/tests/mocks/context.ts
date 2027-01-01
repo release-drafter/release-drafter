@@ -114,7 +114,10 @@ export const mockContext = async (desiredPayload: AllowedPayload) => {
     ...defaultEnv,
     ...envFromPayload,
   })
-    .filter(([key, value]) => value !== undefined && value !== null && !!key)
+    .filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined && Boolean(entry[0]),
+    )
     .forEach(([key, value]) => {
       vi.stubEnv(key, value)
     })

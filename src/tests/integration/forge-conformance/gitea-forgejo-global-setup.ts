@@ -38,12 +38,10 @@ export default async (project: TestProject) => {
   ) as Partial<Record<RestForgeFlavor, RestForgeFixture>>
   project.provide('restForgeFixtures', fixtures)
 
-  for (const fixture of Object.values(fixtures)) {
-    if (fixture) {
-      console.log(
-        `${fixture.flavor} ${fixture.version} ready at ${fixture.serverUrl}`,
-      )
-    }
+  for (const { fixture } of started) {
+    console.log(
+      `${fixture.flavor} ${fixture.version} ready at ${fixture.serverUrl}`,
+    )
   }
 
   return async () => {

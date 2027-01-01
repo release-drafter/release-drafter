@@ -5,41 +5,14 @@ import type {
   Repository,
 } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import {
-  createGiteaCompatibleRestProfile,
-  createGitHubCompatibleRestAdapter,
-  createRestEndpoints,
-  defaultRestAdapterLimits,
-  type RestForgeProfile,
-} from './index.ts'
+import { defaultRestAdapterLimits } from './client.ts'
+import { ForgejoAdapter, GiteaAdapter } from './index.ts'
 
 const repository: Repository = {
   owner: 'octo',
   name: 'project',
   serverUrl: 'https://forge.example',
 }
-const profile = {
-  capabilities: { draftReleases: true },
-  qualifiedRefMode: 'normalize',
-  apiPath: '/api/v1',
-  authHeader: (token: string) => `token ${token}`,
-  endpoints: createRestEndpoints(),
-  response: {
-    comparison: { commits: 'commits', totalCommits: 'total_commits' },
-    pagination: {
-      pageParameter: 'page',
-      limitParameter: 'limit',
-      totalCountHeader: 'x-total-count',
-    },
-    pullRequestList: {
-      authorParameter: 'poster',
-      stateParameter: 'state',
-      closedState: 'closed',
-      sortParameter: 'sort',
-      oldestSort: 'oldest',
-    },
-  },
-} as const satisfies RestForgeProfile
 
 const json = (
   value: unknown,
@@ -124,7 +97,7 @@ const createAdapter = (
     token?: string
   } = {},
 ) =>
-  createGitHubCompatibleRestAdapter(profile, {
+  new GiteaAdapter({
     token: options.token ?? 'secret-token',
     fetch,
     apiUrl: options.apiUrl,
@@ -133,6 +106,16 @@ const createAdapter = (
   })
 
 describe('REST response fallbacks', () => {
+  it('rejects an advertised total above the operation item limit', async () => {
+    const fetch = routeFetch(() => json([], {}, { 'x-total-count': '3' }))
+    await expect(
+      createAdapter(fetch, { limits: { maxItemsPerList: 2 } }).listReleases({
+        repository,
+      }),
+    ).rejects.toThrow('advertised 3 items, above the 2 item limit')
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
   it('rejects non-list or empty responses from a paginated endpoint', async () => {
     for (const makeResponse of [
       () => json({}),
@@ -544,36 +527,6 @@ describe('REST response fallbacks', () => {
 })
 
 describe('GitHub-compatible REST mechanics', () => {
-  it('defines the shared Gitea-compatible endpoint map', () => {
-    const endpoints = createGiteaCompatibleRestProfile('normalize').endpoints
-
-    expect({
-      commitPull: endpoints.commitPull(repository, 'a/b'),
-      commits: endpoints.commits(repository),
-      pullFiles: endpoints.pullFiles(repository, 7),
-      pulls: endpoints.pulls(repository),
-      issues: endpoints.issues(repository),
-      gitCommit: endpoints.gitCommit(repository, 'refs/tags/v1'),
-      pull: endpoints.pull(repository, 7),
-      releases: endpoints.releases(repository),
-      release: endpoints.release(repository, 9),
-      releaseAssets: endpoints.releaseAssets(repository, 9),
-      releaseAsset: endpoints.releaseAsset(repository, 9, 12),
-    }).toEqual({
-      commitPull: '/repos/octo/project/commits/a%2Fb/pull',
-      commits: '/repos/octo/project/commits',
-      pullFiles: '/repos/octo/project/pulls/7/files',
-      pulls: '/repos/octo/project/pulls',
-      issues: '/repos/octo/project/issues',
-      gitCommit: '/repos/octo/project/git/commits/refs%2Ftags%2Fv1',
-      pull: '/repos/octo/project/pulls/7',
-      releases: '/repos/octo/project/releases',
-      release: '/repos/octo/project/releases/9',
-      releaseAssets: '/repos/octo/project/releases/9/assets',
-      releaseAsset: '/repos/octo/project/releases/9/assets/12',
-    })
-  })
-
   it('loads the default branch and repository config through bounded REST operations', async () => {
     const fetch = routeFetch((url) => {
       if (url.pathname.endsWith('/repos/octo/project')) {
@@ -600,10 +553,7 @@ describe('GitHub-compatible REST mechanics', () => {
     ).resolves.toBe('template: "$CHANGES"\n')
   })
 
-  it('keeps default comparison, request, item, and pagination limits coherent', () => {
-    expect(
-      defaultRestAdapterLimits.maxComparisonCommits + 1,
-    ).toBeLessThanOrEqual(defaultRestAdapterLimits.maxRequestsPerOperation)
+  it('keeps default item and pagination limits coherent', () => {
     expect(defaultRestAdapterLimits.maxChangedFiles).toBeLessThanOrEqual(
       defaultRestAdapterLimits.maxItemsPerList,
     )
@@ -647,23 +597,6 @@ describe('GitHub-compatible REST mechanics', () => {
         }),
       ).rejects.toThrow(expected)
     }
-  })
-
-  it('reserves changed-file capacity before commit association fan-out', async () => {
-    const commits = Array.from({ length: 499 }, (_, index) =>
-      commit(String(index), '2026-01-01T00:00:00Z'),
-    )
-    const fetch = routeFetch((url) => {
-      if (url.pathname.includes('/compare/')) {
-        return json({ total_commits: commits.length, commits })
-      }
-      throw new Error(`Unexpected ${url.href}`)
-    })
-
-    await expect(
-      createAdapter(fetch).findChanges(request({ includeChangedFiles: true })),
-    ).rejects.toThrow('cannot satisfy 500 more requests')
-    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('uses configured API URLs, explicit authentication, and treats commit-pull 404 as no PR', async () => {
@@ -765,7 +698,6 @@ describe('GitHub-compatible REST mechanics', () => {
       )
     }
   })
-
   it('rejects comparisons above the configured commit-count bound', async () => {
     const fetch = routeFetch(() =>
       json({
@@ -781,60 +713,6 @@ describe('GitHub-compatible REST mechanics', () => {
         request(),
       ),
     ).rejects.toThrow('above the 1 commit limit')
-  })
-
-  it('wires maxComparisonBytes on findChanges and maxResponseBytes/maxItemsPerList on listReleases', async () => {
-    await expect(
-      createAdapter(
-        routeFetch(
-          () =>
-            new Response('ignored', {
-              headers: { 'content-length': '1000' },
-            }),
-        ),
-        { limits: { maxComparisonBytes: 100 } },
-      ).findChanges(request()),
-    ).rejects.toThrow('100 byte response-size limit')
-
-    await expect(
-      createAdapter(
-        routeFetch(
-          () =>
-            new Response('ignored', {
-              headers: { 'content-length': '1000' },
-            }),
-        ),
-        { limits: { maxResponseBytes: 100 } },
-      ).listReleases({ repository }),
-    ).rejects.toThrow('100 byte response-size limit')
-
-    await expect(
-      createAdapter(
-        routeFetch(() => json([], {}, { 'x-total-count': '3' })),
-        { limits: { maxItemsPerList: 2 } },
-      ).listReleases({ repository }),
-    ).rejects.toThrow('advertised 3 items, above the 2 item limit')
-  })
-
-  it('preflights commit lookup requests before starting concurrent fan-out', async () => {
-    const fetch = routeFetch((url) => {
-      if (url.pathname.includes('/compare/')) {
-        return json({
-          total_commits: 2,
-          commits: [
-            commit('a', '2026-01-01T00:00:00Z'),
-            commit('b', '2026-01-02T00:00:00Z'),
-          ],
-        })
-      }
-      throw new Error(`Commit lookup should not have started: ${url.href}`)
-    })
-    await expect(
-      createAdapter(fetch, {
-        limits: { maxComparisonCommits: 2, maxRequestsPerOperation: 2 },
-      }).findChanges(request()),
-    ).rejects.toThrow('cannot satisfy 2 more requests')
-    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('keeps timeout active while response bodies are being read', async () => {
@@ -1008,10 +886,10 @@ describe('GitHub-compatible REST mechanics', () => {
       }),
     ).resolves.toBe('feature/test')
     const preserveFetch = vi.fn<typeof globalThis.fetch>()
-    const preservingAdapter = createGitHubCompatibleRestAdapter(
-      { ...profile, qualifiedRefMode: 'preserve' },
-      { token: 'secret-token', fetch: preserveFetch },
-    )
+    const preservingAdapter = new ForgejoAdapter({
+      token: 'secret-token',
+      fetch: preserveFetch,
+    })
     await expect(
       preservingAdapter.resolveCommitish({
         repository,
@@ -1109,7 +987,7 @@ describe('GitHub-compatible REST mechanics', () => {
       tagName: 'v2',
       draft: true,
     })
-    const existingRelease = releases[0]
+    const existingRelease = releases.at(0)
     expect(existingRelease).toBeDefined()
     if (!existingRelease) throw new Error('Expected one release')
     await expect(
@@ -1617,12 +1495,17 @@ describe('GitHub-compatible REST mechanics', () => {
           commits: [
             commit('c-new-login', '2026-01-05T00:00:00Z', 'alice'),
             commit('c-prior-commit', '2026-01-05T01:00:00Z', 'bob'),
-            commit('c-prior-pr', '2026-01-05T02:00:00Z', 'carol'),
+            commit('c-prior-pr', '2026-01-05T02:00:00+02:00', 'carol'),
+            {
+              sha: 'c-prior-pr-undated',
+              author: { login: 'carol' },
+              commit: { message: 'undated follow-up' },
+            },
             commit('c-email-only', '2026-01-05T03:00:00Z'),
             commit('c-pr-later', '2026-01-06T00:00:00Z', 'dana'),
             commit('c-pr-earlier', '2026-01-04T00:00:00Z', 'dana'),
           ],
-          total_commits: 6,
+          total_commits: 7,
         })
       }
       if (path.endsWith('/commits/c-pr-later/pull')) {
@@ -1678,7 +1561,7 @@ describe('GitHub-compatible REST mechanics', () => {
       throw new Error(`Unexpected ${path}`)
     })
 
-    const changes = await createGitHubCompatibleRestAdapter(profile, {
+    const changes = await new GiteaAdapter({
       token: 'secret',
       serverUrl: repository.serverUrl,
       fetch: fetchDirect,
@@ -1720,7 +1603,7 @@ describe('GitHub-compatible REST mechanics', () => {
       throw new Error(`Unexpected ${path}`)
     })
 
-    const fallbackChanges = await createGitHubCompatibleRestAdapter(profile, {
+    const fallbackChanges = await new GiteaAdapter({
       token: 'secret',
       serverUrl: repository.serverUrl,
       fetch: fetchHistoryError,

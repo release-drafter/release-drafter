@@ -99,7 +99,6 @@ describe('workspace foundation', () => {
       publicPackageConfig.pack.plugins?.some(
         (plugin) =>
           typeof plugin === 'object' &&
-          plugin !== null &&
           'name' in plugin &&
           plugin.name === 'release-drafter:third-party-notices',
       ),
@@ -560,11 +559,6 @@ jobs:
           JSON.stringify({ name: directory, version: '0.0.1' }),
         )
       }
-      mkdirSync(join(fixtureRoot, 'packages/cli/src'), { recursive: true })
-      writeFileSync(
-        join(fixtureRoot, 'packages/cli/src/index.ts'),
-        "export const CLI_VERSION = '0.0.1'\n",
-      )
 
       expect(syncWorkspaceVersions(fixtureRoot)).toBe('8.1.0')
       for (const directory of ['cli', 'core', 'release-drafter']) {
@@ -577,9 +571,6 @@ jobs:
           ),
         ).toMatchObject({ version: '8.1.0' })
       }
-      expect(
-        readFileSync(join(fixtureRoot, 'packages/cli/src/index.ts'), 'utf8'),
-      ).toBe("export const CLI_VERSION = '8.1.0'\n")
     } finally {
       rmSync(fixtureRoot, { force: true, recursive: true })
     }

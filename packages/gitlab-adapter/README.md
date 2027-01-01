@@ -16,15 +16,14 @@ internals are not part of the package API.
   identifiers.
 - Sends all GitLab REST v4 requests through the injected native `fetch`
   implementation. One client handles host selection, `PRIVATE-TOKEN`
-  authentication, timeouts, cancellation, retries, response size limits,
-  request limits, request IDs, and rate limit metadata.
+  authentication, timeouts, cancellation, retries, request IDs, and rate limit
+  metadata.
 - Limits comparison commits, associated merge requests, pages, list items,
-  changed files, requests, retries, and concurrent detail requests.
+  changed files, retries, and concurrent detail requests.
 - Uses complete comparison commits when `compare_timeout` indicates that only
   the diff is incomplete. It rejects missing comparison commits, capped or
   invalid changed file counts, incomplete changed file responses, and
-  pagination that exceeds a configured limit or ends before the advertised
-  total is received.
+  pagination that exceeds a configured page or item limit.
 - Redacts the complete token before truncating response text in errors.
 - Finds all merged merge requests for each commit without depending on API
   response order. It requests optional body, URL, target branch, source branch,

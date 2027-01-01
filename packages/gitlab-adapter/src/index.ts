@@ -11,6 +11,8 @@ import {
   type PullRequestReader,
   type PullRequestValidationData,
   type Release,
+  type Repository,
+  type RepositoryConfigReader,
   type ResolveCommitishRequest,
   stripBranchRefPrefix,
   stripTagRefPrefix,
@@ -20,7 +22,6 @@ import {
 import {
   compareCommitsStably,
   comparePullRequestsStably,
-  createConcurrencyLimiter,
   createEmptyChangeSet,
   decodeBase64Content,
   mapConcurrent,
@@ -29,26 +30,26 @@ import {
 import { findGitLabClosedIssues } from './closed-issues.ts'
 import { GitLabClient } from './gitlab-client.ts'
 import {
-  mergeRequestKey,
   normalizeCommit,
   normalizeMergeRequest,
   normalizeRelease,
   repositoryKey,
 } from './normalize.ts'
 import { uploadGitLabReleaseAssets } from './release-assets.ts'
-import {
-  defaultGitLabAdapterLimits,
-  type GitLabAdapterOptions,
-  type GitLabMergeRequest,
+import type {
+  GitLabAdapterOptions,
+  GitLabComparison,
+  GitLabDiff,
+  GitLabMergeRequest,
+  GitLabRelease,
 } from './types.ts'
 
-export {
-  sanitizeGitLabPackageFileName,
-  sanitizeGitLabPackageVersion,
-} from './release-assets.ts'
-export type { GitLabAdapterLimits, GitLabAdapterOptions } from './types.ts'
+export { sanitizeGitLabPackageFileName } from './package-naming.ts'
+export type { GitLabAdapterOptions } from './types.ts'
 
-export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
+export class GitLabAdapter
+  implements ForgeAdapter, PullRequestReader, RepositoryConfigReader
+{
   readonly capabilities = {
     draftReleases: false,
     releaseAssets: true,
@@ -56,26 +57,17 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     linkedIssues: false,
     issues: true,
   } as const
+  private readonly client: GitLabClient
 
-  constructor(private readonly options: GitLabAdapterOptions) {}
-
-  private client(repository: FindChangesRequest['repository']) {
-    return new GitLabClient(
-      {
-        ...this.options,
-        defaults: defaultGitLabAdapterLimits,
-      },
-      repository,
-    )
+  constructor(options: GitLabAdapterOptions) {
+    this.client = new GitLabClient(options)
   }
 
-  async getDefaultBranch(repository: FindChangesRequest['repository']) {
-    const client = this.client(repository)
-    const response = await client.projectDetails(
-      client.project(repository),
-      client.budget(),
-    )
-    const branch = response.data.default_branch?.trim()
+  async getDefaultBranch(repository: Repository) {
+    const response = await this.client
+      .forRepository(repository)
+      .projectDetails()
+    const branch = response.data?.default_branch?.trim()
     if (!branch) throw new Error('GitLab returned a blank default branch')
     return branch
   }
@@ -85,26 +77,19 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     path,
     ref,
   }: {
-    repository: FindChangesRequest['repository']
+    repository: Repository
     path: string
     ref?: string
   }) {
-    const client = this.client(repository)
-    const project = client.project(repository)
-    const budget = client.budget()
-    let targetRef = ref?.trim()
-    if (!targetRef) {
-      const response = await client.projectDetails(project, budget)
-      targetRef = response.data.default_branch?.trim()
-      if (!targetRef) throw new Error('GitLab returned a blank default branch')
-    }
-    const response = await client.repositoryFile(
-      project,
-      path,
-      targetRef,
-      budget,
-    )
-    if (response.data.encoding !== 'base64' || !response.data.content) {
+    const project = this.client.forRepository(repository)
+    const targetRef = ref?.trim() || (await this.getDefaultBranch(repository))
+    const response = await project.request<{
+      content?: string
+      encoding?: string
+    }>('GET', `repository/files/${encodeURIComponent(path)}`, {
+      searchParams: { ref: targetRef },
+    })
+    if (response.data?.encoding !== 'base64' || !response.data.content) {
       throw new Error(
         'GitLab repository config response was not base64 content',
       )
@@ -113,30 +98,29 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   async findChanges(request: FindChangesRequest): Promise<ChangeSet> {
-    const client = this.client(request.repository)
-    const project = client.project(request.repository)
-    const budget = client.budget()
+    const project = this.client.forRepository(request.repository)
+    const repoKey = repositoryKey(request.repository)
     const comparison = (
-      await client.compare(
-        project,
-        request.comparison.baseRef,
-        request.comparison.headRef,
-        budget,
-      )
+      await project.request<GitLabComparison>('GET', 'repository/compare', {
+        searchParams: {
+          from: request.comparison.baseRef,
+          to: request.comparison.headRef,
+        },
+      })
     ).data
-    if (comparison.compare_timeout) {
-      client.logger.debug(
+    if (comparison?.compare_timeout) {
+      this.client.logger.debug(
         'GitLab comparison timed out; GitLab guarantees the commits array remains complete, so merge-request discovery will continue.',
       )
     }
-    if (!Array.isArray(comparison.commits)) {
+    if (!Array.isArray(comparison?.commits)) {
       throw new Error(
         'GitLab comparison did not include a complete commits array',
       )
     }
-    if (comparison.commits.length > client.limits.maxComparisonCommits) {
+    if (comparison.commits.length > this.client.limits.maxComparisonCommits) {
       throw new Error(
-        `GitLab comparison contains ${comparison.commits.length} commits, above the ${client.limits.maxComparisonCommits} commit limit`,
+        `GitLab comparison contains ${comparison.commits.length} commits, above the ${this.client.limits.maxComparisonCommits} commit limit`,
       )
     }
     const commits = comparison.commits
@@ -144,48 +128,52 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       .sort(compareCommitsStably)
     if (commits.length === 0) {
       const issues = request.includeIssues
-        ? await findGitLabClosedIssues(client, project, request, budget)
+        ? await findGitLabClosedIssues(project, request)
         : undefined
       return createEmptyChangeSet({
         includeIssues: request.includeIssues,
         issues,
-        includeEmptyNewCommitContributors: request.includeIssues,
       })
     }
 
+    const associatedLimit = Math.min(
+      Math.max(1, request.pullRequestLimit),
+      this.client.limits.maxAssociatedMergeRequests,
+    )
+    const associatedPageSize = Math.min(
+      this.client.effectivePageSize,
+      associatedLimit,
+    )
     const associated = await mapConcurrent(
       commits,
-      client.limits.concurrency,
+      this.client.limits.concurrency,
       (commit) =>
-        client.associatedMergeRequests(
-          project,
-          commit.oid,
-          Math.min(
-            Math.max(1, request.pullRequestLimit),
-            client.limits.maxAssociatedMergeRequests,
-          ),
-          budget,
+        project.paginated<GitLabMergeRequest>(
+          `repository/commits/${encodeURIComponent(commit.oid)}/merge_requests`,
+          {
+            maxItems: associatedLimit,
+            pageSize: associatedPageSize,
+            overflowMessage: `GitLab commit ${commit.oid} has more than the ${associatedLimit} associated merge-request limit`,
+          },
         ),
     )
-    const mergeRequests = new Map<string, GitLabMergeRequest>()
+    const mergeRequests = new Map<number, GitLabMergeRequest>()
     for (const [index, candidates] of associated.entries()) {
       const commit = commits[index]
-      if (commit) {
-        commit.associationStatus =
-          candidates.length > 0 ? 'associated' : 'unassociated'
-        commit.associatedPullRequests = candidates
-          .flatMap((candidate) =>
-            Number.isSafeInteger(candidate.iid) && (candidate.iid ?? 0) > 0
-              ? [
-                  {
-                    number: candidate.iid as number,
-                    baseRepository: repositoryKey(request),
-                  },
-                ]
-              : [],
-          )
-          .sort((a, b) => a.number - b.number)
-      }
+      commit.associationStatus =
+        candidates.length > 0 ? 'associated' : 'unassociated'
+      commit.associatedPullRequests = candidates
+        .flatMap((candidate) =>
+          Number.isSafeInteger(candidate.iid) && (candidate.iid ?? 0) > 0
+            ? [
+                {
+                  number: candidate.iid as number,
+                  baseRepository: repoKey,
+                },
+              ]
+            : [],
+        )
+        .sort((a, b) => a.number - b.number)
       for (const candidate of candidates) {
         if (
           candidate.state !== 'merged' ||
@@ -200,20 +188,13 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         ) {
           continue
         }
-        const key = mergeRequestKey(repositoryKey(request), candidate.iid)
-        mergeRequests.set(key, candidate)
+        mergeRequests.set(candidate.iid, candidate)
       }
     }
 
-    const normalizedByKey = new Map(
-      [...mergeRequests].map(([key, mergeRequest]) => [
-        key,
-        normalizeMergeRequest(request, mergeRequest),
-      ]),
-    )
-    const pullRequests = [...normalizedByKey.values()].sort(
-      comparePullRequestsStably,
-    )
+    const pullRequests = [...mergeRequests.values()]
+      .map((mergeRequest) => normalizeMergeRequest(request, mergeRequest))
+      .sort(comparePullRequestsStably)
 
     const diffLookups: Array<{
       mergeRequest: PullRequest
@@ -222,25 +203,23 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (request.includeChangedFiles) {
       for (const mergeRequest of pullRequests) {
         const changesCount = mergeRequests
-          .get(mergeRequestKey(repositoryKey(request), mergeRequest.number))
+          .get(mergeRequest.number)
           ?.changes_count?.trim()
-        if (changesCount && !/^\d+$/.test(changesCount)) {
-          throw new Error(
-            `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
-          )
-        }
         const advertised = changesCount ? Number(changesCount) : undefined
-        if (advertised !== undefined && !Number.isSafeInteger(advertised)) {
+        if (
+          changesCount &&
+          (!/^\d+$/.test(changesCount) || !Number.isSafeInteger(advertised))
+        ) {
           throw new Error(
             `GitLab merge request !${mergeRequest.number} reported an invalid or capped changed-file count: ${changesCount}`,
           )
         }
         if (
           advertised !== undefined &&
-          advertised > client.limits.maxChangedFiles
+          advertised > this.client.limits.maxChangedFiles
         ) {
           throw new Error(
-            `GitLab merge request !${mergeRequest.number} advertises ${advertised} changed files, above the ${client.limits.maxChangedFiles} file limit`,
+            `GitLab merge request !${mergeRequest.number} advertises ${advertised} changed files, above the ${this.client.limits.maxChangedFiles} file limit`,
           )
         }
         diffLookups.push({ mergeRequest, advertised })
@@ -266,9 +245,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       for (const [login, authorPullRequests] of pullRequestsByLogin) {
         const hasKnownFirstContribution = authorPullRequests.some(
           (pullRequest) =>
-            mergeRequests.get(
-              mergeRequestKey(repositoryKey(request), pullRequest.number),
-            )?.first_contribution === true,
+            mergeRequests.get(pullRequest.number)?.first_contribution === true,
         )
         if (hasKnownFirstContribution) {
           newContributorLogins.add(login)
@@ -278,7 +255,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         for (const pullRequest of authorPullRequests) {
           if (pullRequest.mergedAt !== earliestMergedAt) break
           const firstContribution = mergeRequests.get(
-            mergeRequestKey(repositoryKey(request), pullRequest.number),
+            pullRequest.number,
           )?.first_contribution
           if (firstContribution === undefined) {
             pendingContributorLookups.push([login, pullRequest.number])
@@ -288,61 +265,77 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     }
 
     const contributorWarnings = new Map<string, string>()
-    const limit = createConcurrencyLimiter(client.limits.concurrency)
     const abortController = new AbortController()
+    let issues: Issue[] | undefined
 
-    const loadChangedFiles = async () => {
-      if (diffLookups.length === 0) return
-      await mapConcurrent(
-        diffLookups,
-        client.limits.concurrency,
-        ({ mergeRequest, advertised }) =>
-          limit(async () => {
-            if (abortController.signal.aborted) return
-            try {
-              const diffs = await client.diffs(
-                project,
-                mergeRequest.number,
-                budget,
-                abortController.signal,
-              )
-              const files = [
-                ...new Set(
-                  diffs.flatMap((diff) =>
-                    (diff.new_path ?? diff.old_path)
-                      ? [diff.new_path ?? (diff.old_path as string)]
-                      : [],
-                  ),
-                ),
-              ].sort()
-              if (advertised !== undefined && files.length !== advertised) {
-                throw new Error(
-                  `GitLab changed-file response for merge request !${mergeRequest.number} was incomplete: expected ${advertised} files but received ${files.length}`,
+    const mandatoryTasks: Array<() => Promise<void>> = [
+      ...diffLookups.map(({ mergeRequest, advertised }) => async () => {
+        if (abortController.signal.aborted) return
+        try {
+          const diffs = await project.paginated<GitLabDiff>(
+            `merge_requests/${encodeURIComponent(String(mergeRequest.number))}/diffs`,
+            {
+              signal: abortController.signal,
+              maxItems: this.client.limits.maxChangedFiles,
+            },
+          )
+          const files = [
+            ...new Set(
+              diffs.flatMap((diff) => {
+                const filePath = diff.new_path ?? diff.old_path
+                return filePath ? [filePath] : []
+              }),
+            ),
+          ].sort()
+          if (advertised !== undefined && files.length !== advertised) {
+            throw new Error(
+              `GitLab changed-file response for merge request !${mergeRequest.number} was incomplete: expected ${advertised} files but received ${files.length}`,
+            )
+          }
+          mergeRequest.changedFiles = files
+        } catch (error) {
+          abortController.abort(error)
+          throw error
+        }
+      }),
+      ...(request.includeIssues
+        ? [
+            async () => {
+              if (abortController.signal.aborted) return
+              try {
+                issues = await findGitLabClosedIssues(
+                  project,
+                  request,
+                  abortController.signal,
                 )
+              } catch (error) {
+                abortController.abort(error)
+                throw error
               }
-              mergeRequest.changedFiles = files
-            } catch (error) {
-              abortController.abort(error)
-              throw error
-            }
-          }),
-      )
-    }
+            },
+          ]
+        : []),
+    ]
 
-    const loadNewContributors = async () => {
-      if (pendingContributorLookups.length === 0) return
+    // Run mandatory diff and issue lookups before best-effort contributor
+    // enrichment so optional lookups never run when required ones fail.
+    await mapConcurrent(
+      mandatoryTasks,
+      this.client.limits.concurrency,
+      (task) => task(),
+    )
+
+    if (pendingContributorLookups.length > 0) {
       await mapConcurrent(
         pendingContributorLookups,
-        client.limits.concurrency,
+        this.client.limits.concurrency,
         async ([login, number]) => {
           try {
-            const expanded = (
-              await client.mergeRequest(project, number, budget)
-            ).data
-            if (expanded.first_contribution === true) {
+            const expanded = (await project.mergeRequest(number)).data
+            if (expanded?.first_contribution === true) {
               newContributorLogins.add(login)
             } else if (
-              expanded.first_contribution === undefined &&
+              expanded?.first_contribution === undefined &&
               !contributorWarnings.has(login)
             ) {
               contributorWarnings.set(
@@ -362,36 +355,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       )
     }
 
-    const loadClosedIssues = async (): Promise<Issue[] | undefined> => {
-      if (!request.includeIssues) return undefined
-      return limit(async () => {
-        if (abortController.signal.aborted) return []
-        try {
-          return await findGitLabClosedIssues(
-            client,
-            project,
-            request,
-            budget,
-            abortController.signal,
-          )
-        } catch (error) {
-          abortController.abort(error)
-          throw error
-        }
-      })
-    }
-
-    // Run mandatory diff and issue lookups before best-effort contributor
-    // enrichment so optional lookups can never starve required ones.
-    const [, issues] = await Promise.all([
-      loadChangedFiles(),
-      loadClosedIssues(),
-    ])
-    await loadNewContributors()
-
     for (const [login, message] of contributorWarnings) {
       if (!newContributorLogins.has(login)) {
-        client.logger.warning(message)
+        this.client.logger.warning(message)
       }
     }
     return {
@@ -404,11 +370,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }
 
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
-    const client = this.client(repository)
-    const releases = await client.releases(
-      client.project(repository),
-      client.budget(),
-    )
+    const releases = await this.client
+      .forRepository(repository)
+      .paginated<GitLabRelease>('releases')
     return releases
       .filter((release) => release.upcoming_release !== true)
       .map(normalizeRelease)
@@ -418,24 +382,17 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     repository,
     number,
   }: GetPullRequestRequest): Promise<PullRequestValidationData> {
-    const client = this.client(repository)
     const mergeRequest = (
-      await client.mergeRequest(
-        client.project(repository),
-        number,
-        client.budget(),
-      )
+      await this.client.forRepository(repository).mergeRequest(number)
     ).data
     return validatePullRequestMetadata({
       label: `Merge request !${number}`,
       number,
-      returnedNumber: mergeRequest.iid,
-      verifyNumber: true,
-      numberFieldLabel: 'iid',
-      title: mergeRequest.title,
-      baseRefName: mergeRequest.target_branch,
+      verifyNumber: { actual: mergeRequest?.iid, fieldLabel: 'iid' },
+      title: mergeRequest?.title,
+      baseRefName: mergeRequest?.target_branch,
       baseFieldLabel: 'target branch',
-      labels: mergeRequest.labels,
+      labels: mergeRequest?.labels,
     })
   }
 
@@ -445,36 +402,34 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   }: ResolveCommitishRequest): Promise<string> {
     if (commitish.startsWith('refs/heads/'))
       return stripBranchRefPrefix(commitish)
-    const client = this.client(repository)
-    const project = client.project(repository)
+    const project = this.client.forRepository(repository)
     const mergeRequest = /^refs\/merge-requests\/(\d+)\/(head|merge)$/.exec(
       commitish,
     )
     if (commitish.startsWith('refs/merge-requests/')) {
       if (!mergeRequest) {
-        client.logger.warning(
+        this.client.logger.warning(
           `${commitish} is not a supported GitLab merge request ref, falling back to default branch`,
         )
         return ''
       }
       try {
-        const budget = client.budget()
-        const response = (
-          await client.mergeRequest(project, Number(mergeRequest[1]), budget)
-        ).data
-        const sha = response.sha
+        const response = (await project.mergeRequest(Number(mergeRequest[1])))
+          .data
+        const sha = response?.sha
         if (mergeRequest[2] === 'head') {
           if (!sha) throw new Error('merge request omitted the requested SHA')
           return sha
         }
-        const mergeSha = response.merge_commit_sha ?? response.squash_commit_sha
+        const mergeSha =
+          response?.merge_commit_sha ?? response?.squash_commit_sha
         if (mergeSha) return mergeSha
-        const syntheticCommit = await client.commit(project, commitish, budget)
-        if (!syntheticCommit.data.id)
+        const syntheticCommit = await project.commit(commitish)
+        if (!syntheticCommit.data?.id)
           throw new Error('synthetic merge ref omitted its commit id')
         return syntheticCommit.data.id
       } catch {
-        client.logger.warning(
+        this.client.logger.warning(
           `${commitish} could not be resolved to a commit SHA, falling back to default branch`,
         )
         return ''
@@ -482,16 +437,12 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     }
     if (!commitish.startsWith('refs/tags/')) return commitish
     try {
-      const response = await client.tag(
-        project,
-        stripTagRefPrefix(commitish),
-        client.budget(),
-      )
-      if (!response.data.commit?.id)
+      const response = await project.tag(stripTagRefPrefix(commitish))
+      if (!response.data?.commit?.id)
         throw new Error('tag omitted its commit id')
       return response.data.commit.id
     } catch {
-      client.logger.warning(
+      this.client.logger.warning(
         `${commitish} could not be resolved to a commit SHA, falling back to default branch`,
       )
       return ''
@@ -502,35 +453,36 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     if (payload.prerelease)
       throw new Error('GitLab does not support prerelease releases')
     if (payload.draft) throw new Error('GitLab does not support draft releases')
-    const client = this.client(repository)
-    const response = await client.createRelease(
-      client.project(repository),
-      {
-        name: payload.name,
-        tag_name: payload.tag,
-        description: payload.body,
-        ref: payload.targetCommitish,
-      },
-      client.budget(),
-    )
-    return normalizeRelease(response.data)
+    const response = await this.client
+      .forRepository(repository)
+      .request<GitLabRelease>('POST', 'releases', {
+        body: {
+          name: payload.name,
+          tag_name: payload.tag,
+          description: payload.body,
+          ref: payload.targetCommitish,
+        },
+      })
+    return normalizeRelease(response.data ?? {})
   }
 
   async updateRelease({ repository, release, payload }: UpdateReleaseRequest) {
     if (payload.prerelease)
       throw new Error('GitLab does not support prerelease releases')
     if (payload.draft) throw new Error('GitLab does not support draft releases')
-    const client = this.client(repository)
-    const response = await client.updateRelease(
-      client.project(repository),
-      release.tagName,
-      { name: payload.name, description: payload.body },
-      client.budget(),
-    )
-    return normalizeRelease(response.data)
+    const response = await this.client
+      .forRepository(repository)
+      .request<GitLabRelease>(
+        'PUT',
+        `releases/${encodeURIComponent(release.tagName)}`,
+        {
+          body: { name: payload.name, description: payload.body },
+        },
+      )
+    return normalizeRelease(response.data ?? {})
   }
 
   async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {
-    await uploadGitLabReleaseAssets(this.client(params.repository), params)
+    await uploadGitLabReleaseAssets(this.client, params)
   }
 }

@@ -3,37 +3,30 @@ import {
   commitAuthorKey,
   type FindChangesRequest,
   formatErrorMessage,
+  type PullRequest,
   type Repository,
 } from '@release-drafter/core'
-import { mapConcurrent, type RestClient } from './client.ts'
-import { normalizeCommit, pullRequestKey } from './normalize.ts'
-import type {
-  PullRequestEntry,
-  RestCommit,
-  RestForgeProfile,
-  RestPullRequest,
-} from './types.ts'
+import { compareTimestamps, mapConcurrent } from '@release-drafter/core/adapter'
+import { type RestClient, repoPath } from './client.ts'
+import { normalizeCommit } from './normalize.ts'
+import type { RestCommit, RestPullRequest } from './types.ts'
 
 const hasPriorMergedPullRequest = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: {
     repository: Repository
     login: string
-    budget: ReturnType<RestClient['newBudget']>
     isPriorMerged: (pullRequest: RestPullRequest | null) => boolean
   },
 ): Promise<boolean> => {
-  const list = profile.response.pullRequestList
   let foundPrior = false
   await client.paginate<RestPullRequest | null>({
     repository: params.repository,
-    path: profile.endpoints.pulls(params.repository),
-    budget: params.budget,
+    path: `${repoPath(params.repository)}/pulls`,
     query: {
-      [list.authorParameter]: params.login,
-      [list.stateParameter]: list.closedState,
-      [list.sortParameter]: list.oldestSort,
+      poster: params.login,
+      state: 'closed',
+      sort: 'oldest',
     },
     shouldStop: (pageItems) => {
       if (pageItems.some(params.isPriorMerged)) {
@@ -48,10 +41,8 @@ const hasPriorMergedPullRequest = async (
 
 export const findRestNewCommitContributors = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: FindChangesRequest,
   commits: Commit[],
-  budget: ReturnType<RestClient['newBudget']>,
 ) => {
   const candidates = new Map<
     string,
@@ -64,7 +55,9 @@ export const findRestNewCommitContributors = async (
     const previous = candidates.get(key)
     if (
       !previous ||
-      (commit.committedAt ?? '') < (previous.committedAt ?? '')
+      (commit.committedAt !== undefined &&
+        (previous.committedAt === undefined ||
+          compareTimestamps(commit.committedAt, previous.committedAt) < 0))
     ) {
       candidates.set(key, {
         author: commit.author,
@@ -78,8 +71,7 @@ export const findRestNewCommitContributors = async (
     const remaining = new Set(candidates.keys())
     await client.paginate<RestCommit>({
       repository: params.repository,
-      path: profile.endpoints.commits(params.repository),
-      budget,
+      path: `${repoPath(params.repository)}/commits`,
       query: {
         sha: params.comparison.baseRef,
         stat: false,
@@ -103,26 +95,24 @@ export const findRestNewCommitContributors = async (
     const verified = await mapConcurrent(
       commitFirst,
       client.limits.concurrency,
-      async ([key, candidate]) => {
+      async ([, candidate]) => {
         const login = candidate.author.login
-        if (!login) return key
-        const priorMerged = await hasPriorMergedPullRequest(client, profile, {
+        if (!login) return candidate.author
+        const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
-          budget,
           isPriorMerged: (pullRequest) =>
             Boolean(
               pullRequest?.merged_at &&
-              pullRequest.merged_at < (candidate.committedAt ?? ''),
+              candidate.committedAt &&
+              compareTimestamps(pullRequest.merged_at, candidate.committedAt) <
+                0,
             ),
         })
-        return priorMerged ? '' : key
+        return priorMerged ? undefined : candidate.author
       },
     )
-    return verified.flatMap((key) => {
-      const author = candidates.get(key)?.author
-      return key && author ? [author] : []
-    })
+    return verified.filter((author) => author !== undefined)
   } catch (error) {
     client.logger.warning(
       `Could not prove whether direct commit authors are new contributors within the bounded commit history. They will not be labeled new. ${formatErrorMessage(error)}`,
@@ -133,40 +123,34 @@ export const findRestNewCommitContributors = async (
 
 export const findRestNewContributors = async (
   client: RestClient,
-  profile: RestForgeProfile,
   params: FindChangesRequest,
-  entries: PullRequestEntry[],
-  budget: ReturnType<RestClient['newBudget']>,
+  pullRequests: readonly PullRequest[],
 ) => {
-  const earliestByLogin = new Map<string, PullRequestEntry>()
-  for (const entry of entries) {
-    const login = entry.normalized.author?.login
-    if (!login || !entry.normalized.mergedAt) continue
+  const earliestByLogin = new Map<string, string>()
+  for (const pullRequest of pullRequests) {
+    const login = pullRequest.author?.login
+    if (!login || !pullRequest.mergedAt) continue
     const previous = earliestByLogin.get(login)
-    if (
-      !previous ||
-      (entry.normalized.mergedAt ?? '') < (previous.normalized.mergedAt ?? '')
-    ) {
-      earliestByLogin.set(login, entry)
+    if (!previous || compareTimestamps(pullRequest.mergedAt, previous) < 0) {
+      earliestByLogin.set(login, pullRequest.mergedAt)
     }
   }
-  const currentKeys = new Set(entries.map((entry) => entry.key))
+  const currentNumbers = new Set(
+    pullRequests.map((pullRequest) => pullRequest.number),
+  )
   const results = await mapConcurrent(
     [...earliestByLogin],
     client.limits.concurrency,
-    async ([login, earliest]) => {
+    async ([login, earliestMergedAt]) => {
       try {
-        const priorMerged = await hasPriorMergedPullRequest(client, profile, {
+        const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
-          budget,
           isPriorMerged: (pullRequest) => {
             if (!pullRequest?.merged_at || !pullRequest.number) return false
             return (
-              pullRequest.merged_at < (earliest.normalized.mergedAt ?? '') &&
-              !currentKeys.has(
-                pullRequestKey(params.repository, pullRequest.number),
-              )
+              compareTimestamps(pullRequest.merged_at, earliestMergedAt) < 0 &&
+              !currentNumbers.has(pullRequest.number)
             )
           },
         })

@@ -1,5 +1,5 @@
 import { $ as describePredicate, A as failsBranches, B as unreadErrors, F as freeze, H as ThrownIssues, J as allowsUntracked, K as addMorphErrs, L as siteOf, M as failsKeyWith, N as failsListed, P as failsWith, Q as copyOf, R as type, S as checkDigest, U as TransformErrors, V as Issues, W as Traversal, Y as arrayPathKeyOf, a as normalizeRange, at as pipeChecked, b as applyErrors, ct as runtimeScope, dt as silentCtx, et as failsVal, ft as throwOnDefault, gt as CommitParser, ht as $, i as load, j as failsIn, k as failsAt, lt as setOwnValue, mt as transformsValid, nt as listedIssue, pt as transformedInApply, q as allowsInContext, r as YAMLException, st as runtimeConfig, w as checkHeld, x as applyNodeErrors } from "./vendor.js";
-import { readFile, realpath } from "node:fs/promises";
+import { open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 // packages/core/src/timestamps.ts
 var subMillisecondRemainder = (timestamp) => {
@@ -203,25 +203,25 @@ var subMillisecondRemainder = (timestamp) => {
 	patch: 1,
 	minor: 2,
 	major: 3
-}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), pathMatcherCache = new WeakMap(), labelMatcherCache = new WeakMap(), excludeLabelMatcherCache = new WeakMap(), getCachedMatchers = (cache, condition, patterns, compile) => {
-	let cached = cache.get(condition);
-	if (cached && cached.patterns.length === patterns.length && cached.patterns.every((pattern, index) => pattern === patterns[index])) return cached.matchers;
-	let snapshot = [...patterns], matchers = unique(snapshot).map(compile);
-	return cache.set(condition, {
-		patterns: snapshot,
-		matchers
-	}), matchers;
-}, compilePathMatcher = (path) => createPathMatcher([path]), getPathMatchers = (condition) => getCachedMatchers(pathMatcherCache, condition, condition.paths, compilePathMatcher), getLabelMatchers = (condition) => getCachedMatchers(labelMatcherCache, condition, condition.labels, createLabelMatcher), getExcludeLabelMatchers = (condition) => getCachedMatchers(excludeLabelMatcherCache, condition, condition["exclude-labels"] ?? [], createLabelMatcher), matchesMode = (values, matchers, mode) => {
+}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), compileCondition = (condition) => ({
+	condition,
+	labels: unique(condition.labels).map(createLabelMatcher),
+	excludeLabels: unique(condition["exclude-labels"] ?? []).map(createLabelMatcher),
+	paths: unique(condition.paths).map((path) => createPathMatcher([path]))
+}), prepareCategory = (category) => ({
+	category,
+	when: category.when.map(compileCondition)
+}), matchesMode = (values, matchers, mode) => {
 	switch (mode) {
 		case "all": return matchers.every((matcher) => values.some(matcher));
 		case "only": return values.every((value) => matchers.some((matcher) => matcher(value)));
 		case "exactly": return matchers.every((matcher) => values.some(matcher)) && values.every((value) => matchers.some((matcher) => matcher(value)));
-		default: return values.some((value) => matchers.some((matcher) => matcher(value)));
+		case "any": return values.some((value) => matchers.some((matcher) => matcher(value)));
 	}
-}, matchesPullRequestLabels = (condition, actualLabels) => condition.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, getLabelMatchers(condition), condition["labels-mode"]), matchesExcludedLabels = (condition, actualLabels) => (condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, getExcludeLabelMatchers(condition), condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (condition, pullRequest) => {
-	if (condition.paths.length === 0) return !0;
+}, matchesPullRequestLabels = (compiled, actualLabels) => compiled.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, compiled.labels, compiled.condition["labels-mode"]), matchesExcludedLabels = (compiled, actualLabels) => compiled.excludeLabels.length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, compiled.excludeLabels, compiled.condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (compiled, pullRequest) => {
+	if (compiled.paths.length === 0) return !0;
 	let changedFiles = unique(pullRequest.changedFiles ?? []);
-	return changedFiles.length !== 0 && matchesMode(changedFiles, getPathMatchers(condition), condition["paths-mode"]);
+	return changedFiles.length !== 0 && matchesMode(changedFiles, compiled.paths, compiled.condition["paths-mode"]);
 }, parseConventionalTitle = (title) => {
 	if (!title) return;
 	let parsed = conventionalParser.parse(title);
@@ -241,37 +241,37 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!expectedTypes || expectedTypes.length === 0) return !0;
 	let actualType = pullRequest.changeType ?? "pull-request";
 	return expectedTypes.includes(actualType);
-}, matchesCategoryCondition = (condition, pullRequest) => {
+}, matchesCompiledCondition = (compiled, pullRequest) => {
 	let actualLabels = unique(getPullRequestLabels(pullRequest));
-	return matchesChangeType(condition, pullRequest) && matchesPullRequestLabels(condition, actualLabels) && matchesExcludedLabels(condition, actualLabels) && matchesPullRequestPaths(condition, pullRequest) && matchesConventionalTitle(condition, pullRequest);
-}, matchCategoryConditions = (category, pullRequest) => {
-	if (category.when.length === 0) return {
+	return matchesChangeType(compiled.condition, pullRequest) && matchesPullRequestLabels(compiled, actualLabels) && matchesExcludedLabels(compiled, actualLabels) && matchesPullRequestPaths(compiled, pullRequest) && matchesConventionalTitle(compiled.condition, pullRequest);
+}, matchesCategoryCondition = (condition, pullRequest) => matchesCompiledCondition(compileCondition(condition), pullRequest), matchCategoryConditions = (prepared, pullRequest) => {
+	if (prepared.when.length === 0) return {
 		matched: !0,
 		matchedConditions: []
 	};
-	let matchedConditions = category.when.filter((condition) => matchesCategoryCondition(condition, pullRequest));
+	let matchedConditions = prepared.when.filter((compiled) => matchesCompiledCondition(compiled, pullRequest));
 	return {
 		matched: matchedConditions.length > 0,
 		matchedConditions
 	};
 }, selectCategories = (categories, pullRequest) => {
 	let matched = [], matchedConditions = [], fallback;
-	for (let category of categories) {
-		if (category.when.length === 0) {
-			fallback ??= category;
+	for (let prepared of categories) {
+		if (prepared.when.length === 0) {
+			fallback ??= prepared.category;
 			continue;
 		}
-		let result = matchCategoryConditions(category, pullRequest);
-		if (result.matched && (matched.push(category), matchedConditions.push(...result.matchedConditions), category.exclusive)) break;
+		let result = matchCategoryConditions(prepared, pullRequest);
+		if (result.matched && (matched.push(prepared.category), matchedConditions.push(...result.matchedConditions), prepared.category.exclusive)) break;
 	}
 	return {
 		categories: matched.length > 0 ? matched : fallback ? [fallback] : [],
 		matchedConditions,
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
-}, partitionCategories = (categories) => {
+}, partitionCategories = (categories, preOnly = !1) => {
 	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
-	for (let category of categories) category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
+	for (let category of categories) category.type === "pre-include" ? preIncludes.push(prepareCategory(category)) : category.type === "pre-exclude" ? preExcludes.push(prepareCategory(category)) : !preOnly && category.type === "changelog" ? changelogCategories.push(prepareCategory(category)) : !preOnly && category.type === "version-resolver" && versionResolverCategories.push(prepareCategory(category));
 	return {
 		preIncludes,
 		preExcludes,
@@ -305,15 +305,11 @@ var subMillisecondRemainder = (timestamp) => {
 		usedFallback: !1
 	};
 	matchedConditions.push(...changelog.matchedConditions, ...version.matchedConditions);
-	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"]).filter((increment) => increment in semverIncrementPriority)), actualLabels = unique(getPullRequestLabels(pullRequest));
+	let highest = highestSemverIncrement([...changelog.categories, ...version.categories].map((category) => category["semver-increment"])), actualLabels = unique(getPullRequestLabels(pullRequest));
 	return {
 		included,
 		excluded,
-		matchedLabels: unique(matchedConditions.flatMap((condition) => {
-			if (condition.labels.length === 0) return [];
-			let matchers = getLabelMatchers(condition);
-			return actualLabels.filter((label) => matchers.some((matcher) => matcher(label)));
-		})).sort(),
+		matchedLabels: unique(matchedConditions.flatMap((compiled) => compiled.labels.length === 0 ? [] : actualLabels.filter((label) => compiled.labels.some((matcher) => matcher(label))))).sort(),
 		changelogCategories: changelog.categories,
 		versionResolverCategories: version.categories,
 		usedChangelogFallback: changelog.usedFallback,
@@ -324,10 +320,10 @@ var subMillisecondRemainder = (timestamp) => {
 }, evaluateCategories = (pullRequest, categories) => evaluatePartitionedCategories(pullRequest, partitionCategories(categories)), evaluateChanges = (changes, categories) => {
 	let partitioned = partitionCategories(categories);
 	return new Map(changes.map((change) => [change, evaluatePartitionedCategories(changeForCategory(change), partitioned)]));
-}, isIncludedByPreCategories = (pullRequest, categories) => {
-	let { preIncludes, preExcludes } = partitionCategories(categories);
-	return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included;
-}, filterChangesByPreCategories = (changes, categories) => changes.filter((change) => isIncludedByPreCategories(changeForCategory(change), categories)), needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), hole1rmk9hu1qbyv9h, unionp8batl0sdnsnhAllows = (data, ctx) => {
+}, filterChangesByPreCategories = (changes, categories) => {
+	let { preIncludes, preExcludes } = partitionCategories(categories, !0);
+	return changes.filter((change) => evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes).included);
+}, needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), hole1rmk9hu1qbyv9h, unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
 		case "legacy":
 		case !1:
@@ -761,7 +757,7 @@ var subMillisecondRemainder = (timestamp) => {
 }((value, ctx) => nonArrayObject(value, ctx)), plainObject, mergeStrategiesSchema, extendsObjectSchema, extendsDeclarationInputSchema), trimTrailingSlashes = (value) => value.replace(/\/+$/, ""), stripBranchRefPrefix = (ref) => ref.replace(/^refs\/heads\//, ""), stripTagRefPrefix = (ref) => ref.replace(/^refs\/tags\//, ""), LocalConfigFileBoundaryError = class extends Error {
 	reason;
 	constructor(message, reason = "outside-cwd") {
-		super(message), this.reason = reason, this.name = "LocalConfigFileBoundaryError";
+		super(message), this.name = "LocalConfigFileBoundaryError", this.reason = reason;
 	}
 }, isPathWithinBase = (parent, candidate) => {
 	let relativePath = relative(parent, candidate);
@@ -793,9 +789,7 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!prefixParts.every((part, index) => targetParts[index] === part)) throw targetError(target, "The URL path does not match the repository server.");
 	let parts = targetParts.slice(prefixParts.length);
 	if (parts.length < 5 || parts[2] !== "blob") throw targetError(target, "The URL must be a repository blob URL.");
-	let [owner, name, , ...refAndPathParts] = parts;
-	if (!owner || !name || refAndPathParts.length < 2) throw targetError(target, "The blob URL is missing a repository, ref, or path.");
-	let targetRepository = {
+	let [owner, name, , ...refAndPathParts] = parts, targetRepository = {
 		owner: decodeURIComponent(owner),
 		name: decodeURIComponent(name),
 		serverUrl: trimTrailingSlashes(repository.serverUrl)
@@ -914,8 +908,8 @@ var subMillisecondRemainder = (timestamp) => {
 		breaking
 	};
 };
-function parseCategories(categories, deprecatedConfig, logger) {
-	let parsedCategories = (categories.categories ?? []).map((cat) => {
+function parseCategories(config, logger) {
+	let parsedCategories = (config.categories ?? []).map((cat) => {
 		let { labels, label, when: _when, "collapse-after": rawCollapseAfter, "semver-increment": rawSemverIncrement, exclusive: rawExclusive, title, ..._cat } = cat, collapseAfter = rawCollapseAfter ?? categorySchemaDefaults["collapse-after"], semverIncrement = rawSemverIncrement ?? categorySchemaDefaults["semver-increment"], exclusive = rawExclusive ?? categorySchemaDefaults.exclusive, deprecatedLabels = mergeSingularAndPlural(labels, label);
 		deprecatedLabels.length > 0 && logger.warning(withMigrationDocumentationLink(`Use of deprecated 'categories[*].label' or 'categories[*].labels' field detected${title ? ` on category "${title}"` : ""}. Please migrate. This field will be removed in a future release. To migrate, move the labels into the category's 'when' condition.`));
 		let parsedWhenConditions = (_when === void 0 ? deprecatedLabels.length > 0 ? [{}] : [] : Array.isArray(_when) ? _when.length > 0 || deprecatedLabels.length === 0 ? _when : [{}] : [_when]).map((condition) => {
@@ -966,7 +960,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 		labelsKey: "include-labels",
 		pathsKey: "include-paths"
 	}]) {
-		let labels = deprecatedConfig[labelsKey] ?? [], paths = deprecatedConfig[pathsKey] ?? [];
+		let labels = config[labelsKey] ?? [], paths = config[pathsKey] ?? [];
 		if (labels.length !== 0 || paths.length !== 0) {
 			if (logger.warning(withMigrationDocumentationLink(`Use of deprecated '${labelsKey}' or '${pathsKey}' field detected. Please migrate. This field will be removed in a future release. To migrate, add the corresponding labels or paths to a 'type: "${type}"' category.`)), parsedCategories.some((cat) => cat.type === type)) throw Error(`A '${type}' category already exists. Cannot migrate deprecated ${labelsKey} or ${pathsKey} fields. Please either remove the deprecated fields or remove the existing '${type}' category to resolve this conflict.`);
 			parsedCategories.push({
@@ -982,7 +976,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 			});
 		}
 	}
-	let versionResolverDefault = deprecatedConfig["version-resolver"]?.default ?? versionResolverDefaults.default;
+	let versionResolverDefault = config["version-resolver"]?.default ?? versionResolverDefaults.default;
 	if (versionResolverDefault !== versionResolverDefaults.default) {
 		if (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.default' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${versionResolverDefault}"' to 'type: changelog' category with no 'when' condition (uncategorized changes), or move the default resolver to a new category with type 'version-resolver' and 'semver-increment' set to "${versionResolverDefault}" - also without 'when' conditions.`)), parsedCategories.findIndex((cat) => cat.type === "version-resolver" && cat.when.length === 0) !== -1) throw Error("A 'version-resolver' category with no 'when' condition already exists. Cannot migrate deprecated 'version-resolver.default' field. Please either remove the deprecated field or remove the existing 'version-resolver' category to resolve this conflict.");
 		parsedCategories.push({
@@ -997,7 +991,7 @@ function parseCategories(categories, deprecatedConfig, logger) {
 		"minor",
 		"patch"
 	]) {
-		let labels = deprecatedConfig["version-resolver"]?.[increment]?.labels ?? [];
+		let labels = config["version-resolver"]?.[increment]?.labels ?? [];
 		labels.length !== 0 && (logger.warning(withMigrationDocumentationLink(`Use of deprecated 'version-resolver.${increment}.labels' field detected. Please migrate. This field will be removed in a future release. To migrate, either add 'semver-increment: "${increment}"' to a pre-existing 'type: changelog' category, or move the labels from 'version-resolver.${increment}.labels' to a new category with type 'version-resolver' and 'semver-increment' set to '${increment}'.`)), parsedCategories.push({
 			type: "version-resolver",
 			"semver-increment": increment,
@@ -1045,79 +1039,6 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	} catch {
 		return [];
 	}
-}, mergeInputAndConfig = (params) => {
-	let { config: originalConfig, input, defaultCommitish, logger } = params, { "exclude-labels": excludeLabels, "include-labels": includeLabels, "include-paths": includePaths, "exclude-paths": excludePaths, "version-resolver": versionResolver, ...config } = applyConfigDefaults(originalConfig), deprecatedCategoryConfig = {
-		"exclude-labels": excludeLabels,
-		"include-labels": includeLabels,
-		"include-paths": includePaths,
-		"exclude-paths": excludePaths,
-		"version-resolver": versionResolver
-	};
-	applyOverrides(config, input, logger);
-	let commitish = config.commitish || defaultCommitish || "", latest = config.latest ?? !0, prerelease = typeof config.prerelease == "boolean" && config.prerelease, replacers = config.replacers.map((replacer) => {
-		if (replacer.section !== void 0) return replacer;
-		try {
-			return {
-				...replacer,
-				search: stringToRegex(replacer.search)
-			};
-		} catch {
-			return logger.warning(`Bad replacer regex: '${replacer.search}'`), !1;
-		}
-	}).filter((replacer) => !!replacer), categories = parseCategories(config, deprecatedCategoryConfig, logger), groupChanges = parseGroupChanges({
-		groupChanges: config["group-changes"],
-		logger
-	}), parsedConfig = {
-		...config,
-		commitish,
-		latest,
-		prerelease,
-		replacers,
-		categories,
-		"group-changes": groupChanges
-	};
-	return validateParsedConfig(parsedConfig), parsedConfig;
-}, applyOverrides = (config, input, logger) => {
-	applyStringOverride(config, input, "commitish", logger), applyStringOverride(config, input, "header", logger), applyStringOverride(config, input, "footer", logger), applyStringOverride(config, input, "prerelease-identifier", logger), applyBooleanOverride(config, input, "prerelease", logger), applyBooleanOverride(config, input, "include-pre-releases", logger), applyLatestOverride(config, input, logger), applyDiscussionCategoryNameOverride(config, input, logger), applyStringOverride(config, input, "filter-by-range", logger), applyReleaseModeOverrides(config, input, logger);
-}, applyLatestOverride = (config, input, logger) => {
-	let inputValue = input.latest;
-	if (inputValue === void 0) return;
-	let configValue = config.latest;
-	configValue !== void 0 && configValue !== inputValue && logger.info(`Input's latest "${inputValue}" overrides config's latest "${configValue}"`), config.latest = inputValue;
-}, applyDiscussionCategoryNameOverride = (config, input, logger) => {
-	let configValue = config["discussion-category-name"]?.trim() || void 0, inputValue = input["discussion-category-name"]?.trim() || void 0, resolved = inputValue ?? configValue;
-	inputValue && configValue && configValue !== inputValue && logger.info(`Input's discussion-category-name "${inputValue}" overrides config's discussion-category-name "${configValue}"`), resolved ? config["discussion-category-name"] = resolved : delete config["discussion-category-name"];
-}, applyReleaseModeOverrides = (config, input, logger) => {
-	let hasInputPrerelease = typeof input.prerelease == "boolean", hasInputPrereleaseIdentifier = !!input["prerelease-identifier"];
-	config["prerelease-identifier"] && !config.prerelease && (!hasInputPrerelease || hasInputPrereleaseIdentifier) && (logger.warning(`You specified a 'prerelease-identifier' (${config["prerelease-identifier"]}), but 'prerelease' is set to false. Switching to true.`), config.prerelease = !0), config.prerelease && (config.latest === !0 ? logger.warning("'prerelease' and 'latest' cannot be both true. Switch 'latest' to false - release will be a pre-release.") : config.latest === "legacy" && logger.warning("'latest' cannot be 'legacy' when 'prerelease' is true. Switch 'latest' to false - release will be a pre-release."), config.latest = !1);
-}, applyBooleanOverride = (config, input, key, logger) => {
-	let inputValue = input[key];
-	if (typeof inputValue != "boolean") return;
-	let configValue = config[key];
-	typeof configValue == "boolean" && configValue !== inputValue && logger.info(`Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`), config[key] = inputValue;
-}, applyStringOverride = (config, input, key, logger) => {
-	let inputValue = input[key];
-	if (!inputValue) return;
-	let configValue = config[key];
-	configValue && configValue !== inputValue && logger.info(`Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`), config[key] = inputValue;
-}, validateParsedConfig = (parsedConfig) => {
-	if (!parsedConfig.commitish) throw Error("'commitish' is required. Please set 'commitish' to a valid value. (defaults to the current ref, but it seems to be undefined in this context)");
-	if (parsedConfig.categories.some((category) => category.type === "changelog" && !category.title)) throw Error("Every 'type: \"changelog\"' category must define a non-empty 'title'.");
-	if (parsedConfig.categories.filter((category) => category.type === "changelog" && category.when.length === 0).length > 1) throw Error("Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.");
-	if (parsedConfig["filter-by-range"] && !normalizeRange(parsedConfig["filter-by-range"])) throw Error(`'filter-by-range' value "${parsedConfig["filter-by-range"]}" could not be parsed as a valid semver range.`);
-	for (let key of [
-		"change-template",
-		"pr-template",
-		"commit-template",
-		"issue-template"
-	]) {
-		let template = parsedConfig[key];
-		if (!template) continue;
-		let legacyVariables = [...template.matchAll(/\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g)].map(([variable]) => variable);
-		if (legacyVariables.length > 0) throw Error(`'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(", ")}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`);
-	}
-	let legacyNewContributorVariables = [...parsedConfig["new-contributor-template"].matchAll(/\$(?:NUMBER|URL)\b/g)].map(([variable]) => variable);
-	if (legacyNewContributorVariables.length > 0) throw Error(`'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(", ")}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`);
 }, ConfigLoadError = class extends Error {
 	kind;
 	targets;
@@ -1125,7 +1046,7 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	detail;
 	configNotFound;
 	constructor(message, kind, targets, position, detail, options) {
-		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError", this.configNotFound = options?.configNotFound;
+		super(message, options), this.name = "ConfigLoadError", this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.configNotFound = options?.configNotFound;
 	}
 }, getYamlErrorPosition = (error) => {
 	if (error instanceof YAMLException && error.mark) return {
@@ -1161,17 +1082,93 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:
 ${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
 	return parsed;
+}, REMOVED_CHANGE_TEMPLATE_VARIABLES = /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g, REMOVED_NEW_CONTRIBUTOR_VARIABLES = /\$(?:NUMBER|URL)\b/g, hasConditionPredicate = (condition) => !!condition.path || (condition.paths?.length ?? 0) > 0 || !!condition.label || (condition.labels?.length ?? 0) > 0 || !!condition["exclude-label"] || (condition["exclude-labels"]?.length ?? 0) > 0 || !!condition.conventional || !!condition["change-type"] || (condition["change-types"]?.length ?? 0) > 0, collectConfigSemanticErrors = (config) => {
+	let errors = [], changelogCategories = (config.categories ?? []).filter((category) => (category.type ?? "changelog") === "changelog");
+	changelogCategories.some((category) => !category.title) && errors.push("Every 'type: \"changelog\"' category must define a non-empty 'title'."), changelogCategories.filter((category) => {
+		let hasDeprecatedLabels = !!category.label || (category.labels?.length ?? 0) > 0;
+		return !(category.when === void 0 ? [] : Array.isArray(category.when) ? category.when : [category.when]).some(hasConditionPredicate) && !hasDeprecatedLabels;
+	}).length > 1 && errors.push("Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.");
+	for (let key of [
+		"change-template",
+		"pr-template",
+		"commit-template",
+		"issue-template"
+	]) {
+		let template = config[key];
+		if (!template) continue;
+		let legacyVariables = [...template.matchAll(REMOVED_CHANGE_TEMPLATE_VARIABLES)].map(([variable]) => variable);
+		legacyVariables.length > 0 && errors.push(`'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(", ")}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`);
+	}
+	if (config["new-contributor-template"]) {
+		let legacyNewContributorVariables = [...config["new-contributor-template"].matchAll(REMOVED_NEW_CONTRIBUTOR_VARIABLES)].map(([variable]) => variable);
+		legacyNewContributorVariables.length > 0 && errors.push(`'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(", ")}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`);
+	}
+	return errors;
 }, validateDrafterConfig = (rawConfig, targets = []) => {
-	let location = targets.length > 0 ? ` rooted at ${describeTarget(targets[0])}` : "", parsed = configSchema(rawConfig);
+	let rootTarget = targets.at(0), location = rootTarget ? ` rooted at ${describeTarget(rootTarget)}` : "", parsed = configSchema(rawConfig);
 	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
 ${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
-	let labelPatternErrors = validateConfigLabelPatterns(parsed);
-	if (labelPatternErrors.length > 0) {
-		let summary = labelPatternErrors.join("\n");
+	let semanticErrors = [...validateConfigLabelPatterns(parsed), ...collectConfigSemanticErrors(parsed)];
+	if (semanticErrors.length > 0) {
+		let summary = semanticErrors.join("\n");
 		throw new ConfigLoadError(`Invalid merged config${location}:
 ${summary}`, "schema", targets, void 0, summary);
 	}
 	return applyConfigDefaults(parsed);
+}, SHARED_STRING_KEYS = [
+	"commitish",
+	"header",
+	"footer",
+	"prerelease-identifier",
+	"filter-by-range"
+], SHARED_BOOLEAN_KEYS = ["prerelease", "include-pre-releases"], mergeInputAndConfig = (params) => {
+	let { config: originalConfig, input, defaultCommitish, logger } = params, defaulted = applyConfigDefaults(originalConfig), categories = parseCategories(defaulted, logger), { "exclude-labels": _excludeLabels, "include-labels": _includeLabels, "include-paths": _includePaths, "exclude-paths": _excludePaths, "version-resolver": _versionResolver, ...config } = defaulted;
+	applyOverrides(config, input, logger);
+	let commitish = config.commitish || defaultCommitish || "", latest = config.latest ?? !0, prerelease = typeof config.prerelease == "boolean" && config.prerelease, replacers = config.replacers.map((replacer) => {
+		if (replacer.section !== void 0) return replacer;
+		try {
+			return {
+				...replacer,
+				search: stringToRegex(replacer.search)
+			};
+		} catch {
+			return logger.warning(`Bad replacer regex: '${replacer.search}'`), !1;
+		}
+	}).filter((replacer) => !!replacer), groupChanges = parseGroupChanges({
+		groupChanges: config["group-changes"],
+		logger
+	}), parsedConfig = {
+		...config,
+		commitish,
+		latest,
+		prerelease,
+		replacers,
+		categories,
+		"group-changes": groupChanges
+	};
+	return validateParsedConfig(parsedConfig), parsedConfig;
+}, logOverride = (key, configValue, inputValue, logger) => {
+	configValue !== void 0 && configValue !== inputValue && logger.info(`Input's ${key} "${inputValue}" overrides config's ${key} "${configValue}"`);
+}, applyOverrides = (config, input, logger) => {
+	for (let key of SHARED_STRING_KEYS) {
+		let inputValue = input[key];
+		inputValue && (config[key] && logOverride(key, config[key], inputValue, logger), config[key] = inputValue);
+	}
+	for (let key of SHARED_BOOLEAN_KEYS) {
+		let inputValue = input[key];
+		typeof inputValue == "boolean" && (typeof config[key] == "boolean" && logOverride(key, config[key], inputValue, logger), config[key] = inputValue);
+	}
+	input.latest !== void 0 && (logOverride("latest", config.latest, input.latest, logger), config.latest = input.latest);
+	let configCategory = config["discussion-category-name"]?.trim() || void 0, inputCategory = input["discussion-category-name"]?.trim() || void 0, resolvedCategory = inputCategory ?? configCategory;
+	inputCategory && logOverride("discussion-category-name", configCategory, inputCategory, logger), resolvedCategory ? config["discussion-category-name"] = resolvedCategory : delete config["discussion-category-name"], applyReleaseModeOverrides(config, input, logger);
+}, applyReleaseModeOverrides = (config, input, logger) => {
+	let hasInputPrerelease = typeof input.prerelease == "boolean", hasInputPrereleaseIdentifier = !!input["prerelease-identifier"];
+	config["prerelease-identifier"] && !config.prerelease && (!hasInputPrerelease || hasInputPrereleaseIdentifier) && (logger.warning(`You specified a 'prerelease-identifier' (${config["prerelease-identifier"]}), but 'prerelease' is set to false. Switching to true.`), config.prerelease = !0), config.prerelease && (config.latest === !0 ? logger.warning("'prerelease' and 'latest' cannot be both true. Switch 'latest' to false - release will be a pre-release.") : config.latest === "legacy" && logger.warning("'latest' cannot be 'legacy' when 'prerelease' is true. Switch 'latest' to false - release will be a pre-release."), config.latest = !1);
+}, validateParsedConfig = (parsedConfig) => {
+	if (!parsedConfig.commitish) throw Error("'commitish' is required. Please set 'commitish' to a valid value. (defaults to the current ref, but it seems to be undefined in this context)");
+	let semanticError = collectConfigSemanticErrors(parsedConfig).at(0);
+	if (semanticError) throw Error(semanticError);
+	if (parsedConfig["filter-by-range"] && !normalizeRange(parsedConfig["filter-by-range"])) throw Error(`'filter-by-range' value "${parsedConfig["filter-by-range"]}" could not be parsed as a valid semver range.`);
 }, SUPPORTED_EXTENSIONS = [
 	"json",
 	"yml",
@@ -1221,7 +1218,7 @@ ${summary}`, "schema", targets, void 0, summary);
 			let localFile = await options.readLocalFile(normalizedPath.absolutePath ?? normalizedPath.relativePath, options.cwd);
 			fetchedTarget.path = relative(localFile.canonicalCwd, localFile.canonicalPath).split(sep).join("/"), contents = localFile.contents;
 		} catch (error) {
-			if (error instanceof LocalConfigFileBoundaryError) throw Error(`Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`);
+			if (error instanceof LocalConfigFileBoundaryError) throw Error(`Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`, { cause: error });
 			let detail = formatErrorMessage(error);
 			throw new ConfigLoadError(`Could not read local config ${describeTarget(fetchedTarget)}.`, "read-local", [fetchedTarget], void 0, detail, { cause: error });
 		}
@@ -1321,6 +1318,52 @@ var noopLogger = {
 	info() {},
 	warning() {},
 	error() {}
+}, getReadableFileSize = async (file) => {
+	if (!(await stat(file)).isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+	let handle = await open(file, "r");
+	try {
+		let fileStat = await handle.stat();
+		if (!fileStat.isFile()) throw Error(`Release asset "${file}" is not a regular file.`);
+		return fileStat.size;
+	} finally {
+		await handle.close();
+	}
+}, sanitizeAssetFilename = (name, options) => {
+	let normalized = name.normalize("NFD").replace(/\p{Mn}/gu, ""), firstDot = normalized.indexOf("."), needsDefaultPrefix = firstDot !== -1 && !options.allowedCharPattern.test(normalized.slice(0, firstDot)), value = normalized.replace(options.disallowedRunsPattern, ".");
+	return value = value.replace(/\.{2,}/g, "."), (value = value.replace(/^\.+|\.+$/g, "")) ? (value = needsDefaultPrefix ? `default.${value}` : value, options.maxLength !== void 0 && value.length > options.maxLength && (value = value.slice(0, options.maxLength).replace(/\.+$/g, "")), value || "default") : "default";
+}, sanitizeReleaseAssetName = (name) => sanitizeAssetFilename(name, {
+	allowedCharPattern: /[a-zA-Z0-9\-_+@]/,
+	disallowedRunsPattern: /[^a-zA-Z0-9\-_+@]+/g
+}), formatAssetCollisionError = (params) => {
+	let { existingFile, existingName, existingSanitizedName, file, name, sanitizedName, normalizedKey } = params;
+	return existingName === name ? `Release assets must have unique names: "${existingFile}" and "${file}" both upload as "${name}".` : existingSanitizedName === sanitizedName ? `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") both normalize to "${sanitizedName}".` : `Release assets must have unique names: "${existingFile}" ("${existingName}") and "${file}" ("${name}") collide case-insensitively as "${normalizedKey}".`;
+}, registerUniqueAssetName = (seen, params) => {
+	let sanitizedName = params.sanitizeName(params.name), normalizedKey = sanitizedName.toLowerCase(), existing = seen.get(normalizedKey);
+	if (existing) {
+		if (params.canonical !== void 0 && existing.canonical === params.canonical) return !1;
+		throw Error(formatAssetCollisionError({
+			existingFile: existing.file,
+			existingName: existing.name,
+			existingSanitizedName: existing.sanitizedName,
+			file: params.file,
+			name: params.name,
+			sanitizedName,
+			normalizedKey
+		}));
+	}
+	return seen.set(normalizedKey, {
+		name: params.name,
+		sanitizedName,
+		file: params.file,
+		canonical: params.canonical
+	}), !0;
+}, assertUniqueUploadAssetNames = (entries, sanitizeName = sanitizeReleaseAssetName) => {
+	let seen = new Map();
+	for (let [name, file] of entries) registerUniqueAssetName(seen, {
+		name,
+		file,
+		sanitizeName
+	});
 }, decodeBase64Content = (content) => Buffer.from(content.replace(/\s/gu, ""), "base64").toString("utf8"), getHeaderValue = (headers, headerName) => {
 	if (!headers) return;
 	let lower = headerName.toLowerCase();
@@ -1345,19 +1388,23 @@ var noopLogger = {
 		if (Number.isFinite(resetMs)) return Math.max(0, resetMs - now);
 	}
 }, normalizeRetries = (value, fallback) => typeof value != "number" || !Number.isFinite(value) ? fallback : Math.max(0, Math.floor(value)), normalizeDelayMs = (value, fallback) => typeof value != "number" || !Number.isFinite(value) || value < 0 ? fallback : value, computeRetryDelayMs = (params) => {
-	let rawDelay = params.retryAfterMs ?? (params.attempt + 1) ** 2 * params.baseDelayMs;
+	let backoffDelay = params.backoff === "exponential" ? params.baseDelayMs * 2 ** params.attempt : (params.attempt + 1) ** 2 * params.baseDelayMs, rawDelay = params.retryAfterMs ?? backoffDelay;
 	return Math.min(Math.max(0, rawDelay), params.maxDelayMs);
 }, isAbortError = (error) => error instanceof Error && error.name === "AbortError", createAbortError = (signal) => {
 	if (signal.reason != null) return signal.reason;
 	let error = Error("Aborted");
 	return error.name = "AbortError", error;
 }, waitWithAbort = (delayMs, signal) => signal?.aborted ? Promise.reject(createAbortError(signal)) : delayMs <= 0 ? Promise.resolve() : new Promise((resolve, reject) => {
+	if (!signal) {
+		setTimeout(resolve, delayMs);
+		return;
+	}
 	let onAbort = () => {
-		clearTimeout(timer), reject(signal ? createAbortError(signal) : Error("Aborted"));
+		clearTimeout(timer), reject(createAbortError(signal));
 	}, timer = setTimeout(() => {
-		signal?.removeEventListener("abort", onAbort), resolve();
+		signal.removeEventListener("abort", onAbort), resolve();
 	}, delayMs);
-	signal?.addEventListener("abort", onAbort, { once: !0 });
+	signal.addEventListener("abort", onAbort, { once: !0 });
 }), ForgeHttpError = class extends Error {
 	status;
 	headers;
@@ -1384,5 +1431,171 @@ var noopLogger = {
 		}
 	});
 	return await Promise.all(workers), outputs;
+}, extractLabelNames = (labels) => (labels ?? []).flatMap((label) => typeof label == "string" ? label ? [label] : [] : label?.name ? [label.name] : []), compareIssuesStably = (left, right) => {
+	let leftMs = parseTimestampMs(left.closedAt), rightMs = parseTimestampMs(right.closedAt);
+	return leftMs !== void 0 == (rightMs !== void 0) ? leftMs !== void 0 && rightMs !== void 0 && leftMs !== rightMs ? leftMs - rightMs : (left.repository ?? "").localeCompare(right.repository ?? "") || left.number - right.number : leftMs === void 0 ? 1 : -1;
+}, createEmptyChangeSet = (options) => ({
+	commits: [],
+	pullRequests: [],
+	...options.includeIssues ? {
+		issues: options.issues ?? [],
+		newCommitContributors: []
+	} : {},
+	newContributorLogins: new Set()
+}), collectClosedIssuesInWindow = async (params) => {
+	let { since, until, baseRef, logger, loadIssues, getClosedAt, normalize } = params;
+	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${baseRef}.`), [];
+	let window = {
+		since,
+		until
+	};
+	if (isEmptyTimestampWindow(window)) return [];
+	let rawIssues = await loadIssues(window), issuesByNumber = new Map();
+	for (let rawIssue of rawIssues) {
+		if (!isTimestampInWindow(getClosedAt(rawIssue), window)) continue;
+		let issue = normalize(rawIssue);
+		issue && (issuesByNumber.has(issue.number) || issuesByNumber.set(issue.number, issue));
+	}
+	return [...issuesByNumber.values()].sort(compareIssuesStably);
+}, validatePullRequestMetadata = (params) => {
+	if (params.verifyNumber && params.verifyNumber.actual !== params.number) throw Error(`${params.label} returned a different ${params.verifyNumber.fieldLabel ?? "number"}`);
+	let title = params.title?.trim(), baseRefName = params.baseRefName?.trim();
+	if (!title) throw Error(`${params.label} returned a blank title`);
+	if (!baseRefName) throw Error(`${params.label} returned a blank ${params.baseFieldLabel}`);
+	return {
+		number: params.number,
+		title,
+		baseRefName,
+		labels: extractLabelNames(params.labels)
+	};
+}, DEFAULT_UPLOAD_CONCURRENCY = 5, DEFAULT_UPLOAD_RETRIES = 3, DEFAULT_UPLOAD_RETRY_BASE_MS = 1e3, DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS = 6e4, NON_RETRYABLE_UPLOAD_STATUSES = new Set([
+	400,
+	401,
+	403,
+	404,
+	410,
+	422,
+	451
+]), isRetryableUploadStatus = (status, headers) => status === void 0 || status < 400 ? !1 : status === 403 ? parseRateLimitDelayMs(headers, status) !== void 0 : !NON_RETRYABLE_UPLOAD_STATUSES.has(status), waitForRetry = async (delayMs, signal) => {
+	try {
+		return await waitWithAbort(delayMs, signal), !signal.aborted;
+	} catch {
+		return !1;
+	}
+}, isAborted = (signal) => !!signal?.aborted, defaultGetRetryInfo = (error) => error instanceof ForgeHttpError ? {
+	status: error.status,
+	headers: error.headers
+} : void 0, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo = defaultGetRetryInfo, operation, onRetry, transformFinalError } = params;
+	for (let attempt = 0;; attempt += 1) try {
+		await operation(attempt);
+		return;
+	} catch (error) {
+		let isTransport = !isAbortError(error) && error instanceof ForgeTransportError && error.retryable, retryInfo = isAbortError(error) || isTransport ? void 0 : getRetryInfo(error);
+		if (!(isTransport || retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		if (signal.aborted) return;
+		let rateLimitDelayMs = retryInfo ? parseRateLimitDelayMs(retryInfo.headers, retryInfo.status) : void 0;
+		if (rateLimitDelayMs !== void 0 && rateLimitDelayMs > maxRetryDelayMs) throw logger.warning(`${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`), transformFinalError ? transformFinalError(error) : error;
+		let delayMs = computeRetryDelayMs({
+			attempt,
+			retryAfterMs: rateLimitDelayMs,
+			baseDelayMs: retryBaseDelayMs,
+			maxDelayMs: maxRetryDelayMs
+		}), reason = isTransport ? "transport error" : `status ${retryInfo?.status}`;
+		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), isAborted(signal))) return;
+	}
+}, runConcurrentAssetUploads = async (params) => {
+	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
+	if (items.length === 0) return;
+	if (signal && isAborted(signal)) throw createAbortError(signal);
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
+		state.failed = !0, retryController.abort(signal?.reason);
+	};
+	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
+	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), isFailed = () => state.failed || isAborted(retryController.signal), runWorker = async () => {
+		for (; !isFailed();) {
+			let index = nextIndex;
+			if (index >= items.length) return;
+			nextIndex += 1;
+			try {
+				await worker(items[index], index, {
+					isFailed,
+					signal: retryController.signal
+				});
+			} catch (error) {
+				if (isFailed() && isAborted(retryController.signal) && !isAborted(signal) && (error === retryController.signal.reason || isAbortError(error))) return;
+				state.failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
+			}
+		}
+	};
+	try {
+		await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+	} finally {
+		signal?.removeEventListener("abort", onExternalAbort);
+	}
+	let firstErrorIndex = hasError.indexOf(!0);
+	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
+	if (signal && isAborted(signal)) throw createAbortError(signal);
+}, uploadSinglePhaseReleaseAssets = async (params) => {
+	let { assets, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
+	if (entries.length === 0) return;
+	if (signal?.aborted) throw createAbortError(signal);
+	assertUniqueUploadAssetNames(entries, sanitizeName);
+	let existingAssetIds = new Map();
+	if (!isNewRelease) {
+		let existingAssets = await listAssets({ signal });
+		for (let asset of existingAssets) {
+			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
+			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
+		}
+	}
+	let collectMatchingIds = (name) => {
+		let matched = new Set();
+		for (let key of getMatchingKeys(name)) for (let id of existingAssetIds.get(key) ?? []) matched.add(id);
+		return [...matched];
+	}, deleteAssetsByName = async (name, retrySignal) => {
+		let targetNames = getMatchingKeys(name), currentAssets = await listAssets({ signal: retrySignal });
+		for (let asset of currentAssets) {
+			if (retrySignal.aborted) return;
+			targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404(asset.id, retrySignal);
+		}
+	};
+	await runConcurrentAssetUploads({
+		items: entries,
+		concurrency,
+		signal,
+		worker: async ([name, file], _index, context) => {
+			let size = await getReadableFileSize(file);
+			if (context.isFailed()) return;
+			let matchingIds = collectMatchingIds(name);
+			if (matchingIds.length > 0) {
+				logger.info(`Replacing release asset ${name}...`);
+				for (let assetId of matchingIds) {
+					if (context.isFailed()) return;
+					await deleteAssetIgnoring404(assetId, context.signal);
+				}
+			}
+			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
+				description: `Uploading release asset ${name}`,
+				maxRetries,
+				retryBaseDelayMs,
+				signal: context.signal,
+				logger,
+				getRetryInfo,
+				operation: async () => {
+					let response = await uploadAsset({
+						name,
+						file,
+						size,
+						signal
+					});
+					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
+				},
+				onRetry: async () => {
+					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
+				}
+			}));
+		}
+	});
 };
-export { changeReference as $, intersectionovbqhc0t5nbksAllows as A, filterChangesByPreCategories as B, stripTagRefPrefix as C, intersectionjwoce80uu70f1Allows as D, domainahiy0c0rn7cmrAllows as E, create1vh395w0jelxgl as F, matchesCategoryCondition as G, getVersionResolverCategories as H, unionmzsp1a11bklzeAllows as I, createPathMatcher as J, needsPullRequestChangedFiles as K, hole1rmk9hu1qbyv9h as L, commonConfigDefinition as M, plainObject as N, intersectionjwoce80uu70f1Node as O, held as P, changeForCategory as Q, evaluateCategories as R, stripBranchRefPrefix as S, create1qlp00v14uo0jp as T, highestSemverIncrement as U, getChangelogCategories as V, isIncludedByPreCategories as W, formatErrorMessage as X, stringToRegex as Y, changeDate as Z, validateDrafterConfig as _, createAbortError as a, issueKey as at, mergeSingularAndPlural as b, normalizeRetries as c, splitCommitMessage as ct, waitWithAbort as d, isTimestampInWindow as dt, changeTitle as et, getHeaderValue as f, parseTimestampMs as ft, loadConfigChain as g, noopLogger as h, computeRetryDelayMs as i, comparePullRequestsByMergeOrder as it, intersection5et56k08qt8isAllows as j, create1u4lwxh08sz9pd as k, parseRateLimitDelayMs as l, compareOptionalTimestamps as lt, decodeBase64Content as m, ForgeHttpError as n, commitAuthorKey as nt, isAbortError as o, pullRequestKey as ot, getNextLinkUrl as p, semverIncrementPriority as q, ForgeTransportError as r, commitAuthors as rt, normalizeDelayMs as s, pullRequestsForChange as st, mapConcurrent as t, changeUrl as tt, parseRetryAfterMs as u, isEmptyTimestampWindow as ut, ConfigLoadError as v, trimTrailingSlashes as w, createNodeLocalConfigFileReader as x, mergeInputAndConfig as y, evaluateChanges as z };
+export { changeDate as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, ConfigLoadError as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, formatErrorMessage as Q, held as R, validateDrafterConfig as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, createPathMatcher as X, needsPullRequestChangedFiles as Y, stringToRegex as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, comparePullRequestsByMergeOrder as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestsForChange as ct, parseRateLimitDelayMs as d, parseTimestampMs as dt, changeReference as et, parseRetryAfterMs as f, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthors as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, splitCommitMessage as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeUrl as nt, mapConcurrent as o, issueKey as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, commitAuthorKey as rt, ForgeHttpError as s, pullRequestKey as st, uploadSinglePhaseReleaseAssets as t, changeTitle as tt, normalizeRetries as u, compareOptionalTimestamps as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, mergeInputAndConfig as x, noopLogger as y, create1vh395w0jelxgl as z };

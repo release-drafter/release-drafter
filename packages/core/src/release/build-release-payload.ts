@@ -1,6 +1,6 @@
 import { evaluateChanges } from '../category-matching.ts'
 import { pullRequestsForChange } from '../change.ts'
-import type { ForgeAdapter, Logger, Repository } from '../ports.ts'
+import type { Logger, Repository } from '../ports.ts'
 import type {
   Commit,
   CommitAuthor,
@@ -19,18 +19,25 @@ import {
 import { getVersionInfo } from './get-version-info.ts'
 import { lastReleaseNotFoundTemplate } from './last-release-not-found.ts'
 import { mergeManualContent } from './preserve-manual-content.ts'
-import { renderReleaseName } from './render-release-name.ts'
-import { renderTagName } from './render-tag-name.ts'
 import { renderTemplate } from './render-template/index.ts'
 import { resolveVersionKeyIncrement } from './resolve-version-increment.ts'
 import { selectChanges } from './select-changes.ts'
 import { sortChanges } from './sort-changes.ts'
 
+const renderVersionedTemplate = (
+  input: string | undefined,
+  fallbackTemplate: string | undefined,
+  versionInfo: ReturnType<typeof getVersionInfo>,
+): string =>
+  renderTemplate({
+    template: input ?? (fallbackTemplate || ''),
+    object: versionInfo,
+  })
+
 export type BuildReleasePayloadParams = {
-  adapter: Pick<ForgeAdapter, 'resolveCommitish'>
   commits: Commit[]
   config: ParsedConfig
-  existingBody?: string | null
+  existingBody?: string | null | ((tag: string) => string | null | undefined)
   input: ReleaseInput
   issues?: Issue[]
   lastRelease?: Release
@@ -39,22 +46,18 @@ export type BuildReleasePayloadParams = {
   newCommitContributors?: readonly CommitAuthor[]
   pullRequests: PullRequest[]
   repository: Repository
+  targetCommitish?: string
 }
 
-export const buildReleasePayloadWithMetadata = async (
-  params: BuildReleasePayloadParams & {
-    resolveExistingBody?: (tag: string) => string | null | undefined
-    suppressDraftDiscussionCategoryNotice?: boolean
-    targetCommitish?: string
-  },
-): Promise<{
+export const buildReleasePayload = (
+  params: BuildReleasePayloadParams,
+): {
   releasePayload: ReleasePayload
   labels: string[]
   pullRequests: number[]
   issues: number[]
-}> => {
+} => {
   const {
-    adapter,
     commits,
     config,
     input,
@@ -67,14 +70,6 @@ export const buildReleasePayloadWithMetadata = async (
     repository,
   } = params
   logger.info('Building release payload and body...')
-  const targetCommitishPromise =
-    params.targetCommitish !== undefined
-      ? Promise.resolve(params.targetCommitish)
-      : adapter.resolveCommitish({
-          repository,
-          commitish: config.commitish,
-        })
-  targetCommitishPromise.catch(() => {})
   const changes = sortChanges({
     changes: selectChanges({
       commits,
@@ -149,12 +144,12 @@ export const buildReleasePayloadWithMetadata = async (
     logger,
   })
   logger.debug(`versionInfo: ${JSON.stringify(versionInfo, null, 2)}`)
-  const tag = renderTagName({
-    inputTagName: input.tag,
-    config,
+  const tag = renderVersionedTemplate(
+    input.tag,
+    config['tag-template'],
     versionInfo,
-    logger,
-  })
+  )
+  logger.debug(`tag: ${tag}`)
   body = renderTemplate({
     template: body,
     object: { ...versionInfo, $RESOLVED_TAG: tag },
@@ -162,9 +157,9 @@ export const buildReleasePayloadWithMetadata = async (
 
   if (config['preserve-manual-content']) {
     const existingBody =
-      params.existingBody !== undefined
-        ? params.existingBody
-        : params.resolveExistingBody?.(tag)
+      typeof params.existingBody === 'function'
+        ? params.existingBody(tag)
+        : params.existingBody
     body = mergeManualContent({
       generatedBody: body,
       existingBody,
@@ -178,34 +173,31 @@ export const buildReleasePayloadWithMetadata = async (
   const discussionCategoryName = draft
     ? undefined
     : configuredDiscussionCategoryName
-  if (
-    configuredDiscussionCategoryName &&
-    draft &&
-    !params.suppressDraftDiscussionCategoryNotice
-  ) {
+  if (configuredDiscussionCategoryName && draft) {
     logger.info(
       `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`,
     )
   }
+  const name = renderVersionedTemplate(
+    input.name,
+    config['name-template'],
+    versionInfo,
+  )
+  logger.debug(`name: ${name}`)
   const releasePayload: ReleasePayload = {
-    name: renderReleaseName({
-      inputName: input.name,
-      config,
-      versionInfo,
-      logger,
-    }),
+    name,
     tag,
     body,
-    targetCommitish: await targetCommitishPromise,
+    targetCommitish: params.targetCommitish ?? config.commitish,
     prerelease: config.prerelease,
     makeLatest: config.latest,
     draft,
     ...(discussionCategoryName ? { discussionCategoryName } : {}),
-    resolvedVersion: versionInfo?.$RESOLVED_VERSION,
-    majorVersion: versionInfo?.$RESOLVED_VERSION_MAJOR,
-    minorVersion: versionInfo?.$RESOLVED_VERSION_MINOR,
-    patchVersion: versionInfo?.$RESOLVED_VERSION_PATCH,
-    prereleaseVersion: versionInfo?.$RESOLVED_VERSION_PRERELEASE,
+    resolvedVersion: versionInfo.$RESOLVED_VERSION,
+    majorVersion: versionInfo.$RESOLVED_VERSION_MAJOR,
+    minorVersion: versionInfo.$RESOLVED_VERSION_MINOR,
+    patchVersion: versionInfo.$RESOLVED_VERSION_PATCH,
+    prereleaseVersion: versionInfo.$RESOLVED_VERSION_PRERELEASE,
   }
 
   logger.info('Release payload built successfully')
@@ -273,8 +265,3 @@ export const buildReleasePayloadWithMetadata = async (
     issues: includedIssues,
   }
 }
-
-export const buildReleasePayload = async (
-  params: BuildReleasePayloadParams,
-): Promise<ReleasePayload> =>
-  (await buildReleasePayloadWithMetadata(params)).releasePayload

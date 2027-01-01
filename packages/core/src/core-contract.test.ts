@@ -1634,7 +1634,7 @@ describe('draftRelease', () => {
       assets,
     })
 
-    const draftPayload = createRelease.mock.calls[0]?.[0].payload
+    const draftPayload = createRelease.mock.calls.at(0)?.[0].payload
     expect(draftPayload?.draft).toBe(true)
     expect(draftPayload?.discussionCategoryName).toBeUndefined()
     expect(updateRelease).toHaveBeenCalledWith(

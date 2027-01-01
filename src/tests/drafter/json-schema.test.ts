@@ -97,13 +97,14 @@ describe('JSON schema', () => {
 
     const properties = schema.properties as Record<
       string,
-      { default?: unknown }
+      { default?: unknown } | undefined
     >
-    const required = (schema.required as string[]) ?? []
+    const required = schema.required ?? []
 
-    const requiredWithDefaults = required.filter(
-      (key) => properties[key] && 'default' in properties[key],
-    )
+    const requiredWithDefaults = required.filter((key) => {
+      const property = properties[key]
+      return property !== undefined && 'default' in property
+    })
 
     expect(
       requiredWithDefaults,
@@ -116,12 +117,13 @@ describe('JSON schema', () => {
 
     const categories = schema.properties as Record<
       string,
-      {
-        items?: {
-          required?: string[]
-          properties?: Record<string, { default?: unknown }>
+      | {
+          items?: {
+            required?: string[]
+            properties?: Record<string, { default?: unknown } | undefined>
+          }
         }
-      }
+      | undefined
     >
     const categoryItems = categories.categories?.items
     expect(
@@ -136,9 +138,10 @@ describe('JSON schema', () => {
     ).toBeDefined()
     if (!properties) return
 
-    const requiredWithDefaults = required.filter(
-      (key) => properties[key] && 'default' in properties[key],
-    )
+    const requiredWithDefaults = required.filter((key) => {
+      const property = properties[key]
+      return property !== undefined && 'default' in property
+    })
 
     expect(
       requiredWithDefaults,
@@ -155,29 +158,31 @@ describe('JSON schema', () => {
     const schema = drafterSchema
     const properties = schema.properties as Record<
       string,
-      {
-        anyOf?: Array<{
-          type?: string
-          minLength?: number
-          required?: string[]
-          additionalProperties?: boolean
-          properties?: Record<
-            string,
-            {
-              type?: string
-              minLength?: number
-              pattern?: string
-              additionalProperties?: { enum?: string[] }
-              anyOf?: Array<{
-                type?: string
-                additionalProperties?: { enum?: string[] }
-              }>
-            }
-          >
-        }>
-      }
+      | {
+          anyOf?: Array<{
+            type?: string
+            minLength?: number
+            required?: string[]
+            additionalProperties?: boolean
+            properties?: Record<
+              string,
+              | {
+                  type?: string
+                  minLength?: number
+                  pattern?: string
+                  additionalProperties?: { enum?: string[] }
+                  anyOf?: Array<{
+                    type?: string
+                    additionalProperties?: { enum?: string[] }
+                  }>
+                }
+              | undefined
+            >
+          }>
+        }
+      | undefined
     >
-    const required = (schema.required as string[]) ?? []
+    const required = schema.required ?? []
 
     expect(required).not.toContain('_extends')
 
@@ -212,34 +217,36 @@ describe('JSON schema', () => {
     const schema = drafterSchema
     const properties = schema.properties as Record<
       string,
-      {
-        items?: {
-          properties?: Record<
-            string,
-            {
-              anyOf?: Array<{
-                type?: string
-                items?: {
-                  properties?: Record<
-                    string,
-                    {
-                      type?: string
-                      minLength?: number
-                    }
-                  >
-                }
-                properties?: Record<
-                  string,
-                  {
+      | {
+          items?: {
+            properties?: Record<
+              string,
+              | {
+                  anyOf?: Array<{
                     type?: string
-                    minLength?: number
-                  }
-                >
-              }>
-            }
-          >
+                    items?: {
+                      properties?: Record<
+                        string,
+                        {
+                          type?: string
+                          minLength?: number
+                        }
+                      >
+                    }
+                    properties?: Record<
+                      string,
+                      {
+                        type?: string
+                        minLength?: number
+                      }
+                    >
+                  }>
+                }
+              | undefined
+            >
+          }
         }
-      }
+      | undefined
     >
     const whenAnyOf = properties.categories?.items?.properties?.when?.anyOf
 
@@ -317,19 +324,21 @@ describe('JSON schema', () => {
     expect(properties['issue-template']).toMatchObject({ type: 'string' })
 
     const whenAnyOf = (
-      properties.categories as {
-        items?: {
-          properties?: {
-            when?: {
-              anyOf?: Array<{
-                type?: string
-                properties?: Record<string, unknown>
-                items?: { properties?: Record<string, unknown> }
-              }>
+      properties.categories as
+        | {
+            items?: {
+              properties?: {
+                when?: {
+                  anyOf?: Array<{
+                    type?: string
+                    properties?: Record<string, unknown>
+                    items?: { properties?: Record<string, unknown> }
+                  }>
+                }
+              }
             }
           }
-        }
-      }
+        | undefined
     )?.items?.properties?.when?.anyOf
     const single = whenAnyOf?.find((entry) => entry.type === 'object')
     const multiple = whenAnyOf?.find((entry) => entry.type === 'array')?.items

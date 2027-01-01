@@ -154,14 +154,17 @@ describe('GitLab in-container readiness wait', () => {
 
     expect(result).toEqual(seed)
     expect(exec).toHaveBeenCalledTimes(1)
-    const [command, options] = exec.mock.calls[0] ?? []
-    expect(command?.[0]).toBe('sh')
-    expect(command?.[1]).toBe('-c')
-    expect(command?.[2]).toContain('/-/readiness?all=1')
-    expect(command?.[2]).not.toContain('/-/health')
-    expect(command?.[2]).toContain('sleep 0.05')
-    expect(command?.[2]).toContain("cat '/etc/gitlab-ce-warm/seed.json'")
-    expect(command?.[2]).toContain('57000')
+    const firstCall = exec.mock.calls.at(0)
+    expect(firstCall).toBeDefined()
+    if (!firstCall) return
+    const [command, options] = firstCall
+    expect(command[0]).toBe('sh')
+    expect(command[1]).toBe('-c')
+    expect(command[2]).toContain('/-/readiness?all=1')
+    expect(command[2]).not.toContain('/-/health')
+    expect(command[2]).toContain('sleep 0.05')
+    expect(command[2]).toContain("cat '/etc/gitlab-ce-warm/seed.json'")
+    expect(command[2]).toContain('57000')
     expect(options).toEqual({ timeoutMs: 60_000 })
   })
 

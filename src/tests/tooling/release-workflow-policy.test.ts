@@ -121,7 +121,7 @@ describe('release workflow policy', () => {
       (step) => step.name === 'Mark release PR as tagged',
     )
     expect(labelStep).toBeDefined()
-    expect(steps.indexOf(labelStep!)).toBe(steps.length - 1)
+    expect(steps.at(-1)).toBe(labelStep)
     expect(labelStep?.with?.script).toContain("labels: ['autorelease: tagged']")
     expect(labelStep?.with?.script).toContain("name: 'autorelease: pending'")
     expect(labelStep?.with?.['github-token']).toBe(

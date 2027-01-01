@@ -94,7 +94,7 @@ describe('retryPlugin', () => {
     expect(fetch).toHaveBeenCalledTimes(3)
   })
 
-  it('does not retry when requestRetries is 0, negative, or retry plugin is disabled', async () => {
+  it('does not retry when requestRetries is 0 or negative', async () => {
     const zeroFetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(new Response('server error', { status: 500 }))
@@ -126,22 +126,6 @@ describe('retryPlugin', () => {
       }),
     ).rejects.toMatchObject({ status: 500 })
     expect(negativeFetch).toHaveBeenCalledTimes(1)
-
-    const disabledFetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValue(new Response('server error', { status: 500 }))
-    const disabledOctokit = new RetryOctokit({
-      auth: 'token',
-      request: { fetch: disabledFetch },
-      retry: { enabled: false },
-    })
-    await expect(
-      disabledOctokit.request('GET /repos/{owner}/{repo}', {
-        owner: 'release-drafter',
-        repo: 'release-drafter',
-      }),
-    ).rejects.toMatchObject({ status: 500 })
-    expect(disabledFetch).toHaveBeenCalledTimes(1)
   })
 
   it.each([...DEFAULT_DO_NOT_RETRY, 304])(
@@ -240,7 +224,6 @@ describe('retryPlugin', () => {
     const excessiveOctokit = new RetryOctokit({
       auth: 'token',
       request: { fetch: excessiveFetch },
-      retry: { maxRetryDelayMs: 5_000 },
     })
     await expect(excessiveOctokit.request('GET /user')).rejects.toMatchObject({
       status: 429,
@@ -267,27 +250,6 @@ describe('retryPlugin', () => {
     await vi.advanceTimersByTimeAsync(1)
     await expect(malformedPromise).resolves.toMatchObject({
       data: { ok: 'fallback' },
-    })
-
-    // Invalid negative/NaN delay options fall back to safe defaults
-    const invalidOptionsFetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
-      .mockResolvedValueOnce(jsonResponse({ ok: 'default-delay' }))
-    const invalidOptionsOctokit = new RetryOctokit({
-      auth: 'token',
-      request: { fetch: invalidOptionsFetch },
-      retry: {
-        retryAfterBaseValue: -500,
-        maxRetryDelayMs: Number.NaN,
-      },
-    })
-    const invalidOptionsPromise = invalidOptionsOctokit.request('GET /user')
-    await vi.advanceTimersByTimeAsync(999)
-    expect(invalidOptionsFetch).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(1)
-    await expect(invalidOptionsPromise).resolves.toMatchObject({
-      data: { ok: 'default-delay' },
     })
   })
 
@@ -642,28 +604,9 @@ describe('retryPlugin', () => {
     await expect(rate429Promise).resolves.toMatchObject({
       data: { ok: '429-reset' },
     })
-
-    // Explicit caller doNotRetry: [403] is respected even with Retry-After
-    const explicitDoNotRetryFetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValue(
-        new Response('secondary rate limit', {
-          status: 403,
-          headers: { 'retry-after': '1' },
-        }),
-      )
-    const explicitDoNotRetryOctokit = new RetryOctokit({
-      auth: 'token',
-      request: { fetch: explicitDoNotRetryFetch },
-      retry: { doNotRetry: [403] },
-    })
-    await expect(
-      explicitDoNotRetryOctokit.request('GET /user'),
-    ).rejects.toThrow('secondary rate limit')
-    expect(explicitDoNotRetryFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('returns immediately without retrying when a transient GraphQL 200 error has Retry-After exceeding maxRetryDelayMs', async () => {
+  it('returns immediately without retrying when a transient GraphQL 200 error has Retry-After exceeding the max retry delay', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
       jsonResponse(
         {
@@ -674,13 +617,12 @@ describe('retryPlugin', () => {
             },
           ],
         },
-        { status: 200, headers: { 'retry-after': '60' } },
+        { status: 200, headers: { 'retry-after': '61' } },
       ),
     )
     const octokit = new RetryOctokit({
       auth: 'token',
       request: { fetch },
-      retry: { maxRetryDelayMs: 5_000 },
     })
 
     await expect(octokit.graphql('{ viewer { login } }')).rejects.toThrow(

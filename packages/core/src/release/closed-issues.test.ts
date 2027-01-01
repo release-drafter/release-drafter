@@ -594,8 +594,7 @@ describe('closed issue changes', () => {
   })
 
   it('matches labels, conventional titles, and change-type predicates, while when.paths never matches issues', async () => {
-    const result = await buildReleasePayload({
-      adapter: { resolveCommitish: async () => 'main' },
+    const { releasePayload: result } = buildReleasePayload({
       commits: [],
       pullRequests: [pullRequest()],
       issues: [
@@ -878,8 +877,7 @@ describe('closed issue changes', () => {
       linkedIssues: [sparseLinkedIssue],
     }
 
-    const result = await buildReleasePayload({
-      adapter: { resolveCommitish: async () => 'main' },
+    const { releasePayload: result } = buildReleasePayload({
       commits: [],
       pullRequests: [prWithoutBaseRepo],
       issues: [richClosedIssue],
@@ -984,8 +982,7 @@ describe('closed issue changes', () => {
   })
 
   it('keeps issues separate from group-changes rules', async () => {
-    const result = await buildReleasePayload({
-      adapter: { resolveCommitish: async () => 'main' },
+    const { releasePayload: result } = buildReleasePayload({
       commits: [],
       pullRequests: [
         pullRequest({ number: 1, title: 'Bump foo from 1 to 2' }),
