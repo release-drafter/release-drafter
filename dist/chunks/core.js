@@ -203,21 +203,25 @@ var subMillisecondRemainder = (timestamp) => {
 	patch: 1,
 	minor: 2,
 	major: 3
-}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), compilePathMatcher = (path) => createPathMatcher([path]), compileConditionMatchers = (condition) => ({
+}, highestSemverIncrement = (increments) => increments.reduce((current, increment) => !current || semverIncrementPriority[increment] > semverIncrementPriority[current] ? increment : current, void 0), unique = (values) => [...new Set(values)], getPullRequestLabels = (pullRequest) => (pullRequest.labels ?? []).filter((label) => label.length > 0), compileCondition = (condition) => ({
+	condition,
 	labels: unique(condition.labels).map(createLabelMatcher),
 	excludeLabels: unique(condition["exclude-labels"] ?? []).map(createLabelMatcher),
-	paths: unique(condition.paths).map(compilePathMatcher)
-}), getConditionMatchers = (condition, cache) => cache?.get(condition) ?? compileConditionMatchers(condition), matchesMode = (values, matchers, mode) => {
+	paths: unique(condition.paths).map((path) => createPathMatcher([path]))
+}), prepareCategory = (category) => ({
+	category,
+	when: category.when.map(compileCondition)
+}), matchesMode = (values, matchers, mode) => {
 	switch (mode) {
 		case "all": return matchers.every((matcher) => values.some(matcher));
 		case "only": return values.every((value) => matchers.some((matcher) => matcher(value)));
 		case "exactly": return matchers.every((matcher) => values.some(matcher)) && values.every((value) => matchers.some((matcher) => matcher(value)));
 		default: return values.some((value) => matchers.some((matcher) => matcher(value)));
 	}
-}, matchesPullRequestLabels = (condition, actualLabels, matchers) => condition.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, matchers.labels, condition["labels-mode"]), matchesExcludedLabels = (condition, actualLabels, matchers) => (condition["exclude-labels"] ?? []).length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, matchers.excludeLabels, condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (condition, pullRequest, matchers) => {
-	if (condition.paths.length === 0) return !0;
+}, matchesPullRequestLabels = (compiled, actualLabels) => compiled.labels.length === 0 || actualLabels.length !== 0 && matchesMode(actualLabels, compiled.labels, compiled.condition["labels-mode"]), matchesExcludedLabels = (compiled, actualLabels) => compiled.excludeLabels.length === 0 || actualLabels.length === 0 || !matchesMode(actualLabels, compiled.excludeLabels, compiled.condition["exclude-labels-mode"] ?? "any"), matchesPullRequestPaths = (compiled, pullRequest) => {
+	if (compiled.paths.length === 0) return !0;
 	let changedFiles = unique(pullRequest.changedFiles ?? []);
-	return changedFiles.length !== 0 && matchesMode(changedFiles, matchers.paths, condition["paths-mode"]);
+	return changedFiles.length !== 0 && matchesMode(changedFiles, compiled.paths, compiled.condition["paths-mode"]);
 }, parseConventionalTitle = (title) => {
 	if (!title) return;
 	let parsed = conventionalParser.parse(title);
@@ -237,56 +241,59 @@ var subMillisecondRemainder = (timestamp) => {
 	if (!expectedTypes || expectedTypes.length === 0) return !0;
 	let actualType = pullRequest.changeType ?? "pull-request";
 	return expectedTypes.includes(actualType);
-}, matchesConditionWithMatchers = (condition, pullRequest, cache) => {
-	let actualLabels = unique(getPullRequestLabels(pullRequest)), matchers = getConditionMatchers(condition, cache);
-	return matchesChangeType(condition, pullRequest) && matchesPullRequestLabels(condition, actualLabels, matchers) && matchesExcludedLabels(condition, actualLabels, matchers) && matchesPullRequestPaths(condition, pullRequest, matchers) && matchesConventionalTitle(condition, pullRequest);
-}, matchesCategoryCondition = (condition, pullRequest) => matchesConditionWithMatchers(condition, pullRequest), matchCategoryConditions = (category, pullRequest, cache) => {
-	if (category.when.length === 0) return {
+}, matchesCompiledCondition = (compiled, pullRequest) => {
+	let actualLabels = unique(getPullRequestLabels(pullRequest));
+	return matchesChangeType(compiled.condition, pullRequest) && matchesPullRequestLabels(compiled, actualLabels) && matchesExcludedLabels(compiled, actualLabels) && matchesPullRequestPaths(compiled, pullRequest) && matchesConventionalTitle(compiled.condition, pullRequest);
+}, matchesCategoryCondition = (condition, pullRequest) => matchesCompiledCondition(compileCondition(condition), pullRequest), matchCategoryConditions = (prepared, pullRequest) => {
+	if (prepared.when.length === 0) return {
 		matched: !0,
 		matchedConditions: []
 	};
-	let matchedConditions = category.when.filter((condition) => matchesConditionWithMatchers(condition, pullRequest, cache));
+	let matchedConditions = prepared.when.filter((compiled) => matchesCompiledCondition(compiled, pullRequest));
 	return {
 		matched: matchedConditions.length > 0,
 		matchedConditions
 	};
-}, selectCategories = (categories, pullRequest, cache) => {
+}, selectCategories = (categories, pullRequest) => {
 	let matched = [], matchedConditions = [], fallback;
-	for (let category of categories) {
-		if (category.when.length === 0) {
-			fallback ??= category;
+	for (let prepared of categories) {
+		if (prepared.when.length === 0) {
+			fallback ??= prepared.category;
 			continue;
 		}
-		let result = matchCategoryConditions(category, pullRequest, cache);
-		if (result.matched && (matched.push(category), matchedConditions.push(...result.matchedConditions), category.exclusive)) break;
+		let result = matchCategoryConditions(prepared, pullRequest);
+		if (result.matched && (matched.push(prepared.category), matchedConditions.push(...result.matchedConditions), prepared.category.exclusive)) break;
 	}
 	return {
 		categories: matched.length > 0 ? matched : fallback ? [fallback] : [],
 		matchedConditions,
 		usedFallback: matched.length === 0 && fallback !== void 0
 	};
+}, partitionPreCategories = (categories) => {
+	let preIncludes = [], preExcludes = [];
+	for (let category of categories) category.type === "pre-include" ? preIncludes.push(prepareCategory(category)) : category.type === "pre-exclude" && preExcludes.push(prepareCategory(category));
+	return {
+		preIncludes,
+		preExcludes
+	};
 }, partitionCategories = (categories) => {
-	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [], compiledMatchers = new Map();
-	for (let category of categories) {
-		for (let condition of category.when) compiledMatchers.has(condition) || compiledMatchers.set(condition, compileConditionMatchers(condition));
-		category.type === "pre-include" ? preIncludes.push(category) : category.type === "pre-exclude" ? preExcludes.push(category) : category.type === "changelog" ? changelogCategories.push(category) : category.type === "version-resolver" && versionResolverCategories.push(category);
-	}
+	let preIncludes = [], preExcludes = [], changelogCategories = [], versionResolverCategories = [];
+	for (let category of categories) category.type === "pre-include" ? preIncludes.push(prepareCategory(category)) : category.type === "pre-exclude" ? preExcludes.push(prepareCategory(category)) : category.type === "changelog" ? changelogCategories.push(prepareCategory(category)) : category.type === "version-resolver" && versionResolverCategories.push(prepareCategory(category));
 	return {
 		preIncludes,
 		preExcludes,
 		changelogCategories,
-		versionResolverCategories,
-		compiledMatchers
+		versionResolverCategories
 	};
-}, evaluatePreCategories = (pullRequest, preIncludes, preExcludes, cache) => {
+}, evaluatePreCategories = (pullRequest, preIncludes, preExcludes) => {
 	let matchedConditions = [], matchedPreIncludeCount = 0;
 	for (let category of preIncludes) {
-		let result = matchCategoryConditions(category, pullRequest, cache);
+		let result = matchCategoryConditions(category, pullRequest);
 		result.matched && (matchedPreIncludeCount += 1, matchedConditions.push(...result.matchedConditions));
 	}
 	let includedByPrecondition = preIncludes.length === 0 || matchedPreIncludeCount > 0, excluded = !1;
 	if (includedByPrecondition) for (let category of preExcludes) {
-		let result = matchCategoryConditions(category, pullRequest, cache);
+		let result = matchCategoryConditions(category, pullRequest);
 		result.matched && (excluded = !0, matchedConditions.push(...result.matchedConditions));
 	}
 	return {
@@ -295,11 +302,11 @@ var subMillisecondRemainder = (timestamp) => {
 		matchedConditions
 	};
 }, evaluatePartitionedCategories = (pullRequest, partitioned) => {
-	let { preIncludes, preExcludes, changelogCategories, versionResolverCategories, compiledMatchers } = partitioned, { included, excluded, matchedConditions } = evaluatePreCategories(pullRequest, preIncludes, preExcludes, compiledMatchers), changelog = included ? selectCategories(changelogCategories, pullRequest, compiledMatchers) : {
+	let { preIncludes, preExcludes, changelogCategories, versionResolverCategories } = partitioned, { included, excluded, matchedConditions } = evaluatePreCategories(pullRequest, preIncludes, preExcludes), changelog = included ? selectCategories(changelogCategories, pullRequest) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
-	}, version = included ? selectCategories(versionResolverCategories, pullRequest, compiledMatchers) : {
+	}, version = included ? selectCategories(versionResolverCategories, pullRequest) : {
 		categories: [],
 		matchedConditions: [],
 		usedFallback: !1
@@ -309,11 +316,7 @@ var subMillisecondRemainder = (timestamp) => {
 	return {
 		included,
 		excluded,
-		matchedLabels: unique(matchedConditions.flatMap((condition) => {
-			if (condition.labels.length === 0) return [];
-			let matchers = getConditionMatchers(condition, compiledMatchers).labels;
-			return actualLabels.filter((label) => matchers.some((matcher) => matcher(label)));
-		})).sort(),
+		matchedLabels: unique(matchedConditions.flatMap((compiled) => compiled.labels.length === 0 ? [] : actualLabels.filter((label) => compiled.labels.some((matcher) => matcher(label))))).sort(),
 		changelogCategories: changelog.categories,
 		versionResolverCategories: version.categories,
 		usedChangelogFallback: changelog.usedFallback,
@@ -325,11 +328,11 @@ var subMillisecondRemainder = (timestamp) => {
 	let partitioned = partitionCategories(categories);
 	return new Map(changes.map((change) => [change, evaluatePartitionedCategories(changeForCategory(change), partitioned)]));
 }, isIncludedByPreCategories = (pullRequest, categories) => {
-	let { preIncludes, preExcludes, compiledMatchers } = partitionCategories(categories);
-	return evaluatePreCategories(pullRequest, preIncludes, preExcludes, compiledMatchers).included;
+	let { preIncludes, preExcludes } = partitionPreCategories(categories);
+	return evaluatePreCategories(pullRequest, preIncludes, preExcludes).included;
 }, filterChangesByPreCategories = (changes, categories) => {
-	let { preIncludes, preExcludes, compiledMatchers } = partitionCategories(categories);
-	return changes.filter((change) => evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes, compiledMatchers).included);
+	let { preIncludes, preExcludes } = partitionPreCategories(categories);
+	return changes.filter((change) => evaluatePreCategories(changeForCategory(change), preIncludes, preExcludes).included);
 }, needsPullRequestChangedFiles = (categories) => categories.some((category) => category.when.some((condition) => condition.paths.length > 0)), getChangelogCategories = (categories) => categories.filter((category) => category.type === "changelog"), getVersionResolverCategories = (categories) => categories.filter((category) => category.type === "version-resolver"), hole1rmk9hu1qbyv9h, unionp8batl0sdnsnhAllows = (data, ctx) => {
 	switch (data) {
 		case "legacy":
