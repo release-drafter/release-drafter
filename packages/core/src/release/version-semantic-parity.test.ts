@@ -7,19 +7,6 @@ import { VersionDescriptor } from './version-descriptor.ts'
 
 const versionTemplate = '$MAJOR.$MINOR.$PATCH$PRERELEASE'
 
-it('includes the invalid release fields in the version warning', () => {
-  const warning = vi.fn<typeof noopLogger.warning>()
-  const release = { tagName: 'not-a-version', name: 'invalid' }
-  const descriptor = new VersionDescriptor(release, {
-    logger: { ...noopLogger, warning },
-  })
-
-  expect(descriptor.version).toBeNull()
-  expect(warning).toHaveBeenCalledWith(
-    `Failed to parse version from input ${JSON.stringify(release)}. Defaulting coerced version to null.`,
-  )
-})
-
 type ReleaseType = Parameters<typeof getVersionInfo>[0]['versionKeyIncrement']
 
 const describeVersion = (
@@ -36,37 +23,38 @@ const renderedVersion = (descriptor: VersionDescriptor) =>
 
 describe('version semantic parity', () => {
   describe('Release Drafter parsing and coercion', () => {
-    it.each([
-      ['1.2.3', '1.2.3'],
-      ['v1.2.3', '1.2.3'],
-      ['release-1.2.3', '1.2.3'],
-      ['1.2', '1.2.0'],
-      ['^1.2.3', '1.2.3'],
-      ['1.2.x', '1.2.0'],
-      ['>=1.2.3 <2.0.0', '1.2.3'],
-      ['1.2.3-beta.2+build.7', '1.2.3-beta.2'],
-    ])('normalizes %j to %s', (input, expected) => {
-      const descriptor = describeVersion(input)
+    it('normalizes valid semver strings, prefixes, ranges, and build metadata', () => {
+      for (const [input, expected] of [
+        ['1.2.3', '1.2.3'],
+        ['v1.2.3', '1.2.3'],
+        ['release-1.2.3', '1.2.3'],
+        ['1.2', '1.2.0'],
+        ['^1.2.3', '1.2.3'],
+        ['1.2.x', '1.2.0'],
+        ['>=1.2.3 <2.0.0', '1.2.3'],
+        ['1.2.3-beta.2+build.7', '1.2.3-beta.2'],
+      ] as const) {
+        const descriptor = describeVersion(input)
 
-      expect(renderedVersion(descriptor)).toBe(expected)
-      expect({
-        major: descriptor.major,
-        minor: descriptor.minor,
-        patch: descriptor.patch,
-        prerelease: descriptor.prerelease,
-      }).toEqual({
-        major: expected.split('.')[0],
-        minor: expected.split('.')[1],
-        patch: expected.split('.')[2]?.split('-')[0],
-        prerelease: expected.includes('-')
-          ? `-${expected.split('-').slice(1).join('-')}`
-          : '',
-      })
+        expect(renderedVersion(descriptor)).toBe(expected)
+        expect({
+          major: descriptor.major,
+          minor: descriptor.minor,
+          patch: descriptor.patch,
+          prerelease: descriptor.prerelease,
+        }).toEqual({
+          major: expected.split('.')[0],
+          minor: expected.split('.')[1],
+          patch: expected.split('.')[2]?.split('-')[0],
+          prerelease: expected.includes('-')
+            ? `-${expected.split('-').slice(1).join('-')}`
+            : '',
+        })
+      }
     })
 
-    it.each([undefined, '', 'not-a-version', '*'])(
-      'keeps nullable outputs for unparseable input %j',
-      (input) => {
+    it('keeps nullable outputs and logs warnings for unparseable inputs and invalid release objects', () => {
+      for (const input of [undefined, '', 'not-a-version', '*']) {
         const warning = vi.fn<(message: string | Error) => void>()
         const descriptor = new VersionDescriptor(input, {
           logger: { ...noopLogger, warning },
@@ -78,8 +66,18 @@ describe('version semantic parity', () => {
         expect(descriptor.patch).toBeNull()
         expect(descriptor.prerelease).toBeNull()
         expect(warning).toHaveBeenCalledTimes(input ? 1 : 0)
-      },
-    )
+      }
+
+      const warning = vi.fn<typeof noopLogger.warning>()
+      const release = { tagName: 'not-a-version', name: 'invalid' }
+      const descriptor = new VersionDescriptor(release, {
+        logger: { ...noopLogger, warning },
+      })
+      expect(descriptor.version).toBeNull()
+      expect(warning).toHaveBeenCalledWith(
+        `Failed to parse version from input ${JSON.stringify(release)}. Defaulting coerced version to null.`,
+      )
+    })
 
     it('prefers a prefixed release tag and falls back to its name', () => {
       const tagged = describeVersion(
@@ -108,64 +106,59 @@ describe('version semantic parity', () => {
         logger: noopLogger,
       })
 
-    it.each(['^1.2.3', '1.x', '>=1.2.3-rc.1 <2.0.0'])(
-      'accepts the valid range %s',
-      (range) => {
+    it('accepts valid semver ranges and rejects invalid ones', () => {
+      for (const range of ['^1.2.3', '1.x', '>=1.2.3-rc.1 <2.0.0']) {
         expect(parseConfigWithRange(range)['filter-by-range']).toBe(range)
-      },
-    )
-
-    it.each(['not a range', '1.2.3 -', '>=1.2.3 <'])(
-      'rejects the invalid range %s',
-      (range) => {
+      }
+      for (const range of ['not a range', '1.2.3 -', '>=1.2.3 <']) {
         expect(() => parseConfigWithRange(range)).toThrow(
           `'filter-by-range' value "${range}" could not be parsed as a valid semver range.`,
         )
-      },
-    )
+      }
+    })
   })
 
   describe('Release Drafter increments', () => {
-    const increments: Array<[ReleaseType, string]> = [
-      ['major', '2.0.0'],
-      ['minor', '1.3.0'],
-      ['patch', '1.2.4'],
-      ['premajor', '2.0.0-rc.0'],
-      ['preminor', '1.3.0-rc.0'],
-      ['prepatch', '1.2.4-rc.0'],
-      ['prerelease', '1.2.4-rc.0'],
-    ]
+    it('resolves all release increment types and prerelease identifiers', () => {
+      const increments: Array<[ReleaseType, string]> = [
+        ['major', '2.0.0'],
+        ['minor', '1.3.0'],
+        ['patch', '1.2.4'],
+        ['premajor', '2.0.0-rc.0'],
+        ['preminor', '1.3.0-rc.0'],
+        ['prepatch', '1.2.4-rc.0'],
+        ['prerelease', '1.2.4-rc.0'],
+      ]
+      for (const [increment, expected] of increments) {
+        const info = getVersionInfo({
+          lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
+          config: {
+            'version-template': versionTemplate,
+            'prerelease-identifier': 'rc',
+          },
+          input: {},
+          versionKeyIncrement: increment,
+          logger: noopLogger,
+        })
 
-    it.each(increments)('resolves %s releases', (increment, expected) => {
-      const info = getVersionInfo({
-        lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
-        config: {
-          'version-template': versionTemplate,
-          'prerelease-identifier': 'rc',
-        },
-        input: {},
-        versionKeyIncrement: increment,
-        logger: noopLogger,
-      })
+        expect(info.$RESOLVED_VERSION).toBe(expected)
+        expect(
+          `${info.$RESOLVED_VERSION_MAJOR}.${info.$RESOLVED_VERSION_MINOR}.${info.$RESOLVED_VERSION_PATCH}${info.$RESOLVED_VERSION_PRERELEASE}`,
+        ).toBe(expected)
+      }
 
-      expect(info.$RESOLVED_VERSION).toBe(expected)
-      expect(
-        `${info.$RESOLVED_VERSION_MAJOR}.${info.$RESOLVED_VERSION_MINOR}.${info.$RESOLVED_VERSION_PATCH}${info.$RESOLVED_VERSION_PRERELEASE}`,
-      ).toBe(expected)
-    })
-
-    it.each([
-      ['alpha', '1.2.4-alpha.0'],
-      ['beta', '1.2.4-beta.0'],
-      ['rc', '1.2.4-rc.0'],
-    ])('preserves the %s prerelease identifier', (identifier, expected) => {
-      const descriptor = describeVersion('1.2.3', {
-        preReleaseIdentifier: identifier,
-      })
-
-      expect(renderedVersion(descriptor.incremented('prerelease'))).toBe(
-        expected,
-      )
+      for (const [identifier, expected] of [
+        ['alpha', '1.2.4-alpha.0'],
+        ['beta', '1.2.4-beta.0'],
+        ['rc', '1.2.4-rc.0'],
+      ] as const) {
+        const descriptor = describeVersion('1.2.3', {
+          preReleaseIdentifier: identifier,
+        })
+        expect(renderedVersion(descriptor.incremented('prerelease'))).toBe(
+          expected,
+        )
+      }
     })
 
     it('advances an existing prerelease instead of restarting its base increment', () => {
@@ -226,15 +219,14 @@ describe('version semantic parity', () => {
       expect(info.$NEXT_PRERELEASE_VERSION).toBe('2.3.4-rc.6')
     })
 
-    it.each([
-      'v$RESOLVED_VERSION-rc+1234',
-      'v$RESOLVED_VERSION-RC1234',
-      'v$NEXT_MINOR_VERSION-build.42',
-      'v$RESOLVED_VERSION_MAJOR.$RESOLVED_VERSION_MINOR.$RESOLVED_VERSION_PATCH',
-      'v$NEXT_PRERELEASE_VERSION',
-    ])(
-      'ignores templated tag input %j during version resolution',
-      (templatedTag) => {
+    it('ignores templated tag inputs while resolving literal tag inputs and preferring explicit version', () => {
+      for (const templatedTag of [
+        'v$RESOLVED_VERSION-rc+1234',
+        'v$RESOLVED_VERSION-RC1234',
+        'v$NEXT_MINOR_VERSION-build.42',
+        'v$RESOLVED_VERSION_MAJOR.$RESOLVED_VERSION_MINOR.$RESOLVED_VERSION_PATCH',
+        'v$NEXT_PRERELEASE_VERSION',
+      ]) {
         const warning = vi.fn<typeof noopLogger.warning>()
         const debug = vi.fn<typeof noopLogger.debug>()
         const info = getVersionInfo({
@@ -251,15 +243,12 @@ describe('version semantic parity', () => {
         expect(debug).toHaveBeenCalledWith(
           `Ignoring tag input "${templatedTag}" for version resolution because it contains version template variables.`,
         )
-      },
-    )
+      }
 
-    it.each([
-      ['v2.4.0', '2.4.0'],
-      ['v$UNKNOWN_VAR-2.4.0', '2.4.0'],
-    ])(
-      'resolves literal tag input %j to %s when version input is omitted',
-      (tag, expected) => {
+      for (const [tag, expected] of [
+        ['v2.4.0', '2.4.0'],
+        ['v$UNKNOWN_VAR-2.4.0', '2.4.0'],
+      ] as const) {
         const info = getVersionInfo({
           lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
           config: { 'version-template': versionTemplate },
@@ -269,12 +258,10 @@ describe('version semantic parity', () => {
         })
 
         expect(info.$RESOLVED_VERSION).toBe(expected)
-      },
-    )
+      }
 
-    it('uses explicit version input over templated tag input without logging tag ignore', () => {
       const debug = vi.fn<typeof noopLogger.debug>()
-      const info = getVersionInfo({
+      const explicit = getVersionInfo({
         lastRelease: { tagName: 'v1.2.3', name: 'Release 1.2.3' },
         config: { 'version-template': versionTemplate },
         input: { version: '2.4.0', tag: 'v$RESOLVED_VERSION-rc+1234' },
@@ -282,7 +269,7 @@ describe('version semantic parity', () => {
         logger: { ...noopLogger, debug },
       })
 
-      expect(info.$RESOLVED_VERSION).toBe('2.4.0')
+      expect(explicit.$RESOLVED_VERSION).toBe('2.4.0')
       expect(debug).not.toHaveBeenCalledWith(
         expect.stringContaining('Ignoring tag input'),
       )

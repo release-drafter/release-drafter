@@ -2,13 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, vi } from 'vite-plus/test'
 import { context, type WebhookPayload } from '#gh-actions/common/context.ts'
-import type { GithubActionEnvironment } from './env.ts'
 
-type AllowedPayload =
-  | 'push'
-  | 'push-non-master-branch'
-  | 'push-tag'
-  | 'pull_request-synchronize'
+type AllowedPayload = 'push' | 'pull_request-synchronize'
 
 const getEventPayloadPath = (type: AllowedPayload) => {
   const baseDir = path.join(
@@ -27,7 +22,7 @@ const getEventPayloadPath = (type: AllowedPayload) => {
  */
 export const mockContext = async (desiredPayload: AllowedPayload) => {
   let payload: WebhookPayload
-  const defaultEnv: GithubActionEnvironment = {
+  const defaultEnv: Record<string, string> = {
     CI: 'true',
     GITHUB_ACTION: 'release-drafter',
     GITHUB_ACTION_PATH: '',
@@ -87,7 +82,7 @@ export const mockContext = async (desiredPayload: AllowedPayload) => {
   /**
    * Some environment variables are related to the payload's content.
    */
-  const envFromPayload: Partial<GithubActionEnvironment> = {
+  const envFromPayload: Record<string, string | undefined> = {
     GITHUB_ACTION_REPOSITORY: payload.repository?.full_name,
     GITHUB_ACTOR: payload.pusher?.login,
     GITHUB_ACTOR_ID: payload.sender?.id?.toString(),
@@ -102,7 +97,7 @@ export const mockContext = async (desiredPayload: AllowedPayload) => {
     GITHUB_REF_NAME: desiredPayload.startsWith('pull_request')
       ? `refs/pull/${payload.number}/merge`
       : payload.ref?.replace(/^refs\/heads\//, ''),
-    GITHUB_REF_TYPE: desiredPayload === 'push-tag' ? 'tag' : 'branch',
+    GITHUB_REF_TYPE: 'branch',
     GITHUB_REPOSITORY: payload.repository?.full_name,
     GITHUB_REPOSITORY_ID: payload.repository?.id?.toString(),
     GITHUB_REPOSITORY_OWNER: payload.repository?.owner?.login,

@@ -127,16 +127,15 @@ describe('combined CI workflow policy', () => {
     )
   })
 
-  it.each([
-    ['pull_request', 'opened', 'refs/pull/1/merge', true, true],
-    ['pull_request', 'synchronize', 'refs/pull/1/merge', true, true],
-    ['pull_request', 'reopened', 'refs/pull/1/merge', true, true],
-    ['push', '', 'refs/heads/main', true, true],
-    ['push', '', 'refs/heads/ci/gitlab-startup', true, true],
-    ['workflow_dispatch', '', 'refs/heads/main', true, false],
-  ])(
-    'routes %s/%s/%s to the intended jobs',
-    (event, action, ref, checks, forge) => {
+  it('routes pull_request, push, and workflow_dispatch events to the intended jobs', () => {
+    for (const [event, action, ref, checks, forge] of [
+      ['pull_request', 'opened', 'refs/pull/1/merge', true, true],
+      ['pull_request', 'synchronize', 'refs/pull/1/merge', true, true],
+      ['pull_request', 'reopened', 'refs/pull/1/merge', true, true],
+      ['push', '', 'refs/heads/main', true, true],
+      ['push', '', 'refs/heads/ci/gitlab-startup', true, true],
+      ['workflow_dispatch', '', 'refs/heads/main', true, false],
+    ] as const) {
       const github = { event_name: event, event: { action }, ref }
       for (const job of [
         'tests',
@@ -153,8 +152,8 @@ describe('combined CI workflow policy', () => {
           github,
         }),
       ).toBe(forge)
-    },
-  )
+    }
+  })
 
   it('uses PR source branches without label triggers', () => {
     expect(workflow.on).toHaveProperty('pull_request', null)

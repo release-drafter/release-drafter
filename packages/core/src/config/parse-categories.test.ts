@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { Logger } from '../ports.ts'
+import { buildReleasePayloadWithMetadata } from '../release/build-release-payload.ts'
 import {
   applyConfigDefaults,
   commonConfigSchema,
   configSchema,
-  loadConfig,
   mergeInputAndConfig,
   parseCategories,
   versionResolverDefaults,
@@ -433,322 +433,232 @@ describe('parseCategories', () => {
     ])
   })
 
-  it('normalizes when.label as a single labels entry', () => {
-    const parsed = parseCategories(
-      {
-        categories: [
-          {
-            title: 'Fixes',
-            when: {
-              label: 'bug',
-            },
-          },
-        ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
+  it('normalizes single-field label, path, and conventional shorthands inside when conditions', () => {
+    const emptyDeprecated = {
+      'exclude-labels': [],
+      'exclude-paths': [],
+      'include-labels': [],
+      'include-paths': [],
+      'version-resolver': versionResolverDefaults,
+    }
+    const baseWhen = {
+      labels: [],
+      'labels-mode': 'any',
+      'exclude-labels': [],
+      'exclude-labels-mode': 'any',
+      paths: [],
+      'paths-mode': 'any',
+    }
 
-    expect(parsed[0]?.when).toEqual([
+    for (const { when, expected, warns } of [
       {
-        labels: ['bug'],
-        'labels-mode': 'any',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: [],
-        'paths-mode': 'any',
-      },
-    ])
-  })
-
-  it('normalizes when.path as a single paths entry', () => {
-    const parsed = parseCategories(
-      {
-        categories: [
-          {
-            title: 'Source changes',
-            when: {
-              path: 'src/**',
-            },
-          },
-        ],
+        when: { label: 'bug' },
+        expected: { ...baseWhen, labels: ['bug'] },
       },
       {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
-
-    expect(parsed[0]?.when).toEqual([
-      {
-        labels: [],
-        'labels-mode': 'any',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: ['src/**'],
-        'paths-mode': 'any',
-      },
-    ])
-  })
-
-  it('combines when.label and when.labels into one label predicate set', () => {
-    const parsed = parseCategories(
-      {
-        categories: [
-          {
-            title: 'Fixes',
-            when: {
-              label: 'bug',
-              labels: ['urgent'],
-              'labels-mode': 'all',
-            },
-          },
-        ],
+        when: { path: 'src/**' },
+        expected: { ...baseWhen, paths: ['src/**'] },
       },
       {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
-
-    expect(parsed[0]?.when).toEqual([
-      {
-        labels: ['urgent', 'bug'],
-        'labels-mode': 'all',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: [],
-        'paths-mode': 'any',
-      },
-    ])
-  })
-
-  it('combines when.path and when.paths into one path predicate set', () => {
-    const parsed = parseCategories(
-      {
-        categories: [
-          {
-            title: 'Code and docs',
-            when: {
-              path: 'docs/**',
-              paths: ['src/**'],
-              'paths-mode': 'all',
-            },
-          },
-        ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
-
-    expect(parsed[0]?.when).toEqual([
-      {
-        labels: [],
-        'labels-mode': 'any',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: ['src/**', 'docs/**'],
-        'paths-mode': 'all',
-      },
-    ])
-  })
-
-  it('normalizes conventional matcher shorthands inside when conditions', () => {
-    const parsed = parseCategories(
-      {
-        categories: [
-          {
-            title: 'Features',
-            when: {
-              conventional: {
-                type: 'feat',
-                scope: 'ui',
-                breaking: true,
-              },
-            },
-          },
-        ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
-
-    expect(parsed[0]?.when).toEqual([
-      {
-        labels: [],
-        'labels-mode': 'any',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: [],
-        'paths-mode': 'any',
-        conventional: {
-          types: ['feat'],
-          scopes: ['ui'],
-          breaking: true,
+        when: {
+          label: 'bug',
+          labels: ['urgent'],
+          'labels-mode': 'all' as const,
+        },
+        expected: {
+          ...baseWhen,
+          labels: ['urgent', 'bug'],
+          'labels-mode': 'all',
         },
       },
-    ])
-  })
-
-  it('normalizes conventional true to any conventional title matcher', () => {
-    const parsed = parseCategories(
       {
-        categories: [
-          {
-            title: 'Conventional',
-            when: { conventional: true },
-          },
-        ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
-
-    expect(parsed[0]?.when).toEqual([
-      {
-        labels: [],
-        'labels-mode': 'any',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: [],
-        'paths-mode': 'any',
-        conventional: {
-          types: [],
-          scopes: [],
-          breaking: undefined,
+        when: {
+          path: 'docs/**',
+          paths: ['src/**'],
+          'paths-mode': 'all' as const,
+        },
+        expected: {
+          ...baseWhen,
+          paths: ['src/**', 'docs/**'],
+          'paths-mode': 'all',
         },
       },
-    ])
-  })
-
-  it('normalizes conventional empty object to any conventional title matcher with warning', () => {
-    const parsed = parseCategories(
       {
-        categories: [
-          {
-            title: 'Conventional',
-            when: { conventional: {} },
-          },
-        ],
-      },
-      {
-        'exclude-labels': [],
-        'exclude-paths': [],
-        'include-labels': [],
-        'include-paths': [],
-        'version-resolver': versionResolverDefaults,
-      },
-      logger,
-    )
-
-    expect(parsed[0]?.when).toEqual([
-      {
-        labels: [],
-        'labels-mode': 'any',
-        'exclude-labels': [],
-        'exclude-labels-mode': 'any',
-        paths: [],
-        'paths-mode': 'any',
-        conventional: {
-          types: [],
-          scopes: [],
-          breaking: undefined,
+        when: {
+          conventional: { type: 'feat', scope: 'ui', breaking: true },
+        },
+        expected: {
+          ...baseWhen,
+          conventional: { types: ['feat'], scopes: ['ui'], breaking: true },
         },
       },
-    ])
-    expect(logger.warning).toHaveBeenCalledWith(
-      "Use 'conventional: true' instead of 'conventional: {}' to match any conventional title.",
-    )
+      {
+        when: { conventional: true as const },
+        expected: {
+          ...baseWhen,
+          conventional: { types: [], scopes: [], breaking: undefined },
+        },
+      },
+      {
+        when: { conventional: { breaking: false } },
+        expected: {
+          ...baseWhen,
+          conventional: { types: [], scopes: [], breaking: false },
+        },
+      },
+      {
+        when: { conventional: {} },
+        expected: {
+          ...baseWhen,
+          conventional: { types: [], scopes: [], breaking: undefined },
+        },
+        warns: true,
+      },
+    ]) {
+      logger.warning.mockClear()
+      const parsed = parseCategories(
+        { categories: [{ title: 'Category', when }] },
+        emptyDeprecated,
+        logger,
+      )
+      expect(parsed[0]?.when).toEqual([expected])
+      expect(logger.warning.mock.calls).toEqual(
+        warns
+          ? [
+              [
+                "Use 'conventional: true' instead of 'conventional: {}' to match any conventional title.",
+              ],
+            ]
+          : [],
+      )
+    }
   })
 
-  it('warns on conventional empty object through loadConfig and mergeInputAndConfig', async () => {
-    const loaded = await loadConfig({
-      target: 'release-drafter.yml',
-      repository: {
-        owner: 'acme',
-        name: 'widgets',
-        serverUrl: 'https://github.com',
-      },
-      ref: 'main',
-      cwd: '/checkout',
-      reader: {
-        getRepositoryConfig: async () =>
-          [
-            'commitish: main',
-            'template: $CHANGES',
-            'categories:',
-            '  - title: Conventional',
-            '    when:',
-            '      conventional: {}',
-            '  - title: Non-breaking',
-            '    when:',
-            '      conventional:',
-            '        breaking: false',
-            '  - title: Any conventional',
-            '    when:',
-            '      conventional: true',
-          ].join('\n'),
-      },
+  it('produces identical release payloads and versions for legacy and migrated category/version configs across every rule', async () => {
+    const shared = {
+      commitish: 'main',
+      'name-template': 'v$RESOLVED_VERSION',
+      'tag-template': 'v$RESOLVED_VERSION',
+      template: "# What's Changed\n\n$CHANGES\n",
+    }
+    const legacy = mergeInputAndConfig({
+      config: configSchema.assert({
+        ...shared,
+        categories: [
+          { title: 'Breaking', label: 'type: breaking' },
+          { title: 'New', label: 'type: feature' },
+          { title: 'Bug Fixes', label: 'type: bug' },
+          { title: 'Other changes' },
+          {
+            title: 'Dependency Updates',
+            label: 'type: dependencies',
+            'collapse-after': 5,
+          },
+        ],
+        'version-resolver': {
+          major: { labels: ['type: breaking'] },
+          minor: { labels: ['type: feature'] },
+          patch: {
+            labels: ['type: bug', 'type: dependencies', 'type: security'],
+          },
+        },
+        'exclude-labels': ['skip-changelog'],
+      }),
+      input: commonConfigSchema.assert({}),
       logger,
     })
-
-    const parsed = mergeInputAndConfig({
-      config: loaded,
+    const migrated = mergeInputAndConfig({
+      config: configSchema.assert({
+        ...shared,
+        categories: [
+          {
+            title: 'Breaking',
+            'semver-increment': 'major',
+            when: { label: 'type: breaking' },
+          },
+          {
+            title: 'New',
+            'semver-increment': 'minor',
+            when: { label: 'type: feature' },
+          },
+          {
+            title: 'Bug Fixes',
+            'semver-increment': 'patch',
+            when: { label: 'type: bug' },
+          },
+          { title: 'Other changes' },
+          {
+            title: 'Dependency Updates',
+            'semver-increment': 'patch',
+            when: { label: 'type: dependencies' },
+            'collapse-after': 5,
+          },
+          {
+            type: 'version-resolver',
+            'semver-increment': 'patch',
+            when: { label: 'type: security' },
+          },
+          { type: 'pre-exclude', when: { label: 'skip-changelog' } },
+        ],
+      }),
       input: commonConfigSchema.assert({}),
       logger,
     })
 
-    expect(parsed.categories[0]?.when[0]?.conventional).toEqual({
-      types: [],
-      scopes: [],
-      breaking: undefined,
-    })
-    expect(parsed.categories[1]?.when[0]?.conventional).toEqual({
-      types: [],
-      scopes: [],
-      breaking: false,
-    })
-    expect(parsed.categories[2]?.when[0]?.conventional).toEqual({
-      types: [],
-      scopes: [],
-      breaking: undefined,
-    })
-    expect(logger.warning).toHaveBeenCalledTimes(1)
-    expect(logger.warning).toHaveBeenCalledWith(
-      "Use 'conventional: true' instead of 'conventional: {}' to match any conventional title.",
-    )
+    const pullRequests = [
+      { number: 1, title: 'Break API', labels: ['type: breaking'] },
+      { number: 2, title: 'Add feature', labels: ['type: feature'] },
+      { number: 3, title: 'Fix bug', labels: ['type: bug'] },
+      { number: 4, title: 'Patch CVE', labels: ['type: security'] },
+      { number: 5, title: 'Skip me', labels: ['skip-changelog'] },
+      { number: 6, title: 'Misc change', labels: [] },
+      ...[7, 8, 9, 10, 11, 12].map((number) => ({
+        number,
+        title: `Bump dep ${number}`,
+        labels: ['type: dependencies'],
+      })),
+    ]
+    const build = (config: typeof legacy) =>
+      buildReleasePayloadWithMetadata({
+        adapter: {
+          resolveCommitish: async ({ commitish }) => commitish,
+        },
+        commits: [],
+        config,
+        input: { publish: false },
+        lastRelease: {
+          id: 1,
+          tagName: 'v2.0.0',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        logger,
+        pullRequests,
+        repository: {
+          owner: 'acme',
+          name: 'widgets',
+          serverUrl: 'https://github.com',
+        },
+        targetCommitish: 'main',
+      })
+
+    const legacyResult = await build(legacy)
+    const migratedResult = await build(migrated)
+
+    expect(migratedResult).toEqual(legacyResult)
+    expect(migratedResult.releasePayload.resolvedVersion).toBe('3.0.0')
+    expect(migratedResult.releasePayload.body).toContain('## Breaking')
+    expect(migratedResult.releasePayload.body).toContain('## New')
+    expect(migratedResult.releasePayload.body).toContain('## Bug Fixes')
+    expect(migratedResult.releasePayload.body).toContain('## Other changes')
+    expect(migratedResult.releasePayload.body).toContain('<details>')
+    expect(migratedResult.releasePayload.body).not.toContain('Skip me')
+    expect(migratedResult.labels).toEqual([
+      'type: breaking',
+      'type: bug',
+      'type: dependencies',
+      'type: feature',
+      'type: security',
+    ])
   })
 
   it('drops conditions that only set labels-mode without configuring labels or paths', () => {

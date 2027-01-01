@@ -592,4 +592,24 @@ describe('preserve-manual-content', () => {
       expect.stringContaining('prevent marker injection'),
     )
   })
+
+  it('resolves version increments from explicit version-resolver categories', async () => {
+    const payload = await buildPayload({
+      config: {
+        template: '$RESOLVED_VERSION',
+        'version-resolver': {
+          major: { labels: ['breaking'] },
+          minor: { labels: ['feature'] },
+          patch: { labels: ['bug'] },
+          default: 'patch',
+        },
+      },
+      pullRequests: [
+        { number: 1, title: 'Add feature', labels: ['feature'] },
+        { number: 2, title: 'Fix bug', labels: ['bug'] },
+      ],
+    })
+
+    expect(payload.resolvedVersion).toBe('1.3.0')
+  })
 })

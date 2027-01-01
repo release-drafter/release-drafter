@@ -220,251 +220,150 @@ describe('CLI runtime security', () => {
     expect(result.adapterFactory).not.toHaveBeenCalled()
   })
 
-  it('uses only enterprise token variables for GHES', async () => {
-    const result = await invoke(
-      ['acme/widgets', '--to', 'main', '--server-url', 'https://github.corp'],
+  it('binds automatic and explicit tokens only to matching GitHub.com, GHE.com, and GHES origins', async () => {
+    for (const { label, argv, env, expected } of [
       {
+        label: 'GHES enterprise token precedence',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://github.corp',
+        ],
         env: {
           GITHUB_TOKEN: 'github-dot-com-only',
           GH_TOKEN: 'github-dot-com-secondary',
           GH_ENTERPRISE_TOKEN: 'enterprise-token',
           GITHUB_ENTERPRISE_TOKEN: 'enterprise-secondary',
         },
+        expected: {
+          token: 'enterprise-token',
+          serverUrl: 'https://github.corp',
+        },
       },
-    )
-
-    expect(result.code).toBe(0)
-    expect(result.adapterFactory).toHaveBeenCalledWith(
-      expect.objectContaining({ token: 'enterprise-token' }),
-    )
-  })
-
-  it('does not reuse github.com tokens for GHES', async () => {
-    const result = await invoke(
-      ['acme/widgets', '--to', 'main', '--server-url', 'https://github.corp'],
-      { env: { GITHUB_TOKEN: 'github-dot-com-only' } },
-    )
-
-    expect(result.code).toBe(2)
-    expect(result.adapterFactory).not.toHaveBeenCalled()
-  })
-
-  it('uses GitHub-hosted tokens and API endpoints for GHE.com', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--server-url',
-        'https://octocorp.ghe.com',
-      ],
       {
+        label: 'GHE.com default endpoints and hosted token',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://octocorp.ghe.com',
+        ],
         env: {
           GH_TOKEN: 'github-hosted-primary',
           GITHUB_TOKEN: 'github-hosted-secondary',
           GH_ENTERPRISE_TOKEN: 'ghes-only',
         },
+        expected: {
+          token: 'github-hosted-primary',
+          serverUrl: 'https://octocorp.ghe.com',
+          apiUrl: 'https://api.octocorp.ghe.com',
+          graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
+        },
       },
-    )
-
-    expect(result.code).toBe(0)
-    expect(result.adapterFactory).toHaveBeenCalledWith(
-      expect.objectContaining({
-        token: 'github-hosted-primary',
-        serverUrl: 'https://octocorp.ghe.com',
-        apiUrl: 'https://api.octocorp.ghe.com',
-        graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
-      }),
-    )
-  })
-
-  it('does not reuse GHES tokens for GHE.com', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--server-url',
-        'https://octocorp.ghe.com',
-      ],
-      { env: { GH_ENTERPRISE_TOKEN: 'ghes-only' } },
-    )
-
-    expect(result.code).toBe(2)
-    expect(result.adapterFactory).not.toHaveBeenCalled()
-  })
-
-  it('selects github automatically for GHE.com API and GraphQL endpoints', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--server-url',
-        'https://octocorp.ghe.com',
-        '--api-url',
-        'https://api.octocorp.ghe.com',
-        '--graphql-url',
-        'https://api.octocorp.ghe.com/graphql',
-      ],
-      { env: { GH_TOKEN: 'github-hosted-token' } },
-    )
-
-    expect(result.code).toBe(0)
-    expect(result.adapterFactory).toHaveBeenCalledWith(
-      expect.objectContaining({
-        token: 'github-hosted-token',
-        serverUrl: 'https://octocorp.ghe.com',
-        apiUrl: 'https://api.octocorp.ghe.com',
-        graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
-      }),
-    )
-  })
-
-  it('rejects a GHE.com API endpoint on the web origin', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--forge',
-        'github',
-        '--server-url',
-        'https://octocorp.ghe.com',
-        '--api-url',
-        'https://octocorp.ghe.com/api/v3',
-      ],
-      { env: { GH_TOKEN: 'github-hosted-token' } },
-    )
-
-    expect(result.code).toBe(2)
-    expect(result.stderr.text()).toContain(
-      'Automatic environment credentials cannot be used',
-    )
-    expect(result.adapterFactory).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['--api-url', 'https://other.example/api/v3'],
-    ['--graphql-url', 'https://other.example/api/graphql'],
-    ['--graphql-url', 'https://api.github.com/custom-graphql'],
-  ])('fails closed for ambiguous %s endpoints', async (option, endpoint) => {
-    const result = await invoke(['acme/widgets', option, endpoint])
-
-    expect(result.code).toBe(2)
-    expect(result.stderr.text()).toContain(
-      'The custom endpoints are ambiguous. Pass --forge explicitly.',
-    )
-    expect(result.stderr.text()).not.toContain(endpoint)
-  })
-
-  it.each([
-    {
-      name: 'REST-only mismatch',
-      endpoints: ['--api-url', 'https://attacker.example/api/v3'],
-    },
-    {
-      name: 'GraphQL-only mismatch',
-      endpoints: ['--graphql-url', 'https://attacker.example/api/graphql'],
-    },
-    {
-      name: 'REST and GraphQL attacker.example mismatch',
-      endpoints: [
-        '--api-url',
-        'https://attacker.example/api/v3',
-        '--graphql-url',
-        'https://attacker.example/graphql',
-      ],
-    },
-  ])(
-    'does not send automatic GitHub.com credentials for $name',
-    async ({ endpoints }) => {
-      const result = await invoke(
-        ['acme/widgets', '--to', 'main', '--forge', 'github', ...endpoints],
-        { env: { GITHUB_TOKEN: 'github-dot-com-secret' } },
-      )
-
-      expect(result.code).toBe(2)
-      expect(result.stderr.text()).toContain(
-        'Automatic environment credentials cannot be used with endpoints on a different origin.',
-      )
-      expect(result.stderr.text()).toContain(
-        'Pass --token to authorize the custom endpoints explicitly.',
-      )
-      expect(result.stderr.text()).not.toContain('github-dot-com-secret')
-      expect(result.adapterFactory).not.toHaveBeenCalled()
-    },
-  )
-
-  it.each([
-    ['--api-url', 'https://api.github.com/custom-rest'],
-    ['--graphql-url', 'https://api.github.com/custom-graphql'],
-  ])(
-    'uses GitHub.com credentials for a valid %s origin',
-    async (...endpoint) => {
-      const result = await invoke(
-        ['acme/widgets', '--to', 'main', '--forge', 'github', ...endpoint],
-        { env: { GITHUB_TOKEN: 'github-dot-com-token' } },
-      )
-
-      expect(result.code).toBe(0)
-      expect(result.adapterFactory).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'github-dot-com-token' }),
-      )
-    },
-  )
-
-  it('allows an explicit token to authorize custom endpoint origins', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--forge',
-        'github',
-        '--api-url',
-        'https://attacker.example/api/v3',
-        '--graphql-url',
-        'https://attacker.example/graphql',
-        '--token',
-        'explicit-custom-endpoint-token',
-      ],
-      { env: { GITHUB_TOKEN: 'automatic-token' } },
-    )
-
-    expect(result.code).toBe(0)
-    expect(result.adapterFactory).toHaveBeenCalledWith(
-      expect.objectContaining({ token: 'explicit-custom-endpoint-token' }),
-    )
-  })
-
-  it('accepts conventional same-host GHES API and GraphQL endpoints', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--server-url',
-        'https://github.corp',
-        '--api-url',
-        'https://github.corp/api/v3',
-        '--graphql-url',
-        'https://github.corp/api/graphql',
-      ],
-      { env: { GH_ENTERPRISE_TOKEN: 'token' } },
-    )
-
-    expect(result.code).toBe(0)
-  })
-
-  it.each([
-    ['--api-url', 'https://attacker.example/api/v3'],
-    ['--graphql-url', 'https://attacker.example/api/graphql'],
-  ])(
-    'does not send automatic GHES credentials for a mismatched %s',
-    async (...endpoint) => {
-      const result = await invoke(
-        [
+      {
+        label: 'GHE.com explicit API and GraphQL endpoints',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://octocorp.ghe.com',
+          '--api-url',
+          'https://api.octocorp.ghe.com',
+          '--graphql-url',
+          'https://api.octocorp.ghe.com/graphql',
+        ],
+        env: { GH_TOKEN: 'github-hosted-token' },
+        expected: {
+          token: 'github-hosted-token',
+          serverUrl: 'https://octocorp.ghe.com',
+          apiUrl: 'https://api.octocorp.ghe.com',
+          graphqlUrl: 'https://api.octocorp.ghe.com/graphql',
+        },
+      },
+      {
+        label: 'GitHub.com valid custom REST origin',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--api-url',
+          'https://api.github.com/custom-rest',
+        ],
+        env: { GITHUB_TOKEN: 'github-dot-com-token' },
+        expected: {
+          token: 'github-dot-com-token',
+          apiUrl: 'https://api.github.com/custom-rest',
+        },
+      },
+      {
+        label: 'GitHub.com valid custom GraphQL origin',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--graphql-url',
+          'https://api.github.com/custom-graphql',
+        ],
+        env: { GITHUB_TOKEN: 'github-dot-com-token' },
+        expected: {
+          token: 'github-dot-com-token',
+          graphqlUrl: 'https://api.github.com/custom-graphql',
+        },
+      },
+      {
+        label: 'explicit --token authorizes custom endpoint origins',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--api-url',
+          'https://attacker.example/api/v3',
+          '--graphql-url',
+          'https://attacker.example/graphql',
+          '--token',
+          'explicit-custom-endpoint-token',
+        ],
+        env: { GITHUB_TOKEN: 'automatic-token' },
+        expected: {
+          token: 'explicit-custom-endpoint-token',
+          apiUrl: 'https://attacker.example/api/v3',
+          graphqlUrl: 'https://attacker.example/graphql',
+        },
+      },
+      {
+        label: 'conventional same-host GHES API and GraphQL endpoints',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://github.corp',
+          '--api-url',
+          'https://github.corp/api/v3',
+          '--graphql-url',
+          'https://github.corp/api/graphql',
+        ],
+        env: { GH_ENTERPRISE_TOKEN: 'enterprise-token' },
+        expected: {
+          token: 'enterprise-token',
+          serverUrl: 'https://github.corp',
+          apiUrl: 'https://github.corp/api/v3',
+          graphqlUrl: 'https://github.corp/api/graphql',
+        },
+      },
+      {
+        label: 'GHES same-origin custom REST endpoint',
+        argv: [
           'acme/widgets',
           '--to',
           'main',
@@ -472,28 +371,19 @@ describe('CLI runtime security', () => {
           'github',
           '--server-url',
           'https://github.corp',
-          ...endpoint,
+          '--api-url',
+          'https://github.corp/custom-rest',
         ],
-        { env: { GH_ENTERPRISE_TOKEN: 'enterprise-secret' } },
-      )
-
-      expect(result.code).toBe(2)
-      expect(result.stderr.text()).toContain(
-        'Automatic environment credentials cannot be used with endpoints on a different origin.',
-      )
-      expect(result.stderr.text()).not.toContain('enterprise-secret')
-      expect(result.adapterFactory).not.toHaveBeenCalled()
-    },
-  )
-
-  it.each([
-    ['--api-url', 'https://github.corp/custom-rest'],
-    ['--graphql-url', 'https://github.corp/custom-graphql'],
-  ])(
-    'uses GHES credentials for a valid same-origin %s endpoint',
-    async (...endpoint) => {
-      const result = await invoke(
-        [
+        env: { GH_ENTERPRISE_TOKEN: 'enterprise-token' },
+        expected: {
+          token: 'enterprise-token',
+          serverUrl: 'https://github.corp',
+          apiUrl: 'https://github.corp/custom-rest',
+        },
+      },
+      {
+        label: 'GHES same-origin custom GraphQL endpoint',
+        argv: [
           'acme/widgets',
           '--to',
           'main',
@@ -501,50 +391,232 @@ describe('CLI runtime security', () => {
           'github',
           '--server-url',
           'https://github.corp',
-          ...endpoint,
+          '--graphql-url',
+          'https://github.corp/custom-graphql',
         ],
-        { env: { GH_ENTERPRISE_TOKEN: 'enterprise-token' } },
+        env: { GH_ENTERPRISE_TOKEN: 'enterprise-token' },
+        expected: {
+          token: 'enterprise-token',
+          serverUrl: 'https://github.corp',
+          graphqlUrl: 'https://github.corp/custom-graphql',
+        },
+      },
+      {
+        label: 'conventional GHES endpoints with explicit port',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://github.corp:8443',
+          '--api-url',
+          'https://github.corp:8443/api/v3',
+          '--graphql-url',
+          'https://github.corp:8443/api/graphql',
+        ],
+        env: { GH_ENTERPRISE_TOKEN: 'enterprise-port-token' },
+        expected: {
+          token: 'enterprise-port-token',
+          serverUrl: 'https://github.corp:8443',
+          apiUrl: 'https://github.corp:8443/api/v3',
+          graphqlUrl: 'https://github.corp:8443/api/graphql',
+        },
+      },
+    ]) {
+      const result = await invoke(argv, { env })
+      expect(result.code, label).toBe(0)
+      expect(result.adapterFactory, label).toHaveBeenCalledWith(
+        expect.objectContaining(expected),
       )
-
-      expect(result.code).toBe(0)
-      expect(result.adapterFactory).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'enterprise-token' }),
-      )
-    },
-  )
-
-  it('rejects a GHES endpoint with a mismatched protocol', async () => {
-    const result = await invoke([
-      'acme/widgets',
-      '--server-url',
-      'https://github.corp',
-      '--api-url',
-      'http://github.corp/api/v3',
-    ])
-
-    expect(result.code).toBe(2)
-    expect(result.stderr.text()).toContain(
-      'The custom endpoints are ambiguous. Pass --forge explicitly.',
-    )
+    }
   })
 
-  it('accepts conventional GHES endpoints using the server port', async () => {
-    const result = await invoke(
-      [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--server-url',
-        'https://github.corp:8443',
-        '--api-url',
-        'https://github.corp:8443/api/v3',
-        '--graphql-url',
-        'https://github.corp:8443/api/graphql',
-      ],
-      { env: { GH_ENTERPRISE_TOKEN: 'token' } },
-    )
-
-    expect(result.code).toBe(0)
+  it('isolates credentials across hosts, rejects mismatched or ambiguous origins, and never leaks secrets', async () => {
+    for (const { label, argv, env, expectedError, forbidden } of [
+      {
+        label: 'github.com token rejected for GHES',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://github.corp',
+        ],
+        env: { GITHUB_TOKEN: 'github-dot-com-only' },
+        expectedError: 'GH_ENTERPRISE_TOKEN',
+        forbidden: ['github-dot-com-only'],
+      },
+      {
+        label: 'GHES token rejected for GHE.com',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://octocorp.ghe.com',
+        ],
+        env: { GH_ENTERPRISE_TOKEN: 'ghes-only' },
+        expectedError: 'GH_TOKEN',
+        forbidden: ['ghes-only'],
+      },
+      {
+        label: 'GHE.com API on web origin',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--server-url',
+          'https://octocorp.ghe.com',
+          '--api-url',
+          'https://octocorp.ghe.com/api/v3',
+        ],
+        env: { GH_TOKEN: 'github-hosted-secret' },
+        expectedError: 'Automatic environment credentials cannot be used',
+        forbidden: ['github-hosted-secret'],
+      },
+      {
+        label: 'ambiguous REST endpoint',
+        argv: ['acme/widgets', '--api-url', 'https://other.example/api/v3'],
+        env: {},
+        expectedError:
+          'The custom endpoints are ambiguous. Pass --forge explicitly.',
+        forbidden: ['https://other.example/api/v3'],
+      },
+      {
+        label: 'ambiguous GraphQL endpoint',
+        argv: [
+          'acme/widgets',
+          '--graphql-url',
+          'https://other.example/api/graphql',
+        ],
+        env: {},
+        expectedError:
+          'The custom endpoints are ambiguous. Pass --forge explicitly.',
+        forbidden: ['https://other.example/api/graphql'],
+      },
+      {
+        label: 'ambiguous custom api.github.com GraphQL path',
+        argv: [
+          'acme/widgets',
+          '--graphql-url',
+          'https://api.github.com/custom-graphql',
+        ],
+        env: {},
+        expectedError:
+          'The custom endpoints are ambiguous. Pass --forge explicitly.',
+        forbidden: ['https://api.github.com/custom-graphql'],
+      },
+      {
+        label: 'GitHub.com REST origin mismatch',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--api-url',
+          'https://attacker.example/api/v3',
+        ],
+        env: { GITHUB_TOKEN: 'github-dot-com-secret' },
+        expectedError:
+          'Automatic environment credentials cannot be used with endpoints on a different origin.',
+        forbidden: ['github-dot-com-secret'],
+      },
+      {
+        label: 'GitHub.com GraphQL origin mismatch',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--graphql-url',
+          'https://attacker.example/api/graphql',
+        ],
+        env: { GITHUB_TOKEN: 'github-dot-com-secret' },
+        expectedError:
+          'Pass --token to authorize the custom endpoints explicitly.',
+        forbidden: ['github-dot-com-secret'],
+      },
+      {
+        label: 'GitHub.com REST and GraphQL origin mismatch',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--api-url',
+          'https://attacker.example/api/v3',
+          '--graphql-url',
+          'https://attacker.example/graphql',
+        ],
+        env: { GITHUB_TOKEN: 'github-dot-com-secret' },
+        expectedError:
+          'Automatic environment credentials cannot be used with endpoints on a different origin.',
+        forbidden: ['github-dot-com-secret'],
+      },
+      {
+        label: 'GHES REST origin mismatch',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--server-url',
+          'https://github.corp',
+          '--api-url',
+          'https://attacker.example/api/v3',
+        ],
+        env: { GH_ENTERPRISE_TOKEN: 'enterprise-secret' },
+        expectedError:
+          'Automatic environment credentials cannot be used with endpoints on a different origin.',
+        forbidden: ['enterprise-secret'],
+      },
+      {
+        label: 'GHES GraphQL origin mismatch',
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--server-url',
+          'https://github.corp',
+          '--graphql-url',
+          'https://attacker.example/api/graphql',
+        ],
+        env: { GH_ENTERPRISE_TOKEN: 'enterprise-secret' },
+        expectedError:
+          'Automatic environment credentials cannot be used with endpoints on a different origin.',
+        forbidden: ['enterprise-secret'],
+      },
+      {
+        label: 'GHES mismatched protocol',
+        argv: [
+          'acme/widgets',
+          '--server-url',
+          'https://github.corp',
+          '--api-url',
+          'http://github.corp/api/v3',
+        ],
+        env: {},
+        expectedError:
+          'The custom endpoints are ambiguous. Pass --forge explicitly.',
+        forbidden: [],
+      },
+    ]) {
+      const result = await invoke(argv, { env })
+      expect(result.code, label).toBe(2)
+      expect(result.stderr.text(), label).toContain(expectedError)
+      for (const secret of forbidden) {
+        expect(result.stderr.text(), label).not.toContain(secret)
+      }
+      expect(result.adapterFactory, label).not.toHaveBeenCalled()
+    }
   })
 
   it('uses a stable host-aware usage error when a GHES token is missing', async () => {

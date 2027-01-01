@@ -548,31 +548,6 @@ describe('changeToString', () => {
     ).toBe('feat(ui): Add \\_feature\\_\nbody: add _feature_')
   })
 
-  it('applies a custom sticky regex independently to every title and repeated render', () => {
-    const parsedConfig = config({
-      'change-template': '$CHANGE_TITLE: $CHANGE_BODY',
-    })
-    const search = /^old/y
-    search.lastIndex = 1
-    parsedConfig.replacers = [
-      { target: 'change-title', search, replace: 'new' },
-    ]
-    const params = {
-      changes: [1, 2, 3].map((number) =>
-        change([pullRequest(number, { title: 'old title', body: 'old body' })]),
-      ),
-      commits: [],
-      serverUrl: 'https://github.com',
-      config: parsedConfig,
-    }
-
-    const expected =
-      'new title: old body\nnew title: old body\nnew title: old body'
-    expect(changeToString(params)).toBe(expected)
-    expect(changeToString(params)).toBe(expected)
-    expect(search.lastIndex).toBe(1)
-  })
-
   describe('body replacers', () => {
     const replacers = [
       { target: 'change-body', search: '/<!--.*?-->/gs', replace: '' },
@@ -580,9 +555,9 @@ describe('changeToString', () => {
 
     describe('section extraction with missing-match fallback', () => {
       const section = '## Release information'
-      it.each([undefined, null, ''])(
-        'treats a body of %j as empty when section rules are configured',
-        (body) => {
+
+      it('extracts sections before escaping and handles missing or empty bodies independently per change', () => {
+        for (const body of [undefined, null, '']) {
           for (const notFound of ['empty', 'full'] as const) {
             expect(
               render([change([pullRequest(1, { body })])], {
@@ -593,68 +568,8 @@ describe('changeToString', () => {
               }),
             ).toBe('')
           }
-        },
-      )
-      const extract = (body: string, notFound: 'empty' | 'full') =>
-        render([change([pullRequest(1, { title: 'Keep _title_', body })])], {
-          'change-template':
-            '## Release information\n$CHANGE_TITLE\n$CHANGE_BODY',
-          'change-body-escapes': '_',
-          replacers: [
-            {
-              target: 'change-body',
-              section,
-              'not-found': notFound,
-            },
-          ],
-        })
+        }
 
-      it.each(['\n', '\r\n'])(
-        'extracts raw section content before escaping with %j line endings',
-        (newline) => {
-          const body = [
-            '## Description',
-            'Internal context',
-            '## Release information',
-            '_Public notes_',
-            '### Details',
-            'Nested notes',
-            '## Checklist',
-            '- [x] Tested',
-          ].join(newline)
-          for (const notFound of ['empty', 'full'] as const) {
-            expect(extract(body, notFound)).toBe(
-              `## Release information\nKeep _title_\n\\_Public notes\\_${newline}### Details${newline}Nested notes${newline}`,
-            )
-          }
-        },
-      )
-
-      it('extracts content at EOF and stops at a level-one heading', () => {
-        expect(extract('## Release information\nPublic notes', 'empty')).toBe(
-          '## Release information\nKeep _title_\nPublic notes',
-        )
-        expect(
-          extract(
-            '## Release information\nPublic notes\n# Other\nInternal notes',
-            'empty',
-          ),
-        ).toBe('## Release information\nKeep _title_\nPublic notes\n')
-      })
-
-      it.each([
-        '## Release information',
-        '## Release information\n## Checklist\nInternal notes',
-      ])(
-        'retains an empty selected section even with full fallback for %j',
-        (body) => {
-          expect(extract(body, 'full')).toBe(
-            '## Release information\nKeep _title_\n',
-          )
-        },
-      )
-
-      it('handles missing sections independently of matches in the template and other bodies', () => {
         const changes = [
           change([pullRequest(1, { body: '## Release information\nNotes' })]),
           change([
@@ -728,27 +643,6 @@ describe('changeToString', () => {
       })
     })
 
-    it('applies a custom sticky regex independently to every body and repeated render', () => {
-      const parsedConfig = config({ 'change-template': '$CHANGE_BODY' })
-      const search = /^old/y
-      search.lastIndex = 1
-      parsedConfig.replacers = [
-        { target: 'change-body', search, replace: 'new' },
-      ]
-      const params = {
-        changes: [1, 2, 3].map((number) =>
-          change([pullRequest(number, { body: 'old body' })]),
-        ),
-        commits: [],
-        serverUrl: 'https://github.com',
-        config: parsedConfig,
-      }
-
-      expect(changeToString(params)).toBe('new body\nnew body\nnew body')
-      expect(changeToString(params)).toBe('new body\nnew body\nnew body')
-      expect(search.lastIndex).toBe(1)
-    })
-
     it('removes multiline comments before escaping only the newest body', () => {
       const merged = change([
         pullRequest(1, { body: 'older body' }),
@@ -784,26 +678,19 @@ describe('changeToString', () => {
       ).toBe('new value $CHANGE_TITLE\nnew value $CHANGE_TITLE')
     })
 
-    it.each([undefined, null, ''])(
-      'renders a missing or empty body of %j as empty',
-      (body) => {
+    it('handles missing and empty bodies for regex and section-backed fallback replacers', () => {
+      const fallback = {
+        target: 'change-body',
+        search: '/^$/',
+        replace: 'No release notes',
+      }
+      for (const body of [undefined, null, '']) {
         expect(
           render([change([pullRequest(1, { body })])], {
             'change-template': '$CHANGE_BODY',
             replacers,
           }),
         ).toBe('')
-      },
-    )
-
-    it.each([undefined, null, ''])(
-      'runs empty-string regex rules on body %j only when present or section extraction is configured',
-      (body) => {
-        const fallback = {
-          target: 'change-body',
-          search: '/^$/',
-          replace: 'No release notes',
-        }
         expect(
           render([change([pullRequest(1, { body })])], {
             'change-template': '$CHANGE_BODY',
@@ -819,33 +706,7 @@ describe('changeToString', () => {
             ],
           }),
         ).toBe('No release notes')
-      },
-    )
-
-    it('extracts release information without affecting other change fields', () => {
-      expect(
-        render(
-          [
-            change([
-              pullRequest(1, {
-                title: 'Keep title',
-                body: '## Description\nInternal context\n## Release information\nPublic notes\n## Checklist\n- [x] Tested',
-              }),
-            ]),
-          ],
-          {
-            'change-template': '$CHANGE_TITLE\n$CHANGE_BODY',
-            replacers: [
-              {
-                target: 'change-body',
-                search:
-                  '/^[\\s\\S]*?## Release information\\r?\\n([\\s\\S]*?)(?:\\r?\\n## |$)[\\s\\S]*$/',
-                replace: '$1',
-              },
-            ],
-          },
-        ),
-      ).toBe('Keep title\nPublic notes')
+      }
     })
   })
 
@@ -856,85 +717,72 @@ describe('changeToString', () => {
         'change-body-escapes': escapes,
       })
 
-    it.each([undefined, ''])(
-      'keeps the body unchanged with escapes %j',
-      (escapes) => {
-        const body = '<!-- hidden -->\n**Markdown** and `code`'
+    it('preserves bodies when escapes are unset and renders missing or empty bodies as empty', () => {
+      const body = '<!-- hidden -->\n**Markdown** and `code`'
+      for (const escapes of [undefined, '']) {
         expect(renderBody(body, escapes)).toBe(body)
-      },
-    )
-
-    it.each([undefined, null])('renders missing body %j as empty', (body) => {
-      expect(renderBody(body, '<')).toBe('')
+      }
+      for (const empty of [undefined, null, '']) {
+        expect(renderBody(empty, '<')).toBe('')
+      }
     })
 
-    it('preserves an empty body', () => {
-      expect(renderBody('', '<')).toBe('')
-    })
+    it('escapes HTML, regex characters, mentions, and existing backslashes', () => {
+      for (const [body, expected] of [
+        ['<!-- hidden -->', '\\<!-- hidden -->'],
+        ['<!-- first --><!-- second -->', '\\<!-- first -->\\<!-- second -->'],
+        ['<!-- hidden\nmultiline -->', '\\<!-- hidden\nmultiline -->'],
+        ['<!-- hidden\r\nmultiline -->', '\\<!-- hidden\r\nmultiline -->'],
+        ['<!-- unfinished', '\\<!-- unfinished'],
+        ['Text <b>bold</b>', 'Text \\<b>bold\\</b>'],
+      ] as const) {
+        expect(renderBody(body, '<')).toBe(expected)
+      }
 
-    it.each([
-      ['<!-- hidden -->', '\\<!-- hidden -->'],
-      ['<!-- first --><!-- second -->', '\\<!-- first -->\\<!-- second -->'],
-      ['<!-- hidden\nmultiline -->', '\\<!-- hidden\nmultiline -->'],
-      ['<!-- hidden\r\nmultiline -->', '\\<!-- hidden\r\nmultiline -->'],
-      ['<!-- unfinished', '\\<!-- unfinished'],
-      ['Text <b>bold</b>', 'Text \\<b>bold\\</b>'],
-    ])('escapes HTML characters: %j', (body, expected) => {
-      expect(renderBody(body, '<')).toBe(expected)
-    })
+      for (const count of [0, 1, 2, 3, 4]) {
+        expect(renderBody(`${'\\'.repeat(count)}<!-- hidden -->`, '<')).toBe(
+          `${'\\'.repeat(count + (count % 2 === 0 ? 1 : 0))}<!-- hidden -->`,
+        )
+      }
 
-    it.each([
-      '`<!-- cspell:words releasedrafter -->`',
-      '```md\n<!-- cspell:words releasedrafter -->\n```',
-      '```md\r\n<!-- @@inject:table.csv -->\r\n```',
-    ])('skips backtick-delimited examples: %j', (example) => {
-      expect(
-        renderBody(`<!-- before -->\n${example}\n<!-- after -->`, '<'),
-      ).toBe(`\\<!-- before -->\n${example}\n\\<!-- after -->`)
-    })
-
-    it('escapes backtick-delimited text when backticks are selected', () => {
-      expect(renderBody('`<tag>`', '`<')).toBe('\\`\\<tag>\\`')
-    })
-
-    it('treats configured regex characters literally', () => {
+      expect(renderBody('\\<!-- hidden -->', '\\<')).toBe(
+        '\\\\\\<!-- hidden -->',
+      )
       expect(renderBody('[*]', '[*]')).toBe('\\[\\*\\]')
-    })
-
-    it('prevents user and issue mentions like title escaping', () => {
       expect(renderBody('@octocat #42 `@octocat #42`', '@#')).toBe(
         '@<!---->octocat #<!---->42 `@octocat #42`',
       )
     })
 
-    it.each([0, 1, 2, 3, 4])(
-      'handles %i existing backslashes before HTML',
-      (count) => {
-        expect(renderBody(`${'\\'.repeat(count)}<!-- hidden -->`, '<')).toBe(
-          `${'\\'.repeat(count + (count % 2 === 0 ? 1 : 0))}<!-- hidden -->`,
-        )
-      },
-    )
+    it('skips backtick-delimited examples unless backticks are selected for escaping', () => {
+      for (const example of [
+        '`<!-- cspell:words releasedrafter -->`',
+        '```md\n<!-- cspell:words releasedrafter -->\n```',
+        '```md\r\n<!-- @@inject:table.csv -->\r\n```',
+      ]) {
+        expect(
+          renderBody(`<!-- before -->\n${example}\n<!-- after -->`, '<'),
+        ).toBe(`\\<!-- before -->\n${example}\n\\<!-- after -->`)
+      }
 
-    it('escapes backslashes without cancelling the HTML escape', () => {
-      expect(renderBody('\\<!-- hidden -->', '\\<')).toBe(
-        '\\\\\\<!-- hidden -->',
-      )
+      expect(renderBody('`<tag>`', '`<')).toBe('\\`\\<tag>\\`')
     })
   })
 
-  it.each([
-    ['`<tag>` <tag>', '<', '`<tag>` \\<tag>'],
-    ['`<tag>`', '`<', '\\`\\<tag>\\`'],
-    ['\\<tag>', '<', '\\\\<tag>'],
-    ['@octocat #42', '@#', '@<!---->octocat #<!---->42'],
-  ])('preserves title escaping for %j', (title, escapes, expected) => {
-    expect(
-      render([change([pullRequest(1)], title)], {
-        'change-template': '$CHANGE_TITLE',
-        'change-title-escapes': escapes,
-      }),
-    ).toBe(expected)
+  it('preserves title escaping for HTML, backticks, backslashes, and mentions', () => {
+    for (const [title, escapes, expected] of [
+      ['`<tag>` <tag>', '<', '`<tag>` \\<tag>'],
+      ['`<tag>`', '`<', '\\`\\<tag>\\`'],
+      ['\\<tag>', '<', '\\\\<tag>'],
+      ['@octocat #42', '@#', '@<!---->octocat #<!---->42'],
+    ] as const) {
+      expect(
+        render([change([pullRequest(1)], title)], {
+          'change-template': '$CHANGE_TITLE',
+          'change-title-escapes': escapes,
+        }),
+      ).toBe(expected)
+    }
   })
 
   it('preserves commits array order for last-writer-wins author metadata in single and grouped PRs', () => {

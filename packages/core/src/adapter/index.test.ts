@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { formatErrorMessage } from '../errors.ts'
+import { noopLogger } from '../ports.ts'
 import { stripBranchRefPrefix, trimTrailingSlashes } from '../refs.ts'
 import { stripTagPrefix } from '../release/version-descriptor.ts'
 import {
@@ -23,6 +24,7 @@ import {
   RequestBudget,
   readBoundedBody,
   redactToken,
+  uploadSinglePhaseReleaseAssets,
   waitWithAbort,
 } from './index.ts'
 
@@ -66,6 +68,32 @@ describe('adapter utilities', () => {
     await expect(readBoundedBody(streamedTooLarge, 10, 'Test')).rejects.toThrow(
       'Test response exceeded the 10 byte response-size limit',
     )
+
+    await expect(
+      executeBoundedHttpRequest({
+        fetch: async () =>
+          new Response('x', { headers: { 'content-length': '20' } }),
+        url: new URL('https://forge.example/api'),
+        method: 'GET',
+        label: 'Test',
+        headers: {},
+        token: '',
+        budget: new RequestBudget(2),
+        timeoutMs: 1_000,
+        maxBytes: 10,
+      }),
+    ).rejects.toThrow('Test response exceeded the 10 byte response-size limit')
+
+    await expect(
+      uploadSinglePhaseReleaseAssets({
+        assets: new Map(),
+        logger: noopLogger,
+        listAssets: async () => [],
+        deleteAssetIgnoring404: async () => {},
+        uploadAsset: async () => ({ status: 201 }),
+        getRetryInfo: () => undefined,
+      }),
+    ).resolves.toBeUndefined()
   })
 
   it('parses Retry-After seconds and HTTP-dates and rejects invalid headers', () => {
@@ -174,9 +202,25 @@ describe('adapter utilities', () => {
   })
 
   it('maps items concurrently while preserving order and rejecting invalid concurrency', async () => {
-    await expect(
-      mapConcurrent([1, 2, 3], 2, async (n, i) => n * 10 + i),
-    ).resolves.toEqual([10, 21, 32])
+    let active = 0
+    let peakActive = 0
+    const releases = new Map<number, () => void>()
+    const mapped = mapConcurrent([3, 1, 2, 0], 2, async (n, i) => {
+      active += 1
+      peakActive = Math.max(peakActive, active)
+      await new Promise<void>((resolve) => releases.set(n, resolve))
+      active -= 1
+      return n * 10 + i
+    })
+    await vi.waitFor(() => expect(active).toBe(2))
+    releases.get(1)?.()
+    await vi.waitFor(() => expect(releases.has(2)).toBe(true))
+    releases.get(3)?.()
+    await vi.waitFor(() => expect(releases.has(0)).toBe(true))
+    releases.get(0)?.()
+    releases.get(2)?.()
+    await expect(mapped).resolves.toEqual([30, 11, 22, 3])
+    expect(peakActive).toBe(2)
     await expect(mapConcurrent([1], 0, async (n) => n)).rejects.toThrow(
       'Concurrency must be a positive safe integer',
     )
@@ -314,6 +358,28 @@ describe('adapter utilities', () => {
         fetchPage: async () => ({ items: ['a'], totalHeader: '5' }),
       }),
     ).rejects.toThrow('custom overflow')
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 3,
+        maxItems: 2,
+        pageSize: 2,
+        fetchPage: async () => ({ items: ['a'], totalHeader: '5' }),
+      }),
+    ).rejects.toThrow(
+      'Test pagination advertised 5 items, above the 2 item limit',
+    )
+
+    await expect(
+      paginateBounded({
+        label: 'Test',
+        maxPages: 3,
+        maxItems: 1,
+        pageSize: 1,
+        fetchPage: async () => ({ items: ['a', 'b'] }),
+      }),
+    ).rejects.toThrow('Test pagination exceeded the 1 item limit')
 
     await expect(
       paginateBounded({

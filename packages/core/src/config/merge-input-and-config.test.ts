@@ -309,4 +309,20 @@ describe('parsed configuration validation', () => {
       })['preserve-manual-content'],
     ).toBe(true)
   })
+
+  it('logs when a boolean input overrides a different config boolean', () => {
+    logger.info.mockClear()
+    const result = mergeInputAndConfig({
+      config: configSchema.assert({
+        commitish: 'main',
+        prerelease: true,
+      }),
+      input: commonConfigSchema.assert({ prerelease: false }),
+      logger,
+    })
+    expect(result.prerelease).toBe(false)
+    expect(logger.info).toHaveBeenCalledWith(
+      'Input\'s prerelease "false" overrides config\'s prerelease "true"',
+    )
+  })
 })

@@ -751,5 +751,3 @@ export class GitHubAdapter implements ForgeAdapter, PullRequestReader {
 export const createGitHubAdapter = (
   options: GitHubAdapterOptions,
 ): GitHubAdapter => new GitHubAdapter(options)
-export const GITHUB_ADAPTER_PACKAGE_NAME =
-  '@release-drafter/github-adapter' as const

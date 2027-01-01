@@ -1,10 +1,18 @@
-import { mergeSingularAndPlural, stringToRegex } from '@release-drafter/core'
-import type { Logger } from '../logger.ts'
+import {
+  type Logger as CoreLogger,
+  mergeSingularAndPlural,
+  stringToRegex,
+} from '@release-drafter/core'
 import { applyAutolabelerDefaults, type RawConfig } from './config.schema.ts'
 import { validateConfig } from './validate-config.ts'
 
+type AutolabelerLogger = Pick<CoreLogger, 'warning'>
+
 /** Normalizes defaults, label shorthand, and compiles configured regex matchers. */
-export const parseConfig = (params: { config: RawConfig; logger: Logger }) => {
+export const parseConfig = (params: {
+  config: RawConfig
+  logger: AutolabelerLogger
+}) => {
   const config = applyAutolabelerDefaults(params.config)
   validateConfig(config)
   const autolabeler = config.autolabeler

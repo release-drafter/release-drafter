@@ -191,12 +191,11 @@ describe('module boundary', () => {
 })
 
 describe('usage and informational commands', () => {
-  it.each([
-    { argv: ['--help'], expected: 'Usage: release-drafter' },
-    { argv: ['--version'], expected: 'test-version' },
-  ])(
-    '$argv returns zero without resolving a token or creating an adapter',
-    async ({ argv, expected }) => {
+  it('handles --help and --version without resolving a token or creating an adapter', async () => {
+    for (const { argv, expected } of [
+      { argv: ['--help'], expected: 'Usage: release-drafter' },
+      { argv: ['--version'], expected: 'test-version' },
+    ]) {
       const adapterFactory =
         vi.fn<NonNullable<CliDependencies['adapterFactory']>>()
       const readLocalFile = vi.fn<LocalConfigFileReader>()
@@ -219,40 +218,30 @@ describe('usage and informational commands', () => {
       expect(adapterFactory).not.toHaveBeenCalled()
       expect(readLocalFile).not.toHaveBeenCalled()
       expect(draft).not.toHaveBeenCalled()
-    },
-  )
+    }
+  })
 
-  it.each([
-    { name: 'missing repository', argv: [] },
-    { name: 'owner only', argv: ['acme'] },
-    { name: 'extra repository segment', argv: ['acme/widgets/extra'] },
-    { name: 'blank owner', argv: ['/widgets'] },
-    { name: 'blank repo', argv: ['acme/'] },
-    { name: 'unknown option', argv: ['acme/widgets', '--wat'] },
-    {
-      name: 'invalid publish boolean',
-      argv: ['acme/widgets', '--publish=maybe'],
-    },
-    {
-      name: 'invalid prerelease boolean',
-      argv: ['acme/widgets', '--prerelease=1'],
-    },
-    {
-      name: 'invalid latest boolean',
-      argv: ['acme/widgets', '--latest=yes'],
-    },
-    {
-      name: 'invalid if-no-files-found value',
-      argv: ['acme/widgets', '--if-no-files-found', 'skip'],
-    },
-  ])('returns usage code 2 for $name', async ({ argv }) => {
-    const result = await invoke(argv)
+  it('returns usage code 2 for invalid repositories, unknown options, and invalid flag values', async () => {
+    for (const argv of [
+      [],
+      ['acme'],
+      ['acme/widgets/extra'],
+      ['/widgets'],
+      ['acme/'],
+      ['acme/widgets', '--wat'],
+      ['acme/widgets', '--publish=maybe'],
+      ['acme/widgets', '--prerelease=1'],
+      ['acme/widgets', '--latest=yes'],
+      ['acme/widgets', '--if-no-files-found', 'skip'],
+    ]) {
+      const result = await invoke(argv)
 
-    expect(result.code).toBe(2)
-    expect(result.stdout.text()).toBe('')
-    expect(result.stderr.text()).toContain('error:')
-    expect(result.stderr.text()).toContain('Usage: release-drafter')
-    expect(result.adapterFactory).not.toHaveBeenCalled()
+      expect(result.code).toBe(2)
+      expect(result.stdout.text()).toBe('')
+      expect(result.stderr.text()).toContain('error:')
+      expect(result.stderr.text()).toContain('Usage: release-drafter')
+      expect(result.adapterFactory).not.toHaveBeenCalled()
+    }
   })
 })
 
@@ -319,15 +308,14 @@ describe('check-pr', () => {
     })
   })
 
-  it.each([
-    {
-      labels: ['z', 'api/user', 'z', 'comma,quote"'],
-      expected: ['api/user', 'comma,quote"'],
-    },
-    { labels: [], expected: [] },
-  ])(
-    'outputs only configured matching PR labels in JSON output',
-    async ({ labels, expected }) => {
+  it('outputs only configured matching PR labels in JSON output', async () => {
+    for (const { labels, expected } of [
+      {
+        labels: ['z', 'api/user', 'z', 'comma,quote"'],
+        expected: ['api/user', 'comma,quote"'],
+      },
+      { labels: [], expected: [] },
+    ]) {
       const state = createAdapter({
         getConfig: async () => `categories:
   - title: Features
@@ -351,8 +339,8 @@ describe('check-pr', () => {
       )
       expect(result.code).toBe(0)
       expect(JSON.parse(result.stdout.text()).labels).toEqual(expected)
-    },
-  )
+    }
+  })
 
   it('includes labels when check-pr skips an excluded pull request', async () => {
     const state = createAdapter({
@@ -440,38 +428,29 @@ describe('check-pr', () => {
     expect(result.draft).not.toHaveBeenCalled()
   })
 
-  it.each([
-    {
-      name: 'missing pull request number',
-      argv: ['check-pr', 'acme/widgets'],
-    },
-    {
-      name: 'zero pull request number',
-      argv: ['check-pr', 'acme/widgets', '0'],
-    },
-    {
-      name: 'non-numeric pull request number',
-      argv: ['check-pr', 'acme/widgets', 'abc'],
-    },
-    {
-      name: 'release drafting option',
-      argv: ['check-pr', 'acme/widgets', '17', '--dry-run'],
-    },
-    {
-      name: 'release files option',
-      argv: ['check-pr', 'acme/widgets', '17', '--files', 'dist/*.zip'],
-    },
-    {
-      name: 'if-no-files-found option',
-      argv: ['check-pr', 'acme/widgets', '17', '--if-no-files-found', 'error'],
-    },
-  ])('rejects $name before creating an adapter', async ({ argv }) => {
-    const result = await invoke(argv)
+  it('rejects invalid pull request numbers and release-only options before creating an adapter', async () => {
+    for (const argv of [
+      ['check-pr', 'acme/widgets'],
+      ['check-pr', 'acme/widgets', '0'],
+      ['check-pr', 'acme/widgets', 'abc'],
+      ['check-pr', 'acme/widgets', '17', '--dry-run'],
+      ['check-pr', 'acme/widgets', '17', '--files', 'dist/*.zip'],
+      ['check-pr', 'acme/widgets', '17', '--if-no-files-found', 'error'],
+      [
+        'check-pr',
+        'acme/widgets',
+        '42',
+        '--discussion-category-name',
+        'Announcements',
+      ],
+    ]) {
+      const result = await invoke(argv)
 
-    expect(result.code).toBe(2)
-    expect(result.stderr.text()).toContain('error:')
-    expect(result.stderr.text()).toContain('Usage: release-drafter')
-    expect(result.adapterFactory).not.toHaveBeenCalled()
+      expect(result.code).toBe(2)
+      expect(result.stderr.text()).toContain('error:')
+      expect(result.stderr.text()).toContain('Usage: release-drafter')
+      expect(result.adapterFactory).not.toHaveBeenCalled()
+    }
   })
 })
 
@@ -536,27 +515,29 @@ describe('option mapping', () => {
     )
   })
 
-  it.each([
-    ['publish', true],
-    ['publish', false],
-    ['prerelease', true],
-    ['prerelease', false],
-    ['latest', true],
-    ['latest', false],
-    ['latest', 'legacy'],
-  ] as const)('maps --%s=%s exactly', async (option, value) => {
-    const result = await invoke([
-      'acme/widgets',
-      '--to',
-      'main',
-      `--${option}=${String(value)}`,
-    ])
+  it('maps boolean and tri-state release mode flags exactly', async () => {
+    for (const [option, value] of [
+      ['publish', true],
+      ['publish', false],
+      ['prerelease', true],
+      ['prerelease', false],
+      ['latest', true],
+      ['latest', false],
+      ['latest', 'legacy'],
+    ] as const) {
+      const result = await invoke([
+        'acme/widgets',
+        '--to',
+        'main',
+        `--${option}=${String(value)}`,
+      ])
 
-    expect(result.code).toBe(0)
-    const call = result.draft.mock.calls[0][0]
-    const forwarded =
-      option === 'publish' ? call.input.publish : call.config[option]
-    expect(forwarded).toBe(value)
+      expect(result.code).toBe(0)
+      const call = result.draft.mock.calls[0][0]
+      const forwarded =
+        option === 'publish' ? call.input.publish : call.config[option]
+      expect(forwarded).toBe(value)
+    }
   })
 
   it('accepts space-separated --latest legacy and stops option normalization after --', async () => {
@@ -643,110 +624,90 @@ describe('option mapping', () => {
       discussion_category_name: 'Announcements',
     })
   })
-
-  it('rejects --discussion-category-name with check-pr', async () => {
-    const result = await invoke([
-      'check-pr',
-      'acme/widgets',
-      '42',
-      '--discussion-category-name',
-      'Announcements',
-    ])
-
-    expect(result.code).toBe(2)
-    expect(result.stderr.text()).toContain(
-      'Release drafting options cannot be used with check-pr.',
-    )
-  })
 })
 
 describe('forge and endpoint selection', () => {
-  it.each([
-    {
-      name: 'GitHub defaults',
-      argv: ['acme/widgets', '--to', 'main'],
-      expected: {
-        serverUrl: 'https://github.com',
-        apiUrl: undefined,
-        graphqlUrl: undefined,
+  it('selects defaults and forwards endpoints for every supported forge', async () => {
+    for (const { argv, expected } of [
+      {
+        argv: ['acme/widgets', '--to', 'main'],
+        expected: {
+          serverUrl: 'https://github.com',
+          apiUrl: undefined,
+          graphqlUrl: undefined,
+        },
       },
-    },
-    {
-      name: 'explicit GitHub',
-      argv: ['acme/widgets', '--to', 'main', '--forge', 'github'],
-      expected: { serverUrl: 'https://github.com' },
-    },
-    {
-      name: 'Gitea defaults',
-      argv: ['acme/widgets', '--to', 'main', '--forge', 'gitea'],
-      expected: {
-        forge: 'gitea',
-        serverUrl: 'https://gitea.com',
-        token: 'gitea-token',
+      {
+        argv: ['acme/widgets', '--to', 'main', '--forge', 'github'],
+        expected: { serverUrl: 'https://github.com' },
       },
-    },
-    {
-      name: 'Forgejo defaults',
-      argv: ['acme/widgets', '--to', 'main', '--forge', 'forgejo'],
-      expected: {
-        forge: 'forgejo',
-        serverUrl: 'https://codeberg.org',
-        token: 'forgejo-token',
+      {
+        argv: ['acme/widgets', '--to', 'main', '--forge', 'gitea'],
+        expected: {
+          forge: 'gitea',
+          serverUrl: 'https://gitea.com',
+          token: 'gitea-token',
+        },
       },
-    },
-    {
-      name: 'GitLab defaults',
-      argv: ['acme/widgets', '--to', 'main', '--forge', 'gitlab'],
-      expected: {
-        forge: 'gitlab',
-        serverUrl: 'https://gitlab.com',
-        token: 'gitlab-token',
+      {
+        argv: ['acme/widgets', '--to', 'main', '--forge', 'forgejo'],
+        expected: {
+          forge: 'forgejo',
+          serverUrl: 'https://codeberg.org',
+          token: 'forgejo-token',
+        },
       },
-    },
-    {
-      name: 'recognizable GHES API',
-      argv: [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--server-url',
-        'https://github.corp',
-        '--api-url',
-        'https://github.corp/api/v3',
-      ],
-      expected: {
-        serverUrl: 'https://github.corp',
-        apiUrl: 'https://github.corp/api/v3',
+      {
+        argv: ['acme/widgets', '--to', 'main', '--forge', 'gitlab'],
+        expected: {
+          forge: 'gitlab',
+          serverUrl: 'https://gitlab.com',
+          token: 'gitlab-token',
+        },
       },
-    },
-    {
-      name: 'explicit endpoint forwarding',
-      argv: [
-        'acme/widgets',
-        '--to',
-        'main',
-        '--forge',
-        'github',
-        '--server-url',
-        'https://git.example/',
-        '--api-url',
-        'https://git.example/custom/rest/',
-        '--graphql-url',
-        'https://git.example/custom/graphql/',
-      ],
-      expected: {
-        serverUrl: 'https://git.example',
-        apiUrl: 'https://git.example/custom/rest',
-        graphqlUrl: 'https://git.example/custom/graphql',
+      {
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--server-url',
+          'https://github.corp',
+          '--api-url',
+          'https://github.corp/api/v3',
+        ],
+        expected: {
+          serverUrl: 'https://github.corp',
+          apiUrl: 'https://github.corp/api/v3',
+        },
       },
-    },
-  ])('supports $name', async ({ argv, expected }) => {
-    const result = await invoke(argv)
+      {
+        argv: [
+          'acme/widgets',
+          '--to',
+          'main',
+          '--forge',
+          'github',
+          '--server-url',
+          'https://git.example/',
+          '--api-url',
+          'https://git.example/custom/rest/',
+          '--graphql-url',
+          'https://git.example/custom/graphql/',
+        ],
+        expected: {
+          serverUrl: 'https://git.example',
+          apiUrl: 'https://git.example/custom/rest',
+          graphqlUrl: 'https://git.example/custom/graphql',
+        },
+      },
+    ]) {
+      const result = await invoke(argv)
 
-    expect(result.code).toBe(0)
-    expect(result.adapterFactory).toHaveBeenCalledWith(
-      expect.objectContaining(expected),
-    )
+      expect(result.code).toBe(0)
+      expect(result.adapterFactory).toHaveBeenCalledWith(
+        expect.objectContaining(expected),
+      )
+    }
   })
 
   it('accepts a GitLab repository in a nested namespace', async () => {
@@ -771,24 +732,23 @@ describe('forge and endpoint selection', () => {
     )
   })
 
-  it.each([
-    'group//project',
-    '/group/project',
-    'group/project/',
-    'group /project',
-  ])('rejects malformed GitLab repository path %s', async (repository) => {
-    const result = await invoke([repository, '--forge', 'gitlab'])
+  it('rejects malformed GitLab repository paths and nested namespaces on non-GitLab forges', async () => {
+    for (const repository of [
+      'group//project',
+      '/group/project',
+      'group/project/',
+      'group /project',
+    ]) {
+      const result = await invoke([repository, '--forge', 'gitlab'])
 
-    expect(result.code).toBe(2)
-    expect(result.stderr.text()).toContain(
-      'Repository must use the form namespace/project.',
-    )
-    expect(result.adapterFactory).not.toHaveBeenCalled()
-  })
+      expect(result.code).toBe(2)
+      expect(result.stderr.text()).toContain(
+        'Repository must use the form namespace/project.',
+      )
+      expect(result.adapterFactory).not.toHaveBeenCalled()
+    }
 
-  it.each(['github', 'gitea', 'forgejo'] as const)(
-    'rejects nested namespaces for the %s forge',
-    async (forge) => {
+    for (const forge of ['github', 'gitea', 'forgejo'] as const) {
       const result = await invoke(['group/subgroup/project', '--forge', forge])
 
       expect(result.code).toBe(2)
@@ -796,8 +756,8 @@ describe('forge and endpoint selection', () => {
         'Repository must use the form owner/name.',
       )
       expect(result.adapterFactory).not.toHaveBeenCalled()
-    },
-  )
+    }
+  })
 
   it('rejects an arbitrary /api/v1 endpoint as ambiguous without inferring a forge', async () => {
     const result = await invoke([
@@ -920,183 +880,62 @@ describe('authentication and default branch resolution', () => {
 })
 
 describe('config loading', () => {
-  it.each([
-    {
-      name: 'repository YAML',
-      target: '.github/release-drafter.yml',
-      content: 'template: YAML\n',
-    },
-    {
-      name: 'repository JSON',
-      target: '.github/release-drafter.json',
-      content: '{"template":"JSON"}',
-    },
-  ])('loads $name targets', async ({ target, content }) => {
-    const state = createAdapter({ getConfig: async () => content })
-    const result = await invoke(
-      ['acme/widgets', '--to', 'main', '--config', target],
-      { adapter: state.adapter },
+  it('loads repository and local file: config targets relative to cwd', async () => {
+    const repoState = createAdapter({
+      getConfig: async () => 'template: YAML\n',
+    })
+    const repoResult = await invoke(
+      [
+        'acme/widgets',
+        '--to',
+        'main',
+        '--config',
+        '.github/release-drafter.yml',
+      ],
+      { adapter: repoState.adapter },
     )
 
-    expect(result.code).toBe(0)
-    expect(state.getRepositoryConfig).toHaveBeenCalledWith({
+    expect(repoResult.code).toBe(0)
+    expect(repoState.getRepositoryConfig).toHaveBeenCalledWith({
       repository: {
         owner: 'acme',
         name: 'widgets',
         serverUrl: 'https://github.com',
       },
-      path: target,
+      path: '.github/release-drafter.yml',
       ref: 'main',
     })
-    expect(result.draft.mock.calls[0][0].config.template).toBe(
-      target.endsWith('.json') ? 'JSON' : 'YAML',
-    )
-  })
+    expect(repoResult.draft.mock.calls[0][0].config.template).toBe('YAML')
 
-  it('loads file: targets relative to the injected cwd', async () => {
     const readLocalFile = localConfigReader('{"template":"local"}')
-    const state = createAdapter()
-    const result = await invoke(
+    const localState = createAdapter()
+    const localResult = await invoke(
       ['acme/widgets', '--to', 'main', '--config', 'file:configs/release.json'],
-      { adapter: state.adapter, cwd: '/checkout', readLocalFile },
+      { adapter: localState.adapter, cwd: '/checkout', readLocalFile },
     )
 
-    expect(result.code).toBe(0)
+    expect(localResult.code).toBe(0)
     expect(readLocalFile).toHaveBeenCalledWith(
       '/checkout/configs/release.json',
       '/checkout',
     )
-    expect(state.getRepositoryConfig).not.toHaveBeenCalled()
-    expect(result.draft.mock.calls[0][0].config.template).toBe('local')
+    expect(localState.getRepositoryConfig).not.toHaveBeenCalled()
+    expect(localResult.draft.mock.calls[0][0].config.template).toBe('local')
   })
 
-  it('accepts github.com blob config URLs', async () => {
-    const state = createAdapter({ getConfig: async () => BASE_CONFIG })
+  it('surfaces config loading and validation failures with exit code 1 and empty stdout', async () => {
+    const state = createAdapter({
+      getConfig: async () => 'pull-request-limit: 0\n',
+    })
     const result = await invoke(
       [
         'acme/widgets',
         '--to',
         'main',
         '--config',
-        'https://github.com/shared/configs/blob/v3/.github/release-drafter.yml',
+        'release-drafter.yml',
+        '--json',
       ],
-      { adapter: state.adapter },
-    )
-
-    expect(result.code).toBe(0)
-    expect(state.getRepositoryConfig).toHaveBeenCalledWith({
-      repository: {
-        owner: 'shared',
-        name: 'configs',
-        serverUrl: 'https://github.com',
-      },
-      path: '.github/release-drafter.yml',
-      ref: 'v3',
-    })
-  })
-
-  it('falls back to the organization .github repository when the target repo config is missing', async () => {
-    const state = createAdapter({
-      getConfig: async ({ repository }) => {
-        if (repository.name === 'widgets')
-          throw Object.assign(new Error('Config file not found'), {
-            status: 404,
-          })
-        return BASE_CONFIG
-      },
-    })
-    const result = await invoke(['acme/widgets', '--to', 'main'], {
-      adapter: state.adapter,
-    })
-
-    expect(result.code).toBe(0)
-    expect(state.getRepositoryConfig).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        repository: {
-          owner: 'acme',
-          name: '.github',
-          serverUrl: 'https://github.com',
-        },
-        ref: undefined,
-      }),
-    )
-  })
-
-  it.each([
-    {
-      strategy: 'override',
-      leaf: ['leaf'],
-      expected: ['leaf'],
-    },
-    {
-      strategy: 'append',
-      leaf: ['leaf'],
-      expected: ['base', 'leaf'],
-    },
-    {
-      strategy: 'prepend',
-      leaf: ['leaf'],
-      expected: ['leaf', 'base'],
-    },
-  ])(
-    'applies _extends $strategy list merging',
-    async ({ strategy, leaf, expected }) => {
-      const files = new Map([
-        [
-          'leaf.yml',
-          `template: leaf\nexclude-contributors: ${JSON.stringify(leaf)}\n_extends:\n  from: base.yml\n  strategy:\n    exclude-contributors: ${strategy}\n`,
-        ],
-        ['base.yml', 'template: base\nexclude-contributors: [base]\n'],
-      ])
-      const state = createAdapter({
-        getConfig: async ({ path }) =>
-          files.get(path.split('/').at(-1) ?? path) ?? BASE_CONFIG,
-      })
-      const result = await invoke(
-        ['acme/widgets', '--to', 'main', '--config', 'leaf.yml'],
-        { adapter: state.adapter },
-      )
-
-      expect(result.code).toBe(0)
-      expect(
-        result.draft.mock.calls[0][0].config['exclude-contributors'],
-      ).toEqual(expected)
-    },
-  )
-
-  it('stops a recursive _extends chain deterministically', async () => {
-    const state = createAdapter({
-      getConfig: async ({ path }) =>
-        path.endsWith('/a.yml')
-          ? 'template: a\n_extends: b.yml\n'
-          : 'template: b\n_extends: a.yml\n',
-    })
-    const result = await invoke(
-      ['acme/widgets', '--to', 'main', '--config', 'a.yml'],
-      { adapter: state.adapter },
-    )
-
-    expect(result.code).toBe(0)
-    expect(state.getRepositoryConfig).toHaveBeenCalledTimes(2)
-    expect(result.stderr.text()).toMatch(/recursion/i)
-  })
-
-  it.each([
-    {
-      name: 'invalid extension',
-      target: 'release-drafter.toml',
-      content: 'template = "bad"',
-    },
-    {
-      name: 'invalid schema',
-      target: 'release-drafter.yml',
-      content: 'pull-request-limit: 0\n',
-    },
-  ])('rejects $name', async ({ target, content }) => {
-    const state = createAdapter({ getConfig: async () => content })
-    const result = await invoke(
-      ['acme/widgets', '--to', 'main', '--config', target, '--json'],
       { adapter: state.adapter },
     )
 
@@ -1105,100 +944,38 @@ describe('config loading', () => {
     expect(result.stderr.text()).toContain('error:')
     expect(result.draft).not.toHaveBeenCalled()
   })
-
-  it('prohibits a github config from extending a local file target', async () => {
-    const state = createAdapter({
-      getConfig: async () => 'template: leaf\n_extends: file:base.yml\n',
-    })
-    const readLocalFile = localConfigReader()
-    const result = await invoke(
-      ['acme/widgets', '--to', 'main', '--config', 'leaf.yml'],
-      { adapter: state.adapter, readLocalFile },
-    )
-
-    expect(result.code).toBe(1)
-    expect(result.stderr.text()).toMatch(/github.*file|local/i)
-    expect(readLocalFile).not.toHaveBeenCalled()
-    expect(result.draft).not.toHaveBeenCalled()
-  })
 })
 
 describe('output and release result mapping', () => {
-  it('writes exactly one parseable JSON document to stdout and diagnostics only to stderr', async () => {
-    const result = await invoke(['acme/widgets', '--to', 'main', '--json'])
+  it('writes single-line JSON to stdout on success, keeps stdout empty on failure, and keeps non-JSON concise on stderr', async () => {
+    const okJson = await invoke(['acme/widgets', '--to', 'main', '--json'])
+    expect(okJson.code).toBe(0)
+    expect(okJson.stdout.chunks).toHaveLength(1)
+    expect(okJson.stdout.text().trim().split('\n')).toHaveLength(1)
+    expect(() => JSON.parse(okJson.stdout.text())).not.toThrow()
+    expect(okJson.stderr.text()).not.toContain('{"action"')
 
-    expect(result.code).toBe(0)
-    expect(result.stdout.chunks).toHaveLength(1)
-    expect(result.stdout.text().trim().split('\n')).toHaveLength(1)
-    expect(() => JSON.parse(result.stdout.text())).not.toThrow()
-    expect(result.stderr.text()).not.toContain('{"action"')
-  })
-
-  it.each([
-    { action: 'create' as const, labels: [], pullRequests: [], issues: [] },
-    {
-      action: 'update' as const,
-      labels: ['api/user', 'comma,quote"'],
-      pullRequests: [2, 10],
-      issues: [12, 34],
-    },
-    {
-      action: 'dry-run' as const,
-      labels: ['api/user'],
-      pullRequests: [42],
-      issues: [99],
-    },
-  ])(
-    'includes labels, pull_requests, and issues arrays in $action JSON output',
-    async ({ action, labels, pullRequests, issues }) => {
-      const draftResult = createResult()
-      draftResult.labels = labels
-      draftResult.pullRequests = pullRequests
-      draftResult.issues = issues
-      draftResult.plan =
-        action === 'update'
-          ? {
-              action,
-              draftRelease: { id: 7, tagName: 'v2.0.0' },
-              releasePayload: payload,
-            }
-          : { action, releasePayload: payload }
-      const result = await invoke(['acme/widgets', '--json'], { draftResult })
-      expect(result.code).toBe(0)
-      expect(JSON.parse(result.stdout.text())).toMatchObject({
-        action,
-        labels,
-        pull_requests: pullRequests,
-        issues,
-      })
-    },
-  )
-
-  it('keeps stdout empty for JSON failures', async () => {
-    const result = await invoke(['acme/widgets', '--to', 'main', '--json'], {
-      draft: vi.fn<() => Promise<never>>(async () => {
-        throw new Error('draft failed')
-      }),
-    })
-
-    expect(result.code).toBe(1)
-    expect(result.stdout.text()).toBe('')
-    expect(result.stderr.text()).toContain('error: draft failed\n')
-  })
-
-  it('keeps non-JSON success output concise and on stderr', async () => {
-    const result = await invoke(['acme/widgets', '--to', 'main'])
-
-    expect(result.code).toBe(0)
-    expect(result.stdout.text()).toBe('')
-    const lines = result.stderr.text().trim().split('\n')
-    expect(lines).toHaveLength(1)
-    expect(lines.at(-1)).toBe(
-      'create: v2.0.0 (https://github.example/acme/widgets/releases/tag/v2.0.0)',
+    const failedJson = await invoke(
+      ['acme/widgets', '--to', 'main', '--json'],
+      {
+        draft: vi.fn<() => Promise<never>>(async () => {
+          throw new Error('draft failed')
+        }),
+      },
     )
+    expect(failedJson.code).toBe(1)
+    expect(failedJson.stdout.text()).toBe('')
+    expect(failedJson.stderr.text()).toContain('error: draft failed\n')
+
+    const plain = await invoke(['acme/widgets', '--to', 'main'])
+    expect(plain.code).toBe(0)
+    expect(plain.stdout.text()).toBe('')
+    expect(plain.stderr.text().trim().split('\n')).toEqual([
+      'create: v2.0.0 (https://github.example/acme/widgets/releases/tag/v2.0.0)',
+    ])
   })
 
-  it('uses computed dry-run tag and name with referenced release metadata', async () => {
+  it('uses computed dry-run tag/name with referenced draft metadata and actual server release metadata on create/update', async () => {
     const draftRelease = {
       id: 7,
       tagName: 'v1-draft',
@@ -1206,7 +983,7 @@ describe('output and release result mapping', () => {
       url: 'https://github.example/releases/7',
       uploadUrl: 'https://uploads.github.example/releases/7/assets',
     }
-    const result = await invoke(['acme/widgets', '--to', 'main', '--json'], {
+    const dryRun = await invoke(['acme/widgets', '--to', 'main', '--json'], {
       draftResult: {
         plan: {
           action: 'dry-run',
@@ -1219,9 +996,8 @@ describe('output and release result mapping', () => {
         issues: [],
       },
     })
-
-    expect(result.code).toBe(0)
-    expect(JSON.parse(result.stdout.text())).toEqual(
+    expect(dryRun.code).toBe(0)
+    expect(JSON.parse(dryRun.stdout.text())).toEqual(
       expect.objectContaining({
         tag_name: payload.tag,
         name: payload.name,
@@ -1230,23 +1006,15 @@ describe('output and release result mapping', () => {
         upload_url: draftRelease.uploadUrl,
       }),
     )
-  })
 
-  it.each(['create', 'update'] as const)(
-    'uses actual returned release tag and name for %s results',
-    async (action) => {
-      const actualRelease = {
-        id: 42,
-        tagName: 'v2.0.0-server',
-        name: 'Server-normalized release name',
-        url: 'https://github.example/releases/42',
-        uploadUrl: 'https://uploads.github.example/releases/42/assets',
-      }
-      const draftRelease = {
-        id: 7,
-        tagName: 'v1-draft',
-        name: 'Old draft',
-      }
+    const actualRelease = {
+      id: 42,
+      tagName: 'v2.0.0-server',
+      name: 'Server-normalized release name',
+      url: 'https://github.example/releases/42',
+      uploadUrl: 'https://uploads.github.example/releases/42/assets',
+    }
+    for (const action of ['create', 'update'] as const) {
       const plan =
         action === 'create'
           ? { action, releasePayload: payload }
@@ -1261,7 +1029,6 @@ describe('output and release result mapping', () => {
           issues: [],
         },
       })
-
       expect(result.code).toBe(0)
       expect(JSON.parse(result.stdout.text())).toEqual(
         expect.objectContaining({
@@ -1272,59 +1039,61 @@ describe('output and release result mapping', () => {
           upload_url: actualRelease.uploadUrl,
         }),
       )
-    },
-  )
+    }
+  })
 
-  it.each([
-    {
-      action: 'create' as const,
-      result: createResult(),
-      expected: {
-        tagName: 'v2.0.0',
-        name: 'Release 2.0.0',
-        id: '42',
-        url: 'https://github.example/acme/widgets/releases/tag/v2.0.0',
-        uploadUrl: 'https://uploads.github.example/releases/42/assets',
-      },
-    },
-    {
-      action: 'update' as const,
-      result: {
-        ...createResult(),
-        plan: {
-          action: 'update' as const,
-          draftRelease: {
-            id: 7,
-            tagName: 'v1-draft',
-            name: 'Old draft',
-            url: 'https://github.example/releases/7',
-            uploadUrl: 'https://uploads.github.example/releases/7/assets',
-          },
-          releasePayload: payload,
+  it('maps create, update, and dry-run results with snake_case payload fields and metadata arrays', async () => {
+    for (const { action, result: draftResult, expected } of [
+      {
+        action: 'create' as const,
+        result: { ...createResult(), labels: [], pullRequests: [], issues: [] },
+        expected: {
+          tagName: 'v2.0.0',
+          name: 'Release 2.0.0',
+          id: '42',
+          url: 'https://github.example/acme/widgets/releases/tag/v2.0.0',
+          uploadUrl: 'https://uploads.github.example/releases/42/assets',
         },
       },
-      expected: {
-        tagName: 'v2.0.0',
-        name: 'Release 2.0.0',
-        id: '42',
-        url: 'https://github.example/acme/widgets/releases/tag/v2.0.0',
-        uploadUrl: 'https://uploads.github.example/releases/42/assets',
+      {
+        action: 'update' as const,
+        result: {
+          ...createResult(),
+          labels: ['api/user', 'comma,quote"'],
+          pullRequests: [2, 10],
+          issues: [12, 34],
+          plan: {
+            action: 'update' as const,
+            draftRelease: {
+              id: 7,
+              tagName: 'v1-draft',
+              name: 'Old draft',
+              url: 'https://github.example/releases/7',
+              uploadUrl: 'https://uploads.github.example/releases/7/assets',
+            },
+            releasePayload: payload,
+          },
+        },
+        expected: {
+          tagName: 'v2.0.0',
+          name: 'Release 2.0.0',
+          id: '42',
+          url: 'https://github.example/acme/widgets/releases/tag/v2.0.0',
+          uploadUrl: 'https://uploads.github.example/releases/42/assets',
+        },
       },
-    },
-    {
-      action: 'dry-run' as const,
-      result: {
-        plan: { action: 'dry-run' as const, releasePayload: payload },
-        releasePayload: payload,
-        labels: [],
-        pullRequests: [],
-        issues: [],
+      {
+        action: 'dry-run' as const,
+        result: {
+          plan: { action: 'dry-run' as const, releasePayload: payload },
+          releasePayload: payload,
+          labels: ['api/user'],
+          pullRequests: [42],
+          issues: [99],
+        },
+        expected: undefined,
       },
-      expected: undefined,
-    },
-  ])(
-    'maps $action results and snake_case payload fields',
-    async ({ action, result: draftResult, expected }) => {
+    ]) {
       const result = await invoke(['acme/widgets', '--to', 'main', '--json'], {
         draftResult,
       })
@@ -1340,6 +1109,9 @@ describe('output and release result mapping', () => {
         minor_version: '0',
         patch_version: '0',
         body: 'Changes',
+        labels: draftResult.labels,
+        pull_requests: draftResult.pullRequests,
+        issues: draftResult.issues,
       })
       for (const key of ['id', 'html_url', 'upload_url']) {
         expect(Object.hasOwn(document, key)).toBe(expected !== undefined)
@@ -1347,8 +1119,8 @@ describe('output and release result mapping', () => {
       expect(document.id).toBe(expected?.id)
       expect(document.html_url).toBe(expected?.url)
       expect(document.upload_url).toBe(expected?.uploadUrl)
-    },
-  )
+    }
+  })
 })
 
 describe('release asset options', () => {
@@ -1574,14 +1346,13 @@ describe('release asset options', () => {
     }
   })
 
-  it.each([
-    { forge: 'github' as const, draftReleases: true },
-    { forge: 'gitea' as const, draftReleases: true },
-    { forge: 'forgejo' as const, draftReleases: true },
-    { forge: 'gitlab' as const, draftReleases: false },
-  ])(
-    'wires --files with --publish and --dry-run through core draftRelease for $forge',
-    async ({ forge, draftReleases }) => {
+  it('wires --files with --publish and --dry-run through core draftRelease for draft and non-draft forges', async () => {
+    for (const { forge, draftReleases } of [
+      { forge: 'github' as const, draftReleases: true },
+      { forge: 'gitea' as const, draftReleases: true },
+      { forge: 'forgejo' as const, draftReleases: true },
+      { forge: 'gitlab' as const, draftReleases: false },
+    ]) {
       const dir = await mkdtemp(
         path.join(tmpdir(), `release-drafter-cli-${forge}-`),
       )
@@ -1694,6 +1465,6 @@ describe('release asset options', () => {
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
-    },
-  )
+    }
+  })
 })

@@ -1,8 +1,4 @@
-export {
-  createGitHubAdapter,
-  GITHUB_ADAPTER_PACKAGE_NAME,
-  GitHubAdapter,
-} from './adapter.ts'
+export { createGitHubAdapter, GitHubAdapter } from './adapter.ts'
 export { findGitHubPullRequestChangedFiles } from './pull-request-files.ts'
 export {
   buildAssetUploadUrl,

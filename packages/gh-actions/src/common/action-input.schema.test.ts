@@ -89,6 +89,32 @@ describe('action input schemas', () => {
     ).toThrow(TraversalError)
   })
 
+  it('defaults if-no-files-found to warn, accepts case-insensitive modes, and rejects invalid values', () => {
+    expect(
+      drafterActionInputSchema.assert({ token: 'ghs_test' })[
+        'if-no-files-found'
+      ],
+    ).toBe('warn')
+    expect(
+      drafterActionInputSchema.assert({
+        token: 'ghs_test',
+        'if-no-files-found': 'ERROR',
+      })['if-no-files-found'],
+    ).toBe('error')
+    expect(
+      drafterActionInputSchema.assert({
+        token: 'ghs_test',
+        'if-no-files-found': 'Ignore',
+      })['if-no-files-found'],
+    ).toBe('ignore')
+    expect(() =>
+      drafterActionInputSchema.assert({
+        token: 'ghs_test',
+        'if-no-files-found': 'skip',
+      }),
+    ).toThrow(TraversalError)
+  })
+
   it('parses valid positive integer pr-number inputs and rejects invalid values', () => {
     expect(
       autolabelerActionInputSchema.assert({ token: 'ghs_test' })['pr-number'],

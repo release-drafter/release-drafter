@@ -70,14 +70,10 @@ describe('workspace foundation', () => {
       'adapter/index': resolve('packages/core/src/adapter/index.ts'),
     })
     expect(actions.pack.entry).toEqual({
-      index: resolve('packages/gh-actions/src/index.ts'),
       'drafter/index': resolve('packages/gh-actions/src/drafter/index.ts'),
       'autolabeler/index': resolve(
         'packages/gh-actions/src/autolabeler/index.ts',
       ),
-      'check-pr/index': resolve('packages/gh-actions/src/check-pr/index.ts'),
-      'comment/index': resolve('packages/gh-actions/src/comment/index.ts'),
-      config: resolve('packages/gh-actions/src/config.ts'),
     })
     expect(core.pack.inputOptions.external('arktype')).toBe(true)
     expect(publicPackageConfig.pack.inputOptions.external('arktype')).toBe(
@@ -306,20 +302,19 @@ describe('workspace foundation', () => {
     return { root, manifest, workspace, write }
   }
 
-  it.each([
-    { field: 'devDependencies', name: 'vite-plus', value: '1.3.0' },
-    {
-      field: 'overrides',
-      name: 'vite',
-      value: 'npm:@voidzero-dev/vite-plus-core@8.3.0',
-    },
-    { field: 'overrides', name: 'vitest', value: '5.0.2' },
-    { field: 'devDependencies', name: 'vitest', value: '5.0.2' },
-    { field: 'devDependencies', name: '@vitest/coverage-v8', value: '5.0.2' },
-    { field: 'workspace', name: 'vite-plus', value: '1.1.0' },
-  ])(
-    'blocks an independent $field ($name) upgrade in collectPackageFailures',
-    ({ field, name, value }) => {
+  it('blocks independent Vite+ toolchain pin upgrades in collectPackageFailures', () => {
+    for (const { field, name, value } of [
+      { field: 'devDependencies', name: 'vite-plus', value: '1.3.0' },
+      {
+        field: 'overrides',
+        name: 'vite',
+        value: 'npm:@voidzero-dev/vite-plus-core@8.3.0',
+      },
+      { field: 'overrides', name: 'vitest', value: '5.0.2' },
+      { field: 'devDependencies', name: 'vitest', value: '5.0.2' },
+      { field: 'devDependencies', name: '@vitest/coverage-v8', value: '5.0.2' },
+      { field: 'workspace', name: 'vite-plus', value: '1.1.0' },
+    ] as const) {
       const { root, manifest, workspace, write } = createToolchainPinFixture()
       try {
         // The aligned fixture must pass so an unrelated setup failure cannot
@@ -329,7 +324,7 @@ describe('workspace foundation', () => {
           workspace.devDependencies['vite-plus'] = value
           write('packages/example/package.json', workspace)
         } else {
-          manifest[field as 'devDependencies' | 'overrides'][name] = value
+          manifest[field][name] = value
           write('package.json', manifest)
         }
         expect(collectPackageFailures(root)).toEqual([
@@ -340,8 +335,8 @@ describe('workspace foundation', () => {
       } finally {
         rmSync(root, { recursive: true, force: true })
       }
-    },
-  )
+    }
+  })
 
   it('wires check:packages through vp run to reject drifted pins', () => {
     const { root, manifest, write } = createToolchainPinFixture()

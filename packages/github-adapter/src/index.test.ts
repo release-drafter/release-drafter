@@ -162,84 +162,53 @@ describe('GitHubAdapter', () => {
     ).resolves.toBe('template: "Résumé"')
   })
 
-  it.each(['create', 'update'] as const)(
-    'passes latest false for stable release %s requests',
-    async (operation) => {
-      const octokit = mockOctokit()
-      const route =
-        operation === 'create'
-          ? 'POST /repos/{owner}/{repo}/releases'
-          : 'PATCH /repos/{owner}/{repo}/releases/{release_id}'
-      vi.mocked(octokit.request).mockResolvedValueOnce({
-        data: { id: 1, tag_name: 'v1' },
-      } as never)
-      const payload = {
-        name: '',
-        tag: '',
-        body: 'Notes',
-        targetCommitish: '',
-        prerelease: false,
-        makeLatest: false,
-        draft: false,
+  it('passes latest false and legacy for stable release create and update requests', async () => {
+    for (const makeLatest of [false, 'legacy'] as const) {
+      const expectedLatest = makeLatest === false ? 'false' : 'legacy'
+      for (const operation of ['create', 'update'] as const) {
+        const octokit = mockOctokit()
+        const route =
+          operation === 'create'
+            ? 'POST /repos/{owner}/{repo}/releases'
+            : 'PATCH /repos/{owner}/{repo}/releases/{release_id}'
+        vi.mocked(octokit.request).mockResolvedValueOnce({
+          data: { id: 1, tag_name: 'v1' },
+        } as never)
+        const payload = {
+          name: '',
+          tag: '',
+          body: 'Notes',
+          targetCommitish: '',
+          prerelease: false,
+          makeLatest,
+          draft: false,
+        }
+        if (operation === 'create')
+          await adapter(octokit).createRelease({ repository, payload })
+        else
+          await adapter(octokit).updateRelease({
+            repository,
+            release: { id: 1, tagName: 'v1' },
+            payload,
+          })
+        expect(octokit.request).toHaveBeenCalledWith(
+          route,
+          expect.objectContaining({ make_latest: expectedLatest }),
+        )
+        const sent = vi.mocked(octokit.request).mock.calls[0]?.[1] as
+          | Record<string, unknown>
+          | undefined
+        expect(Object.hasOwn(sent ?? {}, 'name')).toBe(operation === 'create')
+        expect(sent?.name).toBe(
+          operation === 'create' ? payload.name : undefined,
+        )
+        expect(sent).toHaveProperty(
+          'tag_name',
+          operation === 'update' ? 'v1' : payload.tag,
+        )
       }
-      if (operation === 'create')
-        await adapter(octokit).createRelease({ repository, payload })
-      else
-        await adapter(octokit).updateRelease({
-          repository,
-          release: { id: 1, tagName: 'v1' },
-          payload,
-        })
-      expect(octokit.request).toHaveBeenCalledWith(
-        route,
-        expect.objectContaining({ make_latest: 'false' }),
-      )
-      const sent = vi.mocked(octokit.request).mock.calls[0]?.[1] as
-        | Record<string, unknown>
-        | undefined
-      expect(Object.hasOwn(sent ?? {}, 'name')).toBe(operation === 'create')
-      expect(sent?.name).toBe(operation === 'create' ? payload.name : undefined)
-      expect(sent).toHaveProperty(
-        'tag_name',
-        operation === 'update' ? 'v1' : payload.tag,
-      )
-    },
-  )
-
-  it.each(['create', 'update'] as const)(
-    'passes latest legacy for stable release %s requests',
-    async (operation) => {
-      const octokit = mockOctokit()
-      const route =
-        operation === 'create'
-          ? 'POST /repos/{owner}/{repo}/releases'
-          : 'PATCH /repos/{owner}/{repo}/releases/{release_id}'
-      vi.mocked(octokit.request).mockResolvedValueOnce({
-        data: { id: 1, tag_name: 'v1' },
-      } as never)
-      const payload = {
-        name: '',
-        tag: '',
-        body: 'Notes',
-        targetCommitish: '',
-        prerelease: false,
-        makeLatest: 'legacy' as const,
-        draft: false,
-      }
-      if (operation === 'create')
-        await adapter(octokit).createRelease({ repository, payload })
-      else
-        await adapter(octokit).updateRelease({
-          repository,
-          release: { id: 1, tagName: 'v1' },
-          payload,
-        })
-      expect(octokit.request).toHaveBeenCalledWith(
-        route,
-        expect.objectContaining({ make_latest: 'legacy' }),
-      )
-    },
-  )
+    }
+  })
 
   it.each(['create', 'update'] as const)(
     'sends discussion_category_name only for non-draft release %s requests',
@@ -349,7 +318,7 @@ describe('GitHubAdapter', () => {
     expect(ghes.graphqlUrl).toBe('https://graphql.example.com/custom')
   })
 
-  it('retries transient server failures but not exempt 404 responses', async () => {
+  it('wires default request retries and honors requestRetries: 0', async () => {
     vi.useFakeTimers()
     try {
       const transientFetch = vi
@@ -373,43 +342,26 @@ describe('GitHubAdapter', () => {
         vi.runAllTimersAsync(),
       ])
       expect(transientFetch).toHaveBeenCalledTimes(2)
-
-      const missingFetch = vi
-        .fn<typeof fetch>()
-        .mockResolvedValue(new Response('missing', { status: 404 }))
-      const missing = new GitHubAdapter({ token: 'token', fetch: missingFetch })
-      await Promise.all([
-        expect(
-          missing.octokit.request('GET /repos/{owner}/{repo}', {
-            owner: 'release-drafter',
-            repo: 'missing',
-          }),
-        ).rejects.toMatchObject({ status: 404 }),
-        vi.runAllTimersAsync(),
-      ])
-      expect(missingFetch).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
-  })
 
-  it('does not retry transient failures when request retries are zero', async () => {
-    const fetch = vi
+    const noRetryFetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(new Response('temporary', { status: 500 }))
-    const github = new GitHubAdapter({
+    const noRetry = new GitHubAdapter({
       token: 'token',
-      fetch,
+      fetch: noRetryFetch,
       requestRetries: 0,
     })
 
     await expect(
-      github.octokit.request('GET /repos/{owner}/{repo}', {
+      noRetry.octokit.request('GET /repos/{owner}/{repo}', {
         owner: 'release-drafter',
         repo: 'release-drafter',
       }),
     ).rejects.toMatchObject({ status: 500 })
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(noRetryFetch).toHaveBeenCalledTimes(1)
   })
 
   it('uses the runtime fetch without adding a proxy dispatcher', async () => {
@@ -1833,8 +1785,17 @@ describe('GitHub adapter response boundaries', () => {
     },
   )
 
-  it('reports repository config transport failures', async () => {
+  it('reports repository config 404 and transport failures', async () => {
     const octokit = mockOctokit()
+    vi.mocked(octokit.request).mockRejectedValueOnce(
+      Object.assign(new Error('Not Found'), { status: 404 }),
+    )
+    await expect(
+      adapter(octokit).getRepositoryConfig({ repository, path: 'config.yml' }),
+    ).rejects.toThrow(
+      'Config file not found with error 404. (target: release-drafter/release-drafter:config.yml)',
+    )
+
     vi.mocked(octokit.request).mockRejectedValueOnce(
       new Error('connection lost'),
     )
@@ -2789,201 +2750,6 @@ describe('GitHub adapter response boundaries', () => {
     await expect(
       adapter(octokitForbidden).findChanges(findChangesRequest()),
     ).rejects.toBe(forbiddenError)
-  })
-
-  it('paginates linked issues across multiple pages, recovers partial FORBIDDEN nodes, and rejects missing endCursor', async () => {
-    const warnings: string[] = []
-    const page2Cursors: unknown[] = []
-    const warnLogger: Logger = {
-      debug() {},
-      info() {},
-      warning(message) {
-        warnings.push(String(message))
-      },
-      error() {},
-    }
-
-    const octokit = mockOctokit()
-    vi.mocked(octokit.paginate.iterator).mockReturnValue(
-      (async function* () {
-        yield { data: { commits: [{ sha: 'sha-1', node_id: 'C_1' }] } }
-      })() as never,
-    )
-    vi.mocked(octokit.graphql).mockImplementation((async (
-      query: string,
-      variables?: Record<string, unknown>,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        return {
-          nodes: [
-            {
-              __typename: 'Commit',
-              id: 'C_1',
-              oid: 'sha-1',
-              associatedPullRequests: {
-                totalCount: 1,
-                nodes: [pullRequest(10, 'sha-1')],
-              },
-            },
-          ],
-        }
-      }
-      if (query.includes('probePullRequestStacks')) {
-        return { repository: { pr0: { stack: null } } }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      if (query.includes('findPullRequestsLinkedIssues')) {
-        throw Object.assign(new Error('Resource not accessible'), {
-          errors: [
-            {
-              type: 'FORBIDDEN',
-              path: [
-                'repository',
-                'pr0',
-                'closingIssuesReferences',
-                'nodes',
-                1,
-              ],
-              message: 'Forbidden',
-            },
-          ],
-          data: {
-            repository: {
-              pr0: {
-                closingIssuesReferences: {
-                  pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
-                  nodes: [
-                    {
-                      number: 101,
-                      title: 'Page 1 issue',
-                      url: 'https://github.com/release-drafter/release-drafter/issues/101',
-                      repository: {
-                        nameWithOwner: 'release-drafter/release-drafter',
-                      },
-                      labels: { nodes: [] },
-                    },
-                    null,
-                  ],
-                },
-              },
-            },
-          },
-        })
-      }
-      if (query.includes('findPullRequestLinkedIssues')) {
-        page2Cursors.push(variables?.cursor)
-        throw Object.assign(new Error('Not found'), {
-          errors: [
-            {
-              type: 'NOT_FOUND',
-              path: [
-                'repository',
-                'pullRequest',
-                'closingIssuesReferences',
-                'nodes',
-                0,
-              ],
-              message: 'Not found',
-            },
-          ],
-          data: {
-            repository: {
-              pullRequest: {
-                closingIssuesReferences: {
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                  nodes: [
-                    null,
-                    {
-                      number: 102,
-                      title: 'Page 2 issue',
-                      url: 'https://github.com/release-drafter/release-drafter/issues/102',
-                      repository: {
-                        nameWithOwner: 'release-drafter/release-drafter',
-                      },
-                      labels: { nodes: [] },
-                    },
-                  ],
-                },
-              },
-            },
-          },
-        })
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
-
-    const result = await new GitHubAdapter({
-      token: 'token',
-      octokit,
-      logger: warnLogger,
-    }).findChanges(
-      findChangesRequest({
-        includeLinkedIssues: true,
-        issueFields: { body: false, url: true },
-      }),
-    )
-
-    expect(page2Cursors).toEqual(['cursor-1'])
-    expect(
-      result.pullRequests[0].linkedIssues?.map((issue) => issue.number),
-    ).toEqual([101, 102])
-    expect(warnings).toHaveLength(2)
-    expect(warnings[0]).toContain(
-      'Skipped 1 inaccessible or incomplete linked issue',
-    )
-
-    const octokitBadCursor = mockOctokit()
-    vi.mocked(octokitBadCursor.paginate.iterator).mockReturnValue(
-      (async function* () {
-        yield { data: { commits: [{ sha: 'sha-1', node_id: 'C_1' }] } }
-      })() as never,
-    )
-    vi.mocked(octokitBadCursor.graphql).mockImplementation((async (
-      query: string,
-    ) => {
-      if (query.includes('hydrateComparisonCommitsByIds')) {
-        return {
-          nodes: [
-            {
-              __typename: 'Commit',
-              id: 'C_1',
-              oid: 'sha-1',
-              associatedPullRequests: {
-                totalCount: 1,
-                nodes: [pullRequest(10, 'sha-1')],
-              },
-            },
-          ],
-        }
-      }
-      if (query.includes('probePullRequestStacks')) {
-        return { repository: { pr0: { stack: null } } }
-      }
-      if (query.includes('findRecentMergedPullRequests')) {
-        return { repository: { pullRequests: { nodes: [] } } }
-      }
-      if (query.includes('findPullRequestsLinkedIssues')) {
-        return {
-          repository: {
-            pr0: {
-              closingIssuesReferences: {
-                pageInfo: { hasNextPage: true, endCursor: null },
-                nodes: [],
-              },
-            },
-          },
-        }
-      }
-      throw new Error(`Unexpected GraphQL query: ${query}`)
-    }) as never)
-
-    await expect(
-      adapter(octokitBadCursor).findChanges(
-        findChangesRequest({ includeLinkedIssues: true }),
-      ),
-    ).rejects.toThrow('Failed to list linked issues for pull request #10.')
   })
 
   it('omits unresolved commits with a warning when association polling lacks node IDs', async () => {

@@ -7,7 +7,7 @@ import type {
   PullRequest,
 } from './types.ts'
 
-export { compareOptionalTimestamps, compareTimestamps }
+export { compareOptionalTimestamps }
 
 export const pullRequestKey = (
   pullRequest: Pick<PullRequest, 'baseRepository' | 'number'>,
@@ -32,7 +32,7 @@ export const pullRequestsForChange = (change: Change): readonly PullRequest[] =>
       ? change.pullRequests
       : []
 
-export const latestPullRequestMergedAt = (
+const latestPullRequestMergedAt = (
   pullRequests: readonly PullRequest[],
 ): string | null | undefined => {
   let latest: string | undefined

@@ -49,8 +49,6 @@ import type {
   RestRepository,
   RestRepositoryContents,
 } from './types.ts'
-export const REST_ADAPTER_PACKAGE_NAME =
-  '@release-drafter/rest-adapter' as const
 
 export interface GitHubCompatibleRestAdapterRuntime
   extends ForgeAdapter, PullRequestReader, RepositoryConfigReader {

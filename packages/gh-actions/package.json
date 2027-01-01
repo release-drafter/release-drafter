@@ -18,14 +18,6 @@
     "dist"
   ],
   "exports": {
-    ".": {
-      "types": {
-        "release-drafter-source": "./src/index.ts",
-        "default": "./dist/index.d.ts"
-      },
-      "release-drafter-source": "./src/index.ts",
-      "import": "./dist/index.js"
-    },
     "./drafter": {
       "types": {
         "release-drafter-source": "./src/drafter/index.ts",
@@ -41,30 +33,6 @@
       },
       "release-drafter-source": "./src/autolabeler/index.ts",
       "import": "./dist/autolabeler/index.js"
-    },
-    "./check-pr": {
-      "types": {
-        "release-drafter-source": "./src/check-pr/index.ts",
-        "default": "./dist/check-pr/index.d.ts"
-      },
-      "release-drafter-source": "./src/check-pr/index.ts",
-      "import": "./dist/check-pr/index.js"
-    },
-    "./comment": {
-      "types": {
-        "release-drafter-source": "./src/comment/index.ts",
-        "default": "./dist/comment/index.d.ts"
-      },
-      "release-drafter-source": "./src/comment/index.ts",
-      "import": "./dist/comment/index.js"
-    },
-    "./config": {
-      "types": {
-        "release-drafter-source": "./src/config.ts",
-        "default": "./dist/config.d.ts"
-      },
-      "release-drafter-source": "./src/config.ts",
-      "import": "./dist/config.js"
     }
   },
   "dependencies": {

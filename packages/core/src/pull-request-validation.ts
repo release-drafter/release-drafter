@@ -24,7 +24,7 @@ const excludesPullRequests = (condition: Condition) =>
  * Classifies how one category condition behaves during Check PR validation,
  * where changed files are unavailable.
  */
-export const classifyPullRequestValidationCondition = (
+const classifyPullRequestValidationCondition = (
   categoryType: Category['type'],
   condition: Condition,
 ): PullRequestValidationConditionDisposition => {

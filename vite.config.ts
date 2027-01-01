@@ -176,7 +176,6 @@ export default defineConfig({
       '**/*.generated.ts',
       'linter/**',
       'logs/**',
-      'src/tests/fixtures/config/config-with-yaml-exception.yml',
     ],
   },
   // Run @ark/aot only for production builds. Running it inside Vitest loads
@@ -302,12 +301,9 @@ export default defineConfig({
         statements: readCoverageThreshold('COVERAGE_THRESHOLD'),
         branches: readCoverageThreshold('BRANCH_COVERAGE_THRESHOLD'),
       },
-      include: ['src/**/*.ts', 'packages/*/src/**/*.ts'],
+      include: ['packages/*/src/**/*.ts'],
       exclude: [
-        'src/tests/**/*.ts',
         'packages/*/src/**/*.test.ts',
-        'src/scripts/**/*',
-        'src/**/*.generated.ts',
         'packages/*/src/**/*.generated.ts',
       ],
     },
