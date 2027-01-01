@@ -41,6 +41,10 @@
   // Mend allowlisted these commands for the Community (OSS) plan.
   "postUpgradeTasks": {
     "commands": ["npm ci", "npm run ci"],
+    // Signals src/scripts/run-ci.ts (via RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE)
+    // to remove node_modules/ after running so git clean -fd does not carry stale
+    // Vite+ cache mtimes into subsequent branches (such as lockFileMaintenance).
+    "dataFileTemplate": "{}",
     "executionMode": "branch",
     "installTools": {
       "node": {},

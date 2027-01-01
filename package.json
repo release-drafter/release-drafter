@@ -40,7 +40,7 @@
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
     "check:package-readiness": "node src/scripts/check-package-readiness.ts",
-    "ci": "vp run generate:action-metadata && vp check && vp run test:run && vp run generate:schemas && vp run build:actions && vp test run --config vitest.artifacts.config.ts && vp run check:workspaces",
+    "ci": "node src/scripts/run-ci.ts",
     "check:clean": "node src/scripts/check-clean.ts",
     "version": "node src/scripts/sync-workspace-versions.ts && npm install --package-lock-only --ignore-scripts && git add package.json package-lock.json packages/*/package.json packages/cli/src/index.ts",
     "prepare": "vp config",

@@ -654,7 +654,7 @@ var O = (e, t) => e === t ? {
 	"[:upper:]": ["\\p{Lu}"],
 	"[:word:]": ["\\p{L}\\p{Nl}\\p{Nd}\\p{Pc}"],
 	"[:xdigit:]": ["A-Fa-f0-9"]
-}, A = (e) => e.replace(/[[\]\\^-]/g, "\\$&"), j = /$./, rt = (e, t, n = !1, r) => {
+}, A = (e) => e.replace(/[[\]\\^-]/g, "\\$&"), rt = /$./, it = (e, t, n = !1, r) => {
 	let i = (e) => {
 		let t = r ? e.normalize(r) : e;
 		return [...t].length === 1 ? t : e;
@@ -677,7 +677,7 @@ var O = (e, t) => e === t ? {
 		}
 		if (t === "[" && !u) {
 			for (let [t, [n, r]] of Object.entries(nt)) if (e.startsWith(t, c)) {
-				if (p) return [j, e.length - a];
+				if (p) return [rt, e.length - a];
 				c += t.length, r ? s.push(n) : o.push(n);
 				continue e;
 			}
@@ -686,27 +686,27 @@ var O = (e, t) => e === t ? {
 		let n = i(t);
 		p ? (n.codePointAt(0) > p.codePointAt(0) ? o.push(A(p) + "-" + A(n)) : n === p && o.push(A(n)), p = "", c += t.length) : e.startsWith("-]", c + t.length) ? (o.push(A(n + "-")), c += t.length + 1) : e.startsWith("-", c + t.length) ? (p = n, c += t.length + 1) : (o.push(A(n)), c += t.length);
 	}
-	if (f < c) return [j, 0];
-	if (!o.length && !s.length) return [j, e.length - a];
+	if (f < c) return [rt, 0];
+	if (!o.length && !s.length) return [rt, e.length - a];
 	let m = "[" + (d ? "^" : "") + o.join("") + "]", h = "[" + (d ? "" : "^") + s.join("") + "]", g = "^" + (o.length && s.length ? "(" + m + "|" + h + ")" : o.length ? m : h);
 	return [new RegExp(g, n ? "iu" : "u"), f - a];
-}, it = {
+}, at = {
 	t: "match",
 	id: 0
-}, M = (e) => ({
+}, j = (e) => ({
 	t: "lit",
 	ch: e
-}), at = (e) => e.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), ot = (e) => RegExp(`^${at(e)}$`, "iu"), N = new Map(), st = (e) => {
-	let t = N.get(e);
-	return t || (t = ot(e), N.size >= 1e3 && N.clear(), N.set(e, t)), t;
-}, ct = (e, t) => {
+}), ot = (e) => e.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), st = (e) => RegExp(`^${ot(e)}$`, "iu"), M = new Map(), ct = (e) => {
+	let t = M.get(e);
+	return t || (t = st(e), M.size >= 1e3 && M.clear(), M.set(e, t)), t;
+}, lt = (e, t) => {
 	if (t === e.ch) return !0;
 	if (!e.re) return !1;
 	let n = t.charCodeAt(0);
 	if (n >= 128) return e.re.test(t);
 	let r = e.ascii ??= new Uint8Array(128);
 	return r[n] ||= e.re.test(t) ? 1 : 2, r[n] === 1;
-}, lt = (e, t, n, r, i) => {
+}, ut = (e, t, n, r, i) => {
 	let a = [];
 	for (let o = 0; o < e.length;) {
 		let s = String.fromCodePoint(e.codePointAt(o));
@@ -726,10 +726,10 @@ var O = (e, t) => e === t ? {
 		}
 		if (s === "\\") {
 			let t = e.codePointAt(o + 1), n = t === void 0 ? s : String.fromCodePoint(t);
-			a.push(M(n)), o += 1 + n.length;
+			a.push(j(n)), o += 1 + n.length;
 		} else {
 			if (s === "[") {
-				let [n, i] = rt(e, o, t, r);
+				let [n, i] = it(e, o, t, r);
 				if (i) {
 					a.push({
 						t: "class",
@@ -741,40 +741,40 @@ var O = (e, t) => e === t ? {
 			!n && "!?+*@".includes(s) && e[o + 1] === "(" ? (a.push({
 				t: "open",
 				type: s
-			}), o += 2) : (a.push(!n && s === "|" ? { t: "bar" } : !n && s === ")" ? { t: "close" } : s === "*" ? { t: "star" } : s === "?" ? { t: "any" } : M(s)), o += s.length);
+			}), o += 2) : (a.push(!n && s === "|" ? { t: "bar" } : !n && s === ")" ? { t: "close" } : s === "*" ? { t: "star" } : s === "?" ? { t: "any" } : j(s)), o += s.length);
 		}
 	}
 	return a;
-}, ut = (e) => {
+}, dt = (e) => {
 	let t = new Map(), n = [];
 	return e.forEach((e, r) => {
 		e.t === "open" ? n.push(r) : e.t === "close" && n.length && t.set(n.pop(), r);
 	}), t;
-}, dt = (e, t, n, r, i) => {
+}, en = (e, t, n, r, i) => {
 	let a = [], o = [a];
 	for (let s = n; s < r; s++) {
 		let n = e[s], r = t.get(s);
 		if (n.t === "open" && r !== void 0) {
-			let i = dt(e, t, s + 1, r, !1);
+			let i = en(e, t, s + 1, r, !1);
 			a.push({
 				t: "ext",
 				type: n.type,
 				alts: i
 			}), s = r;
-		} else n.t === "bar" && !i ? o.push(a = []) : n.t === "open" ? a.push(M(n.type), M("(")) : n.t === "bar" ? a.push(M("|")) : n.t === "close" ? a.push(M(")")) : a.push(n);
+		} else n.t === "bar" && !i ? o.push(a = []) : n.t === "open" ? a.push(j(n.type), j("(")) : n.t === "bar" ? a.push(j("|")) : n.t === "close" ? a.push(j(")")) : a.push(n);
 	}
 	return o;
-}, en = (e, t) => {
+}, tn = (e, t) => {
 	let n = [], r = "", i = () => {
-		for (let e of r.normalize(t)) n.push(M(e));
+		for (let e of r.normalize(t)) n.push(j(e));
 		r = "";
 	};
 	for (let a of e) a.t === "lit" ? r += a.ch : (i(), n.push(a.t === "ext" ? {
 		...a,
-		alts: a.alts.map((e) => en(e, t))
+		alts: a.alts.map((e) => tn(e, t))
 	} : a));
 	return i(), n;
-}, tn = (e, t) => {
+}, nn = (e, t) => {
 	let n = 1, r = (e) => ({
 		t: "split",
 		id: n++,
@@ -782,7 +782,7 @@ var O = (e, t) => e === t ? {
 	}), i = (e, t) => e.reduceRight((e, t) => a(t, e), t), a = (e, a) => {
 		switch (e.t) {
 			case "lit":
-				let r = t ? st(e.ch) : void 0;
+				let r = t ? ct(e.ch) : void 0;
 				return {
 					t: "lit",
 					id: n++,
@@ -810,15 +810,15 @@ var O = (e, t) => e === t ? {
 			case "!": return {
 				t: "neg",
 				id: n++,
-				sub: r(o(it)),
+				sub: r(o(at)),
 				next: a
 			};
 		}
 		let s = r([]), c = r(o(s));
 		return s.out.push(a, c), e.type === "*" ? s : c;
 	};
-	return [i(e, it), n];
-}, nn = (e) => {
+	return [i(e, at), n];
+}, rn = (e) => {
 	let t = [], n = new Set(), r = (e) => e.t === "match" ? "match" : String(e.id), i = (e, a) => {
 		if (e.t === "match" || n.has(e)) return;
 		n.add(e);
@@ -840,7 +840,7 @@ var O = (e, t) => e === t ? {
 		i(e.next, a);
 	};
 	return i(e, ""), [`start -> ${r(e)}`, ...t].join("\n");
-}, rn = class {
+}, an = class {
 	gen;
 	threads = [];
 	match = !1;
@@ -852,13 +852,13 @@ var O = (e, t) => e === t ? {
 	get dead() {
 		return !this.threads.length && !this.match && !this.runs.length;
 	}
-}, an = 0, on = 0, P = (e = 1) => {
-	if ((an += e) > on) throw RangeError("pattern is too complex to match");
-}, sn = (e, t) => (P(), e.ids.length !== t.ids.length || e.runs.length !== t.runs.length || e.ids.some((e, n) => e !== t.ids[n]) ? !1 : e.runs.every((e) => t.runs.some((t) => t.neg === e.neg && sn(t.state, e.state)))), cn = (e) => ({
+}, on = 0, sn = 0, N = (e = 1) => {
+	if ((on += e) > sn) throw RangeError("pattern is too complex to match");
+}, cn = (e, t) => (N(), e.ids.length !== t.ids.length || e.runs.length !== t.runs.length || e.ids.some((e, n) => e !== t.ids[n]) ? !1 : e.runs.every((e) => t.runs.some((t) => t.neg === e.neg && cn(t.state, e.state)))), ln = (e) => ({
 	has: new Float64Array(e),
 	seen: new Float64Array(e),
 	gen: 0
-}), ln = class {
+}), un = class {
 	dots;
 	dotStart;
 	#e;
@@ -866,10 +866,10 @@ var O = (e, t) => e === t ? {
 		this.dots = e, this.dotStart = t, this.#e = n;
 	}
 	state() {
-		return new rn(++this.#e.gen);
+		return new an(++this.#e.gen);
 	}
 	done(e) {
-		return P(e.threads.length + 1), e.ids = e.threads.map((e) => e.id).sort((e, t) => e - t), e.match && e.ids.unshift(it.id), e;
+		return N(e.threads.length + 1), e.ids = e.threads.map((e) => e.id).sort((e, t) => e - t), e.match && e.ids.unshift(at.id), e;
 	}
 	#t(e, t) {
 		let { seen: n } = this.#e;
@@ -883,7 +883,7 @@ var O = (e, t) => e === t ? {
 		return t && (this.dots || this.dotStart && e === 0);
 	}
 	add(e, t, n, r) {
-		switch (P(), t.t) {
+		switch (N(), t.t) {
 			case "split":
 				if (!this.#t(e, t)) return;
 				for (let i of t.out) this.add(e, i, n, r);
@@ -907,14 +907,14 @@ var O = (e, t) => e === t ? {
 		}
 	}
 	addRun(e, t, n, r) {
-		for (let n of e.runs) if (n.neg === t.neg && sn(n.state, t.state)) return;
+		for (let n of e.runs) if (n.neg === t.neg && cn(n.state, t.state)) return;
 		e.runs.push(t), t.state.match || this.add(e, t.neg.next, n, r);
 	}
 	step(e, t, n, r) {
 		let i = this.state();
 		for (let a of e.threads) switch (a.t) {
 			case "lit":
-				ct(a, t) && this.add(i, a.next, n + 1, r);
+				lt(a, t) && this.add(i, a.next, n + 1, r);
 				break;
 			case "any":
 				this.restricted(n, r) || this.add(i, a.next, n + 1, r);
@@ -938,11 +938,11 @@ var O = (e, t) => e === t ? {
 		}
 		return this.done(i);
 	}
-}, un = (e) => {
-	P(e.ids.length + 1);
+}, dn = (e) => {
+	N(e.ids.length + 1);
 	let t = e.ids.join();
-	return e.runs.length ? `${t}|${e.runs.map((e) => `${e.neg.id}(${un(e.state)})`).sort().join("|")}` : t;
-}, dn = class {
+	return e.runs.length ? `${t}|${e.runs.map((e) => `${e.neg.id}(${dn(e.state)})`).sort().join("|")}` : t;
+}, er = class {
 	#e;
 	#t = new Map();
 	#n = 0;
@@ -951,7 +951,7 @@ var O = (e, t) => e === t ? {
 	#a;
 	#o;
 	constructor(e, t) {
-		this.#e = e, this.#a = new ln(!1, !1, t), this.#o = new ln(!1, !0, t);
+		this.#e = e, this.#a = new un(!1, !1, t), this.#o = new un(!1, !0, t);
 	}
 	#s(e) {
 		return {
@@ -962,9 +962,9 @@ var O = (e, t) => e === t ? {
 		};
 	}
 	#c(e) {
-		let t = un(e), n = this.#t.get(t);
-		if (n) return n;
 		this.#n > 262144 && this.#l();
+		let t = dn(e), n = this.#t.get(t);
+		if (n) return n;
 		let r = this.#s(e);
 		return this.#t.set(t, r), this.#n += t.length + 1, r;
 	}
@@ -987,14 +987,14 @@ var O = (e, t) => e === t ? {
 		let i = e === this.#i ? this.#c(this.#o.step(e.state, t, 0, !0)) : this.#c(this.#a.step(e.state, t, 1, !0));
 		return n < 128 ? (e.ascii || (e.ascii = Array(128), this.#n += 128), e.ascii[n] = i) : e.next.set(t, i), this.#n++, i;
 	}
-}, er = (e) => {
+}, tr = (e) => {
 	let t = [];
 	for (let n = e; n.t !== "match"; n = n.next) {
 		if (n.t === "split" || n.t === "neg") return;
 		t.push(n);
 	}
 	return t;
-}, tr = (e, t, n, r) => {
+}, nr = (e, t, n, r) => {
 	let i = e.length - 1;
 	for (; i >= 0 && e[i].t !== "star";) i--;
 	let a = 0, o = n, s = -1, c = 0;
@@ -1011,7 +1011,7 @@ var O = (e, t) => e === t ? {
 			continue;
 		}
 		let l = t[o];
-		if (n && (n.t === "any" || n.t === "lit" && ct(n, l) || n.t === "class" && n.re.test(l))) a++, o++;
+		if (n && (n.t === "any" || n.t === "lit" && lt(n, l) || n.t === "class" && n.re.test(l))) a++, o++;
 		else {
 			if (s === -1) return !1;
 			a = s + 1, o = ++c;
@@ -1019,25 +1019,25 @@ var O = (e, t) => e === t ? {
 	}
 	for (; e[a]?.t === "star";) a++;
 	return a === e.length;
-}, nr = (e) => {
+}, rr = (e) => {
 	let t = 0, n = 0;
 	for (let r of e) {
-		let [e, i] = rr(r);
+		let [e, i] = ir(r);
 		t += e, n += i;
 	}
 	return [t, n];
-}, rr = (e) => {
+}, ir = (e) => {
 	if (e.t === "star") return [0, 1 / 0];
 	if (e.t !== "ext") return [1, 1];
 	if (e.type === "!") return [0, 1 / 0];
-	let t = e.alts.map(nr), n = Math.min(...t.map((e) => e[0])), r = Math.max(...t.map((e) => e[1])), i = r === 0 ? 0 : 1 / 0;
+	let t = e.alts.map(rr), n = Math.min(...t.map((e) => e[0])), r = Math.max(...t.map((e) => e[1])), i = r === 0 ? 0 : 1 / 0;
 	return e.type === "@" ? [n, r] : e.type === "?" ? [0, r] : e.type === "*" ? [0, i] : [n, i];
-}, ir = (e, t, n) => {
-	for (let r = 0; r < e.length; r++) if (!ct(e[r], t[n + r])) return !1;
+}, ar = (e, t, n) => {
+	for (let r = 0; r < e.length; r++) if (!lt(e[r], t[n + r])) return !1;
 	return !0;
-}, ar = /[/\ud800-\udfff]/, or = /[\ud800-\udfff]/, F = (e) => or.test(e) ? [...e] : e, sr = (e) => {
+}, or = /[/\ud800-\udfff]/, sr = /[\ud800-\udfff]/, P = (e) => sr.test(e) ? [...e] : e, cr = (e) => {
 	if (e.includes("/")) throw Error("can only match a single path portion, got: " + e);
-}, cr = class {
+}, lr = class {
 	pattern;
 	options;
 	#e;
@@ -1063,14 +1063,14 @@ var O = (e, t) => e === t ? {
 		this.pattern = e, this.options = t;
 		let { nocase: n = !1, noext: r = !1, normalize: i } = t;
 		this.#_ = i === !0 ? "NFC" : i || void 0;
-		let a = /^[?*+@]\(\)$/.test(e), o = lt(e, n, r || a, this.#_, t.rangeMark), [s] = dt(o, ut(o), 0, o.length, !0);
-		this.#_ && (s = en(s, this.#_));
-		let [c, l] = tn(s, n);
+		let a = /^[?*+@]\(\)$/.test(e), o = ut(e, n, r || a, this.#_, t.rangeMark), [s] = en(o, dt(o), 0, o.length, !0);
+		this.#_ && (s = tn(s, this.#_));
+		let [c, l] = nn(s, n);
 		if (this.#e = c, this.#t = l, s.every((e) => e.t === "lit")) this.#i = s.map((e) => e.ch).join(""), this.#a = n;
 		else {
 			let e = (e) => e.t === "lit" ? n ? {
 				ch: e.ch,
-				re: st(e.ch)
+				re: ct(e.ch)
 			} : { ch: e.ch } : void 0;
 			for (let t of s) {
 				let n = e(t);
@@ -1082,24 +1082,24 @@ var O = (e, t) => e === t ? {
 				if (!n) break;
 				this.#f.unshift(n);
 			}
-			this.#h = !!(this.#d.length || this.#f.length), n || (this.#p = this.#d.map((e) => e.ch).join(""), this.#m = this.#f.map((e) => e.ch).join("")), this.#s = er(this.#e)?.slice(this.#d.length, -this.#f.length || void 0), this.#c = !!this.#s?.every((e) => e.t === "star" || e.t === "any");
-			let [t, r] = nr(s);
+			this.#h = !!(this.#d.length || this.#f.length), n || (this.#p = this.#d.map((e) => e.ch).join(""), this.#m = this.#f.map((e) => e.ch).join("")), this.#s = tr(this.#e)?.slice(this.#d.length, -this.#f.length || void 0), this.#c = !!this.#s?.every((e) => e.t === "star" || e.t === "any");
+			let [t, r] = rr(s);
 			this.#l = t, this.#u = r;
 		}
 	}
 	test(e) {
-		return this.#_ ? (sr(e), this.#v(e.normalize(this.#_))) : ar.test(e) ? (sr(e), this.#v(e, [...e])) : this.#v(e, e);
+		return this.#_ ? (cr(e), this.#v(e.normalize(this.#_))) : or.test(e) ? (cr(e), this.#v(e, [...e])) : this.#v(e, e);
 	}
 	testUnchecked(e) {
 		return this.#v(this.#_ ? e.normalize(this.#_) : e);
 	}
 	#v(e, t) {
-		if (this.#i !== void 0) return this.#a ? (this.#o ??= ot(this.#i)).test(e) : e === this.#i;
+		if (this.#i !== void 0) return this.#a ? (this.#o ??= st(this.#i)).test(e) : e === this.#i;
 		let n = this.#l, r = this.#u;
 		if (t === void 0) {
 			let i = e.length, a = i + 1 >> 1;
 			if (i < n || a > r) return !1;
-			(a < n || i > r) && (t = F(e));
+			(a < n || i > r) && (t = P(e));
 		}
 		if (t !== void 0 && (t.length < n || t.length > r)) return !1;
 		let i = this.#d.length;
@@ -1107,29 +1107,29 @@ var O = (e, t) => e === t ? {
 			if (this.#p !== void 0 && this.#m !== void 0) {
 				if (!e.startsWith(this.#p) || !e.endsWith(this.#m)) return !1;
 			} else {
-				t ??= F(e);
+				t ??= P(e);
 				let n = t.length - this.#f.length;
-				if (!ir(this.#d, t, 0) || !ir(this.#f, t, n)) return !1;
+				if (!ar(this.#d, t, 0) || !ar(this.#f, t, n)) return !1;
 			}
 		}
 		let a = !this.options.dot && e.startsWith(".");
 		if (this.#s) {
 			if (e === "." || e === ".." || a && !i) return !1;
 			if (this.#c) return !0;
-			t ??= F(e);
+			t ??= P(e);
 			let n = t.length - this.#f.length;
-			return tr(this.#s, t, i, n);
+			return nr(this.#s, t, i, n);
 		}
-		if (t ??= F(e), an = 0, on = Math.min(16 * (t.length + 1) * this.#t, 4194304), e === "." || e === "..") {
-			this.#n ??= cn(this.#t);
-			let e = this.#r ??= new ln(!0, !1, this.#n), n = e.state();
+		if (t ??= P(e), on = 0, sn = Math.min(16 * (t.length + 1) * this.#t, 4194304), e === "." || e === "..") {
+			this.#n ??= ln(this.#t);
+			let e = this.#r ??= new un(!0, !1, this.#n), n = e.state();
 			e.add(n, this.#e, 0, !0);
 			let r = e.done(n);
 			for (let n = 0; n < t.length; n++) r = e.step(r, t[n], n, !0);
 			return r.match;
 		}
-		this.#n ??= cn(this.#t);
-		let o = this.#g ??= new dn(this.#e, this.#n), s = o.start(a), c = t === e;
+		this.#n ??= ln(this.#t);
+		let o = this.#g ??= new er(this.#e, this.#n), s = o.start(a), c = t === e;
 		for (let n = 0; n < t.length; n++) {
 			if (s.dead) return !1;
 			let r = c ? e.charCodeAt(n) : t[n].charCodeAt(0);
@@ -1138,30 +1138,30 @@ var O = (e, t) => e === t ? {
 		return s.match;
 	}
 	toString() {
-		return nn(this.#e);
+		return rn(this.#e);
 	}
-}, I = (e) => {
+}, F = (e) => {
 	if (typeof e != "string") throw TypeError("invalid pattern");
 	if (e.length > 65536) throw TypeError("pattern is too long");
-}, lr = (e, { windowsPathsNoEscape: t = !1, allowWindowsEscape: n, magicalBraces: r = !1 } = {}) => {
+}, ur = (e, { windowsPathsNoEscape: t = !1, allowWindowsEscape: n, magicalBraces: r = !1 } = {}) => {
 	let i = t || n === !1, a = r ? i ? e.replace(/[?*()[\]{}]/g, "[$&]") : e.replace(/[?*()[\]\\{}]/g, "\\$&") : i ? e.replace(/[?*()[\]]/g, "[$&]") : e.replace(/[?*()[\]\\]/g, "\\$&"), o = a.charAt(0);
 	return o === "#" ? (i ? "[#]" : "\\#") + a.slice(1) : o === "!" ? (i ? "@(!)" : "\\!") + a.slice(1) : a;
-}, L = (e, { windowsPathsNoEscape: t = !1, allowWindowsEscape: n, magicalBraces: r = !0 } = {}) => {
+}, I = (e, { windowsPathsNoEscape: t = !1, allowWindowsEscape: n, magicalBraces: r = !0 } = {}) => {
 	let i = t || n === !1;
-	return i && e.startsWith("@(!)") ? "!" + L(e.slice(4), {
+	return i && e.startsWith("@(!)") ? "!" + I(e.slice(4), {
 		windowsPathsNoEscape: i,
 		magicalBraces: r
 	}) : r ? i ? e.replace(/\[([^/\\])\]/gu, "$1") : e.replace(/\\.|\[([^/\\])\]/gu, (e, t) => t ?? e).replace(/\\([^/])/g, "$1") : i ? e.replace(/\[([^/\\{}])\]/gu, "$1") : e.replace(/\\.|\[([^/\\{}])\]/gu, (e, t) => t ?? e).replace(/\\([^/{}])/g, "$1");
-}, R = 1e5, z = (e) => Number.isFinite(e) ? e : void 0, B = "allowWindowsEscape", V = (e, t, n) => (I(t), !n?.nocomment && t.charAt(0) === "#" ? !1 : ci(t, n).match(e)), H = new Map(), ur = new Map(), dr = 0, ei = 0, ti = 4096, ni = (e) => {
-	let t = 0;
-	for (let n of e.globSet) if ((t += n.length + 1) > ti) return t;
+}, L = 1e5, R = (e) => Number.isFinite(e) ? e : void 0, z = "allowWindowsEscape", B = (e, t, n) => (F(t), !n?.nocomment && t.charAt(0) === "#" ? !1 : li(t, n).match(e)), V = new Map(), dr = new Map(), ei = 0, ti = 0, ni = 4096, ri = (e, t) => {
 	let n = 0;
+	for (let t of e.globSet) if ((n += t.length + 1) > ni) return n;
+	let r = 0;
 	for (let t of e.globParts) {
-		for (let e of t) n += e.length + 1;
-		if (n > ti) return n;
+		for (let e of t) r += e.length + 1;
+		if (r > ni) return r;
 	}
-	return e.pattern.length + Math.max(t, n);
-}, ri = (e) => e === void 0 ? 0 : e ? 2 : 1, ii = new Map(Object.keys({
+	return t.length + Math.max(n, r);
+}, ii = (e) => e === void 0 ? 0 : e ? 2 : 1, ai = new Map(Object.keys({
 	nobrace: 0,
 	nocomment: 0,
 	nonegate: 0,
@@ -1177,7 +1177,7 @@ var O = (e, t) => e === t ? {
 	flipNegate: 0,
 	preserveMultipleSlashes: 0,
 	windowsNoMagicRoot: 0
-}).map((e, t) => [e, 24 * 3 ** t])), U = (e) => JSON.stringify(oi(e), (e, t) => typeof t == "string" ? "s" + t : typeof t == "number" && !Number.isFinite(t) ? "n" + t : t), ai = (e) => {
+}).map((e, t) => [e, 24 * 3 ** t])), H = (e) => JSON.stringify(si(e), (e, t) => typeof t == "string" ? "s" + t : typeof t == "number" && !Number.isFinite(t) ? "n" + t : t), oi = (e) => {
 	let t = 0, n = !1;
 	for (let r in e) {
 		let i = e[r];
@@ -1185,16 +1185,16 @@ var O = (e, t) => e === t ? {
 			case "windowsPathsNoEscape":
 				i && (n = !0);
 				break;
-			case B:
+			case z:
 				i === !1 && (n = !0);
 				break;
 			case "platform": {
-				let n = i || W;
-				if (n === W) break;
+				let n = i || U;
+				if (n === U) break;
 				if (n === "darwin") t += 3;
 				else if (n === "win32") t += 6;
 				else if (n === "linux") t += 9;
-				else return U(e);
+				else return H(e);
 				break;
 			}
 			case "optimizationLevel":
@@ -1202,43 +1202,43 @@ var O = (e, t) => e === t ? {
 				t += i >= 2 ? 1 : i >= 1 ? 0 : 2;
 				break;
 			case "braceExpandMax":
-				if ((z(i) ?? R) !== R) return U(e);
+				if ((R(i) ?? L) !== L) return H(e);
 				break;
 			case "maxGlobstarRecursion":
-				if ((z(i) ?? 200) !== 200) return U(e);
+				if ((R(i) ?? 200) !== 200) return H(e);
 				break;
 			case "normalize":
-				if (i !== void 0) return U(e);
+				if (i !== void 0) return H(e);
 				break;
-			default: t += (ii.get(r) ?? 0) * ri(i);
+			default: t += (ai.get(r) ?? 0) * ii(i);
 		}
 	}
 	return n ? t + 12 : t;
-}, oi = (e) => {
+}, si = (e) => {
 	let t = Object.create(null);
 	for (let n in e) t[n] = e[n];
 	return t;
-}, si = {}, ci = (e, t) => {
-	t ||= si;
-	let n = ai(t), r = H.get(n)?.get(e);
+}, ci = {}, li = (e, t) => {
+	t ||= ci;
+	let n = oi(t), r = V.get(n)?.get(e);
 	if (r) return r;
-	r = ur.get(n)?.get(e) ?? new $(e, oi(t));
-	let i = ni(r);
-	if (i > ti) return r;
-	(dr >= 256 || ei + i > 32768) && (ur = H, H = new Map(), ei = dr = 0);
-	let a = H.get(n);
-	return a || H.set(n, a = new Map()), a.set(e, r), dr++, ei += i, r;
-}, W = typeof process == "object" && process ? process.env?.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix", li = {
+	r = dr.get(n)?.get(e) ?? new $(e, si(t));
+	let i = ri(r, e);
+	if (i > ni) return r;
+	(ei >= 256 || ti + i > 32768) && (dr = V, V = new Map(), ti = ei = 0);
+	let a = V.get(n);
+	return a || V.set(n, a = new Map()), a.set(e, r), ei++, ti += i, r;
+}, U = typeof process == "object" && process ? process.env?.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix", ui = {
 	win32: { sep: "\\" },
 	posix: { sep: "/" }
 };
-V.sep = W === "win32" ? li.win32.sep : li.posix.sep;
-var G = Symbol("globstar **");
-V.GLOBSTAR = G, V.filter = (e, t) => {
+B.sep = U === "win32" ? ui.win32.sep : ui.posix.sep;
+var W = Symbol("globstar **");
+B.GLOBSTAR = W, B.filter = (e, t) => {
 	let n;
-	return (r) => (n ??= ci(e, t)).match(r);
+	return (r) => (n ??= li(e, t)).match(r);
 };
-var K = (e, t = {}) => {
+var G = (e, t = {}) => {
 	let n = {};
 	for (let r of [e, t]) for (let e in r) {
 		let t = r[e];
@@ -1246,40 +1246,40 @@ var K = (e, t = {}) => {
 	}
 	return n;
 };
-V.defaults = (e) => {
+B.defaults = (e) => {
 	let t = !0;
 	if (e && typeof e == "object") for (let n in e) {
 		t = !1;
 		break;
 	}
-	if (t) return V;
-	let n = V;
-	return Object.assign((t, r, i = {}) => n(t, r, K(e, i)), {
+	if (t) return B;
+	let n = B;
+	return Object.assign((t, r, i = {}) => n(t, r, G(e, i)), {
 		Minimatch: class extends n.Minimatch {
 			constructor(t, n = {}) {
-				super(t, K(e, n));
+				super(t, G(e, n));
 			}
 			static defaults(t) {
-				return n.defaults(K(e, t)).Minimatch;
+				return n.defaults(G(e, t)).Minimatch;
 			}
 		},
-		unescape: (t, r = {}) => n.unescape(t, K(e, r)),
-		escape: (t, r = {}) => n.escape(t, K(e, r)),
-		filter: (t, r = {}) => n.filter(t, K(e, r)),
-		defaults: (t) => n.defaults(K(e, t)),
-		braceExpand: (t, r = {}) => n.braceExpand(t, K(e, r)),
-		match: (t, r, i = {}) => n.match(t, r, K(e, i)),
+		unescape: (t, r = {}) => n.unescape(t, G(e, r)),
+		escape: (t, r = {}) => n.escape(t, G(e, r)),
+		filter: (t, r = {}) => n.filter(t, G(e, r)),
+		defaults: (t) => n.defaults(G(e, t)),
+		braceExpand: (t, r = {}) => n.braceExpand(t, G(e, r)),
+		match: (t, r, i = {}) => n.match(t, r, G(e, i)),
 		sep: n.sep,
-		GLOBSTAR: G
+		GLOBSTAR: W
 	});
 };
-var q = (e, t = {}) => {
-	if (I(e), t.nobrace || !/\{(?:(?!\{).)*\}/.test(e)) return [e];
+var K = (e, t = {}) => {
+	if (F(e), t.nobrace || !/\{(?:(?!\{).)*\}/.test(e)) return [e];
 	let n = e.replace(/\\\\/g, "\\\\\\\\");
-	return (t.windowsPathsNoEscape || t[B] === !1) && (n = n.replace(/\[([{}])\]/g, "[\\$1]")), C(n, { max: z(t.braceExpandMax) });
+	return (t.windowsPathsNoEscape || t[z] === !1) && (n = n.replace(/\[([{}])\]/g, "[\\$1]")), C(n, { max: R(t.braceExpandMax) });
 };
-V.braceExpand = q;
-var ta = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g, na = (e, t) => {
+B.braceExpand = K;
+var na = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g, ra = (e, t) => {
 	let n = [];
 	for (let r = 0; r < e.length; r++) {
 		let i = e.charAt(r);
@@ -1290,11 +1290,11 @@ var ta = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g, na = (e, t) => {
 	}
 	return !1;
 };
-V.match = (e, t, n = {}) => {
+B.match = (e, t, n = {}) => {
 	let r = new $(t, n);
 	return e = e.filter((e) => r.match(e)), r.options.nonull && !e.length && e.push(t), e;
 };
-var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
+var aa = /[?*]|[+@!]\(.*?\)|\[|\]/, oa = (e, t) => {
 	let n = t + 1;
 	(e.charAt(n) === "!" || e.charAt(n) === "^") && n++;
 	let r = !1;
@@ -1304,7 +1304,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		r = !0, t === "\\" && n++;
 	}
 	return -1;
-}, oa = (e, t) => {
+}, sa = (e, t) => {
 	if (!t && /^[?*+@]\(\)$/.test(e)) return e;
 	let n = "";
 	for (let r = 0; r < e.length; r++) {
@@ -1312,7 +1312,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		if (i === "\\") n += e.charAt(++r) || i;
 		else if (i === "*" || i === "?") return;
 		else if (i === "[") {
-			let t = aa(e, r);
+			let t = oa(e, r);
 			if (t === -1) {
 				n += i;
 				continue;
@@ -1324,16 +1324,16 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		else n += i;
 	}
 	return n;
-}, sa = (e) => {
+}, ca = (e) => {
 	let t = 0;
 	for (let n = 0; n < e.length - 1; n++) {
 		let r = e.charAt(n);
 		r === "\\" ? n++ : "+@!?*".includes(r) && e.charAt(n + 1) === "(" && (t++, n++);
 	}
 	return t;
-}, ca = (e) => {
-	if (sa(e) > 256) throw TypeError("pattern has too many extglobs");
 }, la = (e) => {
+	if (ca(e) > 256) throw TypeError("pattern has too many extglobs");
+}, ua = (e) => {
 	if (/^[?*+@]\(\)$/.test(e) || e.includes("[:")) return !1;
 	let t = 0;
 	for (let n = 0; n < e.length; n++) {
@@ -1341,7 +1341,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		if (r === "\\") {
 			if (++n === e.length) return !1;
 		} else if (r === "[") {
-			let t = aa(e, n);
+			let t = oa(e, n);
 			if (t === -1) return !1;
 			n = t;
 		} else if ("+@!?*".includes(r) && e.charAt(n + 1) === "(") t++, n++;
@@ -1350,11 +1350,11 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		} else if (r === "|" && !t) return !1;
 	}
 	return !t;
-}, ua, da, J = (e, t) => typeof e == "string" ? t === e : t !== "" && e.testUnchecked(t), eo = (e, t, n, r, i) => J(e, t) ? n : r !== void 0 && J(e, r) ? i : -1, to = (e) => e === "." || e === "..", no = (e) => typeof e == "string" && /^[a-z]:$/i.test(e), Y = (e) => typeof e == "string" && /^unc$/i.test(e), ro = (e) => {
+}, da, eo, q = (e, t) => typeof e == "string" ? t === e : t !== "" && e.testUnchecked(t), to = (e, t, n, r, i) => q(e, t) ? n : r !== void 0 && q(e, r) ? i : -1, no = (e) => e === "." || e === "..", J = (e) => typeof e == "string" && /^[a-z]:$/i.test(e), Y = (e) => typeof e == "string" && /^unc$/i.test(e), ro = (e) => {
 	if (e[0] !== "" || e[1] !== "") return -1;
 	let t = e[2] === "?" ? Y(e[3]) ? 4 : -1 : 2, n = e[t], r = e[t + 1];
-	return t !== -1 && n !== void 0 && n !== "" && n !== G && r !== void 0 && r !== "" && r !== G ? t : -1;
-}, X = (e, t) => !to(e) && (t || !e.startsWith(".")), Z = (e, t, n, r, i) => {
+	return t !== -1 && n !== void 0 && n !== "" && n !== W && r !== void 0 && r !== "" && r !== W ? t : -1;
+}, X = (e, t) => !no(e) && (t || !e.startsWith(".")), Z = (e, t, n, r, i) => {
 	for (let a = t; a < n;) {
 		if (e.charCodeAt(a) === 46) {
 			if (!r) return !0;
@@ -1400,7 +1400,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 	#l;
 	#u = new WeakMap();
 	constructor(e, t = {}) {
-		I(e), t ||= {}, this.options = t, this.maxGlobstarRecursion = z(t.maxGlobstarRecursion) ?? 200, this.pattern = e, this.platform = t.platform || W, this.isWindows = this.platform === "win32", this.windowsPathsNoEscape = !!t.windowsPathsNoEscape || t[B] === !1, this.windowsPathsNoEscape && (this.pattern = this.pattern.replace(/\\/g, "/")), this.preserveMultipleSlashes = !!t.preserveMultipleSlashes, this.negate = !1, this.nonegate = !!t.nonegate, this.comment = !1, this.empty = !1, this.partial = !!t.partial, this.nocase = !!this.options.nocase, this.windowsNoMagicRoot = t.windowsNoMagicRoot === void 0 ? !!(this.isWindows && this.nocase) : t.windowsNoMagicRoot, this.globSet = [], this.globParts = [], this.set = [], this.#e = !this.preserveMultipleSlashes, this.#n = (t.optimizationLevel ?? 1) >= 2;
+		F(e), t ||= {}, this.options = t, this.maxGlobstarRecursion = R(t.maxGlobstarRecursion) ?? 200, this.pattern = e, this.platform = t.platform || U, this.isWindows = this.platform === "win32", this.windowsPathsNoEscape = !!t.windowsPathsNoEscape || t[z] === !1, this.windowsPathsNoEscape && (this.pattern = this.pattern.replace(/\\/g, "/")), this.preserveMultipleSlashes = !!t.preserveMultipleSlashes, this.negate = !1, this.nonegate = !!t.nonegate, this.comment = !1, this.empty = !1, this.partial = !!t.partial, this.nocase = !!this.options.nocase, this.windowsNoMagicRoot = t.windowsNoMagicRoot === void 0 ? !!(this.isWindows && this.nocase) : t.windowsNoMagicRoot, this.globSet = [], this.globParts = [], this.set = [], this.#e = !this.preserveMultipleSlashes, this.#n = (t.optimizationLevel ?? 1) >= 2;
 		let n = t.normalize;
 		this.#r = n === !0 ? "NFC" : n || void 0, this.make();
 		let r = this.set.map((e) => this.#f(e));
@@ -1409,11 +1409,11 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 			return [...new Set(i)];
 		}), this.#t = this.#i.some((e) => e.length), this.#a = this.set.map((e, n) => {
 			let [i, a, o] = e;
-			if (this.#o[n] && e.length === 2 && i === G && a !== G) return "tail";
-			if (this.#o[n] && t.matchBase && e.length === 1 && i !== G && i !== "") return "base";
+			if (this.#o[n] && e.length === 2 && i === W && a !== W) return "tail";
+			if (this.#o[n] && t.matchBase && e.length === 1 && i !== W && i !== "") return "base";
 			if (this.#e && r[n] === -1) {
-				if (e.length === 3 && i === G && o === G && a !== G && a !== "" && this.maxGlobstarRecursion > 0) return "mid";
-				if (e.length === 2 && a === G && i !== G && i !== "") return "head";
+				if (e.length === 3 && i === W && o === W && a !== W && a !== "" && this.maxGlobstarRecursion > 0) return "mid";
+				if (e.length === 2 && a === W && i !== W && i !== "") return "head";
 			}
 		});
 	}
@@ -1422,10 +1422,11 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 	}
 	#f(e) {
 		if (!this.isWindows) return -1;
-		if (no(e[0])) return 0;
-		if (e[0] === "" && e[1] === "" && e[2] === "?" && no(e[3])) return 3;
-		let t = ro(e);
-		return t === -1 ? -1 : t + 1;
+		if (J(e[0])) return 0;
+		let t = e[0] === "" && e[1] === "" && e[2] === "?";
+		if (t && J(e[3])) return 3;
+		let n = ro(e);
+		return n === -1 ? t ? 2 : -1 : n + 1;
 	}
 	hasMagic() {
 		if (this.options.magicalBraces && this.set.length > 1) return !0;
@@ -1447,15 +1448,15 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		this.globParts = this.preprocess(n), this.#c = !0;
 		let r = this.globParts.map((e, t, n) => {
 			if (this.isWindows && this.windowsNoMagicRoot) {
-				let t = e[2] === "?" && Y(e[3]) ? 6 : 4, n = e[0] === "" && e[1] === "" && (e[2] === "?" || !ia.test(e[2])) && e.slice(3, t).every((e) => !ia.test(e)), r = /^[a-z]:/i.test(e[0]);
-				if (n) return [...e.slice(0, t).map((e) => this.#d(e)), ...e.slice(t).map((e) => this.parse(e))];
-				if (r) return [this.#d(e[0]), ...e.slice(1).map((e) => this.parse(e))];
+				let t = e[2] === "?" && Y(e[3]) ? 6 : 4;
+				if (e[0] === "" && e[1] === "" && (e[2] === "?" || !aa.test(e[2])) && e.slice(3, t).every((e) => !aa.test(e))) return [...e.slice(0, t).map((e) => this.#d(e)), ...e.slice(t).map((e) => this.parse(e))];
+				if (J(e[0])) return [this.#d(e[0]), ...e.slice(1).map((e) => this.parse(e))];
 			}
 			return e.map((e) => this.parse(e));
 		});
 		if (this.set = r.filter((e) => e.indexOf(!1) === -1), this.isWindows) for (let e = 0; e < this.set.length; e++) {
 			let t = this.set[e];
-			t[0] === "" && t[1] === "" && this.globParts[e][2] === "?" && (no(t[3]) || Y(this.globParts[e][3])) && (Y(this.globParts[e][3]) && (t[3] = "UNC"), t[2] = "?");
+			t[0] === "" && t[1] === "" && this.globParts[e][2] === "?" && (J(t[3]) || Y(this.globParts[e][3])) && (Y(this.globParts[e][3]) && (t[3] = "UNC"), t[2] = "?");
 		}
 		t.noext || this.mergeRows(), this.#c = !1, this.set.forEach((e, t) => {
 			for (let n = 0; n < e.length; n++) e[n] === oo && (e[n] = this.parse(this.globParts[t][n]));
@@ -1469,7 +1470,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 			for (let r = 0; r < n; r++) {
 				let n = new Map(), i = this.set.length + 1;
 				this.set.forEach((e, a) => {
-					if (!(e[r] instanceof cr || e[r] === oo) || !la(this.globParts[a][r])) return;
+					if (!(e[r] instanceof lr || e[r] === oo) || !ua(this.globParts[a][r])) return;
 					let { pre: o, suf: s } = t[a], c = o[r] * i + s[r + 1], l = n.get(c);
 					l ? l.push(a) : n.set(c, [a]);
 				});
@@ -1477,7 +1478,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 				for (let e of n.values()) {
 					if (e.length < 2) continue;
 					let [t, ...n] = e, i = `@(${e.map((e) => this.globParts[e][r]).join("|")})`;
-					if (!(i.length > 65536 || sa(i) > 256)) {
+					if (!(i.length > 65536 || ca(i) > 256)) {
 						this.globParts[t][r] = i, this.set[t][r] = this.parse(i);
 						for (let e of n) a.add(e);
 					}
@@ -1543,7 +1544,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 	#m(e) {
 		let t = !this.isWindows || !e.includes("\\") ? "/" : e.includes("/") ? "both" : "\\", n = this.#e ? 0 : -1, r = "", i = 0, a, o = 0, s = !!this.options.dot;
 		e: for (let c = 0; c < this.set.length; c++) {
-			let l = this.set[c], u = l[l.length - 1], d = n !== -1 && this.#o[c] && u !== G;
+			let l = this.set[c], u = l[l.length - 1], d = n !== -1 && this.#o[c] && u !== W;
 			if (d && n === 0) {
 				let s = ao(e, e.length, t);
 				if (i = s + 1, (r = e.slice(i)) === "" && s >= 0) {
@@ -1551,15 +1552,15 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 					for (; n > 0 && Q(e.charCodeAt(n - 1), t);) n--;
 					o = n === 0 ? 0 : ao(e, n - 1, t) + 1, a = e.slice(o, n);
 				}
-				let c = this.#n && (to(r) || r === "" && a !== void 0 && to(a));
+				let c = this.#n && (no(r) || r === "" && a !== void 0 && no(a));
 				n = c ? -1 : 1, d = !c;
 			}
 			let f = -1;
-			if (d && typeof u == "string" && (f = eo(u, r, i, a, o)) === -1) continue;
+			if (d && typeof u == "string" && (f = to(u, r, i, a, o)) === -1) continue;
 			if (this.#t) {
 				for (let t of this.#i[c]) if (!e.includes(t)) continue e;
 			}
-			if (d && typeof u == "object" && (f = eo(u, r, i, a, o)) === -1) continue;
+			if (d && typeof u == "object" && (f = to(u, r, i, a, o)) === -1) continue;
 			let p = this.#a[c];
 			if (p === "base" && d) return "yes";
 			if (p === "tail" && d) {
@@ -1575,19 +1576,19 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 	#h(e, t, n) {
 		let r = !!this.options.dot, i = e.length;
 		if (n === "head") {
-			if (i < 2 || !J(t[0], e[0])) return !1;
+			if (i < 2 || !q(t[0], e[0])) return !1;
 			for (let t = 1; t < i; t++) if (!X(e[t], r)) return !1;
 			return !0;
 		}
 		let a = t[1];
 		if (n === "tail") {
 			let t = i - 1;
-			if (!J(a, e[t]) && (e[t] !== "" || i === 1 || !J(a, e[--t]))) return !1;
+			if (!q(a, e[t]) && (e[t] !== "" || i === 1 || !q(a, e[--t]))) return !1;
 			for (let n = 0; n < t; n++) if (!X(e[n], r)) return !1;
 			return !0;
 		}
 		for (let t = 0; t < i; t++) {
-			if (J(a, e[t]) && t + 1 < i) {
+			if (q(a, e[t]) && t + 1 < i) {
 				let n = t + 1;
 				for (; n < i && X(e[n], r);) n++;
 				if (n === i) return !0;
@@ -1609,12 +1610,12 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		return "no";
 	}
 	#_(e) {
-		let t = ua;
+		let t = da;
 		return t?.f === e && t.isWindows === this.isWindows && t.preserveMultipleSlashes === this.preserveMultipleSlashes && t.normalize === this.#r ? t : void 0;
 	}
 	#v(e) {
 		let { isWindows: t, preserveMultipleSlashes: n } = this, r = this.#D(t ? e.split("\\").join("/") : e), i = this.#r;
-		return i && (r = r.map((e) => e.normalize(i))), ua = {
+		return i && (r = r.map((e) => e.normalize(i))), da = {
 			f: e,
 			isWindows: t,
 			preserveMultipleSlashes: n,
@@ -1644,7 +1645,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		return t.length === 0 ? [""] : t;
 	}
 	firstPhasePreProcess(e) {
-		let t = z(this.options.braceExpandMax) ?? R, n = 0, r = !1;
+		let t = R(this.options.braceExpandMax) ?? L, n = 0, r = !1;
 		do {
 			r = !1;
 			for (let i of e) {
@@ -1730,7 +1731,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 				t.toLowerCase() === r.toLowerCase() && (a = l + 1, i = c + 1);
 			}
 		}
-		return e = t, n.includes(G) ? this.#S(e, n, r, i, a) : this.#T(e, n, r, i, a);
+		return e = t, n.includes(W) ? this.#S(e, n, r, i, a) : this.#T(e, n, r, i, a);
 	}
 	#S(e, t, n, r, i) {
 		let { head: a, body: o, tail: s, segments: c } = this.#C(t, n, i);
@@ -1764,8 +1765,8 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		r || (r = [], this.#u.set(e, r));
 		let i = n * 2 + +!!t, a = r[i];
 		if (a) return a;
-		let o = e.indexOf(G, n), s = e.lastIndexOf(G), c = e.slice(n, o), l = e.slice(o + 1, t ? void 0 : s), u = t ? [] : e.slice(s + 1), d = [[[], 0]], f = d[0], p = 0, m = [0];
-		for (let e of l) e === G ? (m.push(p), f = [[], 0], d.push(f)) : (f[0].push(e), p++);
+		let o = e.indexOf(W, n), s = e.lastIndexOf(W), c = e.slice(n, o), l = e.slice(o + 1, t ? void 0 : s), u = t ? [] : e.slice(s + 1), d = [[[], 0]], f = d[0], p = 0, m = [0];
+		for (let e of l) e === W ? (m.push(p), f = [[], 0], d.push(f)) : (f[0].push(e), p++);
 		d.forEach((e, t) => {
 			e[1] = p - m[t];
 		});
@@ -1806,7 +1807,7 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		let o, s, c, l;
 		for (o = r, s = i, l = Math.min(a, e.length), c = t.length; o < l && s < c; o++, s++) {
 			let n = t[s], r = e[o];
-			if (n === !1 || n === G || !J(n, r)) return !1;
+			if (n === !1 || n === W || !q(n, r)) return !1;
 		}
 		if (o === l && s === c) return !0;
 		if (o === l) return n;
@@ -1814,35 +1815,35 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		throw Error("wtf?");
 	}
 	braceExpand() {
-		return q(this.pattern, this.options);
+		return K(this.pattern, this.options);
 	}
 	#E() {
 		let { pattern: e } = this;
 		if (this.options.nobrace) return this.braceExpand();
 		let t = 57344;
 		for (; e.includes(String.fromCharCode(t));) if (++t > 63743) return this.braceExpand();
-		let n = String.fromCharCode(t), r = !1, i = e.replace(ta, (e, t, i) => {
+		let n = String.fromCharCode(t), r = !1, i = e.replace(na, (e, t, i) => {
 			let a = Number(t), o = Number(i);
 			return !Number.isSafeInteger(a) || !Number.isSafeInteger(o) || Math.abs(a - o) + 1 < 100 ? e : (r = !0, `${n}${t}..${i}${n}`);
 		});
 		if (!r) return this.braceExpand();
-		let a = q(i, this.options);
+		let a = K(i, this.options);
 		for (let e of a) for (let t of e.split("/")) {
 			let e = t.indexOf("[");
-			if (e !== -1 && e < t.lastIndexOf(n) || !this.options.noext && na(t, n)) return this.braceExpand();
+			if (e !== -1 && e < t.lastIndexOf(n) || !this.options.noext && ra(t, n)) return this.braceExpand();
 		}
 		return this.#l = n, a;
 	}
 	parse(e) {
-		I(e);
+		F(e);
 		let t = this.options;
-		if (e === "**") return G;
+		if (e === "**") return W;
 		if (e === "") return "";
-		let { nocase: n, nocaseMagicOnly: r, noext: i = !1, dot: a, normalize: o } = t, s = this.#l, c = s && e.includes(s) ? void 0 : oa(e, i);
+		let { nocase: n, nocaseMagicOnly: r, noext: i = !1, dot: a, normalize: o } = t, s = this.#l, c = s && e.includes(s) ? void 0 : sa(e, i);
 		if (c !== void 0 && (!n || r || e.toUpperCase() === e.toLowerCase())) return this.#d(c);
 		if (this.#c) return oo;
 		let l = this.#s.get(e);
-		return l || (i || ca(e), l = new cr(e, {
+		return l || (i || la(e), l = new lr(e, {
 			nocase: n,
 			noext: i,
 			dot: a,
@@ -1859,8 +1860,8 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		if (e === "/" && t) return !0;
 		let n = this.options, r = this.#_(e);
 		if (!r) {
-			if (!t && !this.#r && (this.#e || this.#t) && da !== e) {
-				da = e;
+			if (!t && !this.#r && (this.#e || this.#t) && eo !== e) {
+				eo = e;
 				let t = this.#m(e);
 				if (t === "no") return !n.flipNegate && this.negate;
 				if (t === "yes") return n.flipNegate ? !0 : !this.negate;
@@ -1871,15 +1872,15 @@ var ia = /[?*]|[+@!]\(.*?\)|\[|\]/, aa = (e, t) => {
 		if (!s) for (let e = i.length - 2; !s && e >= 0; e--) s = i[e];
 		for (let e = 0; e < o.length; e++) {
 			let r = o[e], c = t ? void 0 : this.#a[e];
-			if (c === "base" ? J(r[0], s) : c ? this.#h(a, r, c) : n.matchBase && r.length === 1 ? this.#x([s], [s], r, t) : this.#x(i, a, r, t)) return n.flipNegate ? !0 : !this.negate;
+			if (c === "base" ? q(r[0], s) : c ? this.#h(a, r, c) : n.matchBase && r.length === 1 ? this.#x([s], [s], r, t) : this.#x(i, a, r, t)) return n.flipNegate ? !0 : !this.negate;
 		}
 		return !n.flipNegate && this.negate;
 	}
 	static defaults(e) {
-		return V.defaults(e).Minimatch;
+		return B.defaults(e).Minimatch;
 	}
 };
-V.Minimatch = $, V.escape = lr, V.unescape = L;
+B.Minimatch = $, B.escape = ur, B.unescape = I;
 // node_modules/arktype/out/chunk-XMSEXUB7.js
 var hasDomain = (data, kind) => domainOf(data) === kind, domainOf = (data) => {
 	let builtinType = typeof data;
@@ -4495,7 +4496,7 @@ function expand(template, context) {
 			let operator = "", values = [];
 			if (operators.indexOf(expression.charAt(0)) !== -1 && (operator = expression.charAt(0), expression = expression.substr(1)), expression.split(/,/g).forEach(function(variable) {
 				var tmp = /([^:\*]*)(?::(\d+)|(\*))?/.exec(variable);
-				values.push(getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
+				values.push(...getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
 			}), operator && operator !== "+") {
 				var separator = ",";
 				return operator === "?" ? separator = "&" : operator !== "#" && (separator = operator), (values.length === 0 ? "" : operator) + values.join(separator);
@@ -4636,28 +4637,32 @@ function unescapeQuotedPairs(str, start, end) {
 	return result + str.slice(start, end);
 }
 // node_modules/json-with-bigint/json-with-bigint.js
-var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.stringify, originalParse = JSON.parse, customFormat = /^-?\d+n$/, bigIntsStringify = /([\[:])?"(-?\d+)n"($|\s*[,\}\]])/g, noiseStringify = /([\[:])?("-?\d+n+)n("$|"\s*[,\}\]])/g, isUnstringifiable = (val) => val === void 0 || typeof val == "function" || typeof val == "symbol", isRawJSON = (val) => typeof val == "object" && !!val && val.constructor && val.constructor.name === "RawJSON", stringifyIteratively = (rootValue, replacer, spaceParam) => {
+var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.stringify, originalParse = JSON.parse, customFormat = /^-?\d+n$/, bigIntsStringify = /([\[:])?"(-?\d+)n"($|\s*[,\}\]])/g, noiseStringify = /([\[:])?("-?\d+n+)n("$|"\s*[,\}\]])/g, isUnstringifiable = (val) => val === void 0 || typeof val == "function" || typeof val == "symbol", isRawJSON = (val) => typeof JSON.isRawJSON == "function" && JSON.isRawJSON(val), decodeMarkedString = (value) => typeof value == "string" ? customFormat.test(value) ? BigInt(value.slice(0, -1)) : noiseValue.test(value) ? value.slice(0, -1) : value : value, applyUserReviver = (reviver, thisArg, key, value, context) => typeof reviver == "function" ? reviver.call(thisArg, key, value, context) : value, stringifyIteratively = (rootValue, replacer, spaceParam) => {
 	let space = "";
 	typeof spaceParam == "number" ? space = " ".repeat(Math.min(10, Math.max(0, Math.floor(spaceParam)))) : typeof spaceParam == "string" && (space = spaceParam.slice(0, 10));
-	let isFunctionReplacer = typeof replacer == "function", propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null, prepareVal = (parent, key, val) => (typeof val == "object" && val && typeof val.toJSON == "function" && (val = val.toJSON(key)), typeof val == "string" && noiseValue.test(val) ? val + "n" : typeof val == "bigint" ? "rawJSON" in JSON ? JSON.rawJSON(val.toString()) : val.toString() + "n" : (isFunctionReplacer && (val = replacer.call(parent, key, val)), typeof val == "object" && val && (val instanceof Number || val instanceof String || val instanceof Boolean) && (val = val.valueOf()), val)), rootProcessed = prepareVal({ "": rootValue }, "", rootValue);
+	let isFunctionReplacer = typeof replacer == "function", propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null, supportsRawJSON = "rawJSON" in JSON, prepareVal = (parent, key, val) => (typeof val == "object" && val && typeof val.toJSON == "function" && (val = val.toJSON(key)), isFunctionReplacer && (val = replacer.call(parent, key, val)), typeof val == "object" && val && (val instanceof Number || val instanceof String || val instanceof Boolean) && (val = val.valueOf()), !supportsRawJSON && typeof val == "string" && noiseValue.test(val) ? val + "n" : typeof val == "bigint" ? supportsRawJSON ? JSON.rawJSON(val.toString()) : val.toString() + "n" : val), rootProcessed = prepareVal({ "": rootValue }, "", rootValue);
 	if (isUnstringifiable(rootProcessed)) return;
 	let isRootPrimitive = typeof rootProcessed != "object" || !rootProcessed, isRootNativeRawJSON = isRawJSON(rootProcessed);
 	if (isRootPrimitive || isRootNativeRawJSON) return originalStringify(rootProcessed);
-	let chunks = [], level = 0, stack = [{
-		parent: { "": rootProcessed },
-		key: "",
-		val: rootProcessed,
-		isArray: Array.isArray(rootProcessed),
-		keys: Array.isArray(rootProcessed) ? null : Object.keys(rootProcessed),
-		index: 0,
-		first: !0
-	}], visited = new WeakSet([rootProcessed]);
+	let createStackNode = (parent, key, val) => {
+		let isArray = Array.isArray(val);
+		return {
+			parent,
+			key,
+			val,
+			isArray,
+			length: isArray ? val.length : 0,
+			keys: isArray ? null : Object.keys(val),
+			index: 0,
+			first: !0
+		};
+	}, chunks = [], level = 0, stack = [createStackNode({ "": rootProcessed }, "", rootProcessed)], visited = new WeakSet([rootProcessed]);
 	for (; stack.length > 0;) {
 		let node = stack[stack.length - 1];
 		node.index === 0 && (chunks.push(node.isArray ? "[" : "{"), level++);
 		let isDone = !1;
 		if (node.isArray) {
-			if (node.index < node.val.length) {
+			if (node.index < node.length) {
 				node.first || chunks.push(","), space && chunks.push("\n" + space.repeat(level));
 				let childRaw = node.val[node.index], childVal = prepareVal(node.val, String(node.index), childRaw);
 				if (isUnstringifiable(childVal)) chunks.push("null"), node.first = !1, node.index++;
@@ -4665,15 +4670,7 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 					let isComplexObject = typeof childVal == "object" && !!childVal, isNativeRaw = isRawJSON(childVal);
 					if (isComplexObject && !isNativeRaw) {
 						if (visited.has(childVal)) throw TypeError("Converting circular structure to JSON");
-						visited.add(childVal), stack.push({
-							parent: node.val,
-							key: String(node.index),
-							val: childVal,
-							isArray: Array.isArray(childVal),
-							keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-							index: 0,
-							first: !0
-						}), node.first = !1, node.index++;
+						visited.add(childVal), stack.push(createStackNode(node.val, String(node.index), childVal)), node.first = !1, node.index++;
 					} else chunks.push(originalStringify(childVal)), node.first = !1, node.index++;
 				}
 			} else isDone = !0;
@@ -4687,15 +4684,7 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 				let isComplexObject = typeof childVal == "object" && !!childVal, isNativeRaw = isRawJSON(childVal);
 				if (isComplexObject && !isNativeRaw) {
 					if (visited.has(childVal)) throw TypeError("Converting circular structure to JSON");
-					visited.add(childVal), stack.push({
-						parent: node.val,
-						key: k,
-						val: childVal,
-						isArray: Array.isArray(childVal),
-						keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-						index: 0,
-						first: !0
-					}), node.first = !1;
+					visited.add(childVal), stack.push(createStackNode(node.val, k, childVal)), node.first = !1;
 					break;
 				}
 				chunks.push(originalStringify(childVal)), node.first = !1;
@@ -4705,9 +4694,18 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 		isDone && (level--, !node.first && space && chunks.push("\n" + space.repeat(level)), chunks.push(node.isArray ? "]" : "}"), visited.delete(node.val), stack.pop());
 	}
 	return chunks.join("");
+}, createStringifyReplacer = (replacer, mapBigInt, markNoise) => {
+	let isFunctionReplacer = typeof replacer == "function", propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null, isTopLevel = !0;
+	return function(key, val) {
+		let isPlainHolderObject = typeof this == "object" && this !== null && !Array.isArray(this), isFilteredKey = !isTopLevel && propertyList !== null && isPlainHolderObject && !propertyList.has(String(key));
+		if (isTopLevel = !1, !isFilteredKey) return isFunctionReplacer && (val = replacer.call(this, key, val)), markNoise && typeof val == "string" && noiseValue.test(val) ? val + "n" : typeof val == "bigint" ? mapBigInt(val) : val;
+	};
 }, JSONStringify = (value, replacer, space) => {
 	try {
-		return "rawJSON" in JSON ? originalStringify(value, (key, val) => typeof val == "bigint" ? JSON.rawJSON(val.toString()) : typeof replacer == "function" ? replacer(key, val) : (Array.isArray(replacer) && replacer.includes(key), val), space) : value ? originalStringify(value, (key, val) => typeof val == "string" && noiseValue.test(val) || typeof val == "bigint" ? val.toString() + "n" : typeof replacer == "function" ? replacer(key, val) : (Array.isArray(replacer) && replacer.includes(key), val), space).replace(bigIntsStringify, "$1$2$3").replace(noiseStringify, "$1$2$3") : originalStringify(value, replacer, space);
+		if ("rawJSON" in JSON) return originalStringify(value, createStringifyReplacer(replacer, (val) => JSON.rawJSON(val.toString()), !1), space);
+		if (!value && typeof value != "bigint") return originalStringify(value, replacer, space);
+		let convertedToCustomJSON = originalStringify(value, createStringifyReplacer(replacer, (val) => val.toString() + "n", !0), space);
+		return convertedToCustomJSON === void 0 ? void 0 : convertedToCustomJSON.replace(bigIntsStringify, "$1$2$3").replace(noiseStringify, "$1$2$3");
 	} catch (error) {
 		if (error instanceof RangeError) {
 			let convertedJSON = stringifyIteratively(value, replacer, space);
@@ -4724,10 +4722,21 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 	} catch {
 		return featureCache.set(parseFingerprint, !1), !1;
 	}
-}, convertMarkedBigIntsReviver = (key, value, context, userReviver) => typeof value == "string" && customFormat.test(value) ? BigInt(value.slice(0, -1)) : typeof value == "string" && noiseValue.test(value) ? value.slice(0, -1) : typeof userReviver == "function" ? userReviver(key, value, context) : value, JSONParseV2 = (text, reviver) => JSON.parse(text, (key, value, context) => {
-	let isBigNumber = typeof value == "number" && (value > 2 ** 53 - 1 || value < -(2 ** 53 - 1)), isInt = context && intRegex.test(context.source);
-	return isBigNumber && isInt ? BigInt(context.source) : typeof reviver == "function" ? reviver(key, value, context) : value;
-}), MAX_INT = (2 ** 53 - 1).toString(), MAX_DIGITS = MAX_INT.length, stringsOrLargeNumbers = /"(?:[^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g, noiseValueWithQuotes = /^"-?\d+n+"$/, applyReviverIteratively = (parsed, userReviver) => {
+}, convertMarkedBigIntsReviver = function(key, value, context, userReviver) {
+	return value = decodeMarkedString(value), applyUserReviver(userReviver, this, key, value, context);
+}, JSONParseV2 = (text, reviver) => JSON.parse(text, function(key, value, context) {
+	let isBigNumber = typeof value == "number" && (value > 2 ** 53 - 1 || value < -(2 ** 53 - 1)), isIntSource = context !== void 0 && typeof context.source == "string" && intRegex.test(context.source);
+	return isBigNumber && isIntSource && (value = BigInt(context.source)), applyUserReviver(reviver, this, key, value, context);
+}), MAX_INT = (2 ** 53 - 1).toString(), MAX_DIGITS = MAX_INT.length, stringsOrLargeNumbers = /"(?:[^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g, noiseValueWithQuotes = /^"-?\d+n+"$/, jsonWhitespace = new Set([
+	" ",
+	"	",
+	"\r",
+	"\n"
+]), isFollowedByColon = (text, startIndex) => {
+	let index = startIndex;
+	for (; jsonWhitespace.has(text[index]);) index++;
+	return text[index] === ":";
+}, applyReviverIteratively = (parsed, userReviver) => {
 	let rootHolder = { "": parsed }, stack = [{
 		parent: rootHolder,
 		key: "",
@@ -4736,8 +4745,13 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 	for (; stack.length > 0;) {
 		let node = stack[stack.length - 1];
 		if (node.visited) {
-			let { parent, key } = node, value = parent[key];
-			typeof value == "string" && (customFormat.test(value) ? value = BigInt(value.slice(0, -1)) : noiseValue.test(value) && (value = value.slice(0, -1))), typeof userReviver == "function" && (value = userReviver.call(parent, key, value)), value === void 0 ? delete parent[key] : parent[key] = value, stack.pop();
+			let { parent, key } = node, value = decodeMarkedString(parent[key]);
+			(value = applyUserReviver(userReviver, parent, key, value)) === void 0 ? Reflect.deleteProperty(parent, key) : Reflect.defineProperty(parent, key, {
+				value,
+				writable: !0,
+				enumerable: !0,
+				configurable: !0
+			}), stack.pop();
 		} else {
 			node.visited = !0;
 			let value = node.parent[node.key];
@@ -4752,17 +4766,28 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 		}
 	}
 	return rootHolder[""];
-}, serializeBigInts = (text) => text.replace(stringsOrLargeNumbers, (match, digits, fractional, exponential) => {
+}, serializeBigInts = (text) => text.replace(stringsOrLargeNumbers, (match, digits, fractional, exponential, offset) => {
 	let isString = match[0] === "\"";
-	if (isString && noiseValueWithQuotes.test(match)) return match.substring(0, match.length - 1) + "n\"";
+	if (isString && noiseValueWithQuotes.test(match)) return isFollowedByColon(text, offset + match.length) ? match : match.slice(0, -1) + "n\"";
 	let hasFractionalOrExponential = fractional || exponential, isLessThanMaxSafeInt = digits && (digits.length < MAX_DIGITS || digits.length === MAX_DIGITS && digits <= MAX_INT);
 	return isString || hasFractionalOrExponential || isLessThanMaxSafeInt ? match : "\"" + match + "n\"";
-}), JSONParse = (text, reviver) => {
-	if (!text) return originalParse(text, reviver);
+}), createGuardedReviver = (reviver, onError) => typeof reviver == "function" ? function(...args) {
 	try {
-		return isContextSourceSupported() ? JSONParseV2(text, reviver) : originalParse(serializeBigInts(text), (key, value, context) => convertMarkedBigIntsReviver(key, value, context, reviver));
+		return Reflect.apply(reviver, this, args);
 	} catch (error) {
-		if (error instanceof RangeError) return applyReviverIteratively(originalParse(serializeBigInts(text)), reviver);
+		throw onError(), error;
+	}
+} : reviver, JSONParse = (text, reviver) => {
+	if (typeof text != "string" || !text) return originalParse(text, reviver);
+	let reviverFailed = !1, guardedReviver = createGuardedReviver(reviver, () => {
+		reviverFailed = !0;
+	});
+	try {
+		return isContextSourceSupported() ? JSONParseV2(text, guardedReviver) : originalParse(serializeBigInts(text), function(key, value, context) {
+			return convertMarkedBigIntsReviver.call(this, key, value, context, guardedReviver);
+		});
+	} catch (error) {
+		if (error instanceof RangeError && !reviverFailed) return applyReviverIteratively(originalParse(serializeBigInts(text)), reviver);
 		throw error;
 	}
 }, RequestError = class extends Error {
@@ -4775,7 +4800,7 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
 		let requestCopy = Object.assign({}, options.request);
 		options.request.headers.authorization && (requestCopy.headers = Object.assign({}, options.request.headers, { authorization: options.request.headers.authorization.replace(/(?<! ) .*$/, " [REDACTED]") })), requestCopy.url = requestCopy.url.replace(/\bclient_secret=\w+/g, "client_secret=[REDACTED]").replace(/\baccess_token=\w+/g, "access_token=[REDACTED]"), this.request = requestCopy;
 	}
-}, defaults_default = { headers: { "user-agent": `octokit-request.js/10.0.16 ${getUserAgent()}` } };
+}, defaults_default = { headers: { "user-agent": `octokit-request.js/10.0.19 ${getUserAgent()}` } };
 function isPlainObject(value) {
 	if (typeof value != "object" || !value || Object.prototype.toString.call(value) !== "[object Object]") return !1;
 	let proto = Object.getPrototypeOf(value);
@@ -4806,9 +4831,7 @@ async function fetchWrapper(requestOptions) {
 		let requestError = new RequestError(message, 500, { request: requestOptions });
 		throw requestError.cause = error, requestError;
 	}
-	let status = fetchResponse.status, url = fetchResponse.url, responseHeaders = {};
-	for (let [key, value] of fetchResponse.headers) responseHeaders[key] = value;
-	let octokitResponse = {
+	let status = fetchResponse.status, url = fetchResponse.url, responseHeaders = Object.fromEntries(fetchResponse.headers), octokitResponse = {
 		url,
 		status,
 		headers: responseHeaders,
@@ -4840,7 +4863,7 @@ async function getResponseData(response) {
 	let contentType = response.headers.get("content-type");
 	if (!contentType) return response.text().catch(noop$1);
 	let mimetype = parse(contentType);
-	if (mimetype.type === "application/json" || mimetype.type === "application/scim+json") {
+	if (mimetype.type === "application/json" || mimetype.type === "application/graphql-response+json" || mimetype.type === "application/scim+json") {
 		let text = "";
 		try {
 			return text = await response.text(), JSONParse(text);
@@ -4855,9 +4878,9 @@ function toErrorMessage(data) {
 	if (data instanceof ArrayBuffer) return "Unknown error";
 	if (typeof data == "object" && data && "message" in data) {
 		let objectData = data, suffix = "documentation_url" in objectData ? ` - ${objectData.documentation_url}` : "";
-		return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
+		return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
 	}
-	return `Unknown error: ${JSON.stringify(data)}`;
+	return `Unknown error: ${JSONStringify(data)}`;
 }
 function withDefaults$1(oldEndpoint, newDefaults) {
 	let endpoint2 = oldEndpoint.defaults(newDefaults);
