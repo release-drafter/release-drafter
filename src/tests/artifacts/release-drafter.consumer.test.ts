@@ -306,7 +306,7 @@ describe(
       const forgejoOptions = {
         forge: 'forgejo',
         token: 'token',
-        limits: { maxRequestsPerOperation: 3 },
+        limits: { concurrency: 3 },
       } satisfies ForgejoForgeAdapterOptions
       const gitlabOptions = {
         forge: 'gitlab',

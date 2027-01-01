@@ -8,7 +8,7 @@ import {
 import {
   computeRetryDelayMs,
   createAbortError,
-  executeBoundedHttpRequest,
+  executeHttpRequest,
   ForgeHttpError,
   ForgeTransportError,
   paginateBounded,
@@ -18,8 +18,8 @@ import {
   waitWithAbort,
 } from '@release-drafter/core/adapter'
 import {
-  type ActiveGitLabAdapterLimits,
   defaultGitLabAdapterLimits,
+  type GitLabAdapterLimits,
   type GitLabAdapterOptions,
   type GitLabCommit,
   type GitLabMergeRequest,
@@ -61,7 +61,7 @@ const GITLAB_MAX_PAGE_SIZE = 100
 const NON_NEGATIVE_GITLAB_LIMITS = new Set(['retries'])
 
 export class GitLabClient {
-  readonly limits: ActiveGitLabAdapterLimits
+  readonly limits: GitLabAdapterLimits
   readonly effectivePageSize: number
   readonly logger: Logger
   private readonly fetch: typeof globalThis.fetch
@@ -134,7 +134,7 @@ export class GitLabClient {
     headers: HeadersRecord
     status: number
   }> {
-    const result = await executeBoundedHttpRequest({
+    const result = await executeHttpRequest({
       label: 'GitLab',
       fetch: this.fetch,
       url: params.url,
@@ -318,7 +318,8 @@ export class GitLabClient {
 
   paginated<T>(
     endpoint: string,
-    options: RequestOptions & {
+    options: CallOptions & {
+      searchParams?: Record<string, unknown>
       maxItems?: number
       pageSize?: number
       overflowMessage?: string

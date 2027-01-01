@@ -6,17 +6,13 @@ import {
 } from '@release-drafter/core'
 import {
   type BoundedPageInfo,
-  executeBoundedHttpRequest,
+  executeHttpRequest,
   paginateBounded,
   resolveAdapterLimits,
 } from '@release-drafter/core/adapter'
-import type {
-  ActiveRestAdapterLimits,
-  Fetch,
-  RestAdapterOptions,
-} from './types.ts'
+import type { Fetch, RestAdapterLimits, RestAdapterOptions } from './types.ts'
 
-export const defaultRestAdapterLimits: ActiveRestAdapterLimits = {
+export const defaultRestAdapterLimits: RestAdapterLimits = {
   timeoutMs: 10_000,
   uploadTimeoutMs: 300_000,
   maxComparisonCommits: 499,
@@ -40,7 +36,7 @@ const deriveApiUrl = (options: RestAdapterOptions, repository: Repository) => {
 }
 
 export class RestClient {
-  readonly limits: ActiveRestAdapterLimits
+  readonly limits: RestAdapterLimits
   readonly logger: Logger
   private readonly fetch: Fetch
   private readonly token: string
@@ -76,7 +72,7 @@ export class RestClient {
     for (const [name, value] of Object.entries(params.query ?? {})) {
       if (value !== undefined) url.searchParams.set(name, String(value))
     }
-    const result = await executeBoundedHttpRequest({
+    const result = await executeHttpRequest({
       label: 'REST',
       fetch: this.fetch,
       url,

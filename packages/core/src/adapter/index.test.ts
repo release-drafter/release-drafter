@@ -9,7 +9,7 @@ import {
   computeRetryDelayMs,
   createAbortError,
   decodeBase64Content,
-  executeBoundedHttpRequest,
+  executeHttpRequest,
   extractLabelNames,
   getHeaderValue,
   getNextLinkUrl,
@@ -391,9 +391,9 @@ describe('adapter utilities', () => {
     expect(started).toEqual([0, 1])
   })
 
-  it('redacts tokens in error metadata headers from executeBoundedHttpRequest', async () => {
+  it('redacts tokens in error metadata headers from executeHttpRequest', async () => {
     await expect(
-      executeBoundedHttpRequest({
+      executeHttpRequest({
         label: 'GitLab',
         fetch: async () =>
           new Response('secret-tok in body', {

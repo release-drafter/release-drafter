@@ -280,12 +280,6 @@ export interface RestForgeAdapterLimits {
   maxItemsPerList: number
   maxChangedFiles: number
   concurrency: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxResponseBytes?: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxComparisonBytes?: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxRequestsPerOperation?: number
 }
 
 export interface GitLabForgeAdapterLimits extends RestForgeAdapterLimits {

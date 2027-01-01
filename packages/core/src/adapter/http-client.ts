@@ -31,9 +31,9 @@ export class ForgeTransportError extends Error {
   }
 }
 
-export const resolveAdapterLimits = <T extends Record<string, number>>(
+export const resolveAdapterLimits = <T extends { [K in keyof T]: number }>(
   defaults: T,
-  overrides?: Partial<Record<string, number>>,
+  overrides?: Partial<T>,
   nonNegativeKeys?: ReadonlySet<string>,
 ): T => {
   const resolved = { ...defaults }
@@ -50,7 +50,7 @@ export const resolveAdapterLimits = <T extends Record<string, number>>(
   return resolved
 }
 
-export type BoundedHttpResult = {
+export type HttpResult = {
   notFound?: true
   text: string
   headers: Headers
@@ -58,7 +58,7 @@ export type BoundedHttpResult = {
   status: number
 }
 
-export const executeBoundedHttpRequest = async (params: {
+export const executeHttpRequest = async (params: {
   label: string
   fetch: typeof globalThis.fetch
   url: URL
@@ -71,7 +71,7 @@ export const executeBoundedHttpRequest = async (params: {
   notFound?: 'return-undefined' | 'throw'
   signal?: AbortSignal
   formatErrorMetadata?: (headers: Record<string, string>) => string
-}): Promise<BoundedHttpResult> => {
+}): Promise<HttpResult> => {
   const {
     label,
     fetch: fetchImpl,

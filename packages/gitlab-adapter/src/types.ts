@@ -2,7 +2,7 @@ import type { Logger } from '@release-drafter/core'
 
 export type GitLabFetch = typeof globalThis.fetch
 
-export type ActiveGitLabAdapterLimits = {
+export interface GitLabAdapterLimits {
   timeoutMs: number
   uploadTimeoutMs: number
   maxComparisonCommits: number
@@ -17,15 +17,6 @@ export type ActiveGitLabAdapterLimits = {
   maxRetryDelayMs: number
 }
 
-export interface GitLabAdapterLimits extends ActiveGitLabAdapterLimits {
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxResponseBytes?: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxComparisonBytes?: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxRequestsPerOperation?: number
-}
-
 export type GitLabAdapterOptions = {
   token: string
   fetch?: GitLabFetch
@@ -35,7 +26,7 @@ export type GitLabAdapterOptions = {
   limits?: Partial<GitLabAdapterLimits>
 }
 
-export const defaultGitLabAdapterLimits: ActiveGitLabAdapterLimits = {
+export const defaultGitLabAdapterLimits: GitLabAdapterLimits = {
   timeoutMs: 10_000,
   uploadTimeoutMs: 300_000,
   maxComparisonCommits: 499,

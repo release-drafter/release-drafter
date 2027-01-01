@@ -2,7 +2,7 @@ import type { Logger, PullRequest } from '@release-drafter/core'
 
 export type Fetch = typeof globalThis.fetch
 
-export type ActiveRestAdapterLimits = {
+export interface RestAdapterLimits {
   timeoutMs: number
   uploadTimeoutMs: number
   maxComparisonCommits: number
@@ -11,15 +11,6 @@ export type ActiveRestAdapterLimits = {
   maxItemsPerList: number
   maxChangedFiles: number
   concurrency: number
-}
-
-export interface RestAdapterLimits extends ActiveRestAdapterLimits {
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxResponseBytes?: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxComparisonBytes?: number
-  /** @deprecated No longer enforced; retained for v8.1.x option compatibility. */
-  maxRequestsPerOperation?: number
 }
 
 export type RestAdapterOptions = {
