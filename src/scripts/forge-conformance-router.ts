@@ -122,13 +122,15 @@ const forgeLockPackages = (source: string) => {
   const selected = new Map<string, LockPackage>()
   const resolve = (from: string, name: string): string => {
     let directory = from
-    while (true) {
+    while (directory) {
       const candidate = posix.join(directory, 'node_modules', name)
       if (packages[candidate]) return candidate
-      if (!directory) throw new Error(`Cannot resolve ${name} from ${from}`)
-      directory = posix.dirname(directory)
-      if (directory === '.') directory = ''
+      const parent = posix.dirname(directory)
+      directory = parent === '.' ? '' : parent
     }
+    const rootCandidate = posix.join('node_modules', name)
+    if (packages[rootCandidate]) return rootCandidate
+    throw new Error(`Cannot resolve ${name} from ${from}`)
   }
   const visit = (path: string) => {
     if (selected.has(path)) return

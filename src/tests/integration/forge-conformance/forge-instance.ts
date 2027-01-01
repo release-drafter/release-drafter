@@ -202,9 +202,11 @@ export const waitForForgeInstance = async <T = void>(
       )
     }
     const pollIntervalMs = options.pollIntervalMs ?? 200
-    while (true) {
-      const remainingMs = deadline - Date.now()
-      if (remainingMs <= 0) throw timeoutError()
+    for (
+      let remainingMs = deadline - Date.now();
+      remainingMs > 0;
+      remainingMs = deadline - Date.now()
+    ) {
       const isReady = await runWithTimeout(
         options.ready(instance).catch(() => false),
         remainingMs,
@@ -214,6 +216,7 @@ export const waitForForgeInstance = async <T = void>(
       const sleepMs = Math.min(pollIntervalMs, deadline - Date.now())
       if (sleepMs > 0) await sleep(sleepMs)
     }
+    throw timeoutError()
   } catch (error) {
     await instance.stop(options.logPath).catch(() => {})
     throw error
