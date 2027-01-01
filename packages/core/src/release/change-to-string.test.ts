@@ -571,7 +571,7 @@ describe('changeToString', () => {
         }
 
         const changes = [
-          change([pullRequest(1, { body: '## Release information\nNotes' })]),
+          change([pullRequest(1, { body: '## Release information\n_Notes_' })]),
           change([
             pullRequest(2, { body: '## Description\n_Internal notes_' }),
           ]),
@@ -584,7 +584,7 @@ describe('changeToString', () => {
           expect(
             render(changes, {
               'pr-template': '## Release information: $PR_NUMBER\n$CHANGE_BODY',
-              'change-body-escapes': '_',
+              'change-body-escapes': '_#',
               replacers: [
                 {
                   target: 'change-body',
@@ -594,7 +594,7 @@ describe('changeToString', () => {
               ],
             }),
           ).toBe(
-            `## Release information: 1\nNotes\n## Release information: 2\n${notFound === 'full' ? '## Description\n\\_Internal notes\\_' : ''}\n## Release information: 3\n\n## Release information: 4\nMore notes`,
+            `## Release information: 1\n\\_Notes\\_\n## Release information: 2\n${notFound === 'full' ? '#<!---->#<!----> Description\n\\_Internal notes\\_' : ''}\n## Release information: 3\n\n## Release information: 4\nMore notes`,
           )
         }
       })
