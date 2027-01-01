@@ -128,4 +128,18 @@ describe('GitLabClient response handling and retries', () => {
       vi.useRealTimers()
     }
   })
+
+  it('rejects non-array paginated responses cleanly', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response('', { status: 200 }),
+    )
+    const project = new GitLabClient({
+      token: 'token',
+      fetch,
+      serverUrl,
+    }).forProject('owner/repo')
+    await expect(project.paginated('releases')).rejects.toThrow(
+      'GitLab paginated response was not an array',
+    )
+  })
 })

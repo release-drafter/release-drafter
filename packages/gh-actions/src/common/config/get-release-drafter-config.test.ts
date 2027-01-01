@@ -70,6 +70,23 @@ describe('composed config diagnostics', () => {
     expect(
       (error as ConfigError).annotation(currentContext.repo, 'main').file,
     ).toBe('.github/release-drafter.yml')
+
+    vi.mocked(composeConfigGet).mockResolvedValue({
+      config: { 'change-template': '* $TITLE' },
+      contexts: [contexts[0]],
+    })
+    const templateError = await getReleaseDrafterConfig(
+      'release-drafter.yml',
+      currentContext,
+    ).catch((err: unknown) => err)
+    expect(templateError).toBeInstanceOf(ConfigError)
+    expect((templateError as ConfigError).message).toContain(
+      "'change-template' uses variables removed from change-entry templates: $TITLE",
+    )
+    expect(
+      (templateError as ConfigError).annotation(currentContext.repo, 'main')
+        .file,
+    ).toBe('.github/release-drafter.yml')
   })
 
   it('logs local, ref-pinned remote, and default-branch remote config sources', () => {

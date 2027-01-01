@@ -67,7 +67,7 @@ export class GitLabAdapter
     const response = await this.client
       .forRepository(repository)
       .projectDetails()
-    const branch = response.data.default_branch?.trim()
+    const branch = response.data?.default_branch?.trim()
     if (!branch) throw new Error('GitLab returned a blank default branch')
     return branch
   }
@@ -89,7 +89,7 @@ export class GitLabAdapter
     }>('GET', `repository/files/${encodeURIComponent(path)}`, {
       searchParams: { ref: targetRef },
     })
-    if (response.data.encoding !== 'base64' || !response.data.content) {
+    if (response.data?.encoding !== 'base64' || !response.data.content) {
       throw new Error(
         'GitLab repository config response was not base64 content',
       )
@@ -108,12 +108,12 @@ export class GitLabAdapter
         },
       })
     ).data
-    if (comparison.compare_timeout) {
+    if (comparison?.compare_timeout) {
       this.client.logger.debug(
         'GitLab comparison timed out; GitLab guarantees the commits array remains complete, so merge-request discovery will continue.',
       )
     }
-    if (!Array.isArray(comparison.commits)) {
+    if (!Array.isArray(comparison?.commits)) {
       throw new Error(
         'GitLab comparison did not include a complete commits array',
       )
@@ -332,10 +332,10 @@ export class GitLabAdapter
         async ([login, number]) => {
           try {
             const expanded = (await project.mergeRequest(number)).data
-            if (expanded.first_contribution === true) {
+            if (expanded?.first_contribution === true) {
               newContributorLogins.add(login)
             } else if (
-              expanded.first_contribution === undefined &&
+              expanded?.first_contribution === undefined &&
               !contributorWarnings.has(login)
             ) {
               contributorWarnings.set(
@@ -388,11 +388,11 @@ export class GitLabAdapter
     return validatePullRequestMetadata({
       label: `Merge request !${number}`,
       number,
-      verifyNumber: { actual: mergeRequest.iid, fieldLabel: 'iid' },
-      title: mergeRequest.title,
-      baseRefName: mergeRequest.target_branch,
+      verifyNumber: { actual: mergeRequest?.iid, fieldLabel: 'iid' },
+      title: mergeRequest?.title,
+      baseRefName: mergeRequest?.target_branch,
       baseFieldLabel: 'target branch',
-      labels: mergeRequest.labels,
+      labels: mergeRequest?.labels,
     })
   }
 
@@ -416,15 +416,16 @@ export class GitLabAdapter
       try {
         const response = (await project.mergeRequest(Number(mergeRequest[1])))
           .data
-        const sha = response.sha
+        const sha = response?.sha
         if (mergeRequest[2] === 'head') {
           if (!sha) throw new Error('merge request omitted the requested SHA')
           return sha
         }
-        const mergeSha = response.merge_commit_sha ?? response.squash_commit_sha
+        const mergeSha =
+          response?.merge_commit_sha ?? response?.squash_commit_sha
         if (mergeSha) return mergeSha
         const syntheticCommit = await project.commit(commitish)
-        if (!syntheticCommit.data.id)
+        if (!syntheticCommit.data?.id)
           throw new Error('synthetic merge ref omitted its commit id')
         return syntheticCommit.data.id
       } catch {
@@ -437,7 +438,7 @@ export class GitLabAdapter
     if (!commitish.startsWith('refs/tags/')) return commitish
     try {
       const response = await project.tag(stripTagRefPrefix(commitish))
-      if (!response.data.commit?.id)
+      if (!response.data?.commit?.id)
         throw new Error('tag omitted its commit id')
       return response.data.commit.id
     } catch {
@@ -462,7 +463,7 @@ export class GitLabAdapter
           ref: payload.targetCommitish,
         },
       })
-    return normalizeRelease(response.data)
+    return normalizeRelease(response.data ?? {})
   }
 
   async updateRelease({ repository, release, payload }: UpdateReleaseRequest) {
@@ -478,7 +479,7 @@ export class GitLabAdapter
           body: { name: payload.name, description: payload.body },
         },
       )
-    return normalizeRelease(response.data)
+    return normalizeRelease(response.data ?? {})
   }
 
   async uploadReleaseAssets(params: UploadReleaseAssetsRequest): Promise<void> {

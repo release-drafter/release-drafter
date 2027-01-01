@@ -1,5 +1,5 @@
 import { C as checkFacts, H as ThrownIssues, L as siteOf, M as failsKeyWith, O as describeShape, P as failsWith, Q as copyOf, S as checkDigest, T as checkInput, V as Issues, bt as info, et as failsVal, j as failsIn, rt as missingTextOf, tt as keepOwn, vt as error, xt as setFailed } from "../../chunks/vendor.js";
-import { C as mergeInputAndConfig, F as intersection5et56k08qt8isAllows, H as evaluateCategories, J as matchesCategoryCondition, N as create1u4lwxh08sz9pd, Q as formatErrorMessage, j as intersectionjwoce80uu70f1Allows } from "../../chunks/core.js";
+import { F as intersection5et56k08qt8isAllows, H as evaluateCategories, J as matchesCategoryCondition, N as create1u4lwxh08sz9pd, Q as formatErrorMessage, j as intersectionjwoce80uu70f1Allows, x as mergeInputAndConfig } from "../../chunks/core.js";
 import { c as context, d as writeActionOutputs, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, l as ConfigError, o as createActionGitHubClient, t as getReleaseDrafterConfig, u as parseActionInputs } from "../../chunks/gh-actions.js";
 import { t as intersectionaop45s176mvzrAllows } from "../../chunks/shared.js";
 // packages/core/src/pull-request-validation.ts

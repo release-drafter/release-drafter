@@ -191,16 +191,17 @@ const resolveEffectiveReleaseSettings = (params: {
       `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`,
     )
   }
+  const activeDiscussionCategoryName = unsupportedDiscussionCategory
+    ? undefined
+    : configuredDiscussionCategoryName
   const effectiveConfig =
     useLinkedIssues === Boolean(config['use-linked-issues']) &&
-    !unsupportedDiscussionCategory
+    activeDiscussionCategoryName === config['discussion-category-name']
       ? config
       : {
           ...config,
           'use-linked-issues': useLinkedIssues,
-          ...(unsupportedDiscussionCategory
-            ? { 'discussion-category-name': undefined }
-            : {}),
+          'discussion-category-name': activeDiscussionCategoryName,
         }
 
   return {
@@ -208,6 +209,9 @@ const resolveEffectiveReleaseSettings = (params: {
     draftInput: publishAfterUpload ? { ...input, publish: false } : input,
     effectiveConfig,
     publishAfterUpload,
+    publishDiscussionCategoryName: publishAfterUpload
+      ? activeDiscussionCategoryName
+      : undefined,
   }
 }
 
@@ -418,10 +422,10 @@ const logDiscoveredChanges = (params: {
 const uploadAndFinalizeRelease = async (params: {
   adapter: ForgeAdapter
   assets?: ReadonlyMap<string, string>
-  effectiveConfig: ParsedConfig
   logger: Logger
   plan: ReleasePlan
   publishAfterUpload: boolean
+  publishDiscussionCategoryName?: string
   release: Release | undefined
   repository: Repository
 }): Promise<{
@@ -432,10 +436,10 @@ const uploadAndFinalizeRelease = async (params: {
   const {
     adapter,
     assets,
-    effectiveConfig,
     logger,
     plan,
     publishAfterUpload,
+    publishDiscussionCategoryName,
     repository,
   } = params
   let { release } = params
@@ -465,15 +469,17 @@ const uploadAndFinalizeRelease = async (params: {
   })
   if (publishAfterUpload) {
     logger.info('Publishing release...')
-    const discussionCategoryName =
-      effectiveConfig['discussion-category-name']?.trim() || undefined
-    if (discussionCategoryName) {
-      logger.info(`  discussion_category_name:    ${discussionCategoryName}`)
+    if (publishDiscussionCategoryName) {
+      logger.info(
+        `  discussion_category_name:    ${publishDiscussionCategoryName}`,
+      )
     }
     finalReleasePayload = {
       ...plan.releasePayload,
       draft: false,
-      ...(discussionCategoryName ? { discussionCategoryName } : {}),
+      ...(publishDiscussionCategoryName
+        ? { discussionCategoryName: publishDiscussionCategoryName }
+        : {}),
     }
     finalPlan = {
       ...plan,
@@ -498,14 +504,19 @@ export const draftRelease = async (params: {
 }): Promise<DraftReleaseResult> => {
   const { adapter, assets, config, logger, repository } = params
   const hasAssets = Boolean(assets && assets.size > 0)
-  const { input, draftInput, effectiveConfig, publishAfterUpload } =
-    resolveEffectiveReleaseSettings({
-      adapter,
-      config,
-      input: params.input,
-      hasAssets,
-      logger,
-    })
+  const {
+    input,
+    draftInput,
+    effectiveConfig,
+    publishAfterUpload,
+    publishDiscussionCategoryName,
+  } = resolveEffectiveReleaseSettings({
+    adapter,
+    config,
+    input: params.input,
+    hasAssets,
+    logger,
+  })
   const { releases, draftRelease, lastRelease, changeSet, targetCommitish } =
     await fetchReleaseContext({
       adapter,
@@ -540,7 +551,9 @@ export const draftRelease = async (params: {
     issues: includedIssues,
   } = buildReleasePayload({
     commits,
-    config: effectiveConfig,
+    config: publishAfterUpload
+      ? { ...effectiveConfig, 'discussion-category-name': undefined }
+      : effectiveConfig,
     input: draftInput,
     issues,
     lastRelease,
@@ -551,7 +564,6 @@ export const draftRelease = async (params: {
     repository,
     existingBody: (tag) => resolveTargetRelease(tag)?.body,
     targetCommitish,
-    suppressDraftDiscussionCategoryNotice: publishAfterUpload,
   })
   const plan = buildReleasePlan({
     draftRelease: resolveTargetRelease(releasePayload.tag),
@@ -568,10 +580,10 @@ export const draftRelease = async (params: {
     await uploadAndFinalizeRelease({
       adapter,
       assets,
-      effectiveConfig,
       logger,
       plan,
       publishAfterUpload,
+      publishDiscussionCategoryName,
       release: initialRelease,
       repository,
     })

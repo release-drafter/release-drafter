@@ -85,6 +85,12 @@ const hydrateComparisonCommitsByHistory = async (params: {
   const { graphql, request, comparisonOids } = params
   const needed = new Set(comparisonOids)
   const found = new Map<string, GraphCommit>()
+  const pullRequestLimit = clampPullRequestLimit(request.pullRequestLimit)
+  const historyLimit = Math.min(
+    Math.max(1, request.historyLimit),
+    100,
+    maxCommitBatchSizeByNodeLimit(pullRequestLimit),
+  )
   let cursor: string | null = null
   let shouldContinue = true
   while (shouldContinue) {
@@ -103,8 +109,8 @@ const hydrateComparisonCommitsByHistory = async (params: {
       owner: request.repository.owner,
       headRef: `${request.comparison.headRef}^{commit}`,
       cursor,
-      historyLimit: Math.min(Math.max(1, request.historyLimit), 100),
-      pullRequestLimit: clampPullRequestLimit(request.pullRequestLimit),
+      historyLimit,
+      pullRequestLimit,
       ...toPullRequestFieldVariables(request.pullRequestFields),
     })
     const object = data.repository?.object

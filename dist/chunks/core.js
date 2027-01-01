@@ -1039,6 +1039,82 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	} catch {
 		return [];
 	}
+}, ConfigLoadError = class extends Error {
+	kind;
+	targets;
+	position;
+	detail;
+	configNotFound;
+	constructor(message, kind, targets, position, detail, options) {
+		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError", this.configNotFound = options?.configNotFound;
+	}
+}, getYamlErrorPosition = (error) => {
+	if (error instanceof YAMLException && error.mark) return {
+		line: error.mark.line + 1,
+		col: error.mark.column + 1
+	};
+}, DANGEROUS_CONFIG_KEYS = new Set([
+	"__proto__",
+	"constructor",
+	"prototype"
+]), rejectDangerousConfigKeys = (value, target, path = "$", visited = new WeakSet()) => {
+	if (typeof value == "object" && value && !visited.has(value)) {
+		visited.add(value);
+		for (let key of Object.keys(value)) {
+			let keyPath = `${path}.${key}`;
+			if (DANGEROUS_CONFIG_KEYS.has(key)) {
+				let detail = `Unsafe config key '${key}' at ${keyPath}.`;
+				throw target ? new ConfigLoadError(`Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`, "unsafe-key", [target], void 0, detail) : Error(detail);
+			}
+			rejectDangerousConfigKeys(value[key], target, keyPath, visited);
+		}
+	}
+}, parseYaml = (contents) => load(contents, { maxAliases: 25 }), parseConfigDocument = (contents, target) => {
+	let extension = target.path.split(".").pop()?.toLowerCase(), rawConfig;
+	try {
+		rawConfig = extension === "json" ? JSON.parse(contents) : parseYaml(contents);
+	} catch (error) {
+		let detail = formatErrorMessage(error);
+		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
+	}
+	rejectDangerousConfigKeys(rawConfig, target);
+	let parsed = configFileSchema(rawConfig);
+	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:
+${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
+	return parsed;
+}, REMOVED_CHANGE_TEMPLATE_VARIABLES = /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g, REMOVED_NEW_CONTRIBUTOR_VARIABLES = /\$(?:NUMBER|URL)\b/g, collectConfigSemanticErrors = (config) => {
+	let errors = [], changelogCategories = (config.categories ?? []).filter((category) => (category.type ?? "changelog") === "changelog");
+	changelogCategories.some((category) => !category.title) && errors.push("Every 'type: \"changelog\"' category must define a non-empty 'title'."), changelogCategories.filter((category) => {
+		let hasDeprecatedLabels = !!category.label || (category.labels?.length ?? 0) > 0;
+		return !(category.when !== void 0 && (!Array.isArray(category.when) || category.when.length > 0)) && !hasDeprecatedLabels;
+	}).length > 1 && errors.push("Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.");
+	for (let key of [
+		"change-template",
+		"pr-template",
+		"commit-template",
+		"issue-template"
+	]) {
+		let template = config[key];
+		if (!template) continue;
+		let legacyVariables = [...template.matchAll(REMOVED_CHANGE_TEMPLATE_VARIABLES)].map(([variable]) => variable);
+		legacyVariables.length > 0 && errors.push(`'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(", ")}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`);
+	}
+	if (config["new-contributor-template"]) {
+		let legacyNewContributorVariables = [...config["new-contributor-template"].matchAll(REMOVED_NEW_CONTRIBUTOR_VARIABLES)].map(([variable]) => variable);
+		legacyNewContributorVariables.length > 0 && errors.push(`'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(", ")}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`);
+	}
+	return errors;
+}, validateDrafterConfig = (rawConfig, targets = []) => {
+	let rootTarget = targets.at(0), location = rootTarget ? ` rooted at ${describeTarget(rootTarget)}` : "", parsed = configSchema(rawConfig);
+	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
+${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
+	let semanticErrors = [...validateConfigLabelPatterns(parsed), ...collectConfigSemanticErrors(parsed)];
+	if (semanticErrors.length > 0) {
+		let summary = semanticErrors.join("\n");
+		throw new ConfigLoadError(`Invalid merged config${location}:
+${summary}`, "schema", targets, void 0, summary);
+	}
+	return applyConfigDefaults(parsed);
 }, SHARED_STRING_KEYS = [
 	"commitish",
 	"header",
@@ -1090,76 +1166,9 @@ var templatableName = /^[A-Za-z_]+$/, isGroupName = (name) => /^group(_|$)/i.tes
 	config["prerelease-identifier"] && !config.prerelease && (!hasInputPrerelease || hasInputPrereleaseIdentifier) && (logger.warning(`You specified a 'prerelease-identifier' (${config["prerelease-identifier"]}), but 'prerelease' is set to false. Switching to true.`), config.prerelease = !0), config.prerelease && (config.latest === !0 ? logger.warning("'prerelease' and 'latest' cannot be both true. Switch 'latest' to false - release will be a pre-release.") : config.latest === "legacy" && logger.warning("'latest' cannot be 'legacy' when 'prerelease' is true. Switch 'latest' to false - release will be a pre-release."), config.latest = !1);
 }, validateParsedConfig = (parsedConfig) => {
 	if (!parsedConfig.commitish) throw Error("'commitish' is required. Please set 'commitish' to a valid value. (defaults to the current ref, but it seems to be undefined in this context)");
-	if (parsedConfig.categories.some((category) => category.type === "changelog" && !category.title)) throw Error("Every 'type: \"changelog\"' category must define a non-empty 'title'.");
-	if (parsedConfig.categories.filter((category) => category.type === "changelog" && category.when.length === 0).length > 1) throw Error("Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.");
+	let semanticError = collectConfigSemanticErrors(parsedConfig).at(0);
+	if (semanticError) throw Error(semanticError);
 	if (parsedConfig["filter-by-range"] && !normalizeRange(parsedConfig["filter-by-range"])) throw Error(`'filter-by-range' value "${parsedConfig["filter-by-range"]}" could not be parsed as a valid semver range.`);
-	for (let key of [
-		"change-template",
-		"pr-template",
-		"commit-template",
-		"issue-template"
-	]) {
-		let template = parsedConfig[key];
-		if (!template) continue;
-		let legacyVariables = [...template.matchAll(/\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g)].map(([variable]) => variable);
-		if (legacyVariables.length > 0) throw Error(`'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(", ")}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`);
-	}
-	let legacyNewContributorVariables = [...parsedConfig["new-contributor-template"].matchAll(/\$(?:NUMBER|URL)\b/g)].map(([variable]) => variable);
-	if (legacyNewContributorVariables.length > 0) throw Error(`'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(", ")}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`);
-}, ConfigLoadError = class extends Error {
-	kind;
-	targets;
-	position;
-	detail;
-	configNotFound;
-	constructor(message, kind, targets, position, detail, options) {
-		super(message, options), this.kind = kind, this.targets = targets, this.position = position, this.detail = detail, this.name = "ConfigLoadError", this.configNotFound = options?.configNotFound;
-	}
-}, getYamlErrorPosition = (error) => {
-	if (error instanceof YAMLException && error.mark) return {
-		line: error.mark.line + 1,
-		col: error.mark.column + 1
-	};
-}, DANGEROUS_CONFIG_KEYS = new Set([
-	"__proto__",
-	"constructor",
-	"prototype"
-]), rejectDangerousConfigKeys = (value, target, path = "$", visited = new WeakSet()) => {
-	if (typeof value == "object" && value && !visited.has(value)) {
-		visited.add(value);
-		for (let key of Object.keys(value)) {
-			let keyPath = `${path}.${key}`;
-			if (DANGEROUS_CONFIG_KEYS.has(key)) {
-				let detail = `Unsafe config key '${key}' at ${keyPath}.`;
-				throw target ? new ConfigLoadError(`Unsafe config key '${key}' at ${keyPath} in ${describeTarget(target)}.`, "unsafe-key", [target], void 0, detail) : Error(detail);
-			}
-			rejectDangerousConfigKeys(value[key], target, keyPath, visited);
-		}
-	}
-}, parseYaml = (contents) => load(contents, { maxAliases: 25 }), parseConfigDocument = (contents, target) => {
-	let extension = target.path.split(".").pop()?.toLowerCase(), rawConfig;
-	try {
-		rawConfig = extension === "json" ? JSON.parse(contents) : parseYaml(contents);
-	} catch (error) {
-		let detail = formatErrorMessage(error);
-		throw new ConfigLoadError(`Could not parse config syntax in ${describeTarget(target)}.`, "syntax", [target], getYamlErrorPosition(error), detail, { cause: error });
-	}
-	rejectDangerousConfigKeys(rawConfig, target);
-	let parsed = configFileSchema(rawConfig);
-	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid config inheritance envelope in ${describeTarget(target)}:
-${parsed.summary}`, "envelope", [target], void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
-	return parsed;
-}, validateDrafterConfig = (rawConfig, targets = []) => {
-	let rootTarget = targets.at(0), location = rootTarget ? ` rooted at ${describeTarget(rootTarget)}` : "", parsed = configSchema(rawConfig);
-	if (parsed instanceof Issues) throw new ConfigLoadError(`Invalid merged config${location}:
-${parsed.summary}`, "schema", targets, void 0, parsed.summary, { cause: new ThrownIssues(parsed) });
-	let labelPatternErrors = validateConfigLabelPatterns(parsed);
-	if (labelPatternErrors.length > 0) {
-		let summary = labelPatternErrors.join("\n");
-		throw new ConfigLoadError(`Invalid merged config${location}:
-${summary}`, "schema", targets, void 0, summary);
-	}
-	return applyConfigDefaults(parsed);
 }, SUPPORTED_EXTENSIONS = [
 	"json",
 	"yml",
@@ -1589,4 +1598,4 @@ var noopLogger = {
 		}
 	});
 };
-export { changeDate as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, mergeInputAndConfig as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, formatErrorMessage as Q, held as R, ConfigLoadError as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, createPathMatcher as X, needsPullRequestChangedFiles as Y, stringToRegex as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, comparePullRequestsByMergeOrder as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestsForChange as ct, parseRateLimitDelayMs as d, parseTimestampMs as dt, changeReference as et, parseRetryAfterMs as f, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthors as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, splitCommitMessage as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeUrl as nt, mapConcurrent as o, issueKey as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, commitAuthorKey as rt, ForgeHttpError as s, pullRequestKey as st, uploadSinglePhaseReleaseAssets as t, changeTitle as tt, normalizeRetries as u, compareOptionalTimestamps as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, validateDrafterConfig as x, noopLogger as y, create1vh395w0jelxgl as z };
+export { changeDate as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, ConfigLoadError as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, formatErrorMessage as Q, held as R, validateDrafterConfig as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, createPathMatcher as X, needsPullRequestChangedFiles as Y, stringToRegex as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, comparePullRequestsByMergeOrder as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestsForChange as ct, parseRateLimitDelayMs as d, parseTimestampMs as dt, changeReference as et, parseRetryAfterMs as f, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthors as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, splitCommitMessage as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeUrl as nt, mapConcurrent as o, issueKey as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, commitAuthorKey as rt, ForgeHttpError as s, pullRequestKey as st, uploadSinglePhaseReleaseAssets as t, changeTitle as tt, normalizeRetries as u, compareOptionalTimestamps as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, mergeInputAndConfig as x, noopLogger as y, create1vh395w0jelxgl as z };

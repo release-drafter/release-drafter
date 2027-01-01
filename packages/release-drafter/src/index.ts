@@ -53,6 +53,3 @@ export const draftRelease = (
     repository: options.repository,
     ...(options.assets ? { assets: options.assets } : {}),
   })
-
-/** Package identity for the public Release Drafter facade. */
-export const RELEASE_DRAFTER_PACKAGE_NAME = 'release-drafter' as const

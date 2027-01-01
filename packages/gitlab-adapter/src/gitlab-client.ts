@@ -30,7 +30,11 @@ import {
 } from './types.ts'
 
 type HeadersRecord = Record<string, string>
-type Expanded<T> = { data: T; headers: HeadersRecord; status: number }
+type Expanded<T> = {
+  data: T | null | undefined
+  headers: HeadersRecord
+  status: number
+}
 type CallOptions = {
   serverUrl?: string
   signal?: AbortSignal
@@ -61,7 +65,7 @@ const requestMetadataFromRecord = (headers: HeadersRecord) => {
     .join(', ')
 }
 
-const hasNextPage = (response: Expanded<unknown[]>) =>
+const hasNextPage = (response: Pick<Expanded<unknown>, 'headers'>) =>
   Boolean(response.headers['x-next-page']?.trim())
 
 const GITLAB_MAX_PAGE_SIZE = 100
@@ -212,14 +216,16 @@ export class GitLabClient {
         })
         if (result.notFound) {
           return {
-            data: undefined as T,
+            data: undefined,
             headers: result.headers,
             status: result.status,
           }
         }
-        let data: T
+        let data: T | null | undefined
         try {
-          data = result.text ? (JSON.parse(result.text) as T) : (null as T)
+          data = result.text
+            ? (JSON.parse(result.text) as T | null | undefined)
+            : null
         } catch {
           throw new Error(`GitLab ${method} response was not valid JSON`)
         }
@@ -324,6 +330,9 @@ export class GitLabClient {
           signal: options.signal,
           searchParams: { ...options.searchParams, page, per_page: pageSize },
         })
+        if (!Array.isArray(response.data)) {
+          throw new Error('GitLab paginated response was not an array')
+        }
         return {
           items: response.data,
           totalHeader: response.headers['x-total'],

@@ -2357,6 +2357,52 @@ describe('GitHub adapter response boundaries', () => {
       )
       .map(([, variables]) => (variables as { ids: string[] }).ids.length)
     expect(highPrBatches).toEqual([44, 6])
+
+    const octokitHistoryFallback = mockOctokit()
+    vi.mocked(octokitHistoryFallback.paginate.iterator).mockReturnValue(
+      (async function* () {
+        yield { data: { commits: [{ sha: 'sha-0' }] } }
+      })() as never,
+    )
+    vi.mocked(octokitHistoryFallback.graphql).mockImplementation(
+      async (query: string) => {
+        if (query.includes('hydrateComparisonCommits(')) {
+          return {
+            repository: {
+              object: {
+                __typename: 'Commit',
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      id: 'C_0',
+                      oid: 'sha-0',
+                      associatedPullRequests: { totalCount: 0, nodes: [] },
+                    },
+                  ],
+                },
+              },
+            },
+          }
+        }
+        if (query.includes('findRecentMergedPullRequests')) {
+          return { repository: { pullRequests: { nodes: [] } } }
+        }
+        throw new Error(`Unexpected GraphQL query: ${query}`)
+      },
+    )
+    await adapter(octokitHistoryFallback).findChanges(
+      findChangesRequest({ historyLimit: 100, pullRequestLimit: 100 }),
+    )
+    const historyCall = vi
+      .mocked(octokitHistoryFallback.graphql)
+      .mock.calls.find(([query]) =>
+        String(query).includes('hydrateComparisonCommits('),
+      )
+    expect(historyCall?.[1]).toMatchObject({
+      historyLimit: 44,
+      pullRequestLimit: 100,
+    })
   })
 
   it('caps pollCommitAssociations batch size to stay within the GraphQL node budget when pullRequestLimit is 100', async () => {

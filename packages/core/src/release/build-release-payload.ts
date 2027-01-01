@@ -46,7 +46,6 @@ export type BuildReleasePayloadParams = {
   newCommitContributors?: readonly CommitAuthor[]
   pullRequests: PullRequest[]
   repository: Repository
-  suppressDraftDiscussionCategoryNotice?: boolean
   targetCommitish?: string
 }
 
@@ -174,11 +173,7 @@ export const buildReleasePayload = (
   const discussionCategoryName = draft
     ? undefined
     : configuredDiscussionCategoryName
-  if (
-    configuredDiscussionCategoryName &&
-    draft &&
-    !params.suppressDraftDiscussionCategoryNotice
-  ) {
+  if (configuredDiscussionCategoryName && draft) {
     logger.info(
       `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`,
     )

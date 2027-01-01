@@ -336,15 +336,15 @@ var TypedDocumentString = class extends String {
 	for (let nodes of pages) for (let node of nodes) node && (!node.__typename || node.__typename === "Commit") && node.oid && needed.has(node.oid) && found.set(node.oid, node);
 	return found;
 }, hydrateComparisonCommitsByHistory = async (params) => {
-	let { graphql, request, comparisonOids } = params, needed = new Set(comparisonOids), found = new Map(), cursor = null, shouldContinue = !0;
+	let { graphql, request, comparisonOids } = params, needed = new Set(comparisonOids), found = new Map(), pullRequestLimit = clampPullRequestLimit(request.pullRequestLimit), historyLimit = Math.min(Math.max(1, request.historyLimit), 100, maxCommitBatchSizeByNodeLimit(pullRequestLimit)), cursor = null, shouldContinue = !0;
 	for (; shouldContinue;) {
 		let object = (await graphql(HydrateComparisonCommitsDocument.toString(), {
 			name: request.repository.name,
 			owner: request.repository.owner,
 			headRef: `${request.comparison.headRef}^{commit}`,
 			cursor,
-			historyLimit: Math.min(Math.max(1, request.historyLimit), 100),
-			pullRequestLimit: clampPullRequestLimit(request.pullRequestLimit),
+			historyLimit,
+			pullRequestLimit,
 			...toPullRequestFieldVariables(request.pullRequestFields)
 		})).repository?.object;
 		if (object?.__typename !== "Commit" || !object.history) throw Error(`GitHub GraphQL head ref ${request.comparison.headRef} did not resolve to a commit`);

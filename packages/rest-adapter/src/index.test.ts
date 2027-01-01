@@ -1495,12 +1495,17 @@ describe('GitHub-compatible REST mechanics', () => {
           commits: [
             commit('c-new-login', '2026-01-05T00:00:00Z', 'alice'),
             commit('c-prior-commit', '2026-01-05T01:00:00Z', 'bob'),
-            commit('c-prior-pr', '2026-01-05T02:00:00Z', 'carol'),
+            commit('c-prior-pr', '2026-01-05T02:00:00+02:00', 'carol'),
+            {
+              sha: 'c-prior-pr-undated',
+              author: { login: 'carol' },
+              commit: { message: 'undated follow-up' },
+            },
             commit('c-email-only', '2026-01-05T03:00:00Z'),
             commit('c-pr-later', '2026-01-06T00:00:00Z', 'dana'),
             commit('c-pr-earlier', '2026-01-04T00:00:00Z', 'dana'),
           ],
-          total_commits: 6,
+          total_commits: 7,
         })
       }
       if (path.endsWith('/commits/c-pr-later/pull')) {

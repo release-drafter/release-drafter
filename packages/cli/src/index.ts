@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import {
   type CommonConfig,
@@ -32,7 +33,17 @@ export {
   createForgeAdapter,
   DEFAULT_SERVER_URLS,
 } from './resolve-forge.ts'
-export const CLI_VERSION = '8.1.0'
+
+const readCliPackageVersion = (): string => {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { version?: string }
+    return manifest.version ?? '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
 
 export interface WritableStream {
   write(chunk: string): unknown
@@ -141,12 +152,13 @@ export async function runCli(
   argv: readonly string[],
   injected: CliDependencies = {},
 ): Promise<number> {
-  const version = injected.version ?? CLI_VERSION
   const stdout = injected.stdout ?? process.stdout
   const stderr = injected.stderr ?? process.stderr
-  const cliArgv = /(?:^|[/\\])node(?:\.exe)?$/iu.test(argv[0] ?? '')
-    ? argv.slice(2)
-    : argv
+  const cliArgv =
+    argv[0] === process.execPath ||
+    /(?:^|[/\\])node(?:\.exe)?$/iu.test(argv[0] ?? '')
+      ? argv.slice(2)
+      : argv
 
   let command: ReturnType<typeof parseCommandLine>
   try {
@@ -161,7 +173,10 @@ export async function runCli(
     return 0
   }
   if (command.kind === 'version') {
-    writeLine(stdout, `release-drafter ${version}`)
+    writeLine(
+      stdout,
+      `release-drafter ${injected.version ?? readCliPackageVersion()}`,
+    )
     return 0
   }
 

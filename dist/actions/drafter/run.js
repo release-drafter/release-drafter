@@ -1,5 +1,5 @@
 import { C as checkFacts, F as freeze, G as addErrors, K as addMorphErrs, L as siteOf, O as describeShape, P as failsWith, Q as copyOf, R as type, S as checkDigest, T as checkInput, W as Traversal, Z as computeDefaultValueMorph, _ as lowercaseString, a as normalizeRange, bt as info, c as COERCE_FULL, d as compareIdentifiers, et as failsVal, f as formatComparableVersion, g as tryParse$1, h as safeRegex, it as pipeApplied, j as failsIn, l as PRERELEASE, lt as setOwnValue, m as parse, mt as transformsValid, o as satisfies, p as formatFullVersion, pt as transformedInApply, rt as missingTextOf, s as COERCE, st as runtimeConfig, tt as keepOwn, u as PRERELEASE_LOOSE, x as applyNodeErrors, xt as setFailed } from "../../chunks/vendor.js";
-import { $ as changeDate, A as domainahiy0c0rn7cmrAllows, C as mergeInputAndConfig, D as stripTagRefPrefix, E as stripBranchRefPrefix, G as getChangelogCategories, I as commonConfigDefinition, K as getVersionResolverCategories, O as trimTrailingSlashes, Q as formatErrorMessage, U as evaluateChanges, W as filterChangesByPreCategories, Y as needsPullRequestChangedFiles, _ as registerUniqueAssetName, at as comparePullRequestsByMergeOrder, ct as pullRequestsForChange, dt as parseTimestampMs, et as changeReference, it as commitAuthors, k as create1qlp00v14uo0jp, lt as splitCommitMessage, nt as changeUrl, ot as issueKey, q as highestSemverIncrement, rt as commitAuthorKey, st as pullRequestKey, tt as changeTitle, ut as compareOptionalTimestamps, v as sanitizeReleaseAssetName, y as noopLogger } from "../../chunks/core.js";
+import { $ as changeDate, A as domainahiy0c0rn7cmrAllows, D as stripTagRefPrefix, E as stripBranchRefPrefix, G as getChangelogCategories, I as commonConfigDefinition, K as getVersionResolverCategories, O as trimTrailingSlashes, Q as formatErrorMessage, U as evaluateChanges, W as filterChangesByPreCategories, Y as needsPullRequestChangedFiles, _ as registerUniqueAssetName, at as comparePullRequestsByMergeOrder, ct as pullRequestsForChange, dt as parseTimestampMs, et as changeReference, it as commitAuthors, k as create1qlp00v14uo0jp, lt as splitCommitMessage, nt as changeUrl, ot as issueKey, q as highestSemverIncrement, rt as commitAuthorKey, st as pullRequestKey, tt as changeTitle, ut as compareOptionalTimestamps, v as sanitizeReleaseAssetName, x as mergeInputAndConfig, y as noopLogger } from "../../chunks/core.js";
 import { glob, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { C as union70lvwf156dqqyAllows, E as union70lvwf156dqqyTransform, S as union1k1fv9g0ordwelTransform, T as union70lvwf156dqqyNode, a as createActionGitHubAdapter, b as union1k1fv9g0ordwelAllows, c as context, d as writeActionOutputs, f as actionBooleanSchema, g as intersectionva77sf1b4nkweAllows, h as sharedActionInputDefinition, i as actionLogger, p as actionLatestSchema, s as getRepository, t as getReleaseDrafterConfig, u as parseActionInputs, w as union70lvwf156dqqyApply, x as union1k1fv9g0ordwelApply } from "../../chunks/gh-actions.js";
@@ -1016,7 +1016,7 @@ ${renderTemplate({
 		});
 	}
 	let draft = !input.publish, configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, discussionCategoryName = draft ? void 0 : configuredDiscussionCategoryName;
-	configuredDiscussionCategoryName && draft && !params.suppressDraftDiscussionCategoryNotice && logger.info(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`);
+	configuredDiscussionCategoryName && draft && logger.info(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`);
 	let name = renderVersionedTemplate(input.name, config["name-template"], versionInfo);
 	logger.debug(`name: ${name}`);
 	let releasePayload = {
@@ -1188,10 +1188,10 @@ ${renderTemplate({
 	config["use-linked-issues"] && !adapter.capabilities.linkedIssues && logger.warning("This forge adapter does not support linked issues. Falling back to listing pull requests instead.");
 	let configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, unsupportedDiscussionCategory = configuredDiscussionCategoryName !== void 0 && adapter.capabilities.releaseDiscussions === !1;
 	unsupportedDiscussionCategory && logger.warning(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this forge adapter does not support release discussions.`);
-	let effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] && !unsupportedDiscussionCategory ? config : {
+	let activeDiscussionCategoryName = unsupportedDiscussionCategory ? void 0 : configuredDiscussionCategoryName, effectiveConfig = useLinkedIssues === !!config["use-linked-issues"] && activeDiscussionCategoryName === config["discussion-category-name"] ? config : {
 		...config,
 		"use-linked-issues": useLinkedIssues,
-		...unsupportedDiscussionCategory ? { "discussion-category-name": void 0 } : {}
+		"discussion-category-name": activeDiscussionCategoryName
 	};
 	return {
 		input,
@@ -1200,7 +1200,8 @@ ${renderTemplate({
 			publish: !1
 		} : input,
 		effectiveConfig,
-		publishAfterUpload
+		publishAfterUpload,
+		publishDiscussionCategoryName: publishAfterUpload ? activeDiscussionCategoryName : void 0
 	};
 }, buildFindChangesRequest = (params) => {
 	let { repository, baseRef, config, window } = params, includeIssues = !!config["include-issues"], useLinkedIssues = !!config["use-linked-issues"], pullRequestTemplate = config["pr-template"] ?? config["change-template"], issueTemplate = config["issue-template"] ?? config["change-template"];
@@ -1333,7 +1334,7 @@ ${renderTemplate({
 	}
 	config["include-issues"] && issues.length > 0 && logger.info(`Found ${issues.length} closed issue${issues.length === 1 ? "" : "s"} in ${repository.owner}/${repository.name}: ${issues.map(({ number }) => `#${number}`).join(", ")}`);
 }, uploadAndFinalizeRelease = async (params) => {
-	let { adapter, assets, effectiveConfig, logger, plan, publishAfterUpload, repository } = params, { release } = params, finalPlan = plan, finalReleasePayload = plan.releasePayload;
+	let { adapter, assets, logger, plan, publishAfterUpload, publishDiscussionCategoryName, repository } = params, { release } = params, finalPlan = plan, finalReleasePayload = plan.releasePayload;
 	if (!assets || assets.size === 0) return {
 		finalPlan,
 		finalReleasePayload,
@@ -1345,34 +1346,29 @@ ${renderTemplate({
 		release
 	};
 	if (!adapter.uploadReleaseAssets) throw Error("This forge adapter does not support uploading release assets.");
-	if (await adapter.uploadReleaseAssets({
+	return await adapter.uploadReleaseAssets({
 		assets,
 		release,
 		repository,
 		isNewRelease: plan.action === "create"
-	}), publishAfterUpload) {
-		logger.info("Publishing release...");
-		let discussionCategoryName = effectiveConfig["discussion-category-name"]?.trim() || void 0;
-		discussionCategoryName && logger.info(`  discussion_category_name:    ${discussionCategoryName}`), finalReleasePayload = {
-			...plan.releasePayload,
-			draft: !1,
-			...discussionCategoryName ? { discussionCategoryName } : {}
-		}, finalPlan = {
-			...plan,
-			releasePayload: finalReleasePayload
-		}, release = await adapter.updateRelease({
-			repository,
-			release,
-			payload: finalReleasePayload
-		});
-	}
-	return {
+	}), publishAfterUpload && (logger.info("Publishing release..."), publishDiscussionCategoryName && logger.info(`  discussion_category_name:    ${publishDiscussionCategoryName}`), finalReleasePayload = {
+		...plan.releasePayload,
+		draft: !1,
+		...publishDiscussionCategoryName ? { discussionCategoryName: publishDiscussionCategoryName } : {}
+	}, finalPlan = {
+		...plan,
+		releasePayload: finalReleasePayload
+	}, release = await adapter.updateRelease({
+		repository,
+		release,
+		payload: finalReleasePayload
+	})), {
 		finalPlan,
 		finalReleasePayload,
 		release
 	};
 }, draftRelease = async (params) => {
-	let { adapter, assets, config, logger, repository } = params, hasAssets = !!(assets && assets.size > 0), { input, draftInput, effectiveConfig, publishAfterUpload } = resolveEffectiveReleaseSettings({
+	let { adapter, assets, config, logger, repository } = params, hasAssets = !!(assets && assets.size > 0), { input, draftInput, effectiveConfig, publishAfterUpload, publishDiscussionCategoryName } = resolveEffectiveReleaseSettings({
 		adapter,
 		config,
 		input: params.input,
@@ -1393,7 +1389,10 @@ ${renderTemplate({
 	});
 	let resolveTargetRelease = (tag) => adapter.capabilities.draftReleases ? draftRelease : releases.find((release) => !release.draft && release.tagName === tag), { commits, issues = [], newContributorLogins, newCommitContributors = [], pullRequests } = changeSet, { releasePayload, labels, pullRequests: includedPullRequests, issues: includedIssues } = buildReleasePayload({
 		commits,
-		config: effectiveConfig,
+		config: publishAfterUpload ? {
+			...effectiveConfig,
+			"discussion-category-name": void 0
+		} : effectiveConfig,
 		input: draftInput,
 		issues,
 		lastRelease,
@@ -1403,8 +1402,7 @@ ${renderTemplate({
 		pullRequests,
 		repository,
 		existingBody: (tag) => resolveTargetRelease(tag)?.body,
-		targetCommitish,
-		suppressDraftDiscussionCategoryNotice: publishAfterUpload
+		targetCommitish
 	}), plan = buildReleasePlan({
 		draftRelease: resolveTargetRelease(releasePayload.tag),
 		input: draftInput,
@@ -1412,10 +1410,10 @@ ${renderTemplate({
 	}), { finalPlan, finalReleasePayload, release } = await uploadAndFinalizeRelease({
 		adapter,
 		assets,
-		effectiveConfig,
 		logger,
 		plan,
 		publishAfterUpload,
+		publishDiscussionCategoryName,
 		release: await executeReleasePlan({
 			adapter,
 			logger,

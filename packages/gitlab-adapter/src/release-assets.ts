@@ -186,7 +186,7 @@ export const uploadGitLabReleaseAssets = async (
     ;[[packageProject, existingPackageFiles], existingLinks] =
       await Promise.all([
         repoProject.projectDetails(startupSignal).then(async (response) => {
-          const projectId = response.data.id
+          const projectId = response.data?.id
           if (!Number.isSafeInteger(projectId) || (projectId ?? 0) <= 0) {
             throw new Error(
               'GitLab project response omitted a valid numeric id',

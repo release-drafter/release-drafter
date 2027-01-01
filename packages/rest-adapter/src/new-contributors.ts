@@ -6,7 +6,7 @@ import {
   type PullRequest,
   type Repository,
 } from '@release-drafter/core'
-import { mapConcurrent } from '@release-drafter/core/adapter'
+import { compareTimestamps, mapConcurrent } from '@release-drafter/core/adapter'
 import { type RestClient, repoPath } from './client.ts'
 import { normalizeCommit } from './normalize.ts'
 import type { RestCommit, RestPullRequest } from './types.ts'
@@ -55,7 +55,9 @@ export const findRestNewCommitContributors = async (
     const previous = candidates.get(key)
     if (
       !previous ||
-      (commit.committedAt ?? '') < (previous.committedAt ?? '')
+      (commit.committedAt !== undefined &&
+        (previous.committedAt === undefined ||
+          compareTimestamps(commit.committedAt, previous.committedAt) < 0))
     ) {
       candidates.set(key, {
         author: commit.author,
@@ -102,7 +104,9 @@ export const findRestNewCommitContributors = async (
           isPriorMerged: (pullRequest) =>
             Boolean(
               pullRequest?.merged_at &&
-              pullRequest.merged_at < (candidate.committedAt ?? ''),
+              candidate.committedAt &&
+              compareTimestamps(pullRequest.merged_at, candidate.committedAt) <
+                0,
             ),
         })
         return priorMerged ? undefined : candidate.author
@@ -122,13 +126,13 @@ export const findRestNewContributors = async (
   params: FindChangesRequest,
   pullRequests: readonly PullRequest[],
 ) => {
-  const earliestByLogin = new Map<string, PullRequest>()
+  const earliestByLogin = new Map<string, string>()
   for (const pullRequest of pullRequests) {
     const login = pullRequest.author?.login
     if (!login || !pullRequest.mergedAt) continue
     const previous = earliestByLogin.get(login)
-    if (!previous || pullRequest.mergedAt < (previous.mergedAt ?? '')) {
-      earliestByLogin.set(login, pullRequest)
+    if (!previous || compareTimestamps(pullRequest.mergedAt, previous) < 0) {
+      earliestByLogin.set(login, pullRequest.mergedAt)
     }
   }
   const currentNumbers = new Set(
@@ -137,7 +141,7 @@ export const findRestNewContributors = async (
   const results = await mapConcurrent(
     [...earliestByLogin],
     client.limits.concurrency,
-    async ([login, earliest]) => {
+    async ([login, earliestMergedAt]) => {
       try {
         const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
@@ -145,7 +149,7 @@ export const findRestNewContributors = async (
           isPriorMerged: (pullRequest) => {
             if (!pullRequest?.merged_at || !pullRequest.number) return false
             return (
-              pullRequest.merged_at < (earliest.mergedAt ?? '') &&
+              compareTimestamps(pullRequest.merged_at, earliestMergedAt) < 0 &&
               !currentNumbers.has(pullRequest.number)
             )
           },

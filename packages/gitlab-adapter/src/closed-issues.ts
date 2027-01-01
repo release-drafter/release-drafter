@@ -21,7 +21,7 @@ const resolveGitLabBaseTimestamp = async (
   try {
     if (baseRef.startsWith('refs/tags/')) {
       const tag = (await project.tag(stripTagRefPrefix(baseRef), signal)).data
-      return commitTimestamp(tag.commit)
+      return commitTimestamp(tag?.commit)
     }
     const commit = (await project.commit(stripBranchRefPrefix(baseRef), signal))
       .data

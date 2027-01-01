@@ -7,6 +7,7 @@ import { applyConfigDefaults, type Config } from './config-defaults.ts'
 import type { RawConfig } from './config.schema.ts'
 import { parseCategories } from './parse-categories.ts'
 import { parseGroupChanges } from './parse-group-changes.ts'
+import { collectConfigSemanticErrors } from './validate-config.ts'
 
 type MutableConfig = Omit<
   Config,
@@ -178,23 +179,9 @@ const validateParsedConfig = (parsedConfig: {
       "'commitish' is required. Please set 'commitish' to a valid value. (defaults to the current ref, but it seems to be undefined in this context)",
     )
   }
-  if (
-    parsedConfig.categories.some(
-      (category) => category.type === 'changelog' && !category.title,
-    )
-  ) {
-    throw new Error(
-      "Every 'type: \"changelog\"' category must define a non-empty 'title'.",
-    )
-  }
-  if (
-    parsedConfig.categories.filter(
-      (category) => category.type === 'changelog' && category.when.length === 0,
-    ).length > 1
-  ) {
-    throw new Error(
-      "Multiple 'type: \"changelog\"' categories detected with no 'when' condition. Only one such category is supported for uncategorized changes.",
-    )
+  const semanticError = collectConfigSemanticErrors(parsedConfig).at(0)
+  if (semanticError) {
+    throw new Error(semanticError)
   }
   if (
     parsedConfig['filter-by-range'] &&
@@ -202,33 +189,6 @@ const validateParsedConfig = (parsedConfig: {
   ) {
     throw new Error(
       `'filter-by-range' value "${parsedConfig['filter-by-range']}" could not be parsed as a valid semver range.`,
-    )
-  }
-  for (const key of [
-    'change-template',
-    'pr-template',
-    'commit-template',
-    'issue-template',
-  ] as const) {
-    const template = parsedConfig[key]
-    if (!template) continue
-    const legacyVariables = [
-      ...template.matchAll(
-        /\$(?:CATEGORY|TITLE|NUMBERS|NUMBER|AUTHORS|AUTHOR|AUTHOR_URL|BODY|URL|BASE_REF_NAME|HEAD_REF_NAME)\b/g,
-      ),
-    ].map(([variable]) => variable)
-    if (legacyVariables.length > 0) {
-      throw new Error(
-        `'${key}' uses variables removed from change-entry templates: ${[...new Set(legacyVariables)].join(', ')}. Use the namespaced $CHANGE_* variables, plus $PR_* in 'pr-template', $COMMIT_* in 'commit-template', or $ISSUE_* in 'issue-template'.`,
-      )
-    }
-  }
-  const legacyNewContributorVariables = [
-    ...parsedConfig['new-contributor-template'].matchAll(/\$(?:NUMBER|URL)\b/g),
-  ].map(([variable]) => variable)
-  if (legacyNewContributorVariables.length > 0) {
-    throw new Error(
-      `'new-contributor-template' uses removed variables: ${[...new Set(legacyNewContributorVariables)].join(', ')}. Use $CHANGE_REFERENCE or $CHANGE_URL instead.`,
     )
   }
 }

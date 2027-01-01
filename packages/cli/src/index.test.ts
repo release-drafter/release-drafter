@@ -216,6 +216,16 @@ describe('usage and informational commands', () => {
       expect(readLocalFile).not.toHaveBeenCalled()
       expect(draft).not.toHaveBeenCalled()
     }
+
+    const stdout = capture()
+    const stderr = capture()
+    const code = await runCli(
+      [process.execPath, '/usr/bin/release-drafter', '--version'],
+      { stdout: stdout.stream, stderr: stderr.stream, env: {} },
+    )
+    expect(code).toBe(0)
+    expect(stdout.text()).toMatch(/^release-drafter \d+\.\d+\.\d+/u)
+    expect(stderr.text()).toBe('')
   })
 
   it('returns usage code 2 for invalid repositories, unknown options, and invalid flag values', async () => {
