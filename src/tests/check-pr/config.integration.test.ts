@@ -1,9 +1,9 @@
 import * as core from '@actions/core'
 import nock from 'nock'
 import { describe, expect, it, vi } from 'vite-plus/test'
+import { checkPullRequest } from '#gh-actions/check-pr/runner.ts'
 import { getReleaseDrafterConfig } from '#gh-actions/common/config/get-release-drafter-config.ts'
 import { context } from '#gh-actions/common/context.ts'
-import { checkPullRequest } from '#gh-actions/check-pr/runner.ts'
 
 // Exercise the real composition and GitHub API reads, rather than config fixtures.
 vi.unmock(import('#gh-actions/common/config/index.ts'))

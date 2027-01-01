@@ -1,23 +1,14 @@
 {
   "name": "@release-drafter/autolabeler",
   "version": "8.1.0",
+  "private": true,
   "description": "Runtime-neutral configuration and matching for Release Drafter's autolabeler.",
-  "type": "module",
-  "sideEffects": false,
-  "ark": {
-    "aot": true,
-    "precompile": {
-      "conditions": [
-        "release-drafter-source"
-      ]
-    }
-  },
-  "engines": {
-    "node": ">=24.16.0"
-  },
+  "license": "ISC",
   "files": [
     "dist"
   ],
+  "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": {
@@ -35,9 +26,18 @@
     "@release-drafter/core": "*",
     "arktype": "^3.0.11"
   },
-  "license": "ISC",
-  "private": true,
   "devDependencies": {
     "vite-plus": "1.12.0"
+  },
+  "engines": {
+    "node": ">=24.16.0"
+  },
+  "ark": {
+    "aot": true,
+    "precompile": {
+      "conditions": [
+        "release-drafter-source"
+      ]
+    }
   }
 }

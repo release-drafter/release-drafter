@@ -1,28 +1,28 @@
 {
   "name": "@release-drafter/root",
-  "description": "Private workspace coordinator for Release Drafter.",
   "version": "8.1.0",
-  "author": "",
-  "type": "module",
   "private": true,
+  "description": "Private workspace coordinator for Release Drafter.",
+  "keywords": [
+    "actions",
+    "release",
+    "release-automation",
+    "release-notes"
+  ],
   "homepage": "https://github.com/release-drafter/release-drafter",
+  "bugs": {
+    "url": "https://github.com/release-drafter/release-drafter/issues"
+  },
+  "license": "ISC",
+  "author": "",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/release-drafter/release-drafter.git"
   },
-  "bugs": {
-    "url": "https://github.com/release-drafter/release-drafter/issues"
-  },
-  "keywords": [
-    "actions",
-    "release",
-    "release-notes",
-    "release-automation"
+  "workspaces": [
+    "packages/*"
   ],
-  "engines": {
-    "node": "^24.16.0 || >=26.0.0",
-    "npm": ">=12.0.1"
-  },
+  "type": "module",
   "imports": {
     "#gh-actions/*": "./packages/gh-actions/src/*",
     "#src/*": "./src/*",
@@ -46,7 +46,6 @@
     "prepare": "vp config",
     "fix": "vp check --fix"
   },
-  "license": "ISC",
   "dependencies": {
     "@actions/core": "^3.0.1",
     "@release-drafter/autolabeler": "*",
@@ -72,13 +71,14 @@
     "vite-plus": "1.12.0",
     "vitest": "5.1.2"
   },
-  "workspaces": [
-    "packages/*"
-  ],
   "overrides": {
     "undici": "^8.14.1",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "^24.16.0 || >=26.0.0",
+    "npm": ">=12.0.1"
   },
   "packageManager": "npm@12.2.3"
 }

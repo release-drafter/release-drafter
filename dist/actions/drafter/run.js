@@ -165,45 +165,6 @@ var getErrorCode = (error) => {
 		}
 	}
 	return [uncategorizedChanges, [...categorizedByCategory.values()]];
-}, parseHeading = (line) => {
-	let match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line);
-	if (match) return {
-		depth: match[1].length,
-		text: (match.at(2) ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
-	};
-}, selectSection = (input, selector) => {
-	let selected = parseHeading(selector);
-	if (!selected?.text) throw Error("Section selectors must be nonempty hash-style headings, such as ## Release information");
-	let start, fence, inComment = !1;
-	for (let match of input.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
-		let line = match[0].replace(/(?:\r\n|\r|\n)$/, ""), fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-		if (fence) {
-			fenceMatch && fenceMatch[1][0] === fence.character && fenceMatch[1].length >= fence.length && /^[ \t]*$/.test(fenceMatch[2]) && (fence = void 0);
-			continue;
-		}
-		if (!inComment && fenceMatch && (fenceMatch[1][0] === "~" || !fenceMatch[2].includes("`"))) {
-			fence = {
-				character: fenceMatch[1][0],
-				length: fenceMatch[1].length
-			};
-			continue;
-		}
-		if (inComment || /^ {0,3}<!--/.test(line)) {
-			let offset = 0;
-			for (; offset < line.length;) {
-				let marker = inComment ? "-->" : "<!--", index = line.indexOf(marker, offset);
-				if (index === -1) break;
-				inComment = !inComment, offset = index + marker.length;
-			}
-			continue;
-		}
-		let heading = parseHeading(line);
-		if (heading) {
-			if (start !== void 0 && heading.depth <= selected.depth) return input.slice(start, match.index);
-			start === void 0 && heading.depth === selected.depth && heading.text === selected.text && (start = match.index + match[0].length);
-		}
-	}
-	return start === void 0 ? void 0 : input.slice(start);
 }, substitute = (matchIndex, matches) => {
 	if (matchIndex === 0) return matches[0] ?? "";
 	let remainder = "", index = matchIndex;
@@ -274,6 +235,45 @@ var getErrorCode = (error) => {
 		for (let piece of pieces) result += typeof piece == "string" ? piece : applyCaseOps(substitute(piece.index, matches), piece.caseOps);
 		return result;
 	};
+}, parseHeading = (line) => {
+	let match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line);
+	if (match) return {
+		depth: match[1].length,
+		text: (match.at(2) ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
+	};
+}, selectSection = (input, selector) => {
+	let selected = parseHeading(selector);
+	if (!selected?.text) throw Error("Section selectors must be nonempty hash-style headings, such as ## Release information");
+	let start, fence, inComment = !1;
+	for (let match of input.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
+		let line = match[0].replace(/(?:\r\n|\r|\n)$/, ""), fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (fence) {
+			fenceMatch && fenceMatch[1][0] === fence.character && fenceMatch[1].length >= fence.length && /^[ \t]*$/.test(fenceMatch[2]) && (fence = void 0);
+			continue;
+		}
+		if (!inComment && fenceMatch && (fenceMatch[1][0] === "~" || !fenceMatch[2].includes("`"))) {
+			fence = {
+				character: fenceMatch[1][0],
+				length: fenceMatch[1].length
+			};
+			continue;
+		}
+		if (inComment || /^ {0,3}<!--/.test(line)) {
+			let offset = 0;
+			for (; offset < line.length;) {
+				let marker = inComment ? "-->" : "<!--", index = line.indexOf(marker, offset);
+				if (index === -1) break;
+				inComment = !inComment, offset = index + marker.length;
+			}
+			continue;
+		}
+		let heading = parseHeading(line);
+		if (heading) {
+			if (start !== void 0 && heading.depth <= selected.depth) return input.slice(start, match.index);
+			start === void 0 && heading.depth === selected.depth && heading.text === selected.text && (start = match.index + match[0].length);
+		}
+	}
+	return start === void 0 ? void 0 : input.slice(start);
 }, getReplaceMatches = (args) => {
 	let lastArg = args[args.length - 1], hasGroups = typeof lastArg == "object" && !!lastArg, matchCount = args.length - (hasGroups ? 3 : 2);
 	return args.slice(0, matchCount);

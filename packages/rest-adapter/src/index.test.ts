@@ -1,10 +1,10 @@
-import { requestUrl, requestBody } from '../../../src/tests/fetch.ts'
 import type {
   FindChangesRequest,
   Logger,
   Repository,
 } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
+import { requestUrl, requestBody } from '../../../src/tests/fetch.ts'
 import { defaultRestAdapterLimits } from './client.ts'
 import { ForgejoAdapter, GiteaAdapter } from './index.ts'
 

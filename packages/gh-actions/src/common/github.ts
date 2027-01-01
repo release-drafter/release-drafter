@@ -10,7 +10,6 @@ import {
   type GitHubAdapterOptions,
   type GitHubOctokit,
 } from '@release-drafter/github-adapter'
-
 import { context } from './context.ts'
 import { configureEnvProxy } from './env-proxy.ts'
 

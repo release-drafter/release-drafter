@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { describe, expect, it } from 'vite-plus/test'
 import { load as parseYaml } from 'js-yaml'
+import { describe, expect, it } from 'vite-plus/test'
 
 type ReleaseStep = {
   name?: string

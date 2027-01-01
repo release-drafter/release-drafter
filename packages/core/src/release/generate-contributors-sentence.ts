@@ -1,4 +1,3 @@
-import { trimTrailingSlashes } from '../refs.ts'
 import {
   type CategoryEvaluation,
   filterChangesByPreCategories,
@@ -13,6 +12,7 @@ import {
   pullRequestKey,
   pullRequestsForChange,
 } from '../change.ts'
+import { trimTrailingSlashes } from '../refs.ts'
 import { compareOptionalTimestamps } from '../timestamps.ts'
 import type {
   Change,

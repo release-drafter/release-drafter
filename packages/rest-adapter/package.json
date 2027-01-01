@@ -1,15 +1,14 @@
 {
   "name": "@release-drafter/rest-adapter",
   "version": "8.1.0",
+  "private": true,
   "description": "Bounded GitHub-compatible REST protocol mechanics for Release Drafter forge adapters.",
-  "type": "module",
-  "sideEffects": false,
-  "engines": {
-    "node": ">=24.16.0"
-  },
+  "license": "ISC",
   "files": [
     "dist"
   ],
+  "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": {
@@ -23,12 +22,13 @@
   "scripts": {
     "test:run": "vp test run"
   },
-  "license": "ISC",
-  "private": true,
   "dependencies": {
     "@release-drafter/core": "*"
   },
   "devDependencies": {
     "vite-plus": "1.12.0"
+  },
+  "engines": {
+    "node": ">=24.16.0"
   }
 }

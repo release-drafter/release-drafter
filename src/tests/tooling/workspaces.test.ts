@@ -11,8 +11,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { describe, expect, it } from 'vite-plus/test'
 import { load as parseYaml } from 'js-yaml'
+import { describe, expect, it } from 'vite-plus/test'
 import {
   actionInputNames as autolabelerInputNames,
   actionOutputNames as autolabelerOutputNames,

@@ -2,35 +2,33 @@
   "name": "release-drafter",
   "version": "8.1.0",
   "description": "Programmatic API and command-line interface for Release Drafter.",
-  "type": "module",
-  "sideEffects": [
-    "./dist/cli.js"
+  "keywords": [
+    "actions",
+    "release",
+    "release-automation",
+    "release-notes"
   ],
   "homepage": "https://github.com/release-drafter/release-drafter",
+  "bugs": {
+    "url": "https://github.com/release-drafter/release-drafter/issues"
+  },
+  "license": "ISC",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/release-drafter/release-drafter.git"
   },
-  "bugs": {
-    "url": "https://github.com/release-drafter/release-drafter/issues"
-  },
-  "keywords": [
-    "actions",
-    "release",
-    "release-notes",
-    "release-automation"
-  ],
-  "engines": {
-    "node": ">=24.16.0"
+  "bin": {
+    "release-drafter": "dist/cli.js"
   },
   "files": [
     "dist",
     "LICENSE",
     "THIRD_PARTY_NOTICES"
   ],
-  "bin": {
-    "release-drafter": "dist/cli.js"
-  },
+  "type": "module",
+  "sideEffects": [
+    "./dist/cli.js"
+  ],
   "exports": {
     ".": {
       "types": {
@@ -40,6 +38,9 @@
       "release-drafter-source": "./src/index.ts",
       "import": "./dist/index.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "test:run": "vp test run"
@@ -53,8 +54,7 @@
     "@release-drafter/core": "*",
     "vite-plus": "1.12.0"
   },
-  "license": "ISC",
-  "publishConfig": {
-    "access": "public"
+  "engines": {
+    "node": ">=24.16.0"
   }
 }

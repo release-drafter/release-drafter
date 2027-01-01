@@ -4,16 +4,16 @@ import { configSchema, mergeInputAndConfig } from './config/index.ts'
 import type { ForgeAdapter, Logger } from './ports.ts'
 import { evaluatePullRequest } from './pull-request-validation.ts'
 import {
-  MANUAL_CONTENT_END_MARKER,
-  MANUAL_CONTENT_START_MARKER,
-} from './release/preserve-manual-content.ts'
-import {
   buildReleasePlan,
   draftRelease,
   executeReleasePlan,
   protectReleaseInput,
   selectPreviousReleases,
 } from './release-orchestration.ts'
+import {
+  MANUAL_CONTENT_END_MARKER,
+  MANUAL_CONTENT_START_MARKER,
+} from './release/preserve-manual-content.ts'
 import type {
   ParsedConfig,
   PreviousReleaseConfig,

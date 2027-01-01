@@ -1,6 +1,6 @@
-import { requestBody, requestUrl } from '../../../src/tests/fetch.ts'
 import type { FindChangesRequest, Repository } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
+import { requestBody, requestUrl } from '../../../src/tests/fetch.ts'
 import { GitLabAdapter } from './index.ts'
 
 const repository: Repository = {

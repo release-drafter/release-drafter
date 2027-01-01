@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { compareIssuesStably } from '../adapter/records.ts'
-import { isEmptyTimestampWindow, isTimestampInWindow } from '../timestamps.ts'
 import { evaluateChanges } from '../category-matching.ts'
 import {
   changeDate,
@@ -14,6 +13,7 @@ import { mergeInputAndConfig } from '../config/merge-input-and-config.ts'
 import { type ForgeAdapter, type Logger, noopLogger } from '../ports.ts'
 import { evaluatePullRequest } from '../pull-request-validation.ts'
 import { draftRelease } from '../release-orchestration.ts'
+import { isEmptyTimestampWindow, isTimestampInWindow } from '../timestamps.ts'
 import type { Commit, Issue, PullRequest, Release } from '../types.ts'
 import { buildReleasePayload } from './build-release-payload.ts'
 import { changeToString } from './change-to-string.ts'
