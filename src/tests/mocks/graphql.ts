@@ -2,9 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import nock from 'nock'
 
-/**
- * Available files in fixtures/graphql
- */
+/** Available files in fixtures/graphql */
 type Payload = 'graphql-comparison-merge-commit' | 'graphql-comparison-no-prs'
 
 const getGqlPayload = (payload: Payload) =>

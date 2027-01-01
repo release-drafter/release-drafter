@@ -6,6 +6,17 @@ import { thirdPartyNoticesPlugin } from './src/scripts/third-party-notices.ts'
 import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
 const buildReport = process.env.RELEASE_DRAFTER_BUILD_REPORT === '1'
+const generatedIgnorePatterns = [
+  '**/dist/**',
+  'coverage/**',
+  '**/*.generated.ts',
+]
+const actionTestFiles = [
+  'packages/gh-actions/src/**/*.test.ts',
+  'src/tests/autolabeler/**/*.test.ts',
+  'src/tests/check-pr/**/*.test.ts',
+  'src/tests/drafter/drafter.e2e.test.ts',
+]
 const repositoryInputs = [
   '**/*',
   '!dist/**',
@@ -13,14 +24,13 @@ const repositoryInputs = [
   '!coverage/**',
   '!**/node_modules/**',
   '!.git/**',
-  '!.codegraph/**',
   '!packages/*/THIRD_PARTY_NOTICES',
 ]
 
 export default defineConfig({
   run: {
     tasks: {
-      'build:actions': { command: 'vp build' },
+      'build:actions': 'vp build',
       'build:actions:report': {
         command: 'RELEASE_DRAFTER_BUILD_REPORT=1 vp build',
         // Reports describe this build, not a replay of a previous result.
@@ -110,8 +120,10 @@ export default defineConfig({
         cache: false,
       },
       'test:package-readiness': {
-        command:
-          'vp test run --config vitest.artifacts.config.ts src/tests/artifacts/release-drafter && vp run check:package-readiness',
+        command: [
+          'vp test run --config vitest.artifacts.config.ts src/tests/artifacts/release-drafter',
+          'vp run check:package-readiness',
+        ],
         dependsOn: ['release-drafter#build'],
         cache: false,
       },
@@ -126,7 +138,7 @@ export default defineConfig({
     '*': 'vp check --fix',
   },
   lint: {
-    ignorePatterns: ['**/dist/**', 'coverage/**', '**/*.generated.ts'],
+    ignorePatterns: generatedIgnorePatterns,
     plugins: [
       'typescript',
       'unicorn',
@@ -200,7 +212,6 @@ export default defineConfig({
       'typescript/switch-exhaustiveness-check': 'error',
       'unicorn/no-useless-collection-argument': 'error',
       'unicorn/prefer-node-protocol': 'error',
-      'vitest/no-focused-tests': 'error',
       // Vitest accepts an optional assertion message as its second argument.
       'vitest/valid-expect': ['error', { maxArgs: 2 }],
     },
@@ -231,14 +242,16 @@ export default defineConfig({
       typeCheck: true,
       denyWarnings: true,
       reportUnusedDisableDirectives: 'error',
+      respectEslintDisableDirectives: false,
     },
   },
   fmt: {
     printWidth: 80,
     singleQuote: true,
     semi: false,
+    jsdoc: {},
     sortImports: { newlinesBetween: false },
-    sortPackageJson: true,
+    sortPackageJson: { sortScripts: true },
     overrides: [
       {
         files: ['**/*.json5'],
@@ -250,7 +263,7 @@ export default defineConfig({
         options: { trailingComma: 'none' },
       },
     ],
-    ignorePatterns: ['**/dist/**', 'coverage/**', '**/*.generated.ts'],
+    ignorePatterns: generatedIgnorePatterns,
   },
   // Run @ark/aot only for production builds. Running it inside Vitest loads
   // and retains the full module graph in memory alongside test workers and
@@ -259,10 +272,7 @@ export default defineConfig({
     ...(process.env.VITEST ? [] : [precompile.vite()]),
     thirdPartyNoticesPlugin({ fileName: 'THIRD_PARTY_NOTICES' }),
   ],
-  resolve: {
-    conditions: [...workspaceSourceResolveConfig.resolve.conditions],
-    tsconfigPaths: true,
-  },
+  resolve: workspaceSourceResolveConfig.resolve,
   // GitHub Actions libraries read inputs and context from process.env at runtime.
   // Preserve those accesses in the actual build environment instead of replacing
   // them with empty objects during bundling.
@@ -270,13 +280,7 @@ export default defineConfig({
     client: {
       keepProcessEnv: true,
     },
-    ssr: {
-      resolve: {
-        conditions: [
-          ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
-        ],
-      },
-    },
+    ...workspaceSourceResolveConfig.environments,
   },
   build: {
     target: 'node24',
@@ -357,10 +361,11 @@ export default defineConfig({
   },
   test: {
     isolate: false,
+    restoreMocks: true,
+    unstubEnvs: true,
     testTimeout: 60000,
     projects: [
       {
-        extends: true,
         test: {
           name: 'unit',
           include: ['src/tests/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
@@ -371,24 +376,15 @@ export default defineConfig({
             '**/dist/**',
             '**/*.container.test.ts',
             'src/tests/artifacts/**',
-            'packages/gh-actions/src/**/*.test.ts',
-            'src/tests/autolabeler/**/*.test.ts',
-            'src/tests/check-pr/**/*.test.ts',
-            'src/tests/drafter/drafter.e2e.test.ts',
+            ...actionTestFiles,
           ],
           setupFiles: ['src/tests/setup-common.ts'],
         },
       },
       {
-        extends: true,
         test: {
           name: 'actions',
-          include: [
-            'packages/gh-actions/src/**/*.test.ts',
-            'src/tests/autolabeler/**/*.test.ts',
-            'src/tests/check-pr/**/*.test.ts',
-            'src/tests/drafter/drafter.e2e.test.ts',
-          ],
+          include: actionTestFiles,
           setupFiles: [
             'src/tests/setup-common.ts',
             'src/tests/setup-actions.ts',

@@ -22,7 +22,7 @@ export const workspaceSourceResolveConfig = {
       },
     },
   },
-} as const
+}
 
 type ExportEntry = Record<string, unknown> | string | null
 
@@ -125,6 +125,7 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
           ? { __RELEASE_DRAFTER_VERSION__: JSON.stringify(workspaceVersion) }
           : undefined,
       format: ['esm'],
+      fixedExtension: false,
       platform: 'node',
       target: 'node24',
       clean: true,
@@ -166,27 +167,8 @@ export const createWorkspaceConfig = (workspaceRoot: string) => {
             }
           : {}),
       },
-      hooks: {
-        'build:done': async () => {
-          if (packageName === 'release-drafter') {
-            const { chmod } = await import('node:fs/promises')
-            await chmod(resolve(workspaceRoot, 'dist/cli.js'), 0o755)
-          }
-        },
-      },
     },
-    resolve: {
-      conditions: [...workspaceSourceResolveConfig.resolve.conditions],
-    },
-    environments: {
-      ssr: {
-        resolve: {
-          conditions: [
-            ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
-          ],
-        },
-      },
-    },
+    ...workspaceSourceResolveConfig,
     test: {
       include: ['src/**/*.test.ts'],
       testTimeout: 60000,

@@ -10,7 +10,10 @@ const getReplaceMatches = (args: unknown[]): string[] => {
   return args.slice(0, matchCount) as string[]
 }
 
-/** Applies the selected target's replacers in configuration order using the shared replacement syntax. */
+/**
+ * Applies the selected target's replacers in configuration order using the
+ * shared replacement syntax.
+ */
 export const applyReplacers = (
   input: string,
   replacers: ParsedReplacer[] = [],

@@ -76,8 +76,8 @@ export type PullRequestValidationConditionDiagnosis =
     }
 
 /**
- * Evaluates a single category condition for Check PR diagnostics, reporting
- * why a condition was ignored or which predicates matched.
+ * Evaluates a single category condition for Check PR diagnostics, reporting why
+ * a condition was ignored or which predicates matched.
  */
 export const diagnosePullRequestValidationCondition = (
   categoryType: Category['type'],
@@ -211,7 +211,10 @@ export type PullRequestEvaluation = { labels: string[] } & (
     }
 )
 
-/** Evaluate whether a pull request's title or labels select a non-fallback category. */
+/**
+ * Evaluate whether a pull request's title or labels select a non-fallback
+ * category.
+ */
 export const evaluatePullRequest = (
   pullRequest: PullRequestLike,
   categories: Categories,

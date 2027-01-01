@@ -8,7 +8,9 @@ export type LabelMatcher = (label: string) => boolean
  * Compiles a configured label pattern into a stateless predicate.
  *
  * Supported forms:
- * - Regex literal (`/pattern/flags`): compiles with stateful `g` and `y` flags removed.
+ *
+ * - Regex literal (`/pattern/flags`): compiles with stateful `g` and `y` flags
+ *   removed.
  * - Wildcard (`*`): escapes all other regex metacharacters and anchors `^...$`.
  * - Exact string: matches only when `label === pattern`.
  */
@@ -63,7 +65,10 @@ const collectLabelPatternList = (
   })
 }
 
-/** Validates every label pattern in a raw configuration, returning human-readable errors. */
+/**
+ * Validates every label pattern in a raw configuration, returning
+ * human-readable errors.
+ */
 export const validateConfigLabelPatterns = (config: RawConfig): string[] => {
   const errors: string[] = []
 

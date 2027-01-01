@@ -1,9 +1,7 @@
 import process from 'node:process'
 import { type } from 'arktype'
 
-/**
- * Resolves the GitHub token from the explicit action input or `GITHUB_TOKEN`.
- */
+/** Resolves the GitHub token from the explicit action input or `GITHUB_TOKEN`. */
 export const resolveActionToken = <T extends { token?: string }>(
   inputs: T,
 ): T & { token: string } => {

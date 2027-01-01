@@ -7,7 +7,10 @@ const parseHeading = (line: string) => {
   }
 }
 
-/** Selects the first matching hash-style section, preserving its raw contents and line endings. */
+/**
+ * Selects the first matching hash-style section, preserving its raw contents
+ * and line endings.
+ */
 export const selectSection = (
   input: string,
   selector: string,

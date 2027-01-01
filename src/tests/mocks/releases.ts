@@ -3,9 +3,7 @@ import path from 'node:path'
 import nock from 'nock'
 import { mocks } from './hoisted.ts'
 
-/**
- * Available files in fixtures/releases
- */
+/** Available files in fixtures/releases */
 type Release = 'release' | 'release-draft'
 
 const repoPath = '/repos/toolmantim/release-drafter-test-project/releases'

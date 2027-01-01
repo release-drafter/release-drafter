@@ -39,10 +39,10 @@ const searchPreviousContributions = async (params: {
 }
 
 /**
- * Checks PR authors and (when commits are enabled) proven direct commit
- * authors in a single deduplicated GraphQL search pass. Prior merged PRs and
- * commits reachable from the base disqualify candidates; limits and failed
- * checks omit them.
+ * Checks PR authors and (when commits are enabled) proven direct commit authors
+ * in a single deduplicated GraphQL search pass. Prior merged PRs and commits
+ * reachable from the base disqualify candidates; limits and failed checks omit
+ * them.
  */
 export const findGitHubNewContributors = async (params: {
   graphql: GitHubOctokit['graphql']

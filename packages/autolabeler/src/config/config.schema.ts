@@ -44,9 +44,9 @@ export const configSchema = plainObject.and(
   type({
     'sync-labels?': syncLabelsSchema,
     /**
-     * Defines pull request label rules.
-     * `files` uses glob patterns. `branch`, `title`, and `body` use regular expressions.
-     * A rule matches when at least one configured matcher succeeds.
+     * Defines pull request label rules. `files` uses glob patterns. `branch`,
+     * `title`, and `body` use regular expressions. A rule matches when at least
+     * one configured matcher succeeds.
      */
     autolabeler: autolabelerRuleSchema.array(),
   }),

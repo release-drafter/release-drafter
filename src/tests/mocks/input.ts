@@ -5,8 +5,8 @@ import { expect, vi } from 'vite-plus/test'
 /**
  * Mocking GitHub Action inputs for testing.
  *
- * The defined environments variables will determine the behavior of `@actions/core.getInput()`
- * when it is executed.
+ * The defined environments variables will determine the behavior of
+ * `@actions/core.getInput()` when it is executed.
  */
 export const mockInput = async (
   key: Extract<

@@ -8,7 +8,8 @@ export type Template = {
 const TEMPLATE_VARIABLE_PATTERN = /(\$[A-Z_]*[A-Z])/g
 
 /**
- * returns whether template contains a dollar template token present in variables
+ * Returns whether template contains a dollar template token present in
+ * variables
  */
 export const hasTemplateVariable = (
   template: string,
@@ -19,8 +20,9 @@ export const hasTemplateVariable = (
   )
 
 /**
- * replaces all uppercase dollar templates with their string representation from object
- * if replacement is undefined in object the dollar template string is left untouched
+ * Replaces all uppercase dollar templates with their string representation from
+ * object if replacement is undefined in object the dollar template string is
+ * left untouched
  */
 export const renderTemplate = (params: {
   template: string

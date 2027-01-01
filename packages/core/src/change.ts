@@ -113,7 +113,10 @@ export const changeForCategory = (change: Change) => {
   return { title: change.commit.message, changeType: 'commit' as const }
 }
 
-/** Uses adapter-provided authors when available, falling back to commit trailers. */
+/**
+ * Uses adapter-provided authors when available, falling back to commit
+ * trailers.
+ */
 export const commitAuthors = (commit: Commit): CommitAuthor[] => {
   if (commit.authors) return commit.authors.filter((author) => author != null)
 
@@ -137,7 +140,10 @@ export const commitAuthors = (commit: Commit): CommitAuthor[] => {
   return authors
 }
 
-/** Returns the strongest available stable identity: login, then email, then name. */
+/**
+ * Returns the strongest available stable identity: login, then email, then
+ * name.
+ */
 export const commitAuthorKey = (author: CommitAuthor | null | undefined) => {
   if (author?.login) return `login:${author.login.toLowerCase()}`
   if (author?.email) return `email:${author.email.toLowerCase()}`

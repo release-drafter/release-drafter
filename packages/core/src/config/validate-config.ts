@@ -40,7 +40,10 @@ const hasConditionPredicate = (condition: ValidatableCondition): boolean =>
   Boolean(condition['change-type']) ||
   (condition['change-types']?.length ?? 0) > 0
 
-/** Validates pure config-file invariants shared by schema validation and runtime config merging. */
+/**
+ * Validates pure config-file invariants shared by schema validation and runtime
+ * config merging.
+ */
 export const collectConfigSemanticErrors = (config: {
   categories?: readonly ValidatableCategory[]
   'change-template'?: string
@@ -110,7 +113,8 @@ export const collectConfigSemanticErrors = (config: {
 
 /**
  * Validates a merged raw Release Drafter configuration against the ArkType
- * schema, label pattern rules, and pure config-file invariants, then applies defaults.
+ * schema, label pattern rules, and pure config-file invariants, then applies
+ * defaults.
  */
 export const validateDrafterConfig = (
   rawConfig: Record<string, unknown>,

@@ -76,9 +76,9 @@ const isSkippedLinkedIssueNodeError = (
 }
 
 /**
- * Recovers partial GraphQL responses when every reported error is a
- * `FORBIDDEN` or `NOT_FOUND` on an individual linked issue node (for example,
- * a cross-repository issue in a private repository the token cannot read).
+ * Recovers partial GraphQL responses when every reported error is a `FORBIDDEN`
+ * or `NOT_FOUND` on an individual linked issue node (for example, a
+ * cross-repository issue in a private repository the token cannot read).
  */
 const recoverPartialLinkedIssuesData = <
   T extends {

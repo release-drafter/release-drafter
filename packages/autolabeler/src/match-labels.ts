@@ -26,7 +26,10 @@ const matchesFiles = (
   return files.some(createPathMatcher(patterns))
 }
 
-/** Evaluates rules in configuration order, stopping on request or adding a fallback. */
+/**
+ * Evaluates rules in configuration order, stopping on request or adding a
+ * fallback.
+ */
 export const matchLabels = (params: {
   config: ParsedConfig
   pullRequest: PullRequestFacts

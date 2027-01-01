@@ -65,9 +65,9 @@ export const logFetchedConfigs = (contexts: readonly ConfigTarget[]): void => {
 }
 
 /**
- * Loads configuration from one or multiple files and resolves with
- * the combined configuration as well as the list of contexts the configuration
- * was loaded from
+ * Loads configuration from one or multiple files and resolves with the combined
+ * configuration as well as the list of contexts the configuration was loaded
+ * from
  */
 export async function composeConfigGet(
   configFilename: string,

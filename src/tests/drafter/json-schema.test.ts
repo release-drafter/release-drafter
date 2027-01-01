@@ -86,9 +86,9 @@ describe('JSON schema', () => {
   })
 
   /**
-   * Fields with defaults should not be required in the JSON schema.
-   * YAML LSPs use the JSON schema to validate config files, and marking
-   * defaulted fields as required causes false validation errors.
+   * Fields with defaults should not be required in the JSON schema. YAML LSPs
+   * use the JSON schema to validate config files, and marking defaulted fields
+   * as required causes false validation errors.
    *
    * @see https://github.com/release-drafter/release-drafter/issues/1534
    */
@@ -150,9 +150,9 @@ describe('JSON schema', () => {
   })
 
   /**
-   * `_extends` never reaches the config schema, it is stripped while the
-   * config chain is composed. The JSON schema validates the raw YAML a user
-   * writes, so both of its forms have to be exposed there.
+   * `_extends` never reaches the config schema, it is stripped while the config
+   * chain is composed. The JSON schema validates the raw YAML a user writes, so
+   * both of its forms have to be exposed there.
    */
   it('should expose both forms of the optional _extends key', () => {
     const schema = drafterSchema

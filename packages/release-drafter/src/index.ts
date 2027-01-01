@@ -23,7 +23,10 @@ export const createForgeAdapter = (
     serverUrl: options.serverUrl ?? DEFAULT_SERVER_URLS[options.forge],
   })
 
-/** Loads, validates, and normalizes standard configuration using the selected forge. */
+/**
+ * Loads, validates, and normalizes standard configuration using the selected
+ * forge.
+ */
 export const loadConfig = (
   options: LoadConfigOptions,
 ): Promise<DraftReleaseConfig> =>

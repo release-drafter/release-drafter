@@ -51,7 +51,10 @@ const readEventPayload = (env: NodeJS.ProcessEnv): WebhookPayload => {
   return {}
 }
 
-/** GitHub Actions runtime context hydrated from `GITHUB_*` environment variables. */
+/**
+ * GitHub Actions runtime context hydrated from `GITHUB_*` environment
+ * variables.
+ */
 export class ActionContext {
   payload: WebhookPayload = {}
   eventName: string | undefined

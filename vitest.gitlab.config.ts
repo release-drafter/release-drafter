@@ -2,25 +2,12 @@ import { defineConfig } from 'vite-plus'
 import { workspaceSourceResolveConfig } from './vite.workspace.config.ts'
 
 export default defineConfig({
-  resolve: {
-    conditions: [...workspaceSourceResolveConfig.resolve.conditions],
-    tsconfigPaths: true,
-  },
-  environments: {
-    ssr: {
-      resolve: {
-        conditions: [
-          ...workspaceSourceResolveConfig.environments.ssr.resolve.conditions,
-        ],
-      },
-    },
-  },
+  ...workspaceSourceResolveConfig,
   test: {
     include: ['src/tests/integration/gitlab/**/*.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     globalSetup: ['src/tests/integration/gitlab/gitlab-global-setup.ts'],
     coverage: { enabled: false },
-    pool: 'forks',
     maxWorkers: 1,
     fileParallelism: false,
     sequence: { concurrent: false },
