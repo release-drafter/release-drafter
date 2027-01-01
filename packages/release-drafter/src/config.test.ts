@@ -211,7 +211,7 @@ categories:
         cwd,
         target: 'file:escape.yml',
       }),
-    ).rejects.toThrow('Could not read local config')
+    ).rejects.toThrow('Local config path must remain within cwd')
     expect(adapter.getRepositoryConfig).not.toHaveBeenCalled()
   })
 

@@ -69,7 +69,6 @@ export const createGitHubOctokit = (
         ? {}
         : { retries: options.requestRetries }),
     },
-    graphql: { baseUrl: endpoints.graphqlUrl },
   })
 }
 

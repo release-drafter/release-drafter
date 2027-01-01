@@ -1,7 +1,11 @@
 import { formatErrorMessage, stripBranchRefPrefix } from '@release-drafter/core'
-import { decodeBase64Content } from '@release-drafter/core/adapter'
+import {
+  decodeBase64Content,
+  ForgeHttpError,
+} from '@release-drafter/core/adapter'
 import type { RepositoryConfigRequest } from './types/github.ts'
 import type { GitHubOctokit } from './utils/octokit.ts'
+import { getErrorStatus } from './utils/retry.ts'
 
 /** Fetches a repository configuration file using REST raw mode with base64 fallback. */
 export const fetchGitHubRepositoryConfig = async (
@@ -25,19 +29,19 @@ export const fetchGitHubRepositoryConfig = async (
   try {
     response = await fetchConfig()
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'status' in error &&
-      error.status === 404
-    ) {
-      throw new Error(
+    const status = getErrorStatus(error)
+    if (status === 404) {
+      throw new ForgeHttpError(
         `Config file not found with error 404. (target: ${target})`,
+        404,
+        {},
+        { cause: error },
       )
     }
-    throw new Error(
-      `Failed to fetch config from repo: ${formatErrorMessage(error)}`,
-    )
+    const message = `Failed to fetch config from repo: ${formatErrorMessage(error)}`
+    throw status === undefined
+      ? new Error(message, { cause: error })
+      : new ForgeHttpError(message, status, {}, { cause: error })
   }
   if (response.data == null)
     throw new Error(

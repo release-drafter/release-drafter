@@ -103,6 +103,12 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
               'retry-after',
             ),
           )
+          if (retryAfterMs !== undefined && retryAfterMs > maxDelayMs) {
+            octokit.log.debug(
+              `GitHub GraphQL transient error with retry delay ${retryAfterMs}ms exceeding max retry delay ${maxDelayMs}ms; not retrying.`,
+            )
+            return response
+          }
           const delayMs = computeRetryDelayMs({
             attempt,
             retryAfterMs,
@@ -133,6 +139,12 @@ export function retryPlugin(octokit: Octokit, octokitOptions: OctokitOptions) {
           (doNotRetry.has(status) && !isRetryable403RateLimit) ||
           attempt >= retries
         ) {
+          throw error
+        }
+        if (rateLimitDelayMs !== undefined && rateLimitDelayMs > maxDelayMs) {
+          octokit.log.debug(
+            `GitHub request failed with status ${status} and rate-limit delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxDelayMs}ms; not retrying.`,
+          )
           throw error
         }
         const delayMs = computeRetryDelayMs({

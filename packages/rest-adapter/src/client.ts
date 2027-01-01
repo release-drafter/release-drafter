@@ -1,5 +1,4 @@
 import {
-  formatErrorMessage,
   type Logger,
   noopLogger,
   type Repository,
@@ -8,11 +7,9 @@ import {
 import {
   type BoundedPageInfo,
   executeBoundedHttpRequest,
-  ForgeHttpError,
   mapConcurrent,
   paginateBounded,
   RequestBudget,
-  redactToken,
 } from '@release-drafter/core/adapter'
 import type {
   Fetch,
@@ -35,17 +32,6 @@ export const defaultRestAdapterLimits: RestAdapterLimits = {
   maxChangedFiles: 1_000,
   maxRequestsPerOperation: 500,
   concurrency: 4,
-}
-
-export class RestHttpError extends ForgeHttpError {
-  constructor(
-    message: string,
-    status: number,
-    headers: Record<string, string>,
-  ) {
-    super(message, status, headers)
-    this.name = 'RestHttpError'
-  }
 }
 
 const deriveApiUrl = (
@@ -126,8 +112,6 @@ export class RestClient {
       maxBytes: params.maxBytes ?? this.limits.maxResponseBytes,
       notFound: params.notFound,
       signal: params.signal,
-      createHttpError: (message, status, headers) =>
-        new RestHttpError(message, status, headers),
     })
     if (result.notFound) return undefined
     if (!result.text) {
@@ -143,10 +127,8 @@ export class RestClient {
         headers: result.headers,
         status: result.status,
       }
-    } catch (error) {
-      throw new Error(
-        `REST ${params.method} response was not valid JSON: ${redactToken(formatErrorMessage(error), this.token)}`,
-      )
+    } catch {
+      throw new Error(`REST ${params.method} response was not valid JSON`)
     }
   }
 

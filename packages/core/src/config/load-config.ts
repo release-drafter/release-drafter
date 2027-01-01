@@ -112,6 +112,17 @@ const normalizeLocalPathLexically = (
   }
 }
 
+const getNumericStatus = (error: {
+  status?: unknown
+  statusCode?: unknown
+  response?: { status?: unknown }
+}): number | undefined => {
+  if (typeof error.status === 'number') return error.status
+  if (typeof error.statusCode === 'number') return error.statusCode
+  if (typeof error.response?.status === 'number') return error.response.status
+  return undefined
+}
+
 const isNotFoundError = (error: unknown): boolean => {
   if (!error || typeof error !== 'object') return false
   const candidate = error as {
@@ -119,21 +130,12 @@ const isNotFoundError = (error: unknown): boolean => {
     statusCode?: unknown
     code?: unknown
     response?: { status?: unknown }
-    message?: unknown
   }
-  if (
-    candidate.status === 404 ||
-    candidate.statusCode === 404 ||
-    candidate.response?.status === 404 ||
-    candidate.code === 'ENOENT' ||
-    candidate.code === 'NOT_FOUND'
-  ) {
-    return true
+  const status = getNumericStatus(candidate)
+  if (status !== undefined) {
+    return status === 404
   }
-  return (
-    typeof candidate.message === 'string' &&
-    /(?:\b404\b|not[ -]?found|no such file)/i.test(candidate.message)
-  )
+  return candidate.code === 'ENOENT' || candidate.code === 'NOT_FOUND'
 }
 
 const assertAllowedSchemeTransition = (
@@ -199,11 +201,9 @@ const loadSingleConfigFile = async (
       contents = localFile.contents
     } catch (error) {
       if (error instanceof LocalConfigFileBoundaryError) {
-        const detail =
-          error.reason === 'outside-cwd'
-            ? 'Local config path must remain within cwd'
-            : 'Local config path changed while it was being opened'
-        throw new Error(`${detail} for ${describeTarget(fetchedTarget)}.`)
+        throw new Error(
+          `Local config path must remain within cwd for ${describeTarget(fetchedTarget)}.`,
+        )
       }
       const detail = formatErrorMessage(error)
       throw new ConfigLoadError(

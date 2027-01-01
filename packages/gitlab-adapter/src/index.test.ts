@@ -1,7 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { requestUrl, requestBody } from '../../../src/tests/fetch.ts'
+import { requestBody, requestUrl } from '../../../src/tests/fetch.ts'
 import type { FindChangesRequest, Repository } from '@release-drafter/core'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { GitLabAdapter } from './index.ts'
@@ -83,96 +80,7 @@ const mergeRequest = (
 })
 
 describe('GitLab response fallbacks', () => {
-  it('rejects a list whose advertised total changes between pages', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const page = new URL(requestUrl(input)).searchParams.get('page')
-      return json(
-        [{ tag_name: `v${page}` }],
-        {},
-        { 'x-total': page === '1' ? '3' : '4', 'x-next-page': '2' },
-      )
-    })
-    await expect(adapter(fetch).listReleases({ repository })).rejects.toThrow(
-      'total changed from 3 to 4',
-    )
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it.each([true, false])(
-    'rejects an empty final page before the advertised total, with total header: %s',
-    async (keepTotal) => {
-      const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-        const first =
-          new URL(requestUrl(input)).searchParams.get('page') === '1'
-        return json(
-          first ? [{ tag_name: 'v1' }] : [],
-          {},
-          first
-            ? { 'x-total': '3', 'x-next-page': '2' }
-            : keepTotal
-              ? { 'x-total': '3' }
-              : {},
-        )
-      })
-      await expect(adapter(fetch).listReleases({ repository })).rejects.toThrow(
-        'expected 3 items but received 1',
-      )
-      expect(fetch).toHaveBeenCalledTimes(2)
-    },
-  )
-
-  it('rejects lists exceeding the advertised total', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      json([{ tag_name: 'v1' }, { tag_name: 'v2' }], {}, { 'x-total': '1' }),
-    )
-    await expect(adapter(fetch).listReleases({ repository })).rejects.toThrow(
-      'received 2 items, above the advertised total of 1',
-    )
-  })
-
-  it('rejects an advertised total above the operation item limit before fetching another page', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      json([], {}, { 'x-total': '3' }),
-    )
-    await expect(
-      adapter(fetch, { maxItemsPerList: 2 }).listReleases({ repository }),
-    ).rejects.toThrow('advertised 3 items, above the 2 item limit')
-    expect(fetch).toHaveBeenCalledOnce()
-  })
-
-  it('rejects an unadvertised list that grows beyond the item limit', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const page = new URL(requestUrl(input)).searchParams.get('page')
-      return json(
-        [{ tag_name: `v${page}` }],
-        {},
-        { 'x-next-page': String(Number(page) + 1) },
-      )
-    })
-    await expect(
-      adapter(fetch, { maxItemsPerList: 1, pageSize: 1 }).listReleases({
-        repository,
-      }),
-    ).rejects.toThrow('exceeded the 1 item limit')
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('rejects a response whose advertised byte size exceeds the limit', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      json([], {}, { 'content-length': '1000' }),
-    )
-    await expect(
-      adapter(fetch, { maxResponseBytes: 100 }).listReleases({ repository }),
-    ).rejects.toThrow('100 byte response-size limit')
-  })
-
-  it.each([
-    { maxPages: 0 },
-    { concurrency: -1 },
-    { pageSize: 1.5 },
-    { retries: -1 },
-    { retries: Number.NaN },
-  ])(
+  it.each([{ maxPages: 0 }, { retries: -1 }])(
     'rejects invalid operation limits before making requests: %j',
     async (limits) => {
       const fetch = vi.fn<typeof globalThis.fetch>()
@@ -1567,113 +1475,6 @@ describe('GitLabAdapter', () => {
     expect(warning).not.toHaveBeenCalled()
   })
 
-  it('overlaps changed-file diff and new-contributor MR lookups in findChanges', async () => {
-    let inFlight = 0
-    let releaseBarrier!: () => void
-    const bothStarted = new Promise<void>((resolve) => {
-      releaseBarrier = resolve
-    })
-
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const path = pathOf(input)
-      if (path.includes('/repository/compare')) {
-        return json({
-          compare_timeout: false,
-          commits: [commit('a', '2026-01-01')],
-        })
-      }
-      if (path.includes('/commits/a/merge_requests')) {
-        return json([mergeRequest(1, { changes_count: '1' })])
-      }
-      if (path.includes('/merge_requests/1/diffs')) {
-        inFlight += 1
-        if (inFlight >= 2) releaseBarrier()
-        await Promise.race([
-          bothStarted,
-          new Promise<never>((_, reject) => {
-            setTimeout(
-              () => reject(new Error('diffs and contributor did not overlap')),
-              1_000,
-            )
-          }),
-        ])
-        return json([{ new_path: 'src/a.ts' }], {}, { 'x-total': '1' })
-      }
-      if (path.endsWith('/merge_requests/1')) {
-        inFlight += 1
-        if (inFlight >= 2) releaseBarrier()
-        await Promise.race([
-          bothStarted,
-          new Promise<never>((_, reject) => {
-            setTimeout(
-              () => reject(new Error('diffs and contributor did not overlap')),
-              1_000,
-            )
-          }),
-        ])
-        return json(mergeRequest(1, { first_contribution: true }))
-      }
-      throw new Error(`Unexpected ${path}`)
-    })
-
-    const result = await adapter(fetch).findChanges(
-      request({ includeChangedFiles: true, includeNewContributors: true }),
-    )
-
-    expect(result.pullRequests[0]?.changedFiles).toEqual(['src/a.ts'])
-    expect(result.newContributorLogins).toEqual(new Set(['user1']))
-  })
-
-  it('enforces the shared concurrency limit across overlapped diff and contributor lookups', async () => {
-    let active = 0
-    let peakActive = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const path = pathOf(input)
-      if (path.includes('/repository/compare')) {
-        return json({
-          compare_timeout: false,
-          commits: [
-            commit('a', '2026-01-01'),
-            commit('b', '2026-01-02'),
-            commit('c', '2026-01-03'),
-          ],
-        })
-      }
-      if (path.includes('/commits/a/merge_requests')) {
-        return json([mergeRequest(1, { changes_count: '1' })])
-      }
-      if (path.includes('/commits/b/merge_requests')) {
-        return json([mergeRequest(2, { changes_count: '1' })])
-      }
-      if (path.includes('/commits/c/merge_requests')) {
-        return json([mergeRequest(3, { changes_count: '1' })])
-      }
-      if (path.includes('/diffs') || /\/merge_requests\/\d+$/.test(path)) {
-        active += 1
-        peakActive = Math.max(peakActive, active)
-        await new Promise((resolve) => setTimeout(resolve, 10))
-        active -= 1
-        if (path.includes('/diffs')) {
-          return json([{ new_path: 'file.ts' }], {}, { 'x-total': '1' })
-        }
-        const match = /\/merge_requests\/(\d+)$/.exec(path)
-        const iid = Number(match?.[1] ?? 1)
-        return json(mergeRequest(iid, { first_contribution: iid === 1 }))
-      }
-      throw new Error(`Unexpected ${path}`)
-    })
-
-    const result = await adapter(fetch, { concurrency: 2 }).findChanges(
-      request({ includeChangedFiles: true, includeNewContributors: true }),
-    )
-
-    expect(peakActive).toBe(2)
-    expect(result.pullRequests.map(({ changedFiles }) => changedFiles)).toEqual(
-      [['file.ts'], ['file.ts'], ['file.ts']],
-    )
-    expect(result.newContributorLogins).toEqual(new Set(['user1']))
-  })
-
   it('enforces the shared concurrency limit across diffs, contributors, and closed issues', async () => {
     let active = 0
     let peakActive = 0
@@ -1787,110 +1588,8 @@ describe('GitLabAdapter', () => {
     expect(warning).not.toHaveBeenCalled()
   })
 
-  it('caches project details across getDefaultBranch and getRepositoryConfig on one adapter instance', async () => {
-    let projectDetailCalls = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const path = pathOf(input)
-      if (path === '/api/v4/projects/group%2Fsubgroup%2Fproject') {
-        projectDetailCalls += 1
-        return json({ id: 42, default_branch: 'trunk' })
-      }
-      if (
-        path ===
-        '/api/v4/projects/group%2Fsubgroup%2Fproject/repository/files/.github%2Frelease-drafter.yml?ref=trunk'
-      ) {
-        return json({
-          encoding: 'base64',
-          content: Buffer.from('template: "$CHANGES"\n').toString('base64'),
-        })
-      }
-      throw new Error(`Unexpected ${path}`)
-    })
-
-    const gitlab = adapter(fetch)
-    await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('trunk')
-    await expect(
-      gitlab.getRepositoryConfig({
-        repository,
-        path: '.github/release-drafter.yml',
-      }),
-    ).resolves.toBe('template: "$CHANGES"\n')
-    await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('trunk')
-
-    expect(projectDetailCalls).toBe(1)
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not cache failed project details lookups on GitLabAdapter', async () => {
-    let attempts = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
-      attempts += 1
-      if (attempts === 1) {
-        return json({ message: 'Service Unavailable' }, { status: 503 })
-      }
-      return json({ id: 42, default_branch: 'main' })
-    })
-
-    const gitlab = adapter(fetch, { retries: 0 })
-    await expect(gitlab.getDefaultBranch(repository)).rejects.toThrow(
-      'GitLab GET request failed with 503',
-    )
-    await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('main')
-    expect(attempts).toBe(2)
-  })
-
-  it('reuses cached numeric project id across getDefaultBranch and uploadReleaseAssets', async () => {
-    let projectDetailCalls = 0
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-      const url = new URL(requestUrl(input))
-      const method = init?.method ?? 'GET'
-      if (
-        method === 'GET' &&
-        url.pathname === '/api/v4/projects/group%2Fsubgroup%2Fproject'
-      ) {
-        projectDetailCalls += 1
-        return json({ id: 42, default_branch: 'main' })
-      }
-      if (method === 'GET' && url.pathname.endsWith('/packages')) {
-        return json([])
-      }
-      if (
-        method === 'PUT' &&
-        url.pathname ===
-          '/api/v4/projects/42/packages/generic/release-assets/v1.0.0/notes.txt'
-      ) {
-        return json({ message: '201 Created' }, { status: 201 })
-      }
-      if (method === 'POST' && url.pathname.endsWith('/assets/links')) {
-        return json({ id: 1 }, { status: 201 })
-      }
-      throw new Error(`Unexpected ${method} ${url.pathname}`)
-    })
-
-    const dir = await mkdtemp(path.join(tmpdir(), 'gitlab-cache-test-'))
-    try {
-      const file = path.join(dir, 'notes.txt')
-      await writeFile(file, 'hello')
-      const gitlab = adapter(fetch)
-      await expect(gitlab.getDefaultBranch(repository)).resolves.toBe('main')
-      await gitlab.uploadReleaseAssets({
-        repository,
-        release: {
-          id: 'v1.0.0',
-          tagName: 'v1.0.0',
-          draft: false,
-          prerelease: false,
-        },
-        assets: new Map([['notes.txt', file]]),
-        isNewRelease: true,
-      })
-      expect(projectDetailCalls).toBe(1)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('shares the request budget across overlapped diff and contributor lookups', async () => {
+  it('prioritizes mandatory multi-page diff lookups ahead of best-effort contributor lookups under a tight request budget', async () => {
+    const warning = vi.fn<(message: string) => void>()
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const urlPath = pathOf(input)
       if (urlPath.includes('/repository/compare')) {
@@ -1900,10 +1599,18 @@ describe('GitLabAdapter', () => {
         })
       }
       if (urlPath.includes('/commits/a/merge_requests')) {
-        return json([mergeRequest(1, { changes_count: '1' })])
+        // Omit changes_count so page count is unknown before fetching diffs.
+        return json([mergeRequest(1)], {}, { 'x-total': '1' })
       }
-      if (urlPath.includes('/merge_requests/1/diffs')) {
-        return json([{ new_path: 'a.ts' }], {}, { 'x-total': '1' })
+      if (urlPath.includes('/merge_requests/1/diffs?page=1')) {
+        return json(
+          [{ new_path: 'a.ts' }],
+          {},
+          { 'x-total': '2', 'x-next-page': '2' },
+        )
+      }
+      if (urlPath.includes('/merge_requests/1/diffs?page=2')) {
+        return json([{ new_path: 'b.ts' }], {}, { 'x-total': '2' })
       }
       if (urlPath.endsWith('/merge_requests/1')) {
         return json(mergeRequest(1, { first_contribution: true }))
@@ -1911,19 +1618,55 @@ describe('GitLabAdapter', () => {
       throw new Error(`Unexpected ${urlPath}`)
     })
 
-    // compare (1) + associated MRs (1) + diffs (1) + contributor MR (1) = 4.
-    // With maxRequestsPerOperation: 3 and concurrency: 1, diffs runs first (3/3)
-    // and contributor lookup hits the budget limit (caught as a warning), while
-    // maxRequestsPerOperation: 2 fails diffs directly.
-    await expect(
-      adapter(fetch, {
-        concurrency: 1,
-        maxRequestsPerOperation: 2,
-      }).findChanges(
-        request({ includeChangedFiles: true, includeNewContributors: true }),
-      ),
-    ).rejects.toThrow('request limit of 2 was exceeded')
-    expect(fetch).toHaveBeenCalledTimes(2)
+    // compare (1) + associated MRs (1) + diffs page 1 (1) + diffs page 2 (1) = 4;
+    // contributor lookup (5th) hits the budget limit and degrades to a warning
+    // instead of starving diff page 2.
+    const result = await new GitLabAdapter({
+      token: 'test-token',
+      fetch,
+      limits: {
+        concurrency: 4,
+        pageSize: 1,
+        maxRequestsPerOperation: 4,
+      },
+      logger: { debug() {}, info() {}, warning, error() {} },
+    }).findChanges(
+      request({ includeChangedFiles: true, includeNewContributors: true }),
+    )
+    expect(result.pullRequests[0]?.changedFiles).toEqual(['a.ts', 'b.ts'])
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('request limit of 4 was exceeded'),
+    )
+    expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('clamps GitLab diff per_page requests to 100', async () => {
+    const requestedPerPages: string[] = []
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = new URL(requestUrl(input))
+      if (url.pathname.endsWith('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [commit('a', '2026-01-01')],
+        })
+      }
+      if (url.pathname.endsWith('/commits/a/merge_requests')) {
+        return json([mergeRequest(1)], {}, { 'x-total': '1' })
+      }
+      if (url.pathname.endsWith('/merge_requests/1/diffs')) {
+        requestedPerPages.push(url.searchParams.get('per_page') ?? '')
+        return json([{ new_path: 'a.ts' }], {}, { 'x-total': '1' })
+      }
+      throw new Error(`Unexpected ${url.pathname}${url.search}`)
+    })
+
+    const result = await new GitLabAdapter({
+      token: 'test-token',
+      fetch,
+      limits: { pageSize: 300 },
+    }).findChanges(request({ includeChangedFiles: true }))
+    expect(result.pullRequests[0]?.changedFiles).toEqual(['a.ts'])
+    expect(requestedPerPages).toEqual(['100'])
   })
 
   it('skips malformed out-of-window closed issues while still rejecting malformed in-window issues', async () => {

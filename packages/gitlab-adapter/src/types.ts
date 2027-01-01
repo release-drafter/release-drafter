@@ -44,7 +44,7 @@ export const defaultGitLabAdapterLimits: GitLabAdapterLimits = {
   concurrency: 4,
   retries: 2,
   retryBaseDelayMs: 100,
-  maxRetryDelayMs: 5_000,
+  maxRetryDelayMs: 60_000,
 }
 
 type GitLabUser = {

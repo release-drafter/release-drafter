@@ -1,5 +1,5 @@
 import { n as Octokit, t as paginateRest } from "./vendor.js";
-import { J as formatErrorMessage, S as trimTrailingSlashes, a as normalizeDelayMs, b as stripBranchRefPrefix, c as parseRetryAfterMs, f as decodeBase64Content, i as isAbortError, l as waitWithAbort, n as computeRetryDelayMs, o as normalizeRetries, p as noopLogger, s as parseRateLimitDelayMs, t as mapConcurrent, u as getHeaderValue } from "./core.js";
+import { S as stripBranchRefPrefix, X as formatErrorMessage, c as normalizeRetries, d as waitWithAbort, f as getHeaderValue, h as noopLogger, i as computeRetryDelayMs, l as parseRateLimitDelayMs, m as decodeBase64Content, n as ForgeHttpError, o as isAbortError, s as normalizeDelayMs, t as mapConcurrent, u as parseRetryAfterMs, w as trimTrailingSlashes } from "./core.js";
 // packages/github-adapter/src/types/github.graphql.generated.ts
 var TypedDocumentString = class extends String {
 	__apiType;
@@ -166,7 +166,10 @@ var TypedDocumentString = class extends String {
 	try {
 		response = await fetchConfig();
 	} catch (error) {
-		throw typeof error == "object" && error && "status" in error && error.status === 404 ? Error(`Config file not found with error 404. (target: ${target})`) : Error(`Failed to fetch config from repo: ${formatErrorMessage(error)}`);
+		let status = getErrorStatus(error);
+		if (status === 404) throw new ForgeHttpError(`Config file not found with error 404. (target: ${target})`, 404, {}, { cause: error });
+		let message = `Failed to fetch config from repo: ${formatErrorMessage(error)}`;
+		throw status === void 0 ? Error(message, { cause: error }) : new ForgeHttpError(message, status, {}, { cause: error });
 	}
 	if (response.data == null) throw Error(`Fetched content is null, expected a file. (target: ${target})`);
 	if (Array.isArray(response.data)) throw Error(`Fetched content is a directory (array), expected a file. (target: ${target})`);
@@ -185,7 +188,9 @@ var TypedDocumentString = class extends String {
 		for (let attempt = 0;; attempt += 1) try {
 			let response = await request(options);
 			if (graphqlRequest && isTransientGraphqlResponse(response) && !signal?.aborted && attempt < retries) {
-				let retryAfterMs = parseRetryAfterMs(getHeaderValue(response.headers, "retry-after")), delayMs = computeRetryDelayMs({
+				let retryAfterMs = parseRetryAfterMs(getHeaderValue(response.headers, "retry-after"));
+				if (retryAfterMs !== void 0 && retryAfterMs > maxDelayMs) return octokit.log.debug(`GitHub GraphQL transient error with retry delay ${retryAfterMs}ms exceeding max retry delay ${maxDelayMs}ms; not retrying.`), response;
+				let delayMs = computeRetryDelayMs({
 					attempt,
 					retryAfterMs,
 					baseDelayMs,
@@ -199,6 +204,7 @@ var TypedDocumentString = class extends String {
 			if (signal?.aborted || isAbortError(error)) throw error;
 			let status = getErrorStatus(error), errorHeaders = getErrorHeaders(error), rateLimitDelayMs = parseRateLimitDelayMs(errorHeaders, status), isRetryable403RateLimit = allowRateLimited403 && status === 403 && rateLimitDelayMs !== void 0;
 			if (status === void 0 || status < 400 || doNotRetry.has(status) && !isRetryable403RateLimit || attempt >= retries) throw error;
+			if (rateLimitDelayMs !== void 0 && rateLimitDelayMs > maxDelayMs) throw octokit.log.debug(`GitHub request failed with status ${status} and rate-limit delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxDelayMs}ms; not retrying.`), error;
 			let delayMs = computeRetryDelayMs({
 				attempt,
 				retryAfterMs: rateLimitDelayMs,
@@ -237,8 +243,7 @@ var TypedDocumentString = class extends String {
 			fetch: options.fetch ?? globalThis.fetch,
 			...options.requestAgent ? { agent: options.requestAgent } : {},
 			...options.requestRetries === void 0 ? {} : { retries: options.requestRetries }
-		},
-		graphql: { baseUrl: endpoints.graphqlUrl }
+		}
 	});
 }, createGitHubGraphql = (octokit, graphqlUrl) => {
 	let graphqlEndpoint = new URL(graphqlUrl);

@@ -27,10 +27,7 @@ import {
   validatePullRequestMetadata,
 } from '@release-drafter/core/adapter'
 import { findGitLabClosedIssues } from './closed-issues.ts'
-import {
-  GitLabClient,
-  type GitLabProjectDetailsCache,
-} from './gitlab-client.ts'
+import { GitLabClient } from './gitlab-client.ts'
 import {
   mergeRequestKey,
   normalizeCommit,
@@ -67,7 +64,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     linkedIssues: false,
     issues: true,
   } as const
-  private readonly projectDetailsCache: GitLabProjectDetailsCache = new Map()
 
   constructor(private readonly options: GitLabAdapterOptions) {}
 
@@ -76,7 +72,6 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       {
         ...this.options,
         defaults: defaultGitLabAdapterLimits,
-        projectDetailsCache: this.projectDetailsCache,
       },
       repository,
     )
@@ -302,7 +297,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
 
     const contributorWarnings = new Map<string, string>()
     const limit = createConcurrencyLimiter(client.limits.concurrency)
-    let failed = false
+    const abortController = new AbortController()
 
     const loadChangedFiles = async () => {
       if (diffLookups.length === 0) return
@@ -311,12 +306,13 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         client.limits.concurrency,
         ({ mergeRequest, advertised }) =>
           limit(async () => {
-            if (failed) return
+            if (abortController.signal.aborted) return
             try {
               const diffs = await client.diffs(
                 project,
                 mergeRequest.number,
                 budget,
+                abortController.signal,
               )
               const files = [
                 ...new Set(
@@ -334,7 +330,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
               }
               mergeRequest.changedFiles = files
             } catch (error) {
-              failed = true
+              abortController.abort(error)
               throw error
             }
           }),
@@ -346,54 +342,60 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       await mapConcurrent(
         pendingContributorLookups,
         client.limits.concurrency,
-        ([login, number]) =>
-          limit(async () => {
-            if (failed) return
-            try {
-              const expanded = (
-                await client.mergeRequest(project, number, budget)
-              ).data
-              if (expanded.first_contribution === true) {
-                newContributorLogins.add(login)
-              } else if (
-                expanded.first_contribution === undefined &&
-                !contributorWarnings.has(login)
-              ) {
-                contributorWarnings.set(
-                  login,
-                  `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
-                )
-              }
-            } catch (error) {
-              if (!contributorWarnings.has(login)) {
-                contributorWarnings.set(
-                  login,
-                  `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
-                )
-              }
+        async ([login, number]) => {
+          try {
+            const expanded = (
+              await client.mergeRequest(project, number, budget)
+            ).data
+            if (expanded.first_contribution === true) {
+              newContributorLogins.add(login)
+            } else if (
+              expanded.first_contribution === undefined &&
+              !contributorWarnings.has(login)
+            ) {
+              contributorWarnings.set(
+                login,
+                `GitLab did not report first_contribution for ${login}; the contributor will not be labeled new.`,
+              )
             }
-          }),
+          } catch (error) {
+            if (!contributorWarnings.has(login)) {
+              contributorWarnings.set(
+                login,
+                `Could not determine whether ${login} is a new contributor. The contributor will not be labeled new. ${formatErrorMessage(error)}`,
+              )
+            }
+          }
+        },
       )
     }
 
     const loadClosedIssues = async (): Promise<Issue[] | undefined> => {
       if (!request.includeIssues) return undefined
       return limit(async () => {
-        if (failed) return []
+        if (abortController.signal.aborted) return []
         try {
-          return await findGitLabClosedIssues(client, project, request, budget)
+          return await findGitLabClosedIssues(
+            client,
+            project,
+            request,
+            budget,
+            abortController.signal,
+          )
         } catch (error) {
-          failed = true
+          abortController.abort(error)
           throw error
         }
       })
     }
 
-    const [, , issues] = await Promise.all([
+    // Run mandatory diff and issue lookups before best-effort contributor
+    // enrichment so optional lookups can never starve required ones.
+    const [, issues] = await Promise.all([
       loadChangedFiles(),
-      loadNewContributors(),
       loadClosedIssues(),
     ])
+    await loadNewContributors()
 
     for (const [login, message] of contributorWarnings) {
       if (!newContributorLogins.has(login)) {

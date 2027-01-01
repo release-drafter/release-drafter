@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { ForgeTransportError } from './adapter/http-client.ts'
 import {
   isRetryableUploadStatus,
   retryAssetOperation,
@@ -366,6 +367,74 @@ describe('core release-assets', () => {
           },
         }),
       ).rejects.toThrow('wrapped: forbidden')
+    })
+
+    it('retries retryable ForgeTransportError and propagates onRetry failures', async () => {
+      const logger = createLogger()
+      const controller = new AbortController()
+      let attempts = 0
+
+      await retryAssetOperation({
+        description: 'Uploading release asset app.zip',
+        maxRetries: 2,
+        retryBaseDelayMs: 0,
+        signal: controller.signal,
+        logger,
+        getRetryInfo: () => undefined,
+        operation: async () => {
+          attempts += 1
+          if (attempts === 1) {
+            throw new ForgeTransportError('socket reset', false)
+          }
+        },
+      })
+      expect(attempts).toBe(2)
+
+      let cleanupFailedAttempts = 0
+      await expect(
+        retryAssetOperation({
+          description: 'Uploading release asset app.zip',
+          maxRetries: 2,
+          retryBaseDelayMs: 0,
+          signal: controller.signal,
+          logger,
+          getRetryInfo: () => undefined,
+          operation: async () => {
+            cleanupFailedAttempts += 1
+            throw new ForgeTransportError('socket reset', false)
+          },
+          onRetry: async () => {
+            throw new Error('cleanup failed')
+          },
+        }),
+      ).rejects.toThrow('cleanup failed')
+      expect(cleanupFailedAttempts).toBe(1)
+    })
+
+    it('fails fast on excessive upload rate limits', async () => {
+      const logger = createLogger()
+      const controller = new AbortController()
+
+      let uploadRateLimitedAttempts = 0
+      await expect(
+        retryAssetOperation({
+          description: 'Uploading release asset app.zip',
+          maxRetries: 3,
+          retryBaseDelayMs: 0,
+          maxRetryDelayMs: 5_000,
+          signal: controller.signal,
+          logger,
+          getRetryInfo: () => ({
+            status: 429,
+            headers: { 'retry-after': '600' },
+          }),
+          operation: async () => {
+            uploadRateLimitedAttempts += 1
+            throw new Error('rate limited')
+          },
+        }),
+      ).rejects.toThrow('rate limited')
+      expect(uploadRateLimitedAttempts).toBe(1)
     })
   })
 })

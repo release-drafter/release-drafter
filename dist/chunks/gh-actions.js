@@ -1,9 +1,10 @@
 import { B as unreadErrors, Ct as warning, D as deepFreeze, F as freeze, G as addErrors, I as own, P as failsWith, R as type, St as setOutput, U as TransformErrors, W as Traversal, X as callMorph, _ as lowercaseString, _t as debug, bt as info, ft as throwOnDefault, it as pipeApplied, ot as pipeTransformed, st as runtimeConfig, v as parseBoolean, vt as error, x as applyNodeErrors, y as parseInteger, yt as getInput } from "./vendor.js";
-import { C as create1qlp00v14uo0jp, E as intersectionjwoce80uu70f1Node, P as unionmzsp1a11bklzeAllows, g as ConfigLoadError, h as validateDrafterConfig, m as loadConfigChain, y as createNodeLocalConfigFileReader } from "./core.js";
+import { I as unionmzsp1a11bklzeAllows, O as intersectionjwoce80uu70f1Node, T as create1qlp00v14uo0jp, _ as validateDrafterConfig, g as loadConfigChain, v as ConfigLoadError, x as createNodeLocalConfigFileReader } from "./core.js";
 import { i as fetchGitHubRepositoryConfig, n as createGitHubOctokit, r as deriveEndpoints, t as createGitHubGraphql } from "./github-adapter.js";
+import http from "node:http";
 import path from "node:path";
-import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
+import { existsSync, readFileSync } from "node:fs";
 // \0~arktype/union1qaerco1phixtq
 var union1qaerco1phixtqAllows = (data, ctx) => {
 	switch (data) {
@@ -182,8 +183,16 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	"http_proxy",
 	"HTTPS_PROXY",
 	"https_proxy"
-], hasProxyEnvVar = (env) => PROXY_ENV_VARS.some((name) => !!env[name]?.trim()), hasNodeEnvProxyEnabled = (env, execArgv) => env.NODE_USE_ENV_PROXY === "1" || execArgv.includes("--use-env-proxy") || /(?:^|\s)--use-env-proxy(?:\s|$)/.test(env.NODE_OPTIONS ?? ""), hasWarnedAboutProxy = !1, warnIfEnvProxyDisabled = (env = process.env, execArgv = process.execArgv) => {
-	hasWarnedAboutProxy || hasProxyEnvVar(env) && !hasNodeEnvProxyEnabled(env, execArgv) && (hasWarnedAboutProxy = !0, warning("Proxy environment variables (HTTP_PROXY/HTTPS_PROXY) are set, but NODE_USE_ENV_PROXY is not enabled. Set NODE_USE_ENV_PROXY=1 in your workflow env or self-hosted runner .env file so Node.js routes GitHub API requests through the proxy."));
+], hasProxyEnvVar = (env) => PROXY_ENV_VARS.some((name) => !!env[name]?.trim()), hasNodeEnvProxyEnabled = (env, execArgv) => env.NODE_USE_ENV_PROXY === "1" || execArgv.includes("--use-env-proxy") || /(?:^|\s)--use-env-proxy(?:\s|$)/.test(env.NODE_OPTIONS ?? ""), hasNodeEnvProxyDisabled = (env, execArgv) => env.NODE_USE_ENV_PROXY === "0" || execArgv.includes("--no-use-env-proxy") || /(?:^|\s)--no-use-env-proxy(?:\s|$)/.test(env.NODE_OPTIONS ?? ""), hasConfiguredOrWarnedAboutProxy = !1, configureEnvProxy = (env = process.env, execArgv = process.execArgv, setGlobalProxyFromEnv = http.setGlobalProxyFromEnv) => {
+	if (!hasConfiguredOrWarnedAboutProxy && !(!hasProxyEnvVar(env) || hasNodeEnvProxyEnabled(env, execArgv) || hasNodeEnvProxyDisabled(env, execArgv))) {
+		if (hasConfiguredOrWarnedAboutProxy = !0, typeof setGlobalProxyFromEnv != "function") warning("Proxy environment variables (HTTP_PROXY/HTTPS_PROXY) are set, but this runner Node.js version does not support automatic proxy configuration. Set NODE_USE_ENV_PROXY=1 in your workflow env or self-hosted runner .env file (or upgrade actions/runner to v2.333.0+).");
+		else try {
+			setGlobalProxyFromEnv(env);
+		} catch (error) {
+			let code = typeof error == "object" && error && "code" in error && typeof error.code == "string" ? ` (${error.code})` : "";
+			warning(`Failed to configure HTTP proxy from environment variables${code}. Check HTTP_PROXY/HTTPS_PROXY configuration.`);
+		}
+	}
 }, actionLogger = {
 	debug,
 	info,
@@ -193,7 +202,7 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 	owner: context.repo.owner,
 	name: context.repo.repo,
 	serverUrl: process.env.GITHUB_SERVER_URL ?? "https://github.com"
-}), getGitHubAdapterOptions = (token, octokit, graphql) => (octokit || warnIfEnvProxyDisabled(process.env), {
+}), getGitHubAdapterOptions = (token, octokit, graphql) => (octokit || configureEnvProxy(process.env), {
 	token,
 	serverUrl: process.env.GITHUB_SERVER_URL,
 	apiUrl: process.env.GITHUB_API_URL,

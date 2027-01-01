@@ -1,5 +1,4 @@
 import { Octokit as OctokitCore } from '@octokit/core'
-import { parseRetryAfterMs } from '@release-drafter/core/adapter'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { GitHubAdapter } from '../index.ts'
 import { DEFAULT_DO_NOT_RETRY, retryPlugin } from './retry.ts'
@@ -17,27 +16,6 @@ const jsonResponse = (
       ...init.headers,
     },
   })
-
-describe('parseRetryAfterMs', () => {
-  it('parses delay-seconds and HTTP-date values and rejects invalid headers', () => {
-    const now = Date.UTC(2026, 5, 1, 12, 0, 0)
-    expect(parseRetryAfterMs(undefined, now)).toBeUndefined()
-    expect(parseRetryAfterMs('   ', now)).toBeUndefined()
-    expect(parseRetryAfterMs('0', now)).toBe(0)
-    expect(parseRetryAfterMs('5', now)).toBe(5_000)
-    expect(parseRetryAfterMs('0.25', now)).toBe(250)
-    expect(parseRetryAfterMs('-2', now)).toBeUndefined()
-    expect(parseRetryAfterMs(`1${'0'.repeat(308)}`, now)).toBeUndefined()
-    expect(parseRetryAfterMs('+5', now)).toBeUndefined()
-    expect(parseRetryAfterMs('retry 5', now)).toBeUndefined()
-    expect(parseRetryAfterMs('error 1', now)).toBeUndefined()
-    expect(parseRetryAfterMs('0x10', now)).toBeUndefined()
-    expect(parseRetryAfterMs('later', now)).toBeUndefined()
-    expect(parseRetryAfterMs('Mon, 01 Jun 2026 12:00:07 GMT', now)).toBe(7_000)
-    expect(parseRetryAfterMs('Mon, 01 Jun 2026 11:59:55 GMT', now)).toBe(0)
-    expect(parseRetryAfterMs('Mon Jun  1 12:00:04 2026', now)).toBe(4_000)
-  })
-})
 
 describe('retryPlugin', () => {
   afterEach(() => {
@@ -250,8 +228,8 @@ describe('retryPlugin', () => {
     await vi.advanceTimersByTimeAsync(1)
     await expect(datePromise).resolves.toMatchObject({ data: { ok: 'date' } })
 
-    // Excessive Retry-After is capped at maxRetryDelayMs
-    const cappedFetch = vi
+    // Excessive Retry-After exceeding maxRetryDelayMs fails fast without retrying early
+    const excessiveFetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(
         new Response('busy', {
@@ -259,19 +237,15 @@ describe('retryPlugin', () => {
           headers: { 'retry-after': '3600' },
         }),
       )
-      .mockResolvedValueOnce(jsonResponse({ ok: 'capped' }))
-    const cappedOctokit = new RetryOctokit({
+    const excessiveOctokit = new RetryOctokit({
       auth: 'token',
-      request: { fetch: cappedFetch },
+      request: { fetch: excessiveFetch },
       retry: { maxRetryDelayMs: 5_000 },
     })
-    const cappedPromise = cappedOctokit.request('GET /user')
-    await vi.advanceTimersByTimeAsync(4_999)
-    expect(cappedFetch).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(1)
-    await expect(cappedPromise).resolves.toMatchObject({
-      data: { ok: 'capped' },
+    await expect(excessiveOctokit.request('GET /user')).rejects.toMatchObject({
+      status: 429,
     })
+    expect(excessiveFetch).toHaveBeenCalledTimes(1)
 
     // Malformed Retry-After falls back to default backoff (1s on first retry)
     const malformedFetch = vi
@@ -687,5 +661,31 @@ describe('retryPlugin', () => {
       explicitDoNotRetryOctokit.request('GET /user'),
     ).rejects.toThrow('secondary rate limit')
     expect(explicitDoNotRetryFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns immediately without retrying when a transient GraphQL 200 error has Retry-After exceeding maxRetryDelayMs', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          errors: [
+            {
+              type: 'SERVICE_UNAVAILABLE',
+              message: 'Something went wrong while executing your query.',
+            },
+          ],
+        },
+        { status: 200, headers: { 'retry-after': '60' } },
+      ),
+    )
+    const octokit = new RetryOctokit({
+      auth: 'token',
+      request: { fetch },
+      retry: { maxRetryDelayMs: 5_000 },
+    })
+
+    await expect(octokit.graphql('{ viewer { login } }')).rejects.toThrow(
+      'Something went wrong',
+    )
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

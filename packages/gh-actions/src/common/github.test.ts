@@ -10,53 +10,26 @@ import {
   getGitHubGraphql,
   getGitHubOctokit,
 } from './github.ts'
-import { resetEnvProxyWarning } from './env-proxy.ts'
+import { resetEnvProxy } from './env-proxy.ts'
 
 describe('Action GitHub adapter composition', () => {
   beforeEach(() => {
-    resetEnvProxyWarning()
+    resetEnvProxy()
     vi.mocked(core.warning).mockClear()
   })
 
   afterEach(() => vi.unstubAllEnvs())
 
-  it('uses runtime fetch without a custom proxy wrapper and warns when NODE_USE_ENV_PROXY is unset', () => {
+  it('uses runtime fetch without a custom proxy wrapper and respects NODE_USE_ENV_PROXY=0 without warning', () => {
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com:8080')
-    vi.stubEnv('NODE_USE_ENV_PROXY', '')
+    vi.stubEnv('NODE_USE_ENV_PROXY', '0')
 
     const options = getGitHubAdapterOptions('action-token')
 
     expect(options.fetch).toBeUndefined()
     expect(options.requestRetries).toBeUndefined()
     expect(options.requestAgent).toBeUndefined()
-    expect(core.warning).toHaveBeenCalledTimes(1)
-    expect(core.warning).toHaveBeenCalledWith(
-      expect.stringContaining('NODE_USE_ENV_PROXY=1'),
-    )
-  })
-
-  it('does not warn when NODE_USE_ENV_PROXY=1 is set', () => {
-    vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com:8080')
-    vi.stubEnv('NODE_USE_ENV_PROXY', '1')
-
-    const options = getGitHubAdapterOptions('action-token')
-
-    expect(options.fetch).toBeUndefined()
     expect(core.warning).not.toHaveBeenCalled()
-  })
-
-  it('reuses the adapter for one action token', () => {
-    const first = getGitHubAdapter('shared-action-token')
-    const second = getGitHubAdapter('shared-action-token')
-
-    expect(second).toBe(first)
-  })
-
-  it('creates a new adapter when the action token changes', () => {
-    const first = getGitHubAdapter('first-action-token')
-    const second = getGitHubAdapter('second-action-token')
-
-    expect(second).not.toBe(first)
   })
 
   it('passes the explicit token and GHES endpoints to createGitHubAdapter', () => {

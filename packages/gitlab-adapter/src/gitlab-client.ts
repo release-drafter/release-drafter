@@ -1,6 +1,5 @@
 import { openAsBlob } from 'node:fs'
 import {
-  formatErrorMessage,
   type Logger,
   noopLogger,
   type Repository,
@@ -10,16 +9,13 @@ import {
   createAbortError,
   executeBoundedHttpRequest,
   ForgeHttpError,
+  ForgeTransportError,
   paginateBounded,
   parseRateLimitDelayMs,
   RequestBudget,
   redactToken,
   waitWithAbort,
 } from '@release-drafter/core/adapter'
-import {
-  type GitLabProjectDetailsCache,
-  getOrLoadProjectDetails,
-} from './project-details-cache.ts'
 import type {
   GitLabAdapterLimits,
   GitLabAdapterOptions,
@@ -46,15 +42,6 @@ type RequestOptions = {
   signal?: AbortSignal
 }
 
-export class GitLabHttpError extends ForgeHttpError {
-  constructor(message: string, status: number, headers: HeadersRecord) {
-    super(message, status, headers)
-    this.name = 'GitLabHttpError'
-  }
-}
-
-export type { GitLabProjectDetailsCache } from './project-details-cache.ts'
-
 const retryable = (status: number) => [429, 502, 503, 504].includes(status)
 const requestMetadataFromRecord = (headers: HeadersRecord) => {
   const requestId = headers['x-request-id']
@@ -69,34 +56,22 @@ const requestMetadataFromRecord = (headers: HeadersRecord) => {
     .join(', ')
 }
 
-class GitLabAttemptError extends Error {
-  readonly retryable: boolean
-
-  constructor(message: string, retryableError: boolean) {
-    super(message)
-    this.name = 'GitLabAttemptError'
-    this.retryable = retryableError
-  }
-}
-
 const hasNextPage = (response: Expanded<unknown[]>) =>
-  Boolean(response.headers['x-next-page']?.trim()) ||
-  /rel="next"/.test(response.headers.link ?? '')
+  Boolean(response.headers['x-next-page']?.trim())
 
 const GITLAB_MAX_PAGE_SIZE = 100
 
 export class GitLabClient {
   readonly limits: GitLabAdapterLimits
+  readonly effectivePageSize: number
   readonly logger: Logger
   private readonly fetch: typeof globalThis.fetch
   private readonly apiUrl: string
   private readonly token: string
-  private readonly projectDetailsCache: GitLabProjectDetailsCache
 
   constructor(
     options: GitLabAdapterOptions & {
       defaults: GitLabAdapterLimits
-      projectDetailsCache?: GitLabProjectDetailsCache
     },
     repository: Repository,
   ) {
@@ -111,7 +86,6 @@ export class GitLabClient {
     this.apiUrl = trimTrailingSlashes(options.apiUrl ?? `${host}/api/v4`)
     this.token = options.token
     this.logger = options.logger ?? noopLogger
-    this.projectDetailsCache = options.projectDetailsCache ?? new Map()
     this.limits = { ...options.defaults, ...options.limits }
     for (const [name, value] of Object.entries(this.limits)) {
       if (
@@ -123,6 +97,10 @@ export class GitLabClient {
         )
       }
     }
+    this.effectivePageSize = Math.min(
+      this.limits.pageSize,
+      GITLAB_MAX_PAGE_SIZE,
+    )
   }
 
   budget(maximum = this.limits.maxRequestsPerOperation): RequestBudget {
@@ -185,10 +163,6 @@ export class GitLabClient {
       notFound: params.notFound,
       signal: params.signal,
       formatErrorMetadata: requestMetadataFromRecord,
-      createHttpError: (message, status, headers) =>
-        new GitLabHttpError(message, status, headers),
-      createTransportError: (message, timedOut) =>
-        new GitLabAttemptError(message, !timedOut),
     })
     return {
       ...(result.notFound ? { notFound: true as const } : {}),
@@ -256,28 +230,45 @@ export class GitLabClient {
             status: result.status,
           }
         }
-        const data = result.text ? (JSON.parse(result.text) as T) : (null as T)
+        let data: T
+        try {
+          data = result.text ? (JSON.parse(result.text) as T) : (null as T)
+        } catch {
+          throw new Error(`GitLab ${method} response was not valid JSON`)
+        }
         return {
           data,
           headers: result.headers,
           status: result.status,
         }
       } catch (error) {
-        if (error instanceof GitLabHttpError) {
+        if (error instanceof ForgeHttpError) {
           if (retryable(error.status) && attempt < retries) {
-            attemptError = error
             const rateLimitDelay = parseRateLimitDelayMs(
               error.headers,
               error.status,
             )
+            if (
+              rateLimitDelay !== undefined &&
+              rateLimitDelay > this.limits.maxRetryDelayMs
+            ) {
+              this.logger.debug(
+                `GitLab ${method} request rate-limited with delay ${rateLimitDelay}ms exceeding max retry delay ${this.limits.maxRetryDelayMs}ms; not retrying.`,
+              )
+              throw error
+            }
+            attemptError = error
             retryWaitMs =
               rateLimitDelay !== undefined
-                ? Math.min(rateLimitDelay, this.limits.maxRetryDelayMs)
+                ? rateLimitDelay
                 : Math.min(
                     this.limits.retryBaseDelayMs * 2 ** attempt,
                     this.limits.maxRetryDelayMs,
                   )
-            const metadata = requestMetadataFromRecord(error.headers)
+            const metadata = redactToken(
+              requestMetadataFromRecord(error.headers),
+              this.token,
+            )
             this.logger.debug(
               `Retrying GitLab ${method} request after ${retryWaitMs}ms${metadata ? ` (${metadata})` : ''}`,
             )
@@ -286,7 +277,7 @@ export class GitLabClient {
           }
         } else if (options.signal?.aborted) {
           throw createAbortError(options.signal)
-        } else if (error instanceof GitLabAttemptError) {
+        } else if (error instanceof ForgeTransportError) {
           if (!error.retryable || attempt >= retries) throw error
           attemptError = error
           retryWaitMs = Math.min(
@@ -294,17 +285,7 @@ export class GitLabClient {
             this.limits.maxRetryDelayMs,
           )
         } else {
-          const detail = redactToken(formatErrorMessage(error), this.token)
-          if (detail.startsWith('GitLab ')) throw new Error(detail)
-          const failure = new Error(
-            `GitLab ${method} request failed: ${detail}`,
-          )
-          if (attempt >= retries) throw failure
-          attemptError = failure
-          retryWaitMs = Math.min(
-            this.limits.retryBaseDelayMs * 2 ** attempt,
-            this.limits.maxRetryDelayMs,
-          )
+          throw error
         }
       }
       lastError = attemptError
@@ -350,18 +331,12 @@ export class GitLabClient {
     budget: RequestBudget,
     signal?: AbortSignal,
   ): Promise<Expanded<GitLabProjectDetails>> {
-    return getOrLoadProjectDetails({
-      cache: this.projectDetailsCache,
-      cacheKey: `${this.apiUrl}\0${this.projectPath(project)}`,
-      signal,
-      load: (abortSignal) =>
-        this.request<GitLabProjectDetails>(
-          'GET',
-          this.projectPath(project),
-          budget,
-          { signal: abortSignal },
-        ),
-    })
+    return this.request<GitLabProjectDetails>(
+      'GET',
+      this.projectPath(project),
+      budget,
+      { signal },
+    )
   }
 
   repositoryFile(
@@ -397,7 +372,7 @@ export class GitLabClient {
     budget: RequestBudget,
   ) {
     const limitError = `GitLab commit ${sha} has more than the ${limit} associated merge-request limit`
-    const pageSize = Math.min(GITLAB_MAX_PAGE_SIZE, this.limits.pageSize, limit)
+    const pageSize = Math.min(this.effectivePageSize, limit)
     return this.paginated(
       (page) =>
         this.request<GitLabMergeRequest[]>(
@@ -415,7 +390,7 @@ export class GitLabClient {
   paginated<T>(
     fetchPage: (page: number) => Promise<Expanded<T[]>>,
     maximum = this.limits.maxItemsPerList,
-    pageSize = this.limits.pageSize,
+    pageSize = this.effectivePageSize,
     overflowMessage?: string,
     allowTotalChange?: boolean,
   ) {
@@ -437,31 +412,42 @@ export class GitLabClient {
     })
   }
 
-  diffs(project: string, iid: number, budget: RequestBudget) {
+  diffs(
+    project: string,
+    iid: number,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+  ) {
     return this.paginated(
       (page) =>
         this.request<GitLabDiff[]>(
           'GET',
           `${this.projectPath(project)}/merge_requests/${encodeURIComponent(String(iid))}/diffs`,
           budget,
-          { searchParams: { page, per_page: this.limits.pageSize } },
+          { searchParams: { page, per_page: this.effectivePageSize }, signal },
         ),
       this.limits.maxChangedFiles,
     )
   }
 
-  mergeRequest(project: string, iid: number, budget: RequestBudget) {
+  mergeRequest(
+    project: string,
+    iid: number,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+  ) {
     return this.request<GitLabMergeRequest>(
       'GET',
       `${this.projectPath(project)}/merge_requests/${encodeURIComponent(String(iid))}`,
       budget,
+      { signal },
     )
   }
 
   issues(
     project: string,
     budget: RequestBudget,
-    options: { updatedAfter?: string } = {},
+    options: { updatedAfter?: string; signal?: AbortSignal } = {},
   ) {
     return this.paginated((page) =>
       this.request<GitLabIssue[]>(
@@ -478,26 +464,39 @@ export class GitLabClient {
               ? { updated_after: options.updatedAfter }
               : {}),
             page,
-            per_page: this.limits.pageSize,
+            per_page: this.effectivePageSize,
           },
+          signal: options.signal,
         },
       ),
     )
   }
 
-  commit(project: string, ref: string, budget: RequestBudget) {
+  commit(
+    project: string,
+    ref: string,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+  ) {
     return this.request<GitLabCommit>(
       'GET',
       `${this.projectPath(project)}/repository/commits/${encodeURIComponent(ref)}`,
       budget,
+      { signal },
     )
   }
 
-  tag(project: string, name: string, budget: RequestBudget) {
+  tag(
+    project: string,
+    name: string,
+    budget: RequestBudget,
+    signal?: AbortSignal,
+  ) {
     return this.request<GitLabTag>(
       'GET',
       `${this.projectPath(project)}/repository/tags/${encodeURIComponent(name)}`,
       budget,
+      { signal },
     )
   }
 
@@ -507,7 +506,7 @@ export class GitLabClient {
         'GET',
         `${this.projectPath(project)}/releases`,
         budget,
-        { searchParams: { page, per_page: this.limits.pageSize } },
+        { searchParams: { page, per_page: this.effectivePageSize } },
       ),
     )
   }
@@ -558,12 +557,12 @@ export class GitLabClient {
           `${this.projectPath(project)}/releases/${encodeURIComponent(tag)}/assets/links`,
           budget,
           {
-            searchParams: { page, per_page: this.limits.pageSize },
+            searchParams: { page, per_page: this.effectivePageSize },
             signal,
           },
         ),
       this.limits.maxItemsPerList,
-      this.limits.pageSize,
+      this.effectivePageSize,
       undefined,
       allowTotalChange,
     )
@@ -589,13 +588,13 @@ export class GitLabClient {
               package_name: packageName,
               package_version: packageVersion,
               page,
-              per_page: this.limits.pageSize,
+              per_page: this.effectivePageSize,
             },
             signal,
           },
         ),
       this.limits.maxItemsPerList,
-      this.limits.pageSize,
+      this.effectivePageSize,
       undefined,
       allowTotalChange,
     )
@@ -622,12 +621,12 @@ export class GitLabClient {
           `${this.projectPath(project)}/packages/${encodeURIComponent(String(packageId))}/package_files`,
           budget,
           {
-            searchParams: { page, per_page: this.limits.pageSize },
+            searchParams: { page, per_page: this.effectivePageSize },
             signal,
           },
         ),
       this.limits.maxItemsPerList,
-      this.limits.pageSize,
+      this.effectivePageSize,
       undefined,
       allowTotalChange,
     )

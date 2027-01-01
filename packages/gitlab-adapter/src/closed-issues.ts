@@ -5,7 +5,10 @@ import {
   stripBranchRefPrefix,
   stripTagRefPrefix,
 } from '@release-drafter/core'
-import { collectClosedIssuesInWindow } from '@release-drafter/core/adapter'
+import {
+  collectClosedIssuesInWindow,
+  isAbortError,
+} from '@release-drafter/core/adapter'
 import type { GitLabClient } from './gitlab-client.ts'
 import { commitTimestamp, normalizeIssue } from './normalize.ts'
 
@@ -14,19 +17,28 @@ const resolveGitLabBaseTimestamp = async (
   project: string,
   baseRef: string,
   budget: ReturnType<GitLabClient['budget']>,
+  signal?: AbortSignal,
 ): Promise<string | undefined> => {
   try {
     if (baseRef.startsWith('refs/tags/')) {
       const tag = (
-        await client.tag(project, stripTagRefPrefix(baseRef), budget)
+        await client.tag(project, stripTagRefPrefix(baseRef), budget, signal)
       ).data
       return commitTimestamp(tag.commit)
     }
     const commit = (
-      await client.commit(project, stripBranchRefPrefix(baseRef), budget)
+      await client.commit(
+        project,
+        stripBranchRefPrefix(baseRef),
+        budget,
+        signal,
+      )
     ).data
     return commitTimestamp(commit)
   } catch (error) {
+    if (signal?.aborted || isAbortError(error)) {
+      throw error
+    }
     client.logger.debug(
       `Could not resolve baseline commit timestamp for ${baseRef}: ${formatErrorMessage(error)}`,
     )
@@ -39,6 +51,7 @@ export const findGitLabClosedIssues = async (
   project: string,
   request: FindChangesRequest,
   budget: ReturnType<GitLabClient['budget']>,
+  signal?: AbortSignal,
 ): Promise<Issue[]> => {
   const since =
     request.since ??
@@ -47,6 +60,7 @@ export const findGitLabClosedIssues = async (
       project,
       request.comparison.baseRef,
       budget,
+      signal,
     ))
   return collectClosedIssuesInWindow({
     since,
@@ -56,6 +70,7 @@ export const findGitLabClosedIssues = async (
     loadIssues: async (window) => {
       const rawIssues = await client.issues(project, budget, {
         updatedAfter: window.since,
+        signal,
       })
       return rawIssues.filter(
         (issue) =>

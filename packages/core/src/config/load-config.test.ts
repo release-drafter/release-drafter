@@ -168,6 +168,33 @@ describe('configuration target validation', () => {
     )
     expect(getRepositoryConfig).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['DNS ENOTFOUND', new Error('getaddrinfo ENOTFOUND api.github.com')],
+    [
+      'directory error on ref containing 404',
+      new Error(
+        'Fetched content is a directory (array), expected a file. (target: acme/widgets:.github/release-drafter.yml@refs/pull/404/head)',
+      ),
+    ],
+    [
+      'HTTP 403 whose body mentions not found',
+      Object.assign(new Error('403 Forbidden: Token not found'), {
+        status: 403,
+      }),
+    ],
+  ])(
+    'does not treat %s as config-not-found or fall back to organization config',
+    async (_label, failure) => {
+      const getRepositoryConfig = vi
+        .fn<LoadConfigOptions['reader']['getRepositoryConfig']>()
+        .mockRejectedValue(failure)
+      await expect(
+        loadConfig(options({ reader: { getRepositoryConfig } })),
+      ).rejects.toThrow('Could not read repository config')
+      expect(getRepositoryConfig).toHaveBeenCalledTimes(1)
+    },
+  )
 })
 
 describe('configuration parsing and inheritance', () => {

@@ -12,7 +12,13 @@ export interface Repository {
   serverUrl: string
 }
 
-/** Reads configuration through the selected forge. */
+/**
+ * Reads configuration through the selected forge.
+ *
+ * Custom implementations should report missing files with a numeric `status`
+ * (or `statusCode` / `response.status`) of `404`, or `code: 'NOT_FOUND'` /
+ * `'ENOENT'`, so `.github` fallback and blob-URL ref probing recognize them.
+ */
 export interface RepositoryConfigReader {
   getDefaultBranch(repository: Repository): Promise<string>
   getRepositoryConfig(options: {

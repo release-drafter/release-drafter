@@ -403,22 +403,27 @@ describe('REST adapter release asset uploads (Gitea/Forgejo)', () => {
     expect(forbiddenFetch).toHaveBeenCalledTimes(1)
     expect(logger.warning).not.toHaveBeenCalled()
 
+    const longToken = 'rest-token-abcdefghij1234567890klmnopqrstuvwxyz'
     const status200Fetch = vi.fn<typeof globalThis.fetch>(
-      async () => new Response('<html>login</html>', { status: 200 }),
+      async () => new Response(`${longToken} html`, { status: 200 }),
     )
     const status200Adapter = createGitHubCompatibleRestAdapter(profile, {
-      token: 'secret-token',
+      token: longToken,
       fetch: status200Fetch,
       logger,
     })
-    await expect(
-      status200Adapter.uploadReleaseAssets({
+    const malformedJsonError = await status200Adapter
+      .uploadReleaseAssets({
         assets: new Map([['app.zip', appFile]]),
         release: makeRelease(),
         repository,
         isNewRelease: true,
-      }),
-    ).rejects.toThrow('REST POST response was not valid JSON')
+      })
+      .catch((error: unknown) => error)
+    expect(malformedJsonError).toBeInstanceOf(Error)
+    expect((malformedJsonError as Error).message).toBe(
+      'REST POST response was not valid JSON',
+    )
 
     const status200JsonFetch = vi.fn<typeof globalThis.fetch>(async () =>
       json({ ok: true }, { status: 200 }),

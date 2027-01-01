@@ -51,9 +51,8 @@ vi.mock(import('@actions/core'), async (iom) => {
 })
 
 beforeEach(async () => {
-  const { resetEnvProxyWarning } =
-    await import('#gh-actions/common/env-proxy.ts')
-  resetEnvProxyWarning()
+  const { resetEnvProxy } = await import('#gh-actions/common/env-proxy.ts')
+  resetEnvProxy()
   for (const name of [
     'HTTP_PROXY',
     'http_proxy',
