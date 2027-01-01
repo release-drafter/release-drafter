@@ -247,9 +247,9 @@ var morphc30ocf0lafmtqAllows = (data) => intersection12arwmj1ffvzaxAllows(data),
 		throw error;
 	}
 };
-async function composeConfigGet(configFilename, currentContext, token, octokit) {
+async function composeConfigGet(configFilename, currentContext, auth) {
 	debug(`composeConfigGet: Starting config composition with filename: ${configFilename}`), debug(`composeConfigGet: Current context - repo: ${currentContext.repo.owner}/${currentContext.repo.repo}, ref: ${currentContext.ref}`);
-	let serverUrl = process.env.GITHUB_SERVER_URL ?? "https://github.com", resolvedOctokit = octokit;
+	let serverUrl = process.env.GITHUB_SERVER_URL ?? "https://github.com", resolvedOctokit = typeof auth == "string" ? void 0 : auth, token = typeof auth == "string" ? auth : void 0;
 	try {
 		let { config, files } = await loadConfigChain({
 			target: configFilename,
@@ -288,8 +288,8 @@ var logFetchedConfigs = (contexts) => {
 		let remotePath = `${repository.owner}/${repository.name}/${filepath}${ref ? `@${ref}` : ""}`, location = scheme === "file" ? `locally from "${filepath}"` : `from "${remotePath}"${ref ? "" : " on the default branch"}`;
 		info(`Config fetched ${location}.`);
 	}
-}, getReleaseDrafterConfig = async (configName, currentContext, token, octokit) => {
-	let { config, contexts } = await composeConfigGet(configName, currentContext, token, octokit);
+}, getReleaseDrafterConfig = async (configName, currentContext, auth) => {
+	let { config, contexts } = await composeConfigGet(configName, currentContext, auth);
 	logFetchedConfigs(contexts);
 	try {
 		return validateDrafterConfig(config);

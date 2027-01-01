@@ -102,8 +102,7 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
         params.project,
         params.tagName,
         linkId,
-        params.retrySignal,
-        params.serverUrl,
+        { serverUrl: params.serverUrl, signal: params.retrySignal },
       )
     }
   }
@@ -129,8 +128,7 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
             ? {}
             : { direct_asset_path: params.directAssetPath }),
         },
-        params.externalSignal,
-        params.serverUrl,
+        { serverUrl: params.serverUrl, signal: params.externalSignal },
       )
       if (response.status !== 201) {
         throw new Error(
@@ -142,8 +140,7 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
       const currentLinks = await params.client.releaseAssetLinks(
         params.project,
         params.tagName,
-        params.retrySignal,
-        params.serverUrl,
+        { serverUrl: params.serverUrl, signal: params.retrySignal },
       )
       for (const linkId of findMatchingLinkIds(currentLinks, linkTarget)) {
         if (params.retrySignal.aborted) return
@@ -151,8 +148,7 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
           params.project,
           params.tagName,
           linkId,
-          params.retrySignal,
-          params.serverUrl,
+          { serverUrl: params.serverUrl, signal: params.retrySignal },
         )
       }
     },
@@ -200,7 +196,7 @@ export const uploadGitLabReleaseAssets = async (
     ;[[packageProject, existingPackageFiles], existingLinks] =
       await Promise.all([
         client
-          .projectDetails(project, startupSignal, serverUrl)
+          .projectDetails(project, { serverUrl, signal: startupSignal })
           .then(async (response) => {
             const projectId = response.data.id
             if (!Number.isSafeInteger(projectId) || (projectId ?? 0) <= 0) {
@@ -221,12 +217,10 @@ export const uploadGitLabReleaseAssets = async (
           }),
         isNewRelease
           ? Promise.resolve<GitLabReleaseAssetLink[]>([])
-          : client.releaseAssetLinks(
-              project,
-              release.tagName,
-              startupSignal,
+          : client.releaseAssetLinks(project, release.tagName, {
               serverUrl,
-            ),
+              signal: startupSignal,
+            }),
       ])
   } catch (error) {
     startupController.abort(error)

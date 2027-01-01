@@ -28,8 +28,7 @@ export const listExistingPackageFilesByName = async (params: {
       params.project,
       params.packageName,
       params.packageVersion,
-      params.signal,
-      params.serverUrl,
+      { serverUrl: params.serverUrl, signal: params.signal },
     )
   } catch (error) {
     if (error instanceof ForgeHttpError && error.status === 404) {
@@ -48,12 +47,10 @@ export const listExistingPackageFilesByName = async (params: {
     if (pkg.id === undefined) continue
     let files: GitLabPackageFile[]
     try {
-      files = await params.client.packageFiles(
-        params.project,
-        pkg.id,
-        params.signal,
-        params.serverUrl,
-      )
+      files = await params.client.packageFiles(params.project, pkg.id, {
+        serverUrl: params.serverUrl,
+        signal: params.signal,
+      })
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 404) {
         continue
@@ -96,8 +93,7 @@ const deletePackageFilesIgnoring403And404 = async (params: {
         params.project,
         entry.packageId,
         entry.fileId,
-        params.signal,
-        params.serverUrl,
+        { serverUrl: params.serverUrl, signal: params.signal },
       )
     } catch (error) {
       if (error instanceof ForgeHttpError && error.status === 403) {

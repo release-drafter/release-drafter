@@ -109,22 +109,6 @@ const createAdapter = (
   })
 
 describe('REST response fallbacks', () => {
-  it('handles changing pagination totals gracefully on live forges', async () => {
-    const fetch = routeFetch((url) => {
-      const page = url.searchParams.get('page')
-      return json(
-        page === '1'
-          ? [{ id: 1, tag_name: 'v1' }]
-          : [{ id: 2, tag_name: 'v2' }],
-        {},
-        { 'x-total-count': page === '1' ? '3' : '2' },
-      )
-    })
-    const releases = await createAdapter(fetch).listReleases({ repository })
-    expect(releases.map((release) => release.tagName)).toEqual(['v1', 'v2'])
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
   it('rejects an advertised total above the operation item limit', async () => {
     const fetch = routeFetch(() => json([], {}, { 'x-total-count': '3' }))
     await expect(

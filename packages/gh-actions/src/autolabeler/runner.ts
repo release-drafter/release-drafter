@@ -54,13 +54,9 @@ export async function run(): Promise<void> {
     const { octokit, graphql } = createActionGitHubClient(input.token)
     const configOptions =
       explicitPrNumber !== undefined && context.ref?.startsWith('refs/pull/')
-        ? { ref: undefined, octokit }
-        : { octokit }
-    const config = await getConfig(
-      input['config-name'],
-      input.token,
-      configOptions,
-    )
+        ? { ref: undefined }
+        : undefined
+    const config = await getConfig(input['config-name'], octokit, configOptions)
     const pullRequest =
       eventPullRequest ??
       (await fetchPullRequestByNumber(octokit, explicitPrNumber!))

@@ -553,13 +553,11 @@ describe('check PR runner', () => {
     expect(composeConfigGet).toHaveBeenCalledWith(
       'release-drafter.yml',
       { ref: 'main', repo: { owner: 'owner', repo: 'repo' } },
-      'test',
       expect.any(Object),
     )
     expect(composeConfigGet).toHaveBeenCalledWith(
       'release-drafter.yml',
       { ref: 'refs/pull/42/head', repo: { owner: 'owner', repo: 'repo' } },
-      'test',
       expect.any(Object),
     )
     expect(core.setFailed).toHaveBeenCalledWith(

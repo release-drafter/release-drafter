@@ -60,9 +60,7 @@ export type CliDependencies = {
   env?: NodeJS.ProcessEnv
   cwd?: string | (() => string)
   readLocalFile?: LocalConfigFileReader
-  adapterFactory?: (
-    params: CreateForgeAdapterParams & { repository: Repository },
-  ) => CliAdapter
+  adapterFactory?: (params: CreateForgeAdapterParams) => CliAdapter
   draft?: DraftFunction
   version?: string
 }
@@ -212,12 +210,10 @@ export async function runCli(
       options.forge === 'github'
         ? adapterFactory({
             forge: 'github',
-            repository: options.repository,
             options: { ...baseAdapterOptions, graphqlUrl: adapterGraphqlUrl },
           })
         : adapterFactory({
             forge: options.forge,
-            repository: options.repository,
             options: baseAdapterOptions,
           })
     let pullRequest:

@@ -61,8 +61,7 @@ export async function composeConfigGet(
     repo: { owner: string; repo: string }
     ref?: string
   },
-  token?: string,
-  octokit?: GitHubOctokit,
+  auth?: string | GitHubOctokit,
 ) {
   core.debug(
     `composeConfigGet: Starting config composition with filename: ${configFilename}`,
@@ -72,7 +71,8 @@ export async function composeConfigGet(
   )
 
   const serverUrl = process.env.GITHUB_SERVER_URL ?? 'https://github.com'
-  let resolvedOctokit = octokit
+  let resolvedOctokit = typeof auth === 'string' ? undefined : auth
+  const token = typeof auth === 'string' ? auth : undefined
 
   try {
     const { config, files } = await loadConfigChain({

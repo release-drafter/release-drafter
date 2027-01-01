@@ -19,14 +19,22 @@ import {
 import { getVersionInfo } from './get-version-info.ts'
 import { lastReleaseNotFoundTemplate } from './last-release-not-found.ts'
 import { mergeManualContent } from './preserve-manual-content.ts'
-import {
-  renderReleaseName,
-  renderTagName,
-} from './render-versioned-template.ts'
 import { renderTemplate } from './render-template/index.ts'
 import { resolveVersionKeyIncrement } from './resolve-version-increment.ts'
 import { selectChanges } from './select-changes.ts'
 import { sortChanges } from './sort-changes.ts'
+
+const renderVersionedTemplate = (
+  input: string | undefined,
+  fallbackTemplate: string | undefined,
+  versionInfo: ReturnType<typeof getVersionInfo>,
+): string => {
+  if (!versionInfo) return input ?? ''
+  return renderTemplate({
+    template: input ?? (fallbackTemplate || ''),
+    object: versionInfo,
+  })
+}
 
 export type BuildReleasePayloadParams = {
   adapter: Pick<ForgeAdapter, 'resolveCommitish'>
@@ -143,12 +151,12 @@ export const buildReleasePayloadWithMetadata = async (
     logger,
   })
   logger.debug(`versionInfo: ${JSON.stringify(versionInfo, null, 2)}`)
-  const tag = renderTagName({
-    inputTagName: input.tag,
-    config,
+  const tag = renderVersionedTemplate(
+    input.tag,
+    config['tag-template'],
     versionInfo,
-    logger,
-  })
+  )
+  logger.debug(`tag: ${tag}`)
   body = renderTemplate({
     template: body,
     object: { ...versionInfo, $RESOLVED_TAG: tag },
@@ -181,13 +189,14 @@ export const buildReleasePayloadWithMetadata = async (
       `Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`,
     )
   }
+  const name = renderVersionedTemplate(
+    input.name,
+    config['name-template'],
+    versionInfo,
+  )
+  logger.debug(`name: ${name}`)
   const releasePayload: ReleasePayload = {
-    name: renderReleaseName({
-      inputName: input.name,
-      config,
-      versionInfo,
-      logger,
-    }),
+    name,
     tag,
     body,
     targetCommitish:

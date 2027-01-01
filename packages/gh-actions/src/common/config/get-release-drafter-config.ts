@@ -28,14 +28,12 @@ export const getReleaseDrafterConfig = async (
     repo: { owner: string; repo: string }
     ref: string
   },
-  token?: string,
-  octokit?: GitHubOctokit,
+  auth?: string | GitHubOctokit,
 ): Promise<Config> => {
   const { config, contexts } = await composeConfigGet(
     configName,
     currentContext,
-    token,
-    octokit,
+    auth,
   )
   logFetchedConfigs(contexts)
   try {

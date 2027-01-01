@@ -117,7 +117,7 @@ var excludesPullRequests = (condition) => (condition["change-types"]?.length ?? 
 		getConfig: (configName, token, ref = context.ref) => (!octokit && token && (octokit = createActionGitHubClient(token).octokit), getReleaseDrafterConfig(configName, {
 			ref,
 			repo: context.repo
-		}, token, octokit))
+		}, octokit ?? token))
 	};
 };
 async function checkPullRequest(dependencies = defaultDependencies()) {

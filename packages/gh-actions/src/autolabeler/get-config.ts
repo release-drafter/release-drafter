@@ -11,8 +11,8 @@ import { actionLogger } from '../common/github.ts'
 
 export const getConfig = async (
   configName: string,
-  token?: string,
-  options?: { ref?: string; octokit?: GitHubOctokit },
+  auth?: string | GitHubOctokit,
+  options?: { ref?: string },
 ): Promise<ParsedConfig> => {
   const currentContext =
     options && 'ref' in options
@@ -21,8 +21,7 @@ export const getConfig = async (
   const { config, contexts } = await composeConfigGet(
     configName,
     currentContext,
-    token,
-    options?.octokit,
+    auth,
   )
   logFetchedConfigs(contexts)
   return parseConfig({

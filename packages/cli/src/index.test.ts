@@ -157,7 +157,6 @@ const invoke = async (
       adapterFactory({
         ...params.options,
         forge: params.forge,
-        repository: params.repository,
       })
       return adapterState.adapter
     },
@@ -383,11 +382,6 @@ describe('check-pr', () => {
     expect(result.adapterFactory).toHaveBeenCalledWith(
       expect.objectContaining({
         forge: 'gitlab',
-        repository: {
-          owner: 'group/subgroup',
-          name: 'project',
-          serverUrl: 'https://gitlab.com',
-        },
       }),
     )
     expect(state.getPullRequest).toHaveBeenCalledWith({
@@ -724,13 +718,13 @@ describe('forge and endpoint selection', () => {
     expect(result.adapterFactory).toHaveBeenCalledWith(
       expect.objectContaining({
         forge: 'gitlab',
-        repository: {
-          owner: 'group/subgroup',
-          name: 'project',
-          serverUrl: 'https://gitlab.com',
-        },
       }),
     )
+    expect(result.draft.mock.calls[0][0].repository).toEqual({
+      owner: 'group/subgroup',
+      name: 'project',
+      serverUrl: 'https://gitlab.com',
+    })
   })
 
   it('rejects malformed GitLab repository paths and nested namespaces on non-GitLab forges', async () => {

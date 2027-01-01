@@ -67,8 +67,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   async getDefaultBranch(repository: FindChangesRequest['repository']) {
     const response = await this.client.projectDetails(
       this.client.project(repository),
-      undefined,
-      repository.serverUrl,
+      { serverUrl: repository.serverUrl },
     )
     const branch = response.data.default_branch?.trim()
     if (!branch) throw new Error('GitLab returned a blank default branch')
@@ -85,13 +84,10 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     ref?: string
   }) {
     const project = this.client.project(repository)
+    const serverUrl = repository.serverUrl
     let targetRef = ref?.trim()
     if (!targetRef) {
-      const response = await this.client.projectDetails(
-        project,
-        undefined,
-        repository.serverUrl,
-      )
+      const response = await this.client.projectDetails(project, { serverUrl })
       targetRef = response.data.default_branch?.trim()
       if (!targetRef) throw new Error('GitLab returned a blank default branch')
     }
@@ -99,7 +95,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       project,
       path,
       targetRef,
-      repository.serverUrl,
+      { serverUrl },
     )
     if (response.data.encoding !== 'base64' || !response.data.content) {
       throw new Error(
@@ -117,7 +113,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         project,
         request.comparison.baseRef,
         request.comparison.headRef,
-        serverUrl,
+        { serverUrl },
       )
     ).data
     if (comparison.compare_timeout) {
@@ -160,7 +156,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
             Math.max(1, request.pullRequestLimit),
             this.client.limits.maxAssociatedMergeRequests,
           ),
-          serverUrl,
+          { serverUrl },
         ),
     )
     const mergeRequests = new Map<string, GitLabMergeRequest>()
@@ -291,12 +287,10 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       ...diffLookups.map(({ mergeRequest, advertised }) => async () => {
         if (abortController.signal.aborted) return
         try {
-          const diffs = await this.client.diffs(
-            project,
-            mergeRequest.number,
+          const diffs = await this.client.diffs(project, mergeRequest.number, {
             serverUrl,
-            abortController.signal,
-          )
+            signal: abortController.signal,
+          })
           const files = [
             ...new Set(
               diffs.flatMap((diff) =>
@@ -352,7 +346,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         async ([login, number]) => {
           try {
             const expanded = (
-              await this.client.mergeRequest(project, number, serverUrl)
+              await this.client.mergeRequest(project, number, { serverUrl })
             ).data
             if (expanded.first_contribution === true) {
               newContributorLogins.add(login)
@@ -394,7 +388,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
   async listReleases({ repository }: ListReleasesRequest): Promise<Release[]> {
     const releases = await this.client.releases(
       this.client.project(repository),
-      repository.serverUrl,
+      { serverUrl: repository.serverUrl },
     )
     return releases
       .filter((release) => release.upcoming_release !== true)
@@ -406,11 +400,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
     number,
   }: GetPullRequestRequest): Promise<PullRequestValidationData> {
     const mergeRequest = (
-      await this.client.mergeRequest(
-        this.client.project(repository),
-        number,
-        repository.serverUrl,
-      )
+      await this.client.mergeRequest(this.client.project(repository), number, {
+        serverUrl: repository.serverUrl,
+      })
     ).data
     return validatePullRequestMetadata({
       label: `Merge request !${number}`,
@@ -445,11 +437,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       }
       try {
         const response = (
-          await this.client.mergeRequest(
-            project,
-            Number(mergeRequest[1]),
+          await this.client.mergeRequest(project, Number(mergeRequest[1]), {
             serverUrl,
-          )
+          })
         ).data
         const sha = response.sha
         if (mergeRequest[2] === 'head') {
@@ -458,11 +448,9 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         }
         const mergeSha = response.merge_commit_sha ?? response.squash_commit_sha
         if (mergeSha) return mergeSha
-        const syntheticCommit = await this.client.commit(
-          project,
-          commitish,
+        const syntheticCommit = await this.client.commit(project, commitish, {
           serverUrl,
-        )
+        })
         if (!syntheticCommit.data.id)
           throw new Error('synthetic merge ref omitted its commit id')
         return syntheticCommit.data.id
@@ -478,7 +466,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       const response = await this.client.tag(
         project,
         stripTagRefPrefix(commitish),
-        serverUrl,
+        { serverUrl },
       )
       if (!response.data.commit?.id)
         throw new Error('tag omitted its commit id')
@@ -503,7 +491,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
         description: payload.body,
         ref: payload.targetCommitish,
       },
-      repository.serverUrl,
+      { serverUrl: repository.serverUrl },
     )
     return normalizeRelease(response.data)
   }
@@ -516,7 +504,7 @@ export class GitLabAdapter implements ForgeAdapter, PullRequestReader {
       this.client.project(repository),
       release.tagName,
       { name: payload.name, description: payload.body },
-      repository.serverUrl,
+      { serverUrl: repository.serverUrl },
     )
     return normalizeRelease(response.data)
   }

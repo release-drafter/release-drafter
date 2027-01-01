@@ -31,7 +31,6 @@ describe('config parsing diagnostics', () => {
     const error = await composeConfigGet(
       'release-drafter.yml',
       context,
-      'token',
       mockOctokit('categories: [\n'),
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
@@ -45,7 +44,6 @@ describe('config parsing diagnostics', () => {
     const error = await composeConfigGet(
       'release-drafter.yml',
       context,
-      'token',
       mockOctokit("change-template: - #$NUMBER '$TITLE' @$AUTHOR\n"),
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
@@ -56,7 +54,6 @@ describe('config parsing diagnostics', () => {
     const error = await composeConfigGet(
       'release-drafter.yml',
       context,
-      'token',
       mockOctokit('template: a\n---\ntemplate: b\n'),
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
@@ -67,7 +64,6 @@ describe('config parsing diagnostics', () => {
     const tagError = await composeConfigGet(
       'release-drafter.yml',
       context,
-      'token',
       mockOctokit('template: !!js/function "function() { return 1 }"\n'),
     ).catch((error: unknown) => error)
     expect(tagError).toBeInstanceOf(ConfigError)
@@ -80,7 +76,6 @@ describe('config parsing diagnostics', () => {
     const aliasError = await composeConfigGet(
       'release-drafter.yml',
       context,
-      'token',
       mockOctokit(excessiveAliases),
     ).catch((error: unknown) => error)
     expect(aliasError).toBeInstanceOf(ConfigError)
@@ -92,7 +87,6 @@ describe('config parsing diagnostics', () => {
     const error = await composeConfigGet(
       'config.json',
       context,
-      'token',
       mockOctokit('{'),
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
@@ -105,7 +99,6 @@ describe('config parsing diagnostics', () => {
       composeConfigGet(
         'release-drafter.yml',
         context,
-        'token',
         mockOctokit('_extends:\n  from: ""\n'),
       ),
     ).rejects.toThrow("'from' must not be blank")
@@ -115,7 +108,6 @@ describe('config parsing diagnostics', () => {
     const error = await composeConfigGet(
       'release-drafter.yml',
       context,
-      'token',
       mockOctokit('template: safe\n__proto__:\n  polluted: true\n'),
     ).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(ConfigError)
@@ -188,7 +180,6 @@ describe('config parsing diagnostics', () => {
           {
             repo: { owner: 'octocat', repo: 'hello-world' },
           },
-          'token',
           failingOctokit,
         ),
       ).rejects.toThrow(

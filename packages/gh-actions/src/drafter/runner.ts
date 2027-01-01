@@ -38,7 +38,6 @@ export async function run(): Promise<void> {
       config: await getReleaseDrafterConfig(
         input['config-name'],
         context,
-        input.token,
         adapter.octokit,
       ),
       input,

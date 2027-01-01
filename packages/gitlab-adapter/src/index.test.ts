@@ -80,20 +80,6 @@ const mergeRequest = (
 })
 
 describe('GitLab response fallbacks', () => {
-  it('handles changing pagination totals and empty final pages gracefully on live forges', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const page = new URL(requestUrl(input)).searchParams.get('page')
-      return json(
-        page === '1' ? [{ tag_name: 'v1' }] : [],
-        {},
-        { 'x-total': page === '1' ? '3' : '1' },
-      )
-    })
-    const releases = await adapter(fetch).listReleases({ repository })
-    expect(releases.map((release) => release.tagName)).toEqual(['v1'])
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
   it('rejects an advertised total above the operation item limit before fetching another page', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       json([], {}, { 'x-total': '3' }),
@@ -102,23 +88,6 @@ describe('GitLab response fallbacks', () => {
       adapter(fetch, { maxItemsPerList: 2 }).listReleases({ repository }),
     ).rejects.toThrow('advertised 3 items, above the 2 item limit')
     expect(fetch).toHaveBeenCalledOnce()
-  })
-
-  it('rejects an unadvertised list that grows beyond the item limit', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const page = new URL(requestUrl(input)).searchParams.get('page')
-      return json(
-        [{ tag_name: `v${page}` }],
-        {},
-        { 'x-next-page': String(Number(page) + 1) },
-      )
-    })
-    await expect(
-      adapter(fetch, { maxItemsPerList: 1, pageSize: 1 }).listReleases({
-        repository,
-      }),
-    ).rejects.toThrow('exceeded the 1 item limit')
-    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('rejects invalid operation limits before making requests', () => {

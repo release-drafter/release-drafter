@@ -45,8 +45,7 @@ const defaultDependencies = (): RunnerDependencies => {
       return getReleaseDrafterConfig(
         configName,
         { ref, repo: context.repo },
-        token,
-        octokit,
+        octokit ?? token,
       )
     },
   }

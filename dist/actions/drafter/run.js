@@ -847,29 +847,6 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 		return startIndex < endIndex ? `${existingBody.slice(0, startIndex)}${wrapped}${existingBody.slice(endIndex + 28)}` : (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" before "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
 	}
 	return startIndices.length === 1 && endIndices.length === 0 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_START_MARKER}" without a matching "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : startIndices.length === 0 && endIndices.length === 1 ? (logger.warning(`Existing release body contains "${MANUAL_CONTENT_END_MARKER}" without a matching "${MANUAL_CONTENT_START_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody) : (logger.warning(`Existing release body contains multiple preserve-manual-content markers (${startIndices.length} start, ${endIndices.length} end). Expected a single "${MANUAL_CONTENT_START_MARKER}" followed by "${MANUAL_CONTENT_END_MARKER}". Keeping the existing release body unchanged to avoid overwriting manual content.`), existingBody);
-}, renderVersionedTemplate = (params) => {
-	let { input, fallbackTemplate, versionInfo } = params;
-	return input === void 0 ? versionInfo ? renderTemplate({
-		template: fallbackTemplate || "",
-		object: versionInfo
-	}) : "" : versionInfo ? renderTemplate({
-		template: input,
-		object: versionInfo
-	}) : input;
-}, renderReleaseName = (params) => {
-	let name = renderVersionedTemplate({
-		input: params.inputName,
-		fallbackTemplate: params.config["name-template"],
-		versionInfo: params.versionInfo
-	});
-	return params.logger.debug(`name: ${name}`), name;
-}, renderTagName = (params) => {
-	let tagName = renderVersionedTemplate({
-		input: params.inputTagName,
-		fallbackTemplate: params.config["tag-template"],
-		versionInfo: params.versionInfo
-	});
-	return params.logger.debug(`tag: ${tagName}`), tagName;
 }, resolveVersionKeyIncrement = (params) => {
 	let { changes, config, evaluations, logger } = params, changelogIncrements = [], explicitResolverIncrements = [];
 	for (let change of changes) {
@@ -984,7 +961,10 @@ ${body}${body.endsWith("\n") ? "" : "\n"}${MANUAL_CONTENT_END_MARKER}`, mergeMan
 	let timestamp = parseTimestampMs(value);
 	if (timestamp === void 0) logger.warning(`Failed to parse change date "${value}". Sorting it last.`);
 	else return timestamp;
-}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, buildReleasePayloadWithMetadata = async (params) => {
+}, sortAscending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : a > b ? 1 : a < b ? -1 : 0, sortDescending = (a, b) => a == null && b == null ? 0 : a == null ? 1 : b == null ? -1 : sortAscending(a, b) * -1, renderVersionedTemplate = (input, fallbackTemplate, versionInfo) => versionInfo ? renderTemplate({
+	template: input ?? (fallbackTemplate || ""),
+	object: versionInfo
+}) : input ?? "", buildReleasePayloadWithMetadata = async (params) => {
 	let { adapter, commits, config, input, issues = [], lastRelease, logger, newContributorLogins = new Set(), newCommitContributors = [], pullRequests, repository } = params;
 	logger.info("Building release payload and body...");
 	let changes = sortChanges({
@@ -1053,13 +1033,8 @@ ${renderTemplate({
 		logger
 	});
 	logger.debug(`versionInfo: ${JSON.stringify(versionInfo, null, 2)}`);
-	let tag = renderTagName({
-		inputTagName: input.tag,
-		config,
-		versionInfo,
-		logger
-	});
-	if (body = renderTemplate({
+	let tag = renderVersionedTemplate(input.tag, config["tag-template"], versionInfo);
+	if (logger.debug(`tag: ${tag}`), body = renderTemplate({
 		template: body,
 		object: {
 			...versionInfo,
@@ -1075,13 +1050,10 @@ ${renderTemplate({
 	}
 	let draft = !input.publish, configuredDiscussionCategoryName = config["discussion-category-name"]?.trim() || void 0, discussionCategoryName = draft ? void 0 : configuredDiscussionCategoryName;
 	configuredDiscussionCategoryName && draft && !params.suppressDraftDiscussionCategoryNotice && logger.info(`Ignoring 'discussion-category-name' ("${configuredDiscussionCategoryName}") because this release is a draft; GitHub only creates a linked discussion when 'publish' is true.`);
+	let name = renderVersionedTemplate(input.name, config["name-template"], versionInfo);
+	logger.debug(`name: ${name}`);
 	let releasePayload = {
-		name: renderReleaseName({
-			inputName: input.name,
-			config,
-			versionInfo,
-			logger
-		}),
+		name,
 		tag,
 		body,
 		targetCommitish: params.targetCommitish ?? await adapter.resolveCommitish({
@@ -1677,7 +1649,7 @@ await async function() {
 	try {
 		info("Parsing inputs and configuration...");
 		let input = parseActionInputs(actionInputNames, actionInputSchema), adapter = createActionGitHubAdapter(input.token), config = mergeInputAndConfig({
-			config: await getReleaseDrafterConfig(input["config-name"], context, input.token, adapter.octokit),
+			config: await getReleaseDrafterConfig(input["config-name"], context, adapter.octokit),
 			input,
 			defaultCommitish: context.ref || context.payload.ref,
 			logger: actionLogger

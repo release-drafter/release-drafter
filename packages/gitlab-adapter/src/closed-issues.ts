@@ -22,17 +22,18 @@ const resolveGitLabBaseTimestamp = async (
   try {
     if (baseRef.startsWith('refs/tags/')) {
       const tag = (
-        await client.tag(project, stripTagRefPrefix(baseRef), serverUrl, signal)
+        await client.tag(project, stripTagRefPrefix(baseRef), {
+          serverUrl,
+          signal,
+        })
       ).data
       return commitTimestamp(tag.commit)
     }
     const commit = (
-      await client.commit(
-        project,
-        stripBranchRefPrefix(baseRef),
+      await client.commit(project, stripBranchRefPrefix(baseRef), {
         serverUrl,
         signal,
-      )
+      })
     ).data
     return commitTimestamp(commit)
   } catch (error) {

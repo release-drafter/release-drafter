@@ -158,11 +158,11 @@ var intersectionqfrh040nqlhnmAllows = (data, ctx) => typeof data == "string" ? d
 		title: result.pull_request.title,
 		body: result.pull_request.body ?? null
 	};
-}, getConfig = async (configName, token, options) => {
+}, getConfig = async (configName, auth, options) => {
 	let currentContext = options && "ref" in options ? {
 		repo: context.repo,
 		ref: options.ref
-	} : context, { config, contexts } = await composeConfigGet(configName, currentContext, token, options?.octokit);
+	} : context, { config, contexts } = await composeConfigGet(configName, currentContext, auth);
 	return logFetchedConfigs(contexts), parseConfig({
 		config: configSchema.assert(config),
 		logger: actionLogger
@@ -184,10 +184,7 @@ await async function() {
 	try {
 		let input = parseActionInputs(actionInputNames, actionInputSchema);
 		info(`Running for event "${context.eventName || "[undefined]"}.${context.payload.action || "[undefined]"}"`);
-		let explicitPrNumber = input["pr-number"], eventPullRequest = explicitPrNumber === void 0 ? parseAutolabelerPullRequestEvent(context.eventName, context.payload) : void 0, { octokit, graphql } = createActionGitHubClient(input.token), configOptions = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? {
-			ref: void 0,
-			octokit
-		} : { octokit }, config = await getConfig(input["config-name"], input.token, configOptions), pullRequest = eventPullRequest ?? await fetchPullRequestByNumber(octokit, explicitPrNumber), needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(graphql, {
+		let explicitPrNumber = input["pr-number"], eventPullRequest = explicitPrNumber === void 0 ? parseAutolabelerPullRequestEvent(context.eventName, context.payload) : void 0, { octokit, graphql } = createActionGitHubClient(input.token), configOptions = explicitPrNumber !== void 0 && context.ref?.startsWith("refs/pull/") ? { ref: void 0 } : void 0, config = await getConfig(input["config-name"], octokit, configOptions), pullRequest = eventPullRequest ?? await fetchPullRequestByNumber(octokit, explicitPrNumber), needsFiles = config.autolabeler.some((rule) => rule.files.length > 0), [filesResult, currentLabelsResult] = await Promise.allSettled([needsFiles ? findGitHubPullRequestChangedFiles(graphql, {
 			repository: getRepository(),
 			number: pullRequest.number
 		}) : Promise.resolve([]), config["sync-labels"] ? octokit.paginate("GET /repos/{owner}/{repo}/issues/{issue_number}/labels", {
