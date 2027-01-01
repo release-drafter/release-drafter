@@ -33,9 +33,11 @@ installed dependency graph.
 Run `vp run ci` to verify the upgrade and regenerate the tracked action bundles;
 toolchain changes also trigger the CI forge conformance matrix.
 
-If a grouped Renovate PR selects an incompatible component, align it to the
-selected Vite+ release before merging. Native Renovate reconciliation is tracked
-in [renovatebot/renovate#45630](https://github.com/renovatebot/renovate/pull/45630).
+If a grouped Renovate PR selects an incompatible component—or a vulnerability
+alert splits `vite-plus` out of `group:vitePlus` into a standalone `[SECURITY]`
+PR—align the toolchain to the selected Vite+ release in one commit before
+merging. Native Renovate reconciliation is tracked in
+[renovatebot/renovate#45630](https://github.com/renovatebot/renovate/pull/45630).
 Once released and deployed to the hosted service, review its `group:vitePlus`
 integration; do not configure the unreleased `vitePlusSyncVersions` option yet.
 

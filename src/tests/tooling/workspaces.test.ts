@@ -34,6 +34,7 @@ import {
   collectPackageFailures,
   collectWorkflowFailures,
 } from '#src/scripts/guard-packages.ts'
+import { runCi, shouldCleanNodeModules } from '#src/scripts/run-ci.ts'
 import { syncWorkspaceVersions } from '#src/scripts/sync-workspace-versions.ts'
 import { publicPackageConfig } from '../../../packages/release-drafter/vite.config.ts'
 import repositoryConfig from '../../../vite.config.ts'
@@ -584,6 +585,42 @@ jobs:
       expect(
         readFileSync(join(fixtureRoot, 'packages/cli/src/index.ts'), 'utf8'),
       ).toBe("export const CLI_VERSION = '8.1.0'\n")
+    } finally {
+      rmSync(fixtureRoot, { force: true, recursive: true })
+    }
+  })
+
+  it('removes node_modules after runCi only under Renovate postUpgradeTasks even on failure', () => {
+    const fixtureRoot = mkdtempSync(join(tmpdir(), 'run-ci-cleanup-'))
+    const nodeModulesDir = join(fixtureRoot, 'node_modules')
+    try {
+      mkdirSync(nodeModulesDir, { recursive: true })
+      expect(shouldCleanNodeModules({})).toBe(false)
+      expect(
+        runCi({
+          command: `${JSON.stringify(process.execPath)} -e "process.exit(0)"`,
+          cwd: fixtureRoot,
+          env: { PATH: process.env.PATH },
+        }),
+      ).toBe(0)
+      expect(readdirSync(fixtureRoot)).toContain('node_modules')
+
+      expect(
+        shouldCleanNodeModules({
+          RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE: '/tmp/data.tmp',
+        }),
+      ).toBe(true)
+      expect(
+        runCi({
+          command: `${JSON.stringify(process.execPath)} -e "process.exit(1)"`,
+          cwd: fixtureRoot,
+          env: {
+            PATH: process.env.PATH,
+            RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE: '/tmp/data.tmp',
+          },
+        }),
+      ).toBe(1)
+      expect(readdirSync(fixtureRoot)).not.toContain('node_modules')
     } finally {
       rmSync(fixtureRoot, { force: true, recursive: true })
     }
