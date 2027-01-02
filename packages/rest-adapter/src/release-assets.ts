@@ -33,9 +33,9 @@ const listReleaseAssets = async (
       if (!seenIds.has(idKey)) {
         seenIds.add(idKey)
         addedAny = true
-        if (asset.name) {
-          deduped.set(idKey, { id: asset.id, name: asset.name })
-        }
+      }
+      if (asset.name && !deduped.has(idKey)) {
+        deduped.set(idKey, { id: asset.id, name: asset.name })
       }
     }
     if (total !== undefined) continue
