@@ -5,6 +5,7 @@ import {
 } from '@release-drafter/core'
 import {
   createAbortError,
+  isAborted,
   normalizeDelayMs,
   normalizeRetries,
   retryAssetOperation,
@@ -74,7 +75,6 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
   }
   externalSignal?: AbortSignal
   retrySignal: AbortSignal
-  isFailed: () => boolean
 }): Promise<void> => {
   const { project, retry } = params
   const linkTarget = {
@@ -91,7 +91,7 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
   if (initialMatchingIds.length > 0) {
     project.logger.info(`Replacing release asset ${params.name}...`)
     for (const linkId of initialMatchingIds) {
-      if (params.isFailed()) return
+      if (isAborted(params.retrySignal)) return
       await project.deleteReleaseAssetLink(
         params.tagName,
         linkId,
@@ -99,7 +99,7 @@ const replaceReleaseAssetLinkWithRetries = async (params: {
       )
     }
   }
-  if (params.isFailed()) return
+  if (isAborted(params.retrySignal)) return
 
   await retryAssetOperation({
     description: `Attaching release asset link ${params.name}`,
@@ -216,8 +216,8 @@ export const uploadGitLabReleaseAssets = async (
     items: entries,
     concurrency,
     signal,
-    worker: async ([name, file], _index, context) => {
-      if (context.isFailed()) return
+    worker: async ([name, file], retrySignal) => {
+      if (isAborted(retrySignal)) return
       const fileName = sanitizeGitLabPackageFileName(name)
       const packageUrl = packageProject.genericPackageUrl(
         packageVersion,
@@ -239,10 +239,9 @@ export const uploadGitLabReleaseAssets = async (
           existingPackageFiles.get(fileName.toLowerCase()) ?? [],
         retry,
         externalSignal: signal,
-        retrySignal: context.signal,
-        isFailed: context.isFailed,
+        retrySignal,
       })
-      if (context.isFailed()) return
+      if (isAborted(retrySignal)) return
 
       await replaceReleaseAssetLinkWithRetries({
         project: repoProject,
@@ -255,8 +254,7 @@ export const uploadGitLabReleaseAssets = async (
         existingLinks,
         retry,
         externalSignal: signal,
-        retrySignal: context.signal,
-        isFailed: context.isFailed,
+        retrySignal,
       })
     },
   })

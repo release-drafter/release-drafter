@@ -55,12 +55,12 @@ const isSkippedLinkedIssueNodeError = (
     | null
     | undefined,
   path: readonly unknown[],
-  matchesPullRequestSegment: (segment: string) => boolean,
+  mode: 'single' | 'batch',
 ): boolean => {
   if (
     path[0] !== 'repository' ||
     typeof path[1] !== 'string' ||
-    !matchesPullRequestSegment(path[1]) ||
+    !(mode === 'batch' ? /^pr\d+$/.test(path[1]) : path[1] === 'pullRequest') ||
     path[2] !== 'closingIssuesReferences' ||
     path[3] !== 'nodes' ||
     typeof path[4] !== 'number' ||
@@ -91,7 +91,7 @@ const recoverPartialLinkedIssuesData = <
   },
 >(
   error: unknown,
-  matchesPullRequestSegment: (segment: string) => boolean,
+  mode: 'single' | 'batch',
 ): T | undefined => {
   const recovered = recoverPartialGraphqlData<T>(
     error,
@@ -99,11 +99,7 @@ const recoverPartialLinkedIssuesData = <
       Boolean(data) &&
       (type === 'FORBIDDEN' || type === 'NOT_FOUND') &&
       Array.isArray(path) &&
-      isSkippedLinkedIssueNodeError(
-        data?.repository,
-        path,
-        matchesPullRequestSegment,
-      ),
+      isSkippedLinkedIssueNodeError(data?.repository, path, mode),
   )
   return recovered?.data ?? undefined
 }
@@ -165,7 +161,7 @@ const fetchRemainingLinkedIssues = async (params: {
       const recovered =
         recoverPartialLinkedIssuesData<PaginatedLinkedIssuesData>(
           error,
-          (segment) => segment === 'pullRequest',
+          'single',
         )
       if (!recovered) throw error
       data = recovered
@@ -220,7 +216,7 @@ const fetchLinkedIssuesBatch = async (params: {
   } catch (error) {
     const recovered = recoverPartialLinkedIssuesData<BatchedLinkedIssuesData>(
       error,
-      (segment) => /^pr\d+$/.test(segment),
+      'batch',
     )
     if (recovered) {
       data = recovered

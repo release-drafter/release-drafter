@@ -270,48 +270,36 @@ export class GitLabAdapter
 
     const mandatoryTasks: Array<() => Promise<void>> = [
       ...diffLookups.map(({ mergeRequest, advertised }) => async () => {
-        if (abortController.signal.aborted) return
-        try {
-          const diffs = await project.paginated<GitLabDiff>(
-            `merge_requests/${encodeURIComponent(String(mergeRequest.number))}/diffs`,
-            {
-              signal: abortController.signal,
-              maxItems: this.client.limits.maxChangedFiles,
-            },
+        const diffs = await project.paginated<GitLabDiff>(
+          `merge_requests/${encodeURIComponent(String(mergeRequest.number))}/diffs`,
+          {
+            signal: abortController.signal,
+            maxItems: this.client.limits.maxChangedFiles,
+          },
+        )
+        const files = [
+          ...new Set(
+            diffs.flatMap((diff) => {
+              const filePath = diff.new_path ?? diff.old_path
+              return filePath ? [filePath] : []
+            }),
+          ),
+        ].sort()
+        if (advertised !== undefined && files.length !== advertised) {
+          throw new Error(
+            `GitLab changed-file response for merge request !${mergeRequest.number} was incomplete: expected ${advertised} files but received ${files.length}`,
           )
-          const files = [
-            ...new Set(
-              diffs.flatMap((diff) => {
-                const filePath = diff.new_path ?? diff.old_path
-                return filePath ? [filePath] : []
-              }),
-            ),
-          ].sort()
-          if (advertised !== undefined && files.length !== advertised) {
-            throw new Error(
-              `GitLab changed-file response for merge request !${mergeRequest.number} was incomplete: expected ${advertised} files but received ${files.length}`,
-            )
-          }
-          mergeRequest.changedFiles = files
-        } catch (error) {
-          abortController.abort(error)
-          throw error
         }
+        mergeRequest.changedFiles = files
       }),
       ...(request.includeIssues
         ? [
             async () => {
-              if (abortController.signal.aborted) return
-              try {
-                issues = await findGitLabClosedIssues(
-                  project,
-                  request,
-                  abortController.signal,
-                )
-              } catch (error) {
-                abortController.abort(error)
-                throw error
-              }
+              issues = await findGitLabClosedIssues(
+                project,
+                request,
+                abortController.signal,
+              )
             },
           ]
         : []),
@@ -322,7 +310,15 @@ export class GitLabAdapter
     await mapConcurrent(
       mandatoryTasks,
       this.client.limits.concurrency,
-      (task) => task(),
+      async (task) => {
+        if (abortController.signal.aborted) return
+        try {
+          await task()
+        } catch (error) {
+          abortController.abort(error)
+          throw error
+        }
+      },
     )
 
     if (pendingContributorLookups.length > 0) {

@@ -25,7 +25,7 @@ export const getErrorStatus = (error: unknown): number | undefined => {
     : undefined
 }
 
-export const getErrorHeaders = (
+const getErrorHeaders = (
   error: unknown,
 ): Record<string, unknown> | undefined => {
   const response = (error as { response?: unknown } | null)?.response

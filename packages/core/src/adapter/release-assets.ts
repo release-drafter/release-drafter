@@ -46,12 +46,34 @@ export const waitForRetry = async (
   }
 }
 
-const isAborted = (signal?: AbortSignal): boolean => Boolean(signal?.aborted)
+export const isAborted = (signal?: AbortSignal): boolean =>
+  Boolean(signal?.aborted)
 
-const defaultGetRetryInfo = (error: unknown) =>
-  error instanceof ForgeHttpError
-    ? { status: error.status, headers: error.headers }
-    : undefined
+const getHttpErrorRetryInfo = (
+  error: unknown,
+): { status?: number; headers?: Record<string, unknown> } | undefined => {
+  if (error instanceof ForgeHttpError) {
+    return { status: error.status, headers: error.headers }
+  }
+  if (typeof error !== 'object' || error === null) return undefined
+  const record = error as {
+    status?: unknown
+    headers?: unknown
+    response?: { status?: unknown; headers?: unknown } | null
+  }
+  const rawStatus = record.status ?? record.response?.status
+  const status =
+    typeof rawStatus === 'number' && Number.isFinite(rawStatus)
+      ? rawStatus
+      : undefined
+  const rawHeaders = record.response?.headers ?? record.headers
+  const headers =
+    typeof rawHeaders === 'object' && rawHeaders !== null
+      ? (rawHeaders as Record<string, unknown>)
+      : undefined
+  if (status === undefined && headers === undefined) return undefined
+  return { status, headers }
+}
 
 export type RetryAssetOperationParams = {
   description: string
@@ -60,12 +82,8 @@ export type RetryAssetOperationParams = {
   maxRetryDelayMs?: number
   signal: AbortSignal
   logger: Logger
-  getRetryInfo?: (
-    error: unknown,
-  ) => { status?: number; headers?: Record<string, unknown> } | undefined
-  operation: (attempt: number) => Promise<void>
-  onRetry?: (attempt: number) => Promise<void>
-  transformFinalError?: (error: unknown) => unknown
+  operation: () => Promise<void>
+  onRetry?: () => Promise<void>
 }
 
 export const retryAssetOperation = async (
@@ -78,15 +96,13 @@ export const retryAssetOperation = async (
     maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS,
     signal,
     logger,
-    getRetryInfo = defaultGetRetryInfo,
     operation,
     onRetry,
-    transformFinalError,
   } = params
 
   for (let attempt = 0; ; attempt += 1) {
     try {
-      await operation(attempt)
+      await operation()
       return
     } catch (error) {
       const isTransport =
@@ -94,13 +110,15 @@ export const retryAssetOperation = async (
         error instanceof ForgeTransportError &&
         error.retryable
       const retryInfo =
-        isAbortError(error) || isTransport ? undefined : getRetryInfo(error)
+        isAbortError(error) || isTransport
+          ? undefined
+          : getHttpErrorRetryInfo(error)
       const retryable =
         isTransport ||
         (retryInfo !== undefined &&
           isRetryableUploadStatus(retryInfo.status, retryInfo.headers))
       if (!retryable || attempt >= maxRetries) {
-        throw transformFinalError ? transformFinalError(error) : error
+        throw error
       }
       if (signal.aborted) return
       const rateLimitDelayMs = retryInfo
@@ -113,7 +131,7 @@ export const retryAssetOperation = async (
         logger.warning(
           `${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`,
         )
-        throw transformFinalError ? transformFinalError(error) : error
+        throw error
       }
       const delayMs = computeRetryDelayMs({
         attempt,
@@ -130,16 +148,11 @@ export const retryAssetOperation = async (
       const shouldContinue = await waitForRetry(delayMs, signal)
       if (!shouldContinue) return
       if (onRetry) {
-        await onRetry(attempt)
+        await onRetry()
         if (isAborted(signal)) return
       }
     }
   }
-}
-
-export type ConcurrentUploadContext = {
-  readonly isFailed: () => boolean
-  readonly signal: AbortSignal
 }
 
 /**
@@ -151,11 +164,7 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   items: readonly Item[]
   concurrency?: number
   signal?: AbortSignal
-  worker: (
-    item: Item,
-    index: number,
-    context: ConcurrentUploadContext,
-  ) => Promise<void>
+  worker: (item: Item, retrySignal: AbortSignal) => Promise<void>
 }): Promise<void> => {
   const {
     items,
@@ -175,50 +184,37 @@ export const runConcurrentAssetUploads = async <Item>(params: {
   const workerCount = Math.min(normalizedConcurrency, items.length)
 
   let nextIndex = 0
-  const state = { failed: false }
-  const retryController = new AbortController()
-  const onExternalAbort = () => {
-    state.failed = true
-    retryController.abort(signal?.reason)
-  }
-  signal?.addEventListener('abort', onExternalAbort, { once: true })
+  const siblingFailure = new AbortController()
+  const retrySignal = signal
+    ? AbortSignal.any([signal, siblingFailure.signal])
+    : siblingFailure.signal
 
   const errors = Array.from<unknown>({ length: items.length })
   const hasError = Array.from({ length: items.length }, () => false)
 
-  const isFailed = () => state.failed || isAborted(retryController.signal)
   const runWorker = async (): Promise<void> => {
-    while (!isFailed()) {
+    while (!isAborted(retrySignal)) {
       const index = nextIndex
       if (index >= items.length) return
       nextIndex += 1
       try {
-        await worker(items[index], index, {
-          isFailed,
-          signal: retryController.signal,
-        })
+        await worker(items[index], retrySignal)
       } catch (error) {
         if (
-          isFailed() &&
-          isAborted(retryController.signal) &&
           !isAborted(signal) &&
-          (error === retryController.signal.reason || isAbortError(error))
+          isAborted(siblingFailure.signal) &&
+          (error === retrySignal.reason || isAbortError(error))
         ) {
           return
         }
-        state.failed = true
-        retryController.abort()
+        siblingFailure.abort()
         errors[index] = error
         hasError[index] = true
       }
     }
   }
 
-  try {
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-  } finally {
-    signal?.removeEventListener('abort', onExternalAbort)
-  }
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
 
   const firstErrorIndex = hasError.indexOf(true)
   if (firstErrorIndex !== -1) {
@@ -247,10 +243,9 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
   signal?: AbortSignal
   logger: Logger
   sanitizeName?: (name: string) => string
-  getMatchingKeys?: (name: string) => ReadonlySet<string>
-  listAssets: (options: {
-    signal?: AbortSignal
-  }) => Promise<Array<SinglePhaseReleaseAsset<Id>>>
+  listAssets: (
+    signal?: AbortSignal,
+  ) => Promise<Array<SinglePhaseReleaseAsset<Id>>>
   deleteAssetIgnoring404: (assetId: Id, signal: AbortSignal) => Promise<void>
   uploadAsset: (params: {
     name: string
@@ -258,9 +253,6 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
     size: number
     signal?: AbortSignal
   }) => Promise<{ status: number }>
-  getRetryInfo?: (
-    error: unknown,
-  ) => { status?: number; headers?: Record<string, unknown> } | undefined
 }): Promise<void> => {
   const {
     assets,
@@ -269,11 +261,9 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
     signal,
     logger,
     sanitizeName = (name) => name,
-    getMatchingKeys = (name) => new Set([name.toLowerCase()]),
     listAssets,
     deleteAssetIgnoring404,
     uploadAsset,
-    getRetryInfo,
   } = params
 
   const maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES)
@@ -286,9 +276,12 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
   if (signal?.aborted) throw createAbortError(signal)
   assertUniqueUploadAssetNames(entries, sanitizeName)
 
+  const getMatchingKeys = (name: string): Set<string> =>
+    new Set([name.toLowerCase(), sanitizeName(name).toLowerCase()])
+
   const existingAssetIds = new Map<string, Id[]>()
   if (!isNewRelease) {
-    const existingAssets = await listAssets({ signal })
+    const existingAssets = await listAssets(signal)
     for (const asset of existingAssets) {
       const key = asset.name.toLowerCase()
       const ids = existingAssetIds.get(key)
@@ -312,9 +305,7 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
     retrySignal: AbortSignal,
   ): Promise<void> => {
     const targetNames = getMatchingKeys(name)
-    const currentAssets = await listAssets({
-      signal: retrySignal,
-    })
+    const currentAssets = await listAssets(retrySignal)
     for (const asset of currentAssets) {
       if (retrySignal.aborted) return
       if (targetNames.has(asset.name.toLowerCase())) {
@@ -327,26 +318,25 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
     items: entries,
     concurrency,
     signal,
-    worker: async ([name, file], _index, context) => {
+    worker: async ([name, file], retrySignal) => {
       let size = await getReadableFileSize(file)
-      if (context.isFailed()) return
+      if (isAborted(retrySignal)) return
       const matchingIds = collectMatchingIds(name)
       if (matchingIds.length > 0) {
         logger.info(`Replacing release asset ${name}...`)
         for (const assetId of matchingIds) {
-          if (context.isFailed()) return
-          await deleteAssetIgnoring404(assetId, context.signal)
+          if (isAborted(retrySignal)) return
+          await deleteAssetIgnoring404(assetId, retrySignal)
         }
       }
-      if (context.isFailed()) return
+      if (isAborted(retrySignal)) return
       logger.info(`Uploading ${file} as release asset ${name}...`)
       await retryAssetOperation({
         description: `Uploading release asset ${name}`,
         maxRetries,
         retryBaseDelayMs,
-        signal: context.signal,
+        signal: retrySignal,
         logger,
-        getRetryInfo,
         operation: async () => {
           const response = await uploadAsset({ name, file, size, signal })
           if (response.status !== 201) {
@@ -357,8 +347,8 @@ export const uploadSinglePhaseReleaseAssets = async <Id>(params: {
         },
         onRetry: async () => {
           size = await getReadableFileSize(file)
-          if (context.signal.aborted) return
-          await deleteAssetsByName(name, context.signal)
+          if (isAborted(retrySignal)) return
+          await deleteAssetsByName(name, retrySignal)
         },
       })
     },

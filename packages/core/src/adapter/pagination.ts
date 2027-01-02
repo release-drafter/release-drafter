@@ -43,10 +43,66 @@ export type BoundedPageResult<Item> = {
   hasNextPage?: boolean
 }
 
-export type BoundedPageInfo = {
+export type BoundedPage<Item> = {
   page: number
-  totalHeader?: string | null
+  items: readonly Item[]
+  total?: number
   hasNextPage?: boolean
+}
+
+export async function* iterateBoundedPages<Item>(params: {
+  label: string
+  maxPages: number
+  maxItems: number
+  pageSize: number
+  overflowMessage?: string
+  failOnTotalOverflow?: boolean
+  fetchPage: (page: number) => Promise<BoundedPageResult<Item>>
+}): AsyncGenerator<BoundedPage<Item>, void, void> {
+  const {
+    label,
+    maxPages,
+    maxItems,
+    pageSize,
+    overflowMessage,
+    failOnTotalOverflow = false,
+    fetchPage,
+  } = params
+  let received = 0
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const response = await fetchPage(page)
+    const total = parseTotalCountHeader(response.totalHeader)
+    if (failOnTotalOverflow && total !== undefined && total > maxItems) {
+      throw new Error(
+        overflowMessage ??
+          `${label} pagination advertised ${total} items, above the ${maxItems} item limit`,
+      )
+    }
+    if (received + response.items.length > maxItems) {
+      throw new Error(
+        overflowMessage ??
+          `${label} pagination exceeded the ${maxItems} item limit`,
+      )
+    }
+    received += response.items.length
+    yield {
+      page,
+      items: response.items,
+      total,
+      hasNextPage: response.hasNextPage,
+    }
+    if (response.items.length === 0 && !response.hasNextPage) return
+    if (total !== undefined) {
+      if (received >= total) return
+    } else if (!response.hasNextPage && response.items.length < pageSize) {
+      return
+    }
+  }
+
+  throw new Error(
+    `${label} pagination reached the ${maxPages} page limit before proving completion`,
+  )
 }
 
 export const paginateBounded = async <Item>(params: {
@@ -56,57 +112,13 @@ export const paginateBounded = async <Item>(params: {
   pageSize: number
   overflowMessage?: string
   fetchPage: (page: number) => Promise<BoundedPageResult<Item>>
-  shouldStop?: (
-    items: readonly Item[],
-    allItems: readonly Item[],
-    pageInfo: BoundedPageInfo,
-  ) => boolean
 }): Promise<Item[]> => {
-  const {
-    label,
-    maxPages,
-    maxItems,
-    pageSize,
-    overflowMessage,
-    fetchPage,
-    shouldStop,
-  } = params
   const items: Item[] = []
-
-  for (let page = 1; page <= maxPages; page += 1) {
-    const response = await fetchPage(page)
-    const total = parseTotalCountHeader(response.totalHeader)
-    if (total !== undefined && !shouldStop && total > maxItems) {
-      throw new Error(
-        overflowMessage ??
-          `${label} pagination advertised ${total} items, above the ${maxItems} item limit`,
-      )
-    }
-    if (items.length + response.items.length > maxItems) {
-      throw new Error(
-        overflowMessage ??
-          `${label} pagination exceeded the ${maxItems} item limit`,
-      )
-    }
-    items.push(...response.items)
-    if (
-      shouldStop?.(response.items, items, {
-        page,
-        totalHeader: response.totalHeader,
-        hasNextPage: response.hasNextPage,
-      })
-    ) {
-      return items
-    }
-    if (response.items.length === 0 && !response.hasNextPage) return items
-    if (total !== undefined) {
-      if (items.length >= total) return items
-    } else if (!response.hasNextPage && response.items.length < pageSize) {
-      return items
-    }
+  for await (const page of iterateBoundedPages({
+    ...params,
+    failOnTotalOverflow: true,
+  })) {
+    items.push(...page.items)
   }
-
-  throw new Error(
-    `${label} pagination reached the ${maxPages} page limit before proving completion`,
-  )
+  return items
 }

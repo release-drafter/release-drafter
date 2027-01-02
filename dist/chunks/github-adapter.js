@@ -1,4 +1,4 @@
-import { E as stripBranchRefPrefix, O as trimTrailingSlashes, Q as formatErrorMessage, a as validatePullRequestMetadata, c as computeRetryDelayMs, d as parseRateLimitDelayMs, f as parseRetryAfterMs, g as decodeBase64Content, h as getNextLinkUrl, i as extractLabelNames, l as isAbortError, m as getHeaderValue, n as collectClosedIssuesInWindow, o as mapConcurrent, p as waitWithAbort, r as createEmptyChangeSet, s as ForgeHttpError, t as uploadSinglePhaseReleaseAssets, u as normalizeRetries, v as sanitizeReleaseAssetName, y as noopLogger } from "./core.js";
+import { $ as formatErrorMessage, D as stripBranchRefPrefix, _ as decodeBase64Content, a as resolveClosedIssueWindow, b as noopLogger, c as ForgeHttpError, d as normalizeRetries, f as parseRateLimitDelayMs, ft as isTimestampInWindow, g as getNextLinkUrl, h as getHeaderValue, i as finalizeClosedIssues, k as trimTrailingSlashes, l as computeRetryDelayMs, m as waitWithAbort, n as createEmptyChangeSet, o as validatePullRequestMetadata, p as parseRetryAfterMs, r as extractLabelNames, s as mapConcurrent, t as uploadSinglePhaseReleaseAssets, u as isAbortError, y as sanitizeReleaseAssetName } from "./core.js";
 import { setTimeout } from "node:timers/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
@@ -114,40 +114,40 @@ var TypedDocumentString = class extends String {
 		number: pullRequest.number,
 		baseRepository: pullRequest.baseRepository?.nameWithOwner ?? null
 	}) : commit.associatedPullRequests
-}), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = (params) => {
-	let { graphql, logger, request, since } = params, repositoryName = `${request.repository.owner}/${request.repository.name}`;
-	return collectClosedIssuesInWindow({
+}), CLOSED_ISSUES_PAGE_SIZE = Math.min(100, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 101))), CLOSED_ISSUES_MAX_PAGES = 20, findGitHubClosedIssues = async (params) => {
+	let { graphql, logger, request, since } = params, window = resolveClosedIssueWindow({
 		since,
 		until: request.until,
 		baseRef: request.comparison.baseRef,
-		logger,
-		loadIssues: async (window) => {
-			let collected = [], cursor = null;
-			for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
-				let connection = (await graphql(FindClosedIssuesDocument.toString(), {
-					name: request.repository.name,
-					owner: request.repository.owner,
-					cursor,
-					limit: CLOSED_ISSUES_PAGE_SIZE,
-					since: window.since,
-					withIssueBody: request.issueFields?.body ?? !0,
-					withIssueURL: request.issueFields?.url ?? !0
-				})).repository?.issues;
-				if (!connection) throw Error("Query returned no closed issues connection");
-				for (let node of connection.nodes ?? []) node && (node.stateReason == null || node.stateReason === "COMPLETED") && collected.push(node);
-				if (!connection.pageInfo.hasNextPage) break;
-				if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next closed issues page");
-				if (page === CLOSED_ISSUES_MAX_PAGES) {
-					logger.warning(`Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`);
-					break;
-				}
-				cursor = connection.pageInfo.endCursor;
-			}
-			return collected;
-		},
-		getClosedAt: (issue) => issue.closedAt,
-		normalize: (issue) => normalizeIssue(issue, repositoryName)
+		logger
 	});
+	if (!window) return [];
+	let repositoryName = `${request.repository.owner}/${request.repository.name}`, issues = [], cursor = null;
+	for (let page = 1; page <= CLOSED_ISSUES_MAX_PAGES; page += 1) {
+		let connection = (await graphql(FindClosedIssuesDocument.toString(), {
+			name: request.repository.name,
+			owner: request.repository.owner,
+			cursor,
+			limit: CLOSED_ISSUES_PAGE_SIZE,
+			since: window.since,
+			withIssueBody: request.issueFields?.body ?? !0,
+			withIssueURL: request.issueFields?.url ?? !0
+		})).repository?.issues;
+		if (!connection) throw Error("Query returned no closed issues connection");
+		for (let node of connection.nodes ?? []) {
+			if (!node || node.stateReason != null && node.stateReason !== "COMPLETED" || !isTimestampInWindow(node.closedAt, window)) continue;
+			let normalized = normalizeIssue(node, repositoryName);
+			normalized && issues.push(normalized);
+		}
+		if (!connection.pageInfo.hasNextPage) break;
+		if (!connection.pageInfo.endCursor) throw Error("Query returned no end cursor for the next closed issues page");
+		if (page === CLOSED_ISSUES_MAX_PAGES) {
+			logger.warning(`Closed issues query reached the ${CLOSED_ISSUES_MAX_PAGES} page limit. Some older closed issues may be omitted.`);
+			break;
+		}
+		cursor = connection.pageInfo.endCursor;
+	}
+	return finalizeClosedIssues(issues);
 }, timers = { sleep: (milliseconds) => setTimeout(milliseconds) }, sleep = (milliseconds) => timers.sleep(milliseconds), ASSOCIATION_INITIAL_QUIET_PERIOD_MS = 15e3, ASSOCIATION_POLL_INTERVAL_MS = 5e3, ASSOCIATION_POLL_TIMEOUT_MS = 6e4, ASSOCIATION_SETTLING_DELAY_MS = 2500, ASSOCIATION_POLL_BATCH_SIZE = 50, ASSOCIATION_POLL_ATTEMPTS = Math.ceil(45e3 / ASSOCIATION_POLL_INTERVAL_MS), hasPullRequestAssociation = (commit) => (commit.associatedPullRequests?.totalCount ?? 0) > 0 || (commit.associatedPullRequests?.nodes?.length ?? 0) > 0, pullRequestKeysForCommit = (commit) => new Set((commit.associatedPullRequests?.nodes ?? []).flatMap((pullRequest) => pullRequest ? [pullRequestKey(pullRequest)] : [])), hasExpectedPullRequestAssociation = ({ commit, expectedPullRequestKeys }) => {
 	let associatedKeys = pullRequestKeysForCommit(commit);
 	for (let key of expectedPullRequestKeys) if (associatedKeys.has(key)) return !0;
@@ -518,11 +518,11 @@ var TypedDocumentString = class extends String {
 		number,
 		initialCursor: nextCursor
 	})
-}), LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), isSkippedLinkedIssueNodeError = (repository, path, matchesPullRequestSegment) => {
-	if (path[0] !== "repository" || typeof path[1] != "string" || !matchesPullRequestSegment(path[1]) || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
+}), LINKED_ISSUES_PAGE_SIZE = 100, LINKED_ISSUE_LABELS_LIMIT = 100, LINKED_ISSUES_BATCH_SIZE = Math.min(20, Math.max(1, Math.floor(GRAPHQL_NODE_LIMIT_BUDGET / 10101))), isSkippedLinkedIssueNodeError = (repository, path, mode) => {
+	if (path[0] !== "repository" || typeof path[1] != "string" || !(mode === "batch" ? /^pr\d+$/.test(path[1]) : path[1] === "pullRequest") || path[2] !== "closingIssuesReferences" || path[3] !== "nodes" || typeof path[4] != "number" || !Number.isInteger(path[4]) || path[4] < 0) return !1;
 	let nodes = repository?.[path[1]]?.closingIssuesReferences?.nodes;
 	return Array.isArray(nodes) && path[4] < nodes.length && nodes[path[4]] == null;
-}, recoverPartialLinkedIssuesData = (error, matchesPullRequestSegment) => recoverPartialGraphqlData(error, ({ type, path }, data) => !!data && (type === "FORBIDDEN" || type === "NOT_FOUND") && Array.isArray(path) && isSkippedLinkedIssueNodeError(data?.repository, path, matchesPullRequestSegment))?.data ?? void 0, extractNormalizedIssues = (nodes) => {
+}, recoverPartialLinkedIssuesData = (error, mode) => recoverPartialGraphqlData(error, ({ type, path }, data) => !!data && (type === "FORBIDDEN" || type === "NOT_FOUND") && Array.isArray(path) && isSkippedLinkedIssueNodeError(data?.repository, path, mode))?.data ?? void 0, extractNormalizedIssues = (nodes) => {
 	let issues = [], skippedCount = 0;
 	for (let node of nodes ?? []) {
 		if (!node) {
@@ -549,7 +549,7 @@ var TypedDocumentString = class extends String {
 				withIssueBody
 			});
 		} catch (error) {
-			let recovered = recoverPartialLinkedIssuesData(error, (segment) => segment === "pullRequest");
+			let recovered = recoverPartialLinkedIssuesData(error, "single");
 			if (!recovered) throw error;
 			data = recovered;
 		}
@@ -572,7 +572,7 @@ var TypedDocumentString = class extends String {
 	try {
 		data = await graphql(query, variables);
 	} catch (error) {
-		let recovered = recoverPartialLinkedIssuesData(error, (segment) => /^pr\d+$/.test(segment));
+		let recovered = recoverPartialLinkedIssuesData(error, "batch");
 		if (recovered) data = recovered;
 		else {
 			let failedNumbers = findErroredPullRequestNumbers(error, numbers);
@@ -795,7 +795,7 @@ var TypedDocumentString = class extends String {
 }, buildAssetUploadUrl = (uploadUrl, name) => {
 	let baseUrl = uploadUrl.replace(/\{[^}]*\}$/, ""), url = new URL(baseUrl);
 	return url.searchParams.set("name", name), url.toString();
-}, getMatchingAssetKeys = (name) => new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()]), listReleaseAssets = async (params) => {
+}, listReleaseAssets = async (params) => {
 	let requestOption = params.signal ? { request: { signal: params.signal } } : {}, firstPage = await params.octokit.request("GET /repos/{owner}/{repo}/releases/{release_id}/assets", {
 		owner: params.owner,
 		repo: params.repo,
@@ -826,8 +826,7 @@ var TypedDocumentString = class extends String {
 		signal: params.signal,
 		logger: params.logger ?? noopLogger,
 		sanitizeName: sanitizeReleaseAssetName,
-		getMatchingKeys: getMatchingAssetKeys,
-		listAssets: ({ signal }) => listReleaseAssets({
+		listAssets: (signal) => listReleaseAssets({
 			octokit,
 			owner,
 			repo,
@@ -865,11 +864,7 @@ var TypedDocumentString = class extends String {
 			} finally {
 				fileStream.destroyed || fileStream.destroy();
 			}
-		},
-		getRetryInfo: (error) => ({
-			status: getErrorStatus(error),
-			headers: getErrorHeaders(error)
-		})
+		}
 	});
 }, fetchGitHubRepositoryConfig = async (octokit, { repository, path, ref }) => {
 	let target = `${repository.owner}/${repository.name}:${path}${ref ? `@${ref}` : ""}`, canonicalRef = ref ? stripBranchRefPrefix(ref) : void 0, fetchConfig = () => octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {

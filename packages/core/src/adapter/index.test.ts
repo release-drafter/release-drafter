@@ -14,6 +14,7 @@ import {
   getHeaderValue,
   getNextLinkUrl,
   isAbortError,
+  iterateBoundedPages,
   mapConcurrent,
   normalizeDelayMs,
   normalizeRetries,
@@ -54,7 +55,6 @@ describe('adapter utilities', () => {
         listAssets: async () => [],
         deleteAssetIgnoring404: async () => {},
         uploadAsset: async () => ({ status: 201 }),
-        getRetryInfo: () => undefined,
       }),
     ).resolves.toBeUndefined()
   })
@@ -296,37 +296,43 @@ describe('adapter utilities', () => {
     )
   })
 
-  it('supports early termination with shouldStop even when advertised totals exceed maxItems', async () => {
+  it('supports early termination with iterateBoundedPages even when advertised totals exceed maxItems', async () => {
     const pagesFetched: number[] = []
-    const items = await paginateBounded({
+    const items: string[] = []
+    for await (const page of iterateBoundedPages({
       label: 'Test',
       maxPages: 5,
       maxItems: 2,
       pageSize: 2,
-      fetchPage: async (page) => {
-        pagesFetched.push(page)
+      fetchPage: async (pageNumber) => {
+        pagesFetched.push(pageNumber)
         return {
-          items: page === 1 ? ['hit', 'other'] : ['later'],
+          items: pageNumber === 1 ? ['hit', 'other'] : ['later'],
           totalHeader: '500',
         }
       },
-      shouldStop: (pageItems) => pageItems.includes('hit'),
-    })
+    })) {
+      items.push(...page.items)
+      if (page.items.includes('hit')) break
+    }
     expect(items).toEqual(['hit', 'other'])
     expect(pagesFetched).toEqual([1])
 
     await expect(
-      paginateBounded({
-        label: 'Test',
-        maxPages: 2,
-        maxItems: 4,
-        pageSize: 2,
-        fetchPage: async () => ({
-          items: ['miss', 'miss'],
-          totalHeader: '500',
-        }),
-        shouldStop: (pageItems) => pageItems.includes('hit'),
-      }),
+      (async () => {
+        for await (const page of iterateBoundedPages({
+          label: 'Test',
+          maxPages: 2,
+          maxItems: 4,
+          pageSize: 2,
+          fetchPage: async () => ({
+            items: ['miss', 'miss'],
+            totalHeader: '500',
+          }),
+        })) {
+          if (page.items.includes('hit')) break
+        }
+      })(),
     ).rejects.toThrow(
       'Test pagination reached the 2 page limit before proving completion',
     )

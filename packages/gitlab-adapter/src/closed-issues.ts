@@ -6,8 +6,10 @@ import {
   stripTagRefPrefix,
 } from '@release-drafter/core'
 import {
-  collectClosedIssuesInWindow,
+  finalizeClosedIssues,
   isAbortError,
+  isTimestampInWindow,
+  resolveClosedIssueWindow,
 } from '@release-drafter/core/adapter'
 import type { GitLabProjectClient } from './gitlab-client.ts'
 import { commitTimestamp, normalizeIssue } from './normalize.ts'
@@ -49,29 +51,34 @@ export const findGitLabClosedIssues = async (
       request.comparison.baseRef,
       signal,
     ))
-  return collectClosedIssuesInWindow({
+  const window = resolveClosedIssueWindow({
     since,
     until: request.until,
     baseRef: request.comparison.baseRef,
     logger: project.logger,
-    loadIssues: async (window) => {
-      const rawIssues = await project.paginated<GitLabIssue>('issues', {
-        signal,
-        searchParams: {
-          state: 'closed',
-          confidential: false,
-          order_by: 'updated_at',
-          sort: 'desc',
-          ...(window.since ? { updated_after: window.since } : {}),
-        },
-      })
-      return rawIssues.filter(
-        (issue) =>
-          issue.confidential !== true &&
-          (!issue.state || issue.state === 'closed'),
-      )
-    },
-    getClosedAt: (issue) => issue.closed_at,
-    normalize: (issue) => normalizeIssue(request, issue),
   })
+  if (!window) return []
+
+  const rawIssues = await project.paginated<GitLabIssue>('issues', {
+    signal,
+    searchParams: {
+      state: 'closed',
+      confidential: false,
+      order_by: 'updated_at',
+      sort: 'desc',
+      ...(window.since ? { updated_after: window.since } : {}),
+    },
+  })
+  const issues: Issue[] = []
+  for (const rawIssue of rawIssues) {
+    if (
+      rawIssue.confidential === true ||
+      (rawIssue.state && rawIssue.state !== 'closed')
+    ) {
+      continue
+    }
+    if (!isTimestampInWindow(rawIssue.closed_at, window)) continue
+    issues.push(normalizeIssue(request, rawIssue))
+  }
+  return finalizeClosedIssues(issues)
 }

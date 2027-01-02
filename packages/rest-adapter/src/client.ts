@@ -5,8 +5,8 @@ import {
   trimTrailingSlashes,
 } from '@release-drafter/core'
 import {
-  type BoundedPageInfo,
   executeHttpRequest,
+  iterateBoundedPages,
   paginateBounded,
   resolveAdapterLimits,
 } from '@release-drafter/core/adapter'
@@ -180,26 +180,20 @@ export class RestClient {
     }
   }
 
-  paginate<T>(params: {
+  private pageParams<T>(params: {
     repository: Repository
     path: string
     query?: Record<string, string | number | boolean | undefined>
     maxItems?: number
     signal?: AbortSignal
-    shouldStop?: (
-      items: readonly T[],
-      allItems: readonly T[],
-      pageInfo: BoundedPageInfo,
-    ) => boolean
-  }): Promise<T[]> {
+  }) {
     const pageSize = this.limits.pageSize
-    return paginateBounded({
+    return {
       label: 'REST',
       maxPages: this.limits.maxPages,
       maxItems: params.maxItems ?? this.limits.maxItemsPerList,
       pageSize,
-      shouldStop: params.shouldStop,
-      fetchPage: async (page) => {
+      fetchPage: async (page: number) => {
         const response = await this.requestJson<T[]>({
           repository: params.repository,
           path: params.path,
@@ -218,6 +212,26 @@ export class RestClient {
           totalHeader: response.headers['x-total-count'],
         }
       },
-    })
+    }
+  }
+
+  paginatePages<T>(params: {
+    repository: Repository
+    path: string
+    query?: Record<string, string | number | boolean | undefined>
+    maxItems?: number
+    signal?: AbortSignal
+  }) {
+    return iterateBoundedPages<T>(this.pageParams<T>(params))
+  }
+
+  paginate<T>(params: {
+    repository: Repository
+    path: string
+    query?: Record<string, string | number | boolean | undefined>
+    maxItems?: number
+    signal?: AbortSignal
+  }): Promise<T[]> {
+    return paginateBounded<T>(this.pageParams<T>(params))
   }
 }

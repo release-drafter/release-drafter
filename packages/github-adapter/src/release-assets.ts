@@ -11,7 +11,7 @@ import {
   uploadSinglePhaseReleaseAssets,
 } from '@release-drafter/core/adapter'
 import type { GitHubOctokit } from './utils/octokit.ts'
-import { getErrorHeaders, getErrorStatus } from './utils/retry.ts'
+import { getErrorStatus } from './utils/retry.ts'
 
 /** Build the concrete GitHub release asset upload URL for an asset name. */
 export const buildAssetUploadUrl = (
@@ -23,9 +23,6 @@ export const buildAssetUploadUrl = (
   url.searchParams.set('name', name)
   return url.toString()
 }
-
-const getMatchingAssetKeys = (name: string): Set<string> =>
-  new Set([name.toLowerCase(), sanitizeReleaseAssetName(name).toLowerCase()])
 
 type ReleaseAssetSummary = {
   id: number
@@ -101,8 +98,7 @@ export const uploadGitHubReleaseAssets = async (
     signal: params.signal,
     logger: params.logger ?? noopLogger,
     sanitizeName: sanitizeReleaseAssetName,
-    getMatchingKeys: getMatchingAssetKeys,
-    listAssets: ({ signal }) =>
+    listAssets: (signal) =>
       listReleaseAssets({ octokit, owner, repo, releaseId, signal }),
     deleteAssetIgnoring404: async (assetId, signal) => {
       try {
@@ -139,9 +135,5 @@ export const uploadGitHubReleaseAssets = async (
         if (!fileStream.destroyed) fileStream.destroy()
       }
     },
-    getRetryInfo: (error) => ({
-      status: getErrorStatus(error),
-      headers: getErrorHeaders(error),
-    }),
   })
 }
