@@ -1283,11 +1283,7 @@ B.defaults = (e) => {
 		GLOBSTAR: W
 	});
 };
-var K = (e, t = {}) => {
-	if (I(e), t.nobrace || !/\{(?:(?!\{).)*\}/.test(e)) return [e];
-	let n = e.replace(/\\\\/g, "\\\\\\\\");
-	return (t.windowsPathsNoEscape || t[ur] === !1) && (n = n.replace(/\[([{}])\]/g, "[\\$1]")), C(n, { max: z(t.braceExpandMax) });
-};
+var K = (e, t = {}) => (I(e), t.nobrace || !/\{(?:(?!\{).)*\}/s.test(e) ? [e] : C(t.windowsPathsNoEscape || t[ur] === !1 ? e.replace(/\\/g, "\\\\").replace(/\[([{}])\]/g, "[\\$1]") : e.replace(/\\\\/g, "\\\\\\\\"), { max: z(t.braceExpandMax) }));
 B.braceExpand = K;
 var na = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g, ra = (e, t) => {
 	let n = [];
@@ -1860,7 +1856,10 @@ var aa = /[?*]|[+@!]\(.*?\)|\[|\]/, oa = (e, t) => {
 		if (e === "**") return W;
 		if (e === "") return "";
 		let { nocase: n, nocaseMagicOnly: r, noext: i = !1, dot: a, normalize: o } = t, s = this.#l, c = s && e.includes(s) ? void 0 : sa(e, i);
-		if (c !== void 0 && (!n || r || e.toUpperCase() === e.toLowerCase())) return this.#d(c);
+		if (c !== void 0) {
+			let e = this.#d(c);
+			if (!n || r || e.toUpperCase() === e.toLowerCase()) return e;
+		}
 		if (this.#c) return oo;
 		let l = this.#s.get(e);
 		return l || (i || la(e), l = new cr(e, {
