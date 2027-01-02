@@ -6,7 +6,11 @@ import {
   stripBranchRefPrefix,
   stripTagRefPrefix,
 } from '@release-drafter/core'
-import { collectClosedIssuesInWindow } from '@release-drafter/core/adapter'
+import {
+  finalizeClosedIssues,
+  isTimestampInWindow,
+  resolveClosedIssueWindow,
+} from '@release-drafter/core/adapter'
 import { encoded, type RestClient, repoPath } from './client.ts'
 import { commitTimestamp, normalizeIssue } from './normalize.ts'
 import type { RestCommit, RestIssue } from './types.ts'
@@ -44,29 +48,33 @@ export const findRestClosedIssues = async (
       params.repository,
       params.comparison.baseRef,
     ))
-  return collectClosedIssuesInWindow({
+  const window = resolveClosedIssueWindow({
     since,
     until: params.until,
     baseRef: params.comparison.baseRef,
     logger: client.logger,
-    loadIssues: async (window) => {
-      const rawIssues = await client.paginate<RestIssue>({
-        repository: params.repository,
-        path: `${repoPath(params.repository)}/issues`,
-        query: {
-          state: 'closed',
-          type: 'issues',
-          since: window.since,
-        },
-      })
-      return rawIssues.filter(
-        (issue) =>
-          issue.pull_request == null &&
-          (!issue.state || issue.state === 'closed'),
-      )
-    },
-    getClosedAt: (issue) => issue.closed_at,
-    normalize: (issue) =>
-      normalizeIssue(params.repository, issue, params.issueFields),
   })
+  if (!window) return []
+
+  const rawIssues = await client.paginate<RestIssue>({
+    repository: params.repository,
+    path: `${repoPath(params.repository)}/issues`,
+    query: {
+      state: 'closed',
+      type: 'issues',
+      since: window.since,
+    },
+  })
+  const issues: Issue[] = []
+  for (const rawIssue of rawIssues) {
+    if (
+      rawIssue.pull_request != null ||
+      (rawIssue.state && rawIssue.state !== 'closed')
+    ) {
+      continue
+    }
+    if (!isTimestampInWindow(rawIssue.closed_at, window)) continue
+    issues.push(normalizeIssue(params.repository, rawIssue, params.issueFields))
+  }
+  return finalizeClosedIssues(issues)
 }

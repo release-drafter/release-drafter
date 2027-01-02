@@ -16,34 +16,31 @@ const listReleaseAssets = async (
   },
 ): Promise<Array<{ id: string | number; name: string }>> => {
   const seenIds = new Set<string>()
-  const rawAssets = await client.paginate<RestReleaseAsset>({
+  const deduped = new Map<string, { id: string | number; name: string }>()
+  for await (const {
+    page,
+    items,
+    total,
+  } of client.paginatePages<RestReleaseAsset>({
     repository: params.repository,
     path: `${repoPath(params.repository)}/releases/${encoded(params.releaseId)}/assets`,
     signal: params.signal,
-    shouldStop: (pageItems, _allItems, pageInfo) => {
-      if (pageInfo.totalHeader?.trim()) return false
-      if (pageInfo.page === 1 && pageItems.length > client.limits.pageSize) {
-        return true
+  })) {
+    let addedAny = false
+    for (const asset of items) {
+      if (asset.id === undefined) continue
+      const idKey = String(asset.id)
+      if (!seenIds.has(idKey)) {
+        seenIds.add(idKey)
+        addedAny = true
       }
-      if (pageItems.length === 0) return true
-      let addedAny = false
-      for (const asset of pageItems) {
-        if (asset.id === undefined) continue
-        const idKey = String(asset.id)
-        if (!seenIds.has(idKey)) {
-          seenIds.add(idKey)
-          addedAny = true
-        }
+      if (asset.name && !deduped.has(idKey)) {
+        deduped.set(idKey, { id: asset.id, name: asset.name })
       }
-      return !addedAny
-    },
-  })
-  const deduped = new Map<string, { id: string | number; name: string }>()
-  for (const asset of rawAssets) {
-    if (asset.id === undefined || !asset.name) continue
-    const idKey = String(asset.id)
-    if (!deduped.has(idKey)) {
-      deduped.set(idKey, { id: asset.id, name: asset.name })
+    }
+    if (total !== undefined) continue
+    if ((page === 1 && items.length > client.limits.pageSize) || !addedAny) {
+      break
     }
   }
   return [...deduped.values()]
@@ -64,7 +61,7 @@ export const uploadRestReleaseAssets = async (
     retryBaseDelayMs: params.retryBaseDelayMs,
     signal: params.signal,
     logger: client.logger,
-    listAssets: ({ signal }) =>
+    listAssets: (signal) =>
       listReleaseAssets(client, {
         repository,
         releaseId: release.id,

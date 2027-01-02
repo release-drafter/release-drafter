@@ -2,7 +2,6 @@ import type { Logger } from '#/ports.ts'
 import {
   compareOptionalTimestamps,
   isEmptyTimestampWindow,
-  isTimestampInWindow,
   parseTimestampMs,
 } from '#/timestamps.ts'
 import type {
@@ -69,34 +68,25 @@ export const createEmptyChangeSet = (options: {
   newContributorLogins: new Set(),
 })
 
-export const collectClosedIssuesInWindow = async <RawIssue>(params: {
+export const resolveClosedIssueWindow = (params: {
   since: string | undefined
   until: string | undefined
   baseRef: string
   logger: Logger
-  loadIssues: (window: {
-    since: string
-    until?: string
-  }) => Promise<readonly RawIssue[]>
-  getClosedAt: (issue: RawIssue) => string | null | undefined
-  normalize: (issue: RawIssue) => Issue | undefined
-}): Promise<Issue[]> => {
-  const { since, until, baseRef, logger, loadIssues, getClosedAt, normalize } =
-    params
-  if (!since) {
-    logger.warning(
-      `Skipping closed issues because no baseline timestamp could be determined for ${baseRef}.`,
+}): { since: string; until?: string } | undefined => {
+  if (!params.since) {
+    params.logger.warning(
+      `Skipping closed issues because no baseline timestamp could be determined for ${params.baseRef}.`,
     )
-    return []
+    return undefined
   }
-  const window = { since, until }
-  if (isEmptyTimestampWindow(window)) return []
-  const rawIssues = await loadIssues(window)
+  const window = { since: params.since, until: params.until }
+  return isEmptyTimestampWindow(window) ? undefined : window
+}
+
+export const finalizeClosedIssues = (issues: readonly Issue[]): Issue[] => {
   const issuesByNumber = new Map<number, Issue>()
-  for (const rawIssue of rawIssues) {
-    if (!isTimestampInWindow(getClosedAt(rawIssue), window)) continue
-    const issue = normalize(rawIssue)
-    if (!issue) continue
+  for (const issue of issues) {
     if (!issuesByNumber.has(issue.number)) {
       issuesByNumber.set(issue.number, issue)
     }

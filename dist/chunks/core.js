@@ -1442,20 +1442,19 @@ var noopLogger = {
 		newCommitContributors: []
 	} : {},
 	newContributorLogins: new Set()
-}), collectClosedIssuesInWindow = async (params) => {
-	let { since, until, baseRef, logger, loadIssues, getClosedAt, normalize } = params;
-	if (!since) return logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${baseRef}.`), [];
-	let window = {
-		since,
-		until
-	};
-	if (isEmptyTimestampWindow(window)) return [];
-	let rawIssues = await loadIssues(window), issuesByNumber = new Map();
-	for (let rawIssue of rawIssues) {
-		if (!isTimestampInWindow(getClosedAt(rawIssue), window)) continue;
-		let issue = normalize(rawIssue);
-		issue && (issuesByNumber.has(issue.number) || issuesByNumber.set(issue.number, issue));
+}), resolveClosedIssueWindow = (params) => {
+	if (!params.since) {
+		params.logger.warning(`Skipping closed issues because no baseline timestamp could be determined for ${params.baseRef}.`);
+		return;
 	}
+	let window = {
+		since: params.since,
+		until: params.until
+	};
+	return isEmptyTimestampWindow(window) ? void 0 : window;
+}, finalizeClosedIssues = (issues) => {
+	let issuesByNumber = new Map();
+	for (let issue of issues) issuesByNumber.has(issue.number) || issuesByNumber.set(issue.number, issue);
 	return [...issuesByNumber.values()].sort(compareIssuesStably);
 }, validatePullRequestMetadata = (params) => {
 	if (params.verifyNumber && params.verifyNumber.actual !== params.number) throw Error(`${params.label} returned a different ${params.verifyNumber.fieldLabel ?? "number"}`);
@@ -1482,68 +1481,65 @@ var noopLogger = {
 	} catch {
 		return !1;
 	}
-}, isAborted = (signal) => !!signal?.aborted, defaultGetRetryInfo = (error) => error instanceof ForgeHttpError ? {
-	status: error.status,
-	headers: error.headers
-} : void 0, retryAssetOperation = async (params) => {
-	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, getRetryInfo = defaultGetRetryInfo, operation, onRetry, transformFinalError } = params;
+}, isAborted = (signal) => !!signal?.aborted, getHttpErrorRetryInfo = (error) => {
+	if (error instanceof ForgeHttpError) return {
+		status: error.status,
+		headers: error.headers
+	};
+	if (typeof error != "object" || !error) return;
+	let record = error, rawStatus = record.status ?? record.response?.status, status = typeof rawStatus == "number" && Number.isFinite(rawStatus) ? rawStatus : void 0, rawHeaders = record.response?.headers ?? record.headers, headers = typeof rawHeaders == "object" && rawHeaders ? rawHeaders : void 0;
+	if (status !== void 0 || headers !== void 0) return {
+		status,
+		headers
+	};
+}, retryAssetOperation = async (params) => {
+	let { description, maxRetries, retryBaseDelayMs, maxRetryDelayMs = DEFAULT_UPLOAD_MAX_RETRY_DELAY_MS, signal, logger, operation, onRetry } = params;
 	for (let attempt = 0;; attempt += 1) try {
-		await operation(attempt);
+		await operation();
 		return;
 	} catch (error) {
-		let isTransport = !isAbortError(error) && error instanceof ForgeTransportError && error.retryable, retryInfo = isAbortError(error) || isTransport ? void 0 : getRetryInfo(error);
-		if (!(isTransport || retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw transformFinalError ? transformFinalError(error) : error;
+		let isTransport = !isAbortError(error) && error instanceof ForgeTransportError && error.retryable, retryInfo = isAbortError(error) || isTransport ? void 0 : getHttpErrorRetryInfo(error);
+		if (!(isTransport || retryInfo !== void 0 && isRetryableUploadStatus(retryInfo.status, retryInfo.headers)) || attempt >= maxRetries) throw error;
 		if (signal.aborted) return;
 		let rateLimitDelayMs = retryInfo ? parseRateLimitDelayMs(retryInfo.headers, retryInfo.status) : void 0;
-		if (rateLimitDelayMs !== void 0 && rateLimitDelayMs > maxRetryDelayMs) throw logger.warning(`${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`), transformFinalError ? transformFinalError(error) : error;
+		if (rateLimitDelayMs !== void 0 && rateLimitDelayMs > maxRetryDelayMs) throw logger.warning(`${description} rate-limited with retry delay ${rateLimitDelayMs}ms exceeding max retry delay ${maxRetryDelayMs}ms; not retrying.`), error;
 		let delayMs = computeRetryDelayMs({
 			attempt,
 			retryAfterMs: rateLimitDelayMs,
 			baseDelayMs: retryBaseDelayMs,
 			maxDelayMs: maxRetryDelayMs
 		}), reason = isTransport ? "transport error" : `status ${retryInfo?.status}`;
-		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(attempt), isAborted(signal))) return;
+		if (logger.warning(`${description} failed (${reason}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`), !await waitForRetry(delayMs, signal) || onRetry && (await onRetry(), isAborted(signal))) return;
 	}
 }, runConcurrentAssetUploads = async (params) => {
 	let { items, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, worker } = params;
 	if (items.length === 0) return;
 	if (signal && isAborted(signal)) throw createAbortError(signal);
-	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, state = { failed: !1 }, retryController = new AbortController(), onExternalAbort = () => {
-		state.failed = !0, retryController.abort(signal?.reason);
-	};
-	signal?.addEventListener("abort", onExternalAbort, { once: !0 });
-	let errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), isFailed = () => state.failed || isAborted(retryController.signal), runWorker = async () => {
-		for (; !isFailed();) {
+	let workerCount = Math.min(Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1, items.length), nextIndex = 0, siblingFailure = new AbortController(), retrySignal = signal ? AbortSignal.any([signal, siblingFailure.signal]) : siblingFailure.signal, errors = Array.from({ length: items.length }), hasError = Array.from({ length: items.length }, () => !1), runWorker = async () => {
+		for (; !isAborted(retrySignal);) {
 			let index = nextIndex;
 			if (index >= items.length) return;
 			nextIndex += 1;
 			try {
-				await worker(items[index], index, {
-					isFailed,
-					signal: retryController.signal
-				});
+				await worker(items[index], retrySignal);
 			} catch (error) {
-				if (isFailed() && isAborted(retryController.signal) && !isAborted(signal) && (error === retryController.signal.reason || isAbortError(error))) return;
-				state.failed = !0, retryController.abort(), errors[index] = error, hasError[index] = !0;
+				if (!isAborted(signal) && isAborted(siblingFailure.signal) && (error === retrySignal.reason || isAbortError(error))) return;
+				siblingFailure.abort(), errors[index] = error, hasError[index] = !0;
 			}
 		}
 	};
-	try {
-		await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-	} finally {
-		signal?.removeEventListener("abort", onExternalAbort);
-	}
+	await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 	let firstErrorIndex = hasError.indexOf(!0);
 	if (firstErrorIndex !== -1) throw errors[firstErrorIndex];
 	if (signal && isAborted(signal)) throw createAbortError(signal);
 }, uploadSinglePhaseReleaseAssets = async (params) => {
-	let { assets, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, logger, sanitizeName = (name) => name, getMatchingKeys = (name) => new Set([name.toLowerCase()]), listAssets, deleteAssetIgnoring404, uploadAsset, getRetryInfo } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
+	let { assets, isNewRelease = !1, concurrency = DEFAULT_UPLOAD_CONCURRENCY, signal, logger, sanitizeName = (name) => name, listAssets, deleteAssetIgnoring404, uploadAsset } = params, maxRetries = normalizeRetries(params.maxRetries, DEFAULT_UPLOAD_RETRIES), retryBaseDelayMs = normalizeDelayMs(params.retryBaseDelayMs, DEFAULT_UPLOAD_RETRY_BASE_MS), entries = [...assets];
 	if (entries.length === 0) return;
 	if (signal?.aborted) throw createAbortError(signal);
 	assertUniqueUploadAssetNames(entries, sanitizeName);
-	let existingAssetIds = new Map();
+	let getMatchingKeys = (name) => new Set([name.toLowerCase(), sanitizeName(name).toLowerCase()]), existingAssetIds = new Map();
 	if (!isNewRelease) {
-		let existingAssets = await listAssets({ signal });
+		let existingAssets = await listAssets(signal);
 		for (let asset of existingAssets) {
 			let key = asset.name.toLowerCase(), ids = existingAssetIds.get(key);
 			ids ? ids.push(asset.id) : existingAssetIds.set(key, [asset.id]);
@@ -1554,7 +1550,7 @@ var noopLogger = {
 		for (let key of getMatchingKeys(name)) for (let id of existingAssetIds.get(key) ?? []) matched.add(id);
 		return [...matched];
 	}, deleteAssetsByName = async (name, retrySignal) => {
-		let targetNames = getMatchingKeys(name), currentAssets = await listAssets({ signal: retrySignal });
+		let targetNames = getMatchingKeys(name), currentAssets = await listAssets(retrySignal);
 		for (let asset of currentAssets) {
 			if (retrySignal.aborted) return;
 			targetNames.has(asset.name.toLowerCase()) && await deleteAssetIgnoring404(asset.id, retrySignal);
@@ -1564,24 +1560,23 @@ var noopLogger = {
 		items: entries,
 		concurrency,
 		signal,
-		worker: async ([name, file], _index, context) => {
+		worker: async ([name, file], retrySignal) => {
 			let size = await getReadableFileSize(file);
-			if (context.isFailed()) return;
+			if (isAborted(retrySignal)) return;
 			let matchingIds = collectMatchingIds(name);
 			if (matchingIds.length > 0) {
 				logger.info(`Replacing release asset ${name}...`);
 				for (let assetId of matchingIds) {
-					if (context.isFailed()) return;
-					await deleteAssetIgnoring404(assetId, context.signal);
+					if (isAborted(retrySignal)) return;
+					await deleteAssetIgnoring404(assetId, retrySignal);
 				}
 			}
-			context.isFailed() || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
+			isAborted(retrySignal) || (logger.info(`Uploading ${file} as release asset ${name}...`), await retryAssetOperation({
 				description: `Uploading release asset ${name}`,
 				maxRetries,
 				retryBaseDelayMs,
-				signal: context.signal,
+				signal: retrySignal,
 				logger,
-				getRetryInfo,
 				operation: async () => {
 					let response = await uploadAsset({
 						name,
@@ -1592,10 +1587,10 @@ var noopLogger = {
 					if (response.status !== 201) throw Error(`Unexpected status ${response.status} while uploading release asset "${name}".`);
 				},
 				onRetry: async () => {
-					size = await getReadableFileSize(file), context.signal.aborted || await deleteAssetsByName(name, context.signal);
+					size = await getReadableFileSize(file), isAborted(retrySignal) || await deleteAssetsByName(name, retrySignal);
 				}
 			}));
 		}
 	});
 };
-export { changeDate as $, domainahiy0c0rn7cmrAllows as A, unionmzsp1a11bklzeAllows as B, ConfigLoadError as C, stripTagRefPrefix as D, stripBranchRefPrefix as E, intersection5et56k08qt8isAllows as F, getChangelogCategories as G, evaluateCategories as H, commonConfigDefinition as I, matchesCategoryCondition as J, getVersionResolverCategories as K, plainObject as L, intersectionjwoce80uu70f1Node as M, create1u4lwxh08sz9pd as N, trimTrailingSlashes as O, intersectionovbqhc0t5nbksAllows as P, formatErrorMessage as Q, held as R, validateDrafterConfig as S, createNodeLocalConfigFileReader as T, evaluateChanges as U, hole1rmk9hu1qbyv9h as V, filterChangesByPreCategories as W, createPathMatcher as X, needsPullRequestChangedFiles as Y, stringToRegex as Z, registerUniqueAssetName as _, validatePullRequestMetadata as a, comparePullRequestsByMergeOrder as at, loadConfigChain as b, computeRetryDelayMs as c, pullRequestsForChange as ct, parseRateLimitDelayMs as d, parseTimestampMs as dt, changeReference as et, parseRetryAfterMs as f, decodeBase64Content as g, getNextLinkUrl as h, extractLabelNames as i, commitAuthors as it, intersectionjwoce80uu70f1Allows as j, create1qlp00v14uo0jp as k, isAbortError as l, splitCommitMessage as lt, getHeaderValue as m, collectClosedIssuesInWindow as n, changeUrl as nt, mapConcurrent as o, issueKey as ot, waitWithAbort as p, highestSemverIncrement as q, createEmptyChangeSet as r, commitAuthorKey as rt, ForgeHttpError as s, pullRequestKey as st, uploadSinglePhaseReleaseAssets as t, changeTitle as tt, normalizeRetries as u, compareOptionalTimestamps as ut, sanitizeReleaseAssetName as v, mergeSingularAndPlural as w, mergeInputAndConfig as x, noopLogger as y, create1vh395w0jelxgl as z };
+export { formatErrorMessage as $, create1qlp00v14uo0jp as A, create1vh395w0jelxgl as B, validateDrafterConfig as C, stripBranchRefPrefix as D, createNodeLocalConfigFileReader as E, intersectionovbqhc0t5nbksAllows as F, filterChangesByPreCategories as G, hole1rmk9hu1qbyv9h as H, intersection5et56k08qt8isAllows as I, highestSemverIncrement as J, getChangelogCategories as K, commonConfigDefinition as L, intersectionjwoce80uu70f1Allows as M, intersectionjwoce80uu70f1Node as N, stripTagRefPrefix as O, create1u4lwxh08sz9pd as P, stringToRegex as Q, plainObject as R, mergeInputAndConfig as S, mergeSingularAndPlural as T, evaluateCategories as U, unionmzsp1a11bklzeAllows as V, evaluateChanges as W, needsPullRequestChangedFiles as X, matchesCategoryCondition as Y, createPathMatcher as Z, decodeBase64Content as _, resolveClosedIssueWindow as a, commitAuthors as at, noopLogger as b, ForgeHttpError as c, pullRequestKey as ct, normalizeRetries as d, compareOptionalTimestamps as dt, changeDate as et, parseRateLimitDelayMs as f, isTimestampInWindow as ft, getNextLinkUrl as g, getHeaderValue as h, finalizeClosedIssues as i, commitAuthorKey as it, domainahiy0c0rn7cmrAllows as j, trimTrailingSlashes as k, computeRetryDelayMs as l, pullRequestsForChange as lt, waitWithAbort as m, createEmptyChangeSet as n, changeTitle as nt, validatePullRequestMetadata as o, comparePullRequestsByMergeOrder as ot, parseRetryAfterMs as p, parseTimestampMs as pt, getVersionResolverCategories as q, extractLabelNames as r, changeUrl as rt, mapConcurrent as s, issueKey as st, uploadSinglePhaseReleaseAssets as t, changeReference as tt, isAbortError as u, splitCommitMessage as ut, registerUniqueAssetName as v, ConfigLoadError as w, loadConfigChain as x, sanitizeReleaseAssetName as y, held as z };

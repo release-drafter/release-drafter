@@ -302,12 +302,12 @@ describe('core release-assets', () => {
         runConcurrentAssetUploads({
           items: ['a'],
           signal: controller.signal,
-          worker: async (_item, _index, context) => {
-            observedSignal = context.signal
+          worker: async (_item, retrySignal) => {
+            observedSignal = retrySignal
             controller.abort(abortReason)
             await new Promise((_resolve, reject) => {
-              if (context.signal.aborted) {
-                reject(context.signal.reason)
+              if (retrySignal.aborted) {
+                reject(retrySignal.reason)
               }
             })
           },
@@ -319,11 +319,11 @@ describe('core release-assets', () => {
   })
 
   describe('retryAssetOperation', () => {
-    it('retries retryable failures, runs onRetry cleanup, and transforms final errors', async () => {
+    it('retries retryable failures, runs onRetry cleanup, and does not retry non-retryable HTTP errors', async () => {
       const logger = createLogger()
       const controller = new AbortController()
       let attempts = 0
-      const cleanups: number[] = []
+      let cleanups = 0
 
       await retryAssetOperation({
         description: 'Uploading release asset app.zip',
@@ -331,42 +331,38 @@ describe('core release-assets', () => {
         retryBaseDelayMs: 0,
         signal: controller.signal,
         logger,
-        getRetryInfo: (error) =>
-          error instanceof Error && 'status' in error
-            ? { status: (error as { status: number }).status }
-            : undefined,
         operation: async () => {
           attempts += 1
           if (attempts === 1) {
             throw Object.assign(new Error('bad gateway'), { status: 502 })
           }
         },
-        onRetry: async (attempt) => {
-          cleanups.push(attempt)
+        onRetry: async () => {
+          cleanups += 1
         },
       })
 
       expect(attempts).toBe(2)
-      expect(cleanups).toEqual([0])
+      expect(cleanups).toBe(1)
       expect(logger.warning).toHaveBeenCalledWith(
         'Uploading release asset app.zip failed (status 502); retrying in 0ms (attempt 1/2)...',
       )
 
+      let forbiddenAttempts = 0
       await expect(
         retryAssetOperation({
           description: 'Uploading release asset app.zip',
-          maxRetries: 0,
+          maxRetries: 2,
           retryBaseDelayMs: 0,
           signal: controller.signal,
           logger,
-          getRetryInfo: () => ({ status: 403 }),
-          transformFinalError: (error) =>
-            new Error(`wrapped: ${(error as Error).message}`),
           operation: async () => {
-            throw new Error('forbidden')
+            forbiddenAttempts += 1
+            throw Object.assign(new Error('forbidden'), { status: 403 })
           },
         }),
-      ).rejects.toThrow('wrapped: forbidden')
+      ).rejects.toThrow('forbidden')
+      expect(forbiddenAttempts).toBe(1)
     })
 
     it('retries retryable ForgeTransportError and propagates onRetry failures', async () => {
@@ -380,7 +376,6 @@ describe('core release-assets', () => {
         retryBaseDelayMs: 0,
         signal: controller.signal,
         logger,
-        getRetryInfo: () => undefined,
         operation: async () => {
           attempts += 1
           if (attempts === 1) {
@@ -398,7 +393,6 @@ describe('core release-assets', () => {
           retryBaseDelayMs: 0,
           signal: controller.signal,
           logger,
-          getRetryInfo: () => undefined,
           operation: async () => {
             cleanupFailedAttempts += 1
             throw new ForgeTransportError('socket reset', false)
@@ -411,11 +405,11 @@ describe('core release-assets', () => {
       expect(cleanupFailedAttempts).toBe(1)
     })
 
-    it('fails fast on excessive upload rate limits', async () => {
+    it('fails fast on excessive upload rate limits from direct or Octokit-shaped headers', async () => {
       const logger = createLogger()
       const controller = new AbortController()
 
-      let uploadRateLimitedAttempts = 0
+      let directHeaderAttempts = 0
       await expect(
         retryAssetOperation({
           description: 'Uploading release asset app.zip',
@@ -424,17 +418,36 @@ describe('core release-assets', () => {
           maxRetryDelayMs: 5_000,
           signal: controller.signal,
           logger,
-          getRetryInfo: () => ({
-            status: 429,
-            headers: { 'retry-after': '600' },
-          }),
           operation: async () => {
-            uploadRateLimitedAttempts += 1
-            throw new Error('rate limited')
+            directHeaderAttempts += 1
+            throw Object.assign(new Error('rate limited'), {
+              status: 429,
+              headers: { 'retry-after': '600' },
+            })
           },
         }),
       ).rejects.toThrow('rate limited')
-      expect(uploadRateLimitedAttempts).toBe(1)
+      expect(directHeaderAttempts).toBe(1)
+
+      let responseHeaderAttempts = 0
+      await expect(
+        retryAssetOperation({
+          description: 'Uploading release asset app.zip',
+          maxRetries: 3,
+          retryBaseDelayMs: 0,
+          maxRetryDelayMs: 5_000,
+          signal: controller.signal,
+          logger,
+          operation: async () => {
+            responseHeaderAttempts += 1
+            throw Object.assign(new Error('octokit rate limited'), {
+              status: 429,
+              response: { headers: { 'retry-after': '600' } },
+            })
+          },
+        }),
+      ).rejects.toThrow('octokit rate limited')
+      expect(responseHeaderAttempts).toBe(1)
     })
   })
 })

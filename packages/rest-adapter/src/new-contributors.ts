@@ -16,11 +16,11 @@ const hasPriorMergedPullRequest = async (
   params: {
     repository: Repository
     login: string
-    isPriorMerged: (pullRequest: RestPullRequest | null) => boolean
+    before: string | undefined
+    excludeNumbers?: ReadonlySet<number>
   },
 ): Promise<boolean> => {
-  let foundPrior = false
-  await client.paginate<RestPullRequest | null>({
+  for await (const { items } of client.paginatePages<RestPullRequest | null>({
     repository: params.repository,
     path: `${repoPath(params.repository)}/pulls`,
     query: {
@@ -28,15 +28,22 @@ const hasPriorMergedPullRequest = async (
       state: 'closed',
       sort: 'oldest',
     },
-    shouldStop: (pageItems) => {
-      if (pageItems.some(params.isPriorMerged)) {
-        foundPrior = true
+  })) {
+    if (!params.before) continue
+    for (const pullRequest of items) {
+      if (!pullRequest?.merged_at) continue
+      if (
+        params.excludeNumbers &&
+        (!pullRequest.number || params.excludeNumbers.has(pullRequest.number))
+      ) {
+        continue
+      }
+      if (compareTimestamps(pullRequest.merged_at, params.before) < 0) {
         return true
       }
-      return false
-    },
-  })
-  return foundPrior
+    }
+  }
+  return false
 }
 
 export const findRestNewCommitContributors = async (
@@ -69,7 +76,7 @@ export const findRestNewCommitContributors = async (
 
   try {
     const remaining = new Set(candidates.keys())
-    await client.paginate<RestCommit>({
+    for await (const { items } of client.paginatePages<RestCommit>({
       repository: params.repository,
       path: `${repoPath(params.repository)}/commits`,
       query: {
@@ -78,19 +85,17 @@ export const findRestNewCommitContributors = async (
         verification: false,
         files: false,
       },
-      shouldStop: (pageItems) => {
-        for (const commit of pageItems) {
-          try {
-            const key = commitAuthorKey(normalizeCommit(commit).author)
-            if (key) remaining.delete(key)
-          } catch {
-            // Ignore malformed historical commits when checking prior authorship.
-          }
+    })) {
+      for (const commit of items) {
+        try {
+          const key = commitAuthorKey(normalizeCommit(commit).author)
+          if (key) remaining.delete(key)
+        } catch {
+          // Ignore malformed historical commits when checking prior authorship.
         }
-        return remaining.size === 0
-      },
-    })
-    if (remaining.size === 0) return []
+      }
+      if (remaining.size === 0) return []
+    }
     const commitFirst = [...candidates].filter(([key]) => remaining.has(key))
     const verified = await mapConcurrent(
       commitFirst,
@@ -101,13 +106,7 @@ export const findRestNewCommitContributors = async (
         const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
-          isPriorMerged: (pullRequest) =>
-            Boolean(
-              pullRequest?.merged_at &&
-              candidate.committedAt &&
-              compareTimestamps(pullRequest.merged_at, candidate.committedAt) <
-                0,
-            ),
+          before: candidate.committedAt,
         })
         return priorMerged ? undefined : candidate.author
       },
@@ -146,13 +145,8 @@ export const findRestNewContributors = async (
         const priorMerged = await hasPriorMergedPullRequest(client, {
           repository: params.repository,
           login,
-          isPriorMerged: (pullRequest) => {
-            if (!pullRequest?.merged_at || !pullRequest.number) return false
-            return (
-              compareTimestamps(pullRequest.merged_at, earliestMergedAt) < 0 &&
-              !currentNumbers.has(pullRequest.number)
-            )
-          },
+          before: earliestMergedAt,
+          excludeNumbers: currentNumbers,
         })
         return priorMerged ? undefined : login
       } catch (error) {

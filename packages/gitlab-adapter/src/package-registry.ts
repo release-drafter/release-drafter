@@ -1,6 +1,7 @@
 import { getReadableFileSize } from '@release-drafter/core'
 import {
   ForgeHttpError,
+  isAborted,
   retryAssetOperation,
 } from '@release-drafter/core/adapter'
 import type { GitLabProjectClient } from './gitlab-client.ts'
@@ -8,8 +9,6 @@ import { GITLAB_RELEASE_ASSETS_PACKAGE_NAME } from './package-naming.ts'
 import type { GitLabPackage, GitLabPackageFile } from './types.ts'
 
 export type PackageFileRef = { packageId: number; fileId: number }
-
-const isAborted = (signal?: AbortSignal): boolean => Boolean(signal?.aborted)
 
 export const listExistingPackageFilesByName = async (params: {
   project: GitLabProjectClient
@@ -142,7 +141,6 @@ export const uploadPackageFileWithCleanup = async (params: {
   }
   externalSignal?: AbortSignal
   retrySignal: AbortSignal
-  isFailed: () => boolean
 }): Promise<void> => {
   const { project, retry } = params
   if (params.initialPackageFiles.length > 0) {
@@ -153,48 +151,50 @@ export const uploadPackageFileWithCleanup = async (params: {
       signal: params.retrySignal,
     })
   }
-  if (params.isFailed()) return
+  if (isAborted(params.retrySignal)) return
 
   project.logger.info(
     `Uploading ${params.file} as release asset ${params.name}...`,
   )
-  await retryAssetOperation({
-    description: `Uploading release asset ${params.name}`,
-    ...retry,
-    signal: params.retrySignal,
-    logger: project.logger,
-    transformFinalError: (error) =>
-      error instanceof ForgeHttpError
-        ? formatPackageRegistryUploadError(params.name, error)
-        : error,
-    operation: async () => {
-      const response = await project.uploadGenericPackageFile({
-        packageVersion: params.packageVersion,
-        fileName: params.fileName,
-        file: params.file,
-        signal: params.externalSignal,
-      })
-      if (response.status !== 201) {
-        throw new Error(
-          `Unexpected status ${response.status} while uploading release asset "${params.name}".`,
-        )
-      }
-    },
-    onRetry: async () => {
-      await getReadableFileSize(params.file)
-      if (isAborted(params.retrySignal)) return
-      const currentPackageFiles = await listExistingPackageFilesByName({
-        project,
-        packageVersion: params.packageVersion,
-        signal: params.retrySignal,
-      })
-      if (isAborted(params.retrySignal)) return
-      await deletePackageFilesIgnoring403And404({
-        project,
-        name: params.name,
-        entries: currentPackageFiles.get(params.fileName.toLowerCase()) ?? [],
-        signal: params.retrySignal,
-      })
-    },
-  })
+  try {
+    await retryAssetOperation({
+      description: `Uploading release asset ${params.name}`,
+      ...retry,
+      signal: params.retrySignal,
+      logger: project.logger,
+      operation: async () => {
+        const response = await project.uploadGenericPackageFile({
+          packageVersion: params.packageVersion,
+          fileName: params.fileName,
+          file: params.file,
+          signal: params.externalSignal,
+        })
+        if (response.status !== 201) {
+          throw new Error(
+            `Unexpected status ${response.status} while uploading release asset "${params.name}".`,
+          )
+        }
+      },
+      onRetry: async () => {
+        await getReadableFileSize(params.file)
+        if (isAborted(params.retrySignal)) return
+        const currentPackageFiles = await listExistingPackageFilesByName({
+          project,
+          packageVersion: params.packageVersion,
+          signal: params.retrySignal,
+        })
+        if (isAborted(params.retrySignal)) return
+        await deletePackageFilesIgnoring403And404({
+          project,
+          name: params.name,
+          entries: currentPackageFiles.get(params.fileName.toLowerCase()) ?? [],
+          signal: params.retrySignal,
+        })
+      },
+    })
+  } catch (error) {
+    throw error instanceof ForgeHttpError
+      ? formatPackageRegistryUploadError(params.name, error)
+      : error
+  }
 }
